@@ -161,13 +161,13 @@ function InstallGuideModal({
           </div>
         ) : (
           <div className="space-y-2.5 text-xs text-[#B5B6C9] leading-relaxed">
-            <p className="text-white font-medium">Instalação instantânea no Android (Chrome):</p>
-            <p>1. Abra o link do app no <strong className="text-white">Google Chrome</strong> do seu Android.</p>
-            <p>2. Toque no menu <strong className="text-white">⋮</strong> (canto superior direito) e escolha <strong className="text-white">Instalar aplicativo</strong> ou <strong className="text-white">Adicionar à tela inicial</strong>.</p>
-            <p>3. O <strong className="text-white">Sounder Music</strong> será instalado com ícone próprio, tela cheia sem barra do navegador e suporte offline.</p>
+            <p className="text-white font-medium">Usar offline agora no Android (Chrome):</p>
+            <p>1. Abra este link no <strong className="text-white">Google Chrome</strong> do seu Android.</p>
+            <p>2. Toque no menu <strong className="text-white">⋮</strong> e escolha <strong className="text-white">Instalar aplicativo</strong>.</p>
+            <p>3. Depois de instalado, o <strong className="text-white">Sounder Music</strong> abre em tela cheia, com ícone próprio e funciona <strong className="text-[#5EE0B5]">100% offline</strong> com suas músicas locais.</p>
             <div className="pt-2 border-t border-white/[0.06] text-[11px] text-[#8E8FA6]">
               <p>
-                Se quiser um arquivo <strong className="text-[#C8C0FF]">.apk</strong> assinado, copie o link abaixo e cole em <strong className="text-white">pwabuilder.com</strong> para gerar o pacote Android automaticamente.
+                Para gerar o arquivo <strong className="text-[#C8C0FF]">.apk nativo 100% offline</strong> (sem depender de servidor), exporte o projeto para o GitHub: o workflow automático incluído compila o <strong className="text-white">SounderMusic-offline.apk</strong> via Capacitor + Gradle.
               </p>
             </div>
           </div>
