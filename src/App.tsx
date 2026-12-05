@@ -71,11 +71,13 @@ const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
   const dur = Math.max(1, soundEngine.getDuration() || trackDuration);
   const pct = Math.min(100, Math.max(2, (t / dur) * 100));
   return (
-    <div className="w-full h-[3px] bg-[#222232] overflow-hidden">
-      <div
-        className="mini-player-bar h-full bg-white transition-all duration-150"
-        style={{ width: `${pct}%` }}
-      />
+    <div className="px-3.5 pb-2">
+      <div className="w-full h-[3px] rounded-full bg-[#222232] overflow-hidden">
+        <div
+          className="mini-player-bar h-full bg-white rounded-full transition-all duration-150"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
     </div>
   );
 });
@@ -1323,9 +1325,51 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Main Scrollable Screen Viewport */}
+        {/* Main Scrollable Screen Viewport (supports horizontal swipe between root tabs) */}
         <div
           ref={scrollContainerRef}
+          onTouchStart={(e) => {
+            const target = e.target as HTMLElement;
+            if (target.closest('.overflow-x-auto, input[type="range"]')) return;
+            const touch = e.touches[0];
+            if (!touch) return;
+            (scrollContainerRef.current as unknown as { __tabSwipe?: { x: number; y: number } }).__tabSwipe = {
+              x: touch.clientX,
+              y: touch.clientY,
+            };
+          }}
+          onTouchEnd={(e) => {
+            const el = scrollContainerRef.current as unknown as {
+              __tabSwipe?: { x: number; y: number };
+            } | null;
+            const origin = el?.__tabSwipe;
+            if (el) el.__tabSwipe = undefined;
+            if (!origin) return;
+            const touch = e.changedTouches[0];
+            if (!touch) return;
+            const dx = touch.clientX - origin.x;
+            const dy = Math.abs(touch.clientY - origin.y);
+            if (Math.abs(dx) < 64 || Math.abs(dx) < dy * 1.4) return;
+
+            const rootOrder: Array<'home' | 'library' | 'stats-overview' | 'search'> = [
+              'home',
+              'library',
+              'stats-overview',
+              'search',
+            ];
+            const currentIdx = rootOrder.indexOf(
+              currentScreen.type as 'home' | 'library' | 'stats-overview' | 'search'
+            );
+            if (currentIdx === -1) return;
+            const nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1;
+            if (nextIdx < 0 || nextIdx >= rootOrder.length) return;
+            const targetTab = rootOrder[nextIdx];
+            if (targetTab === 'library') {
+              navigateRootTab({ type: 'library', initialTab: 'Músicas' });
+            } else {
+              navigateRootTab({ type: targetTab });
+            }
+          }}
           className={`flex-1 overflow-y-auto no-scrollbar relative ${
             currentScreen.type !== 'player' ? 'pt-[env(safe-area-inset-top,0px)]' : ''
           }`}

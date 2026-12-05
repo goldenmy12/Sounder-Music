@@ -317,12 +317,7 @@ export function StatsOverviewScreen({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-40 space-y-7"
-    >
+    <div className="px-4 pt-5 pb-40 space-y-7">
       {/* Top Header matching image_2ef002d2.png */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -450,9 +445,9 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
-              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-xs text-[#7E7F96] leading-snug">Repetição por música</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Repetição por música</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgRepeatsPerTrack} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
@@ -466,9 +461,9 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
-              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-xs text-[#7E7F96] leading-snug">Músicas que ouve por dia</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Músicas por dia</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/dia</span>
@@ -480,9 +475,9 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
-              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-xs text-[#7E7F96] leading-snug">Descobertas na semana</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Descobertas na semana</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast7d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
@@ -496,9 +491,9 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
-              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-xs text-[#7E7F96] leading-snug">Músicas novas no mês</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Músicas novas no mês</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast30d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/mês</span>
@@ -754,6 +749,6 @@ export function StatsOverviewScreen({
           insight={stats.impressionInsight}
         />
       </div>
-    </motion.div>
+    </div>
   );
 }

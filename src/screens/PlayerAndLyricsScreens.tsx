@@ -255,18 +255,15 @@ export function PlayerScreen({
       {/* Smooth Ambient Backdrop optimized for mobile GPU (Redmi Note 10) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
         {track.coverUrl ? (
-          <motion.img
+          <img
             key={track.coverUrl}
             src={track.coverUrl}
             alt=""
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.58 }}
-            transition={{ duration: 0.45 }}
-            className="absolute -top-14 inset-x-0 w-full h-[72%] object-cover scale-150 blur-[44px] saturate-[1.35] will-change-transform transform-gpu"
+            className="absolute -top-12 inset-x-0 w-full h-[64%] object-cover scale-125 blur-[36px] opacity-[0.34] will-change-transform transform-gpu"
           />
         ) : (
           <div
-            className="absolute -top-14 inset-x-0 h-[66%] blur-[44px] opacity-[0.42] will-change-transform transform-gpu"
+            className="absolute -top-12 inset-x-0 h-[58%] blur-[36px] opacity-[0.28] will-change-transform transform-gpu"
             style={{
               background: `radial-gradient(ellipse at 50% 22%, ${track.accentColor}, transparent 72%)`,
             }}
@@ -363,13 +360,15 @@ export function PlayerScreen({
           </div>
         </header>
 
-        {/* Album Artwork Slot — Long press (~0.42s) morphs bottom island into "Dados da música" */}
-        <div className="my-1.5 w-[90%] mx-auto aspect-square relative">
+        {/* Album Artwork Slot — Full width, Swipe left/right to change track, Long press (~0.4s) for options */}
+        <div className="my-2 w-full aspect-square relative">
           <div
             role="button"
             tabIndex={0}
-            onPointerDown={(e) => {
-              albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+            onTouchStart={(e) => {
+              const touch = e.touches[0];
+              if (!touch) return;
+              albumPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
               setIsPressingCover(true);
               if (albumLongPressTimerRef.current !== null) {
                 window.clearTimeout(albumLongPressTimerRef.current);
@@ -381,30 +380,72 @@ export function PlayerScreen({
                   navigator.vibrate(22);
                 }
                 onToggleIslandMode('track-info');
-              }, 420);
+              }, 400);
             }}
-            onPointerMove={(e) => {
+            onTouchMove={(e) => {
+              const touch = e.touches[0];
+              if (!touch || !albumPressOriginRef.current) return;
+              const dx = touch.clientX - albumPressOriginRef.current.x;
+              const dy = touch.clientY - albumPressOriginRef.current.y;
+              if (Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                  albumLongPressTimerRef.current = null;
+                }
+                setIsPressingCover(false);
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (albumLongPressTimerRef.current !== null) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+                albumLongPressTimerRef.current = null;
+              }
+              const touch = e.changedTouches[0];
+              if (touch && albumPressOriginRef.current) {
+                const dx = touch.clientX - albumPressOriginRef.current.x;
+                const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
+                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                  if (dx < 0) onNext();
+                  else onPrev();
+                }
+              }
+              albumPressOriginRef.current = null;
+              setIsPressingCover(false);
+            }}
+            onMouseDown={(e) => {
+              albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+              setIsPressingCover(true);
+              if (albumLongPressTimerRef.current !== null) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+              }
+              albumLongPressTimerRef.current = window.setTimeout(() => {
+                albumLongPressTimerRef.current = null;
+                setIsPressingCover(false);
+                onToggleIslandMode('track-info');
+              }, 400);
+            }}
+            onMouseMove={(e) => {
               if (!albumPressOriginRef.current || albumLongPressTimerRef.current === null) return;
               const dx = Math.abs(e.clientX - albumPressOriginRef.current.x);
               const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-              if (dx > 24 || dy > 24) {
+              if (dx > 20 || dy > 20) {
                 window.clearTimeout(albumLongPressTimerRef.current);
                 albumLongPressTimerRef.current = null;
                 setIsPressingCover(false);
               }
             }}
-            onPointerUp={() => {
+            onMouseUp={(e) => {
               if (albumLongPressTimerRef.current !== null) {
                 window.clearTimeout(albumLongPressTimerRef.current);
                 albumLongPressTimerRef.current = null;
               }
-              albumPressOriginRef.current = null;
-              setIsPressingCover(false);
-            }}
-            onPointerCancel={() => {
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
+              if (albumPressOriginRef.current) {
+                const dx = e.clientX - albumPressOriginRef.current.x;
+                const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
+                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                  if (dx < 0) onNext();
+                  else onPrev();
+                }
               }
               albumPressOriginRef.current = null;
               setIsPressingCover(false);
@@ -418,24 +459,22 @@ export function PlayerScreen({
             onContextMenu={(e) => e.preventDefault()}
             style={{
               transform: isPressingCover
-                ? 'scale(0.96)'
+                ? 'scale(0.97)'
                 : isPlaying
                   ? 'scale(1)'
                   : 'scale(0.96)',
-              transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+              transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-            className={`w-full h-full block text-left focus:outline-none select-none rounded-[22px] ${
-              isPressingCover ? 'ring-2 ring-[#7C6CF6]/70' : ''
-            }`}
-            aria-label="Segure na capa para abrir opções da música"
+            className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
+            aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
           >
-            <div className="w-full h-full rounded-[22px] overflow-hidden shadow-2xl shadow-black/60">
+            <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
               <CoverArt
                 src={track.coverUrl}
                 alt={track.title}
                 accentColor={track.accentColor}
                 sizeClass="w-full h-full"
-                roundedClass="rounded-[22px]"
+                roundedClass="rounded-[24px]"
               />
             </div>
           </div>

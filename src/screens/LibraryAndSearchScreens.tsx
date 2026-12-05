@@ -285,12 +285,7 @@ export function LibraryScreen({
   const trackById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="px-4 pt-5 pb-40 space-y-5"
-    >
+    <div className="px-4 pt-5 pb-40 space-y-5">
       {/* Top Bar */}
       <header className="flex items-center justify-between relative">
         <div className="flex items-center gap-3">
@@ -1091,7 +1086,7 @@ export function LibraryScreen({
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
 
@@ -1119,7 +1114,7 @@ export function SearchScreen({
   onTriggerImportFiles,
 }: SearchScreenProps) {
   const [query, setQuery] = useState(initialQuery);
-  const [scope, setScope] = useState<'Início' | 'Radar' | 'Álbum' | 'Playlist'>('Início');
+  const [scope, setScope] = useState<'Tudo' | 'Músicas' | 'Artistas' | 'Álbuns' | 'Gêneros'>('Tudo');
 
   const q = query.trim().toLowerCase();
 
@@ -1141,15 +1136,41 @@ export function SearchScreen({
     );
   }, [albums, q]);
 
-  const totalCount = matchingTracks.length + matchingAlbums.length;
+  const matchingArtists = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+    tracks.forEach((t) => {
+      if (q && !t.artist.toLowerCase().includes(q)) return;
+      const existing = map.get(t.artistId);
+      if (existing) existing.count += 1;
+      else map.set(t.artistId, { id: t.artistId, name: t.artist, count: 1 });
+    });
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [tracks, q]);
+
+  const matchingGenres = useMemo(() => {
+    const map = new Map<string, number>();
+    tracks.forEach((t) => {
+      if (q && !t.genre.toLowerCase().includes(q)) return;
+      map.set(t.genre, (map.get(t.genre) ?? 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([genre, count]) => ({ genre, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [tracks, q]);
+
+  const totalCount =
+    scope === 'Músicas'
+      ? matchingTracks.length
+      : scope === 'Artistas'
+        ? matchingArtists.length
+        : scope === 'Álbuns'
+          ? matchingAlbums.length
+          : scope === 'Gêneros'
+            ? matchingGenres.length
+            : matchingTracks.length + matchingAlbums.length + matchingArtists.length;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="px-4 pt-5 pb-40 space-y-5"
-    >
+    <div className="px-4 pt-5 pb-40 space-y-5">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
@@ -1178,7 +1199,7 @@ export function SearchScreen({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar nas suas músicas importadas..."
+          placeholder="Buscar músicas, artistas, álbuns ou gêneros..."
           className="w-full bg-[#13131C] border border-[#7C6CF6]/70 rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-[#6F7085] focus:border-[#7C6CF6] focus:outline-none"
         />
         {query && (
@@ -1194,7 +1215,7 @@ export function SearchScreen({
       </div>
 
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['Início', 'Radar', 'Álbum', 'Playlist'] as const).map((item) => (
+        {(['Tudo', 'Músicas', 'Artistas', 'Álbuns', 'Gêneros'] as const).map((item) => (
           <button
             key={item}
             type="button"
@@ -1228,7 +1249,46 @@ export function SearchScreen({
         </div>
       ) : (
         <>
-          {(scope === 'Início' || scope === 'Álbum') && matchingAlbums.length > 0 && (
+          {(scope === 'Tudo' || scope === 'Artistas') && matchingArtists.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-medium text-[#9A9BB2]">Artistas</h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
+                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white"
+                >
+                  Ver tudo
+                </button>
+              </div>
+              <div className="space-y-2.5">
+                {(scope === 'Artistas' ? matchingArtists : matchingArtists.slice(0, 4)).map((art) => (
+                  <button
+                    key={art.id}
+                    type="button"
+                    onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
+                    className="w-full flex items-center gap-3 text-left group"
+                  >
+                    <ArtistPortrait
+                      artistName={art.name}
+                      sizeClass="w-11 h-11"
+                      roundedClass="rounded-full"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-white group-hover:text-[#7C6CF6] truncate">
+                        {art.name}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">
+                        {art.count} {art.count === 1 ? 'música' : 'músicas'}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(scope === 'Tudo' || scope === 'Álbuns') && matchingAlbums.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-medium text-[#9A9BB2]">Álbuns</h2>
@@ -1241,7 +1301,7 @@ export function SearchScreen({
                 </button>
               </div>
               <div className="space-y-3">
-                {matchingAlbums.slice(0, 3).map((alb) => (
+                {(scope === 'Álbuns' ? matchingAlbums : matchingAlbums.slice(0, 3)).map((alb) => (
                   <button
                     key={alb.id}
                     type="button"
@@ -1269,53 +1329,77 @@ export function SearchScreen({
             </section>
           )}
 
-          <section className="space-y-3">
-            <h2 className="text-sm font-medium text-[#9A9BB2]">Músicas</h2>
-            {matchingTracks.length === 0 ? (
-              <div className="bg-[#13131C] rounded-2xl p-6 text-center">
-                <p className="text-sm text-white font-medium">Nenhum resultado encontrado</p>
+          {(scope === 'Tudo' || scope === 'Gêneros') && matchingGenres.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="text-sm font-medium text-[#9A9BB2]">Gêneros</h2>
+              <div className="flex flex-wrap gap-2">
+                {matchingGenres.slice(0, 12).map((g) => (
+                  <button
+                    key={g.genre}
+                    type="button"
+                    onClick={() =>
+                      onNavigate({ type: 'library', initialTab: 'Músicas', genreFilter: g.genre })
+                    }
+                    className="px-3.5 py-1.5 rounded-full bg-[#151520] border border-white/[0.06] text-xs text-white/85 hover:border-[#7C6CF6]/50"
+                  >
+                    {g.genre} <span className="text-[#7E7F96] ml-1">{g.count}</span>
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div className="space-y-3">
-                {matchingTracks.map((track) => {
-                  const isCurrent = track.id === currentTrackId;
-                  return (
-                    <button
-                      key={track.id}
-                      type="button"
-                      onClick={() => onPlayTrack(track)}
-                      className="w-full flex items-center gap-3 text-left group"
-                    >
-                      <CoverArt
-                        src={track.coverUrl}
-                        alt={track.title}
-                        accentColor={track.accentColor}
-                        sizeClass="w-11 h-11"
-                        roundedClass="rounded-lg"
-                        isPlaying={isCurrent && isPlaying}
-                        showEqualizer={isCurrent && isPlaying}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                          }`}
-                        >
-                          {track.title}
-                        </p>
-                        <p className="text-xs text-[#7E7F96] truncate">{track.album}</p>
-                      </div>
-                      <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
-                        {formatDuration(track.durationSec)} | {track.formatLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+            </section>
+          )}
+
+          {(scope === 'Tudo' || scope === 'Músicas') && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-medium text-[#9A9BB2]">Músicas</h2>
+              {matchingTracks.length === 0 ? (
+                <div className="bg-[#13131C] rounded-2xl p-6 text-center">
+                  <p className="text-sm text-white font-medium">Nenhum resultado encontrado</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {matchingTracks.map((track) => {
+                    const isCurrent = track.id === currentTrackId;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => onPlayTrack(track)}
+                        className="track-row-opt w-full flex items-center gap-3 text-left group"
+                      >
+                        <CoverArt
+                          src={track.coverUrl}
+                          alt={track.title}
+                          accentColor={track.accentColor}
+                          sizeClass="w-11 h-11"
+                          roundedClass="rounded-lg"
+                          isPlaying={isCurrent && isPlaying}
+                          showEqualizer={isCurrent && isPlaying}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                          <p className="text-xs text-[#7E7F96] truncate">
+                            {track.artist} · {track.album}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
+                          {formatDuration(track.durationSec)} | {track.formatLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
-    </motion.div>
+    </div>
   );
 }

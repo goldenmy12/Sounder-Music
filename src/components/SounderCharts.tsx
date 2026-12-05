@@ -112,6 +112,37 @@ function getPeakThermalColor(heat: number): string {
   return 'rgb(229, 53, 59)';
 }
 
+function formatInsightText(text: string) {
+  const tokenRegex =
+    /("[^"]+"|\b\d+(?:[.,]\d+)?(?:%|x|h\b|min\b)?|\b(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)\b)/gi;
+  const parts = text.split(tokenRegex);
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (part.startsWith('"') && part.endsWith('"')) {
+      return (
+        <strong key={idx} className="font-semibold text-[#C4BCFF]">
+          {part}
+        </strong>
+      );
+    }
+    if (/^\d/.test(part)) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part}
+        </strong>
+      );
+    }
+    if (/^(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)$/i.test(part)) {
+      return (
+        <strong key={idx} className="font-semibold text-[#A497FF]">
+          {part}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 export function InsightCallout({ text }: { text: string }) {
   return (
     <motion.div
@@ -122,7 +153,7 @@ export function InsightCallout({ text }: { text: string }) {
       className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-start gap-3"
     >
       <Info className="w-4 h-4 text-[#7C6CF6] shrink-0 mt-0.5" />
-      <p className="text-xs leading-relaxed text-[#9A9BB2]">{text}</p>
+      <p className="text-xs leading-relaxed text-[#A6A7BD]">{formatInsightText(text)}</p>
     </motion.div>
   );
 }
@@ -1314,10 +1345,10 @@ export function AlbumDonutChart({
         )}
       </div>
 
-      {/* Unified Elevated Visualization Card */}
-      <div className="bg-[#12121B] border border-white/[0.05] rounded-[26px] p-5 space-y-5">
+      {/* Clean Borderless Visualization matching other Stats charts */}
+      <div className="space-y-5">
         <div className="flex justify-center">
-          <div className="relative w-full max-w-[268px] aspect-square flex items-center justify-center">
+          <div className="relative w-full max-w-[308px] aspect-square flex items-center justify-center">
             {/* Soft contextual center aura that shifts color on slice selection */}
             <motion.div
               aria-hidden="true"
