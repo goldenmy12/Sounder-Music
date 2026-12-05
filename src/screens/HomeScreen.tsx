@@ -296,12 +296,7 @@ export function HomeScreen({
   const topGenres = stats.tagCloud.slice(0, 3);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="px-4 pt-5 pb-40 space-y-7"
-    >
+    <div className="px-4 pt-5 pb-40 space-y-7">
       {/* Top Bar: Home + Avatar + Settings */}
       <header className="flex items-center justify-between">
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>
@@ -688,6 +683,6 @@ export function HomeScreen({
           )}
         </>
       )}
-    </motion.div>
+    </div>
   );
 }
