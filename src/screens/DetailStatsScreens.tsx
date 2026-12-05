@@ -1037,9 +1037,9 @@ export function AlbumDetailScreen({
               })}
             </div>
 
-            {/* MÚSICAS QUE FALTAM (3-track preview with bottom fade-out + Mostrar mais) */}
+            {/* MÚSICAS QUE FALTAM (Original compact pill design + 3-track preview, bottom fade-out & Mostrar mais) */}
             {cachedAlbumTracklist && (
-              <section className="space-y-2.5">
+              <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
                     MÚSICAS QUE FALTAM
@@ -1054,30 +1054,24 @@ export function AlbumDetailScreen({
                 {missingTracks.length > 0 ? (
                   <div className="space-y-2">
                     <div className="relative">
-                      <div className="space-y-1.5">
+                      <div className="flex flex-wrap gap-1.5">
                         {(showAllMissing ? missingTracks : missingTracks.slice(0, 3)).map((item) => (
-                          <div
+                          <span
                             key={`${item.trackNumber}-${item.title}`}
-                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#13131D] border border-white/[0.06] text-xs"
+                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[10px] leading-tight text-[#A2A4B8] max-w-full"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="font-mono text-[11px] text-[#6F7085] tabular-nums w-4 text-center shrink-0">
-                                {item.trackNumber}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="font-medium text-[#D8DAE8] truncate">{item.title}</p>
-                                <p className="text-[10.5px] text-[#7E7F96] truncate">
-                                  {item.artist}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
+                            <span className="uppercase font-medium text-[#D0D2E2] truncate">
+                              {item.title}
+                            </span>
+                            <span className="text-[#6F7085] mx-1 shrink-0">-</span>
+                            <span className="text-[#85879E] truncate">{item.artist}</span>
+                          </span>
                         ))}
                       </div>
                       {!showAllMissing && missingTracks.length > 3 && (
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0A0A0E] via-[#0A0A0E]/80 to-transparent rounded-b-xl"
+                          className="missing-tracks-fade pointer-events-none absolute inset-x-0 bottom-0 h-8"
                         />
                       )}
                     </div>
@@ -1086,7 +1080,7 @@ export function AlbumDetailScreen({
                       <button
                         type="button"
                         onClick={() => setShowAllMissing((v) => !v)}
-                        className="w-full py-2 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs font-medium text-[#A599FF] hover:text-white transition-colors"
+                        className="px-3.5 py-1.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.06] text-[11px] font-medium text-[#A599FF] hover:text-white transition-colors"
                       >
                         {showAllMissing
                           ? 'Mostrar menos'
@@ -1515,7 +1509,7 @@ export function ArtistDetailScreen({
         <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
           RANKING
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => (
             <button
               key={tab}
@@ -1524,13 +1518,13 @@ export function ArtistDetailScreen({
                 setRankingFilter(tab);
                 setShowAllRanking(false);
               }}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 rankingFilter === tab
-                  ? 'bg-[#7C6CF6] text-white'
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
                   : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
+              {tab === 'Tudo' ? 'Desde o início' : tab}
             </button>
           ))}
         </div>

@@ -11,6 +11,8 @@
  * so repeated lookups never block rendering or spam the network.
  */
 
+import { optimizeCoverBlobToDataUrl } from './metadataParser';
+
 export interface TrackEnrichmentRecord {
   cacheKey: string;
   year?: number;
@@ -18,6 +20,8 @@ export interface TrackEnrichmentRecord {
   bpm?: number;
   danceability?: number; // 0..100
   danceabilitySource: 'acousticbrainz' | 'genre-calibrated';
+  coverDataUrl?: string;
+  coverSource?: 'itunes' | 'coverartarchive';
   fetchedAtIso: string;
 }
 
@@ -28,6 +32,7 @@ const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 60; // 60 days
 
 let enrichmentDbPromise: Promise<IDBDatabase> | null = null;
 const memoryCache = new Map<string, TrackEnrichmentRecord>();
+const albumCoverCache = new Map<string, { dataUrl: string; source: 'itunes' | 'coverartarchive' }>();
 const inFlightMap = new Map<string, Promise<TrackEnrichmentRecord | null>>();
 
 export function normalizeEnrichmentKey(artist: string, title: string, album?: string): string {
@@ -200,19 +205,39 @@ interface ItunesResultItem {
   collectionName?: string;
   releaseDate?: string;
   primaryGenreName?: string;
+  artworkUrl100?: string;
+}
+
+async function fetchImageBlobAsDataUrl(url: string, timeoutMs = 6500): Promise<string | undefined> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return undefined;
+    const blob = await res.blob();
+    if (!blob.type.startsWith('image/') || blob.size < 400) return undefined;
+    const optimized = await optimizeCoverBlobToDataUrl(blob);
+    return optimized || undefined;
+  } catch {
+    return undefined;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 async function queryItunesTrackMeta(
   artist: string,
-  title: string
-): Promise<{ year?: number; genre?: string } | null> {
+  title: string,
+  album?: string
+): Promise<{ year?: number; genre?: string; artworkUrl?: string } | null> {
   const cleanArtist = cleanQueryText(artist);
   const cleanTitle = cleanQueryText(title);
-  if (!cleanTitle) return null;
+  const cleanAlbum = cleanQueryText(album || '');
+  if (!cleanTitle && !cleanAlbum) return null;
   const term =
     cleanArtist && cleanArtist.toLowerCase() !== 'artista desconhecido'
-      ? `${cleanArtist} ${cleanTitle}`
-      : cleanTitle;
+      ? `${cleanArtist} ${cleanTitle || cleanAlbum}`
+      : cleanTitle || cleanAlbum;
   const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=5`;
   const data = await fetchJsonWithTimeout<{ results?: ItunesResultItem[] }>(url, 5000);
   const items = data?.results ?? [];
@@ -237,7 +262,10 @@ async function queryItunesTrackMeta(
 
   const year = parseValidYear(best.releaseDate);
   const genre = best.primaryGenreName?.trim() || undefined;
-  return year || genre ? { year, genre } : null;
+  const artworkUrl = best.artworkUrl100
+    ? best.artworkUrl100.replace(/100x100bb/i, '600x600bb')
+    : undefined;
+  return year || genre || artworkUrl ? { year, genre, artworkUrl } : null;
 }
 
 interface MusicBrainzRecording {
@@ -245,7 +273,7 @@ interface MusicBrainzRecording {
   title?: string;
   'first-release-date'?: string;
   tags?: Array<{ name?: string; count?: number }>;
-  releases?: Array<{ date?: string }>;
+  releases?: Array<{ id?: string; date?: string }>;
 }
 
 interface AcousticBrainzHighLevel {
@@ -269,7 +297,13 @@ interface AcousticBrainzLowLevel {
 async function queryMusicBrainzAndAcousticBrainz(
   artist: string,
   title: string
-): Promise<{ year?: number; genre?: string; danceability?: number; bpm?: number } | null> {
+): Promise<{
+  year?: number;
+  genre?: string;
+  danceability?: number;
+  bpm?: number;
+  releaseId?: string;
+} | null> {
   const cleanTitle = cleanQueryText(title);
   const cleanArtist = cleanQueryText(artist);
   if (!cleanTitle) return null;
@@ -286,8 +320,10 @@ async function queryMusicBrainzAndAcousticBrainz(
 
   const primary = recs[0];
   let year = parseValidYear(primary['first-release-date']);
-  if (!year && primary.releases) {
+  let releaseId: string | undefined;
+  if (primary.releases) {
     for (const rel of primary.releases) {
+      if (!releaseId && rel.id) releaseId = rel.id;
       const y = parseValidYear(rel.date);
       if (y && (!year || y < year)) year = y;
     }
@@ -336,8 +372,8 @@ async function queryMusicBrainzAndAcousticBrainz(
     }
   }
 
-  return year || genre || danceability !== undefined || bpm !== undefined
-    ? { year, genre, danceability, bpm }
+  return year || genre || danceability !== undefined || bpm !== undefined || releaseId
+    ? { year, genre, danceability, bpm, releaseId }
     : null;
 }
 
@@ -348,6 +384,7 @@ export interface TrackEnrichmentInput {
   genre?: string;
   releaseYear?: number;
   durationSec?: number;
+  hasCover?: boolean;
 }
 
 export async function enrichTrackMetadataOfflineFirst(
@@ -355,13 +392,21 @@ export async function enrichTrackMetadataOfflineFirst(
   forceRefresh = false
 ): Promise<TrackEnrichmentRecord | null> {
   const cacheKey = normalizeEnrichmentKey(input.artist, input.title, input.album);
+  const albumCoverKey = normalizeEnrichmentKey(input.artist, '', input.album || input.title);
   if (!input.title.trim()) return null;
 
   if (!forceRefresh) {
     const cached = await readFromDb(cacheKey);
     if (cached) {
       const age = Date.now() - new Date(cached.fetchedAtIso).getTime();
-      if (age < CACHE_TTL_MS) {
+      const needsCoverFetch = input.hasCover === false && !cached.coverDataUrl;
+      if (age < CACHE_TTL_MS && !needsCoverFetch) {
+        if (cached.coverDataUrl && cached.coverSource) {
+          albumCoverCache.set(albumCoverKey, {
+            dataUrl: cached.coverDataUrl,
+            source: cached.coverSource,
+          });
+        }
         return cached;
       }
     }
@@ -378,18 +423,21 @@ export async function enrichTrackMetadataOfflineFirst(
         undefined,
         input.durationSec
       );
+      const cachedAlbumCover = albumCoverCache.get(albumCoverKey);
       return {
         cacheKey,
         year: input.releaseYear && input.releaseYear >= 1900 ? input.releaseYear : undefined,
         genre: input.genre || undefined,
         danceability: fallbackDance,
         danceabilitySource: 'genre-calibrated',
+        coverDataUrl: cachedAlbumCover?.dataUrl,
+        coverSource: cachedAlbumCover?.source,
         fetchedAtIso: new Date().toISOString(),
       };
     }
 
     const [itunesRes, mbRes] = await Promise.all([
-      queryItunesTrackMeta(input.artist, input.title),
+      queryItunesTrackMeta(input.artist, input.title, input.album),
       queryMusicBrainzAndAcousticBrainz(input.artist, input.title),
     ]);
 
@@ -419,6 +467,36 @@ export async function enrichTrackMetadataOfflineFirst(
           input.durationSec
         );
 
+    // Fetch missing cover art (iTunes HD Artwork -> Cover Art Archive fallback) & optimize for offline cache
+    let coverDataUrl: string | undefined;
+    let coverSource: 'itunes' | 'coverartarchive' | undefined;
+    if (input.hasCover === false) {
+      const cachedAlbumCover = albumCoverCache.get(albumCoverKey);
+      if (cachedAlbumCover) {
+        coverDataUrl = cachedAlbumCover.dataUrl;
+        coverSource = cachedAlbumCover.source;
+      } else {
+        if (itunesRes?.artworkUrl) {
+          const dataUrl = await fetchImageBlobAsDataUrl(itunesRes.artworkUrl, 6000);
+          if (dataUrl) {
+            coverDataUrl = dataUrl;
+            coverSource = 'itunes';
+          }
+        }
+        if (!coverDataUrl && mbRes?.releaseId) {
+          const caaUrl = `https://coverartarchive.org/release/${encodeURIComponent(mbRes.releaseId)}/front-500`;
+          const dataUrl = await fetchImageBlobAsDataUrl(caaUrl, 6500);
+          if (dataUrl) {
+            coverDataUrl = dataUrl;
+            coverSource = 'coverartarchive';
+          }
+        }
+        if (coverDataUrl && coverSource) {
+          albumCoverCache.set(albumCoverKey, { dataUrl: coverDataUrl, source: coverSource });
+        }
+      }
+    }
+
     const record: TrackEnrichmentRecord = {
       cacheKey,
       year: resolvedYear,
@@ -426,6 +504,8 @@ export async function enrichTrackMetadataOfflineFirst(
       bpm: mbRes?.bpm,
       danceability: resolvedDanceability,
       danceabilitySource: hasRealDanceability ? 'acousticbrainz' : 'genre-calibrated',
+      coverDataUrl,
+      coverSource,
       fetchedAtIso: new Date().toISOString(),
     };
 
@@ -442,26 +522,44 @@ export async function enrichTrackMetadataOfflineFirst(
 }
 
 /**
- * Background batch enricher with gentle throttling so UI stays at 60fps
- * and public APIs (MusicBrainz/iTunes) are never rate-limited.
+ * Background / manual batch enricher with gentle throttling so UI stays at 60fps
+ * and public APIs (MusicBrainz/Cover Art Archive/iTunes) are never rate-limited.
  */
 export async function enrichTracksBatch(
   tracks: Array<TrackEnrichmentInput & { id: string }>,
   onEnriched: (trackId: string, record: TrackEnrichmentRecord) => void,
-  maxPerBatch = 18
-): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  maxPerBatch = 18,
+  options?: {
+    forceRefresh?: boolean;
+    onProgress?: (done: number, total: number, updated: number) => void;
+  }
+): Promise<{ done: number; updated: number }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { done: 0, updated: 0 };
+  }
   const slice = tracks.slice(0, maxPerBatch);
+  const total = slice.length;
+  let done = 0;
+  let updated = 0;
+  options?.onProgress?.(0, total, 0);
+
   for (const item of slice) {
     try {
-      const rec = await enrichTrackMetadataOfflineFirst(item, false);
+      const rec = await enrichTrackMetadataOfflineFirst(item, Boolean(options?.forceRefresh));
       if (rec) {
         onEnriched(item.id, rec);
+        if (rec.coverDataUrl || rec.year || rec.genre) {
+          updated += 1;
+        }
       }
     } catch {
       // Ignore single-track enrichment errors silently
     }
-    // Polite spacing between MusicBrainz/iTunes requests (~380ms)
-    await new Promise<void>((r) => window.setTimeout(r, 380));
+    done += 1;
+    options?.onProgress?.(done, total, updated);
+    // Polite spacing between MusicBrainz/iTunes requests (~360ms)
+    await new Promise<void>((r) => window.setTimeout(r, 360));
   }
+
+  return { done, updated };
 }

@@ -38,10 +38,17 @@ export interface RecordedDayItem {
   count: number;
 }
 
+export type StreakTrend = 'up' | 'same' | 'down';
+
+export type StatsPeriodFilter = 'Hoje' | 'Ontem' | '7 dias' | '30 dias' | 'Desde o início';
+
 export interface FullListeningStats {
   totalPlays: number;
   totalListenedMinutes: number;
   streakDays: number;
+  streakTrend: StreakTrend;
+  todayPlaysCount: number;
+  previousDayPlaysCount: number;
   recordedDays: RecordedDayItem[];
   uniqueTracksPlayed: number;
   uniqueArtistsPlayed: number;
@@ -278,10 +285,82 @@ export function buildTimelineForEvents(
   );
 
   return {
-    Hoje: countByWeekday(todayEvents.length > 0 ? todayEvents : events),
+    Hoje: countByWeekday(todayEvents),
     Ontem: countByWeekday(yesterdayEvents),
     Tudo: countByWeekday(events),
   };
+}
+
+function computeStreakTrend(events: ListeningEvent[]): {
+  streakTrend: StreakTrend;
+  todayPlaysCount: number;
+  previousDayPlaysCount: number;
+} {
+  if (events.length === 0) {
+    return { streakTrend: 'same', todayPlaysCount: 0, previousDayPlaysCount: 0 };
+  }
+
+  const now = new Date();
+  const todayKey = toLocalDateKey(now);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yesterday);
+
+  const countsByDate = new Map<string, number>();
+  events.forEach((ev) => {
+    const k = toLocalDateKey(new Date(ev.playedAtIso));
+    countsByDate.set(k, (countsByDate.get(k) ?? 0) + 1);
+  });
+
+  const todayCount = countsByDate.get(todayKey) ?? 0;
+  const yesterdayCount = countsByDate.get(yesterdayKey) ?? 0;
+
+  let currentRef = todayCount;
+  let prevRef = yesterdayCount;
+
+  // If neither today nor yesterday has plays yet, compare the two most recent active days
+  if (todayCount === 0 && yesterdayCount === 0) {
+    const sortedKeys = Array.from(countsByDate.keys()).sort();
+    if (sortedKeys.length >= 2) {
+      currentRef = countsByDate.get(sortedKeys[sortedKeys.length - 1]) ?? 0;
+      prevRef = countsByDate.get(sortedKeys[sortedKeys.length - 2]) ?? 0;
+    } else if (sortedKeys.length === 1) {
+      currentRef = countsByDate.get(sortedKeys[0]) ?? 0;
+      prevRef = 0;
+    }
+  }
+
+  const streakTrend: StreakTrend =
+    currentRef > prevRef ? 'up' : currentRef < prevRef ? 'down' : 'same';
+  return {
+    streakTrend,
+    todayPlaysCount: currentRef,
+    previousDayPlaysCount: prevRef,
+  };
+}
+
+export function filterEventsByStatsPeriod(
+  events: ListeningEvent[],
+  period: StatsPeriodFilter
+): ListeningEvent[] {
+  if (period === 'Desde o início') return events;
+  const now = new Date();
+  const todayKey = toLocalDateKey(now);
+  if (period === 'Hoje') {
+    return events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === todayKey);
+  }
+  if (period === 'Ontem') {
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterday);
+    return events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === yesterdayKey);
+  }
+  const nowMs = now.getTime();
+  const windowMs = (period === '7 dias' ? 7 : 30) * 24 * 60 * 60 * 1000;
+  return events.filter((ev) => {
+    const ts = Date.parse(ev.playedAtIso);
+    return Number.isFinite(ts) && nowMs - ts >= 0 && nowMs - ts <= windowMs;
+  });
 }
 
 export function computeFullStats(
@@ -295,6 +374,7 @@ export function computeFullStats(
     events.reduce((sum, e) => sum + e.listenedSec, 0) / 60
   );
   const streakDays = computeStreakDays(events);
+  const { streakTrend, todayPlaysCount, previousDayPlaysCount } = computeStreakTrend(events);
   const recordedDays = buildRecordedDays(events);
 
   const playedTrackIds = new Set(events.map((e) => e.trackId));
@@ -670,6 +750,9 @@ export function computeFullStats(
     totalPlays,
     totalListenedMinutes,
     streakDays,
+    streakTrend,
+    todayPlaysCount,
+    previousDayPlaysCount,
     recordedDays,
     uniqueTracksPlayed,
     uniqueArtistsPlayed,
@@ -707,5 +790,47 @@ export function computeFullStats(
     impressionCards,
     impressionLeadText,
     impressionInsight,
+  };
+}
+
+/**
+ * Computes a complete FullListeningStats view scoped to any global StatsPeriodFilter
+ * ('Hoje', 'Ontem', '7 dias', '30 dias', or 'Desde o início') while preserving the
+ * real all-time streak & day comparison indicator.
+ */
+export function computePeriodStats(
+  tracks: Track[],
+  allEvents: ListeningEvent[],
+  diaryEntries: DiaryEntry[],
+  allTimeStats: FullListeningStats,
+  period: StatsPeriodFilter
+): { stats: FullListeningStats; scopedEvents: ListeningEvent[] } {
+  if (period === 'Desde o início') {
+    return { stats: allTimeStats, scopedEvents: allEvents };
+  }
+
+  const scopedEvents = filterEventsByStatsPeriod(allEvents, period);
+  const playsByTrack = new Map<string, number>();
+  scopedEvents.forEach((ev) => {
+    playsByTrack.set(ev.trackId, (playsByTrack.get(ev.trackId) ?? 0) + 1);
+  });
+
+  const scopedTracks: Track[] = tracks.map((t) => ({
+    ...t,
+    plays: playsByTrack.get(t.id) ?? 0,
+  }));
+
+  const computed = computeFullStats(scopedTracks, scopedEvents, diaryEntries);
+  return {
+    scopedEvents,
+    stats: {
+      ...computed,
+      streakDays: allTimeStats.streakDays,
+      streakTrend: allTimeStats.streakTrend,
+      todayPlaysCount: allTimeStats.todayPlaysCount,
+      previousDayPlaysCount: allTimeStats.previousDayPlaysCount,
+      recordedDays: allTimeStats.recordedDays,
+      timelineByFilter: allTimeStats.timelineByFilter,
+    },
   };
 }

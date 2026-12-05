@@ -906,10 +906,19 @@ interface SettingsScreenProps {
   songCount: number;
   playsCount: number;
   diaryCount: number;
+  incompleteMetaCount: number;
+  metadataScanStatus: {
+    running: boolean;
+    done: number;
+    total: number;
+    updated: number;
+    finishedMessage?: string;
+  };
   onBack: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
+  onEnrichMissingMetadata: () => void;
   onExportStatsBackup: () => string;
   onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
@@ -921,10 +930,13 @@ export function SettingsScreen({
   songCount,
   playsCount,
   diaryCount,
+  incompleteMetaCount,
+  metadataScanStatus,
   onBack,
   onUpdateSettings,
   onTriggerImportFiles,
   onTriggerImportFolder,
+  onEnrichMissingMetadata,
   onExportStatsBackup,
   onImportStatsBackup,
   onClearStats,
@@ -1160,6 +1172,42 @@ export function SettingsScreen({
                     : scanDone
                       ? 'Biblioteca verificada'
                       : 'Atualizar Biblioteca'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            disabled={metadataScanStatus.running}
+            onClick={onEnrichMissingMetadata}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors disabled:opacity-75"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                {metadataScanStatus.running ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  {metadataScanStatus.running
+                    ? `Buscando capas e metadados (${metadataScanStatus.done}/${metadataScanStatus.total})...`
+                    : 'Buscar capas e metadados online'}
+                </p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  {metadataScanStatus.running
+                    ? `${metadataScanStatus.updated} atualizadas · salvando em cache offline`
+                    : metadataScanStatus.finishedMessage
+                      ? metadataScanStatus.finishedMessage
+                      : incompleteMetaCount > 0
+                        ? `${incompleteMetaCount} ${
+                            incompleteMetaCount === 1 ? 'faixa' : 'faixas'
+                          } sem capa, ano ou gênero completo (MusicBrainz / Cover Art)`
+                        : 'Todas as faixas com capa e metadados preenchidos'}
                 </p>
               </div>
             </div>
