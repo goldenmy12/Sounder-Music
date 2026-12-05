@@ -220,6 +220,9 @@ export function deriveAlbumsAndArtists(tracks: Track[]): {
       existingAlb.totalPlays += t.plays;
       existingAlb.totalDurationSec += t.durationSec;
       if (!existingAlb.coverUrl && t.coverUrl) existingAlb.coverUrl = t.coverUrl;
+      if ((!existingAlb.year || existingAlb.year < 1900) && t.releaseYear >= 1900) {
+        existingAlb.year = t.releaseYear;
+      }
     }
 
     const existingArt = artistMap.get(t.artistId);
@@ -554,10 +557,10 @@ export function computeFullStats(
 
   // 1. Radar Musical Insight
   let radarInsight =
-    'Importe suas faixas e dê o primeiro play — seu radar ganha forma a cada música escutada.';
+    'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil ganha forma a cada música escutada.';
   if (totalPlays > 0) {
     if (repeatScore >= 72 && discoveryScore < 45) {
-      radarInsight = `Você volta às mesmas faixas como quem relê um capítulo favorito${
+      radarInsight = `Retorno afetivo: você volta às mesmas faixas como quem relê um capítulo favorito${
         obsessedTrack ? ` — "${obsessedTrack.title}" já virou ponto de retorno seguro.` : '.'
       }`;
     } else if (discoveryScore >= 75 && uniqueArtistsPlayed >= 3) {
@@ -565,7 +568,7 @@ export function computeFullStats(
         'Curiosidade à flor da pele: você quase não repete faixas e está sempre abrindo novos caminhos sonoros.';
     } else if (repeatScore >= 50 && discoveryScore >= 50) {
       radarInsight =
-        'Exploras bastante, mas manténs uma identidade clara — equilíbrio raro entre novidade e apego.';
+        'Equilíbrio raro: você explora bastante, mas mantém uma identidade clara entre novidade e apego.';
     } else if (energyScore >= 72) {
       radarInsight =
         'Seu radar pulsa alto: batidas intensas e clima acelerado dominam o centro da sua rotação.';
@@ -577,7 +580,7 @@ export function computeFullStats(
 
   // 2. Coeficiente Musical Insight
   let coefficientInsight =
-    'Os três anéis medem quanto da sua biblioteca já ganhou vida entre faixas, álbuns e artistas.';
+    'Catálogo em repouso: os três anéis medem quanto da sua biblioteca já ganhou vida entre faixas, álbuns e artistas.';
   if (totalPlays > 0) {
     if (coefficientScore >= 80) {
       coefficientInsight = `Imersão quase total: você já percorreu ${uniqueTracksPlayed} de ${tracks.length} faixas — quase nada fica encostado na estante.`;
@@ -587,19 +590,19 @@ export function computeFullStats(
       } já passaram pelos seus fones, mas ainda há lados B esperando descoberta.`;
     } else if (uniqueAlbumsPlayed <= 2 && totalPlays >= 4) {
       coefficientInsight =
-        'Você mergulha fundo em poucos discos de cada vez — sinal de quem saboreia um álbum inteiro antes de virar a página.';
+        'Mergulho profundo: você se dedica a poucos discos de cada vez — sinal de quem saboreia um álbum inteiro antes de virar a página.';
     } else {
-      coefficientInsight = `Com ${uniqueTracksPlayed} ${
+      coefficientInsight = `Aquecimento sonoro: com ${uniqueTracksPlayed} ${
         uniqueTracksPlayed === 1 ? 'faixa' : 'faixas'
       } e ${uniqueAlbumsPlayed} ${
         uniqueAlbumsPlayed === 1 ? 'álbum' : 'álbuns'
-      } ativos, sua biblioteca está em plena fase de aquecimento.`;
+      } ativos, sua biblioteca está ganhando ritmo.`;
     }
   }
 
   // 3. Horário de Pico Insight
   let peakHourInsight =
-    'Assim que você ouvir algumas músicas, o relógio polar revela em que horas do dia sua trilha ganha força.';
+    'Relógio polar pronto: assim que você ouvir algumas músicas, ele revela em que horas do dia sua trilha ganha força.';
   if (peakHour !== null) {
     const hFmt = `${String(peakHour).padStart(2, '0')}h`;
     if (peakHour >= 0 && peakHour <= 5) {
@@ -607,7 +610,7 @@ export function computeFullStats(
     } else if (peakHour >= 6 && peakHour <= 11) {
       peakHourInsight = `Café e fones de ouvido: às ${hFmt} você já está calibrando o humor do dia com música.`;
     } else if (peakHour >= 12 && peakHour <= 17) {
-      peakHourInsight = `Ritmo de tarde produtiva — seu ápice às ${hFmt} transforma a metade do dia no seu palco principal.`;
+      peakHourInsight = `Ritmo de tarde produtiva: seu ápice às ${hFmt} transforma a metade do dia no seu palco principal.`;
     } else {
       peakHourInsight = `Ritual noturno confirmado: às ${hFmt} o volume sobe e sua escuta atinge o ponto mais intenso do dia.`;
     }
@@ -615,7 +618,7 @@ export function computeFullStats(
 
   // 4. Música por Década Insight
   let decadeInsight =
-    'O ano das suas faixas importadas organiza sua viagem musical década por década.';
+    'Linha do tempo musical: o ano das suas faixas importadas organiza sua viagem sonora década por década.';
   if (topDecade) {
     if (activeDecadesCount >= 3) {
       decadeInsight = `Viajante do tempo: sua estante atravessa ${activeDecadesCount} décadas, com coração batendo mais forte nos ${topDecade.label}.`;
@@ -623,12 +626,12 @@ export function computeFullStats(
       decadeInsight = `Alma vintage: os ${topDecade.label} ditam a textura orgânica da sua biblioteca atual.`;
     } else if (topDecade.decadeKey === '80s') {
       decadeInsight =
-        'Sintetizadores, guitarras com reverb e memória afetiva — os Anos 80 comandam sua rotação.';
+        'Memória afetiva dos Anos 80: sintetizadores e guitarras com reverb comandam a sua rotação.';
     } else if (topDecade.decadeKey === '90s') {
       decadeInsight =
-        'Os Anos 90 moram de aluguel grátis nos seus fones — nostalgia crua em alta definição.';
+        'Nostalgia crua dos Anos 90: esta década mora de aluguel grátis nos seus fones em alta definição.';
     } else if (topDecade.decadeKey === '2000s' || topDecade.decadeKey === '2010s') {
-      decadeInsight = `Os ${topDecade.label} formam a espinha dorsal do seu repertório, misturando clássico recente e identidade própria.`;
+      decadeInsight = `Clássicos recentes: os ${topDecade.label} formam a espinha dorsal do seu repertório com identidade própria.`;
     } else {
       decadeInsight =
         'Sintonizado no agora: os Anos 2020 lideram suas reproduções com lançamentos frescos e produção contemporânea.';
@@ -639,7 +642,7 @@ export function computeFullStats(
   let impressionLeadText =
     'Ouça algumas faixas para revelar sua assinatura comportamental no radar.';
   let impressionInsight =
-    'A Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
+    'Assinatura comportamental: a Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
 
   if (totalPlays > 0) {
     if (
@@ -648,18 +651,18 @@ export function computeFullStats(
     ) {
       impressionLeadText = 'Consistência firme com foco quase cirúrgico.';
       impressionInsight =
-        'Consistência firme com foco quase cirúrgico: quando uma música conquista espaço na sua semana, ela vira ritual diário.';
+        'Consistência firme com foco cirúrgico: quando uma música conquista espaço na sua semana, ela vira ritual diário.';
     } else if (impressionCards.descoberta.label === 'Alta') {
       impressionLeadText = 'Exploração aberta com sede constante por novas faixas.';
       impressionInsight =
-        'Exploração aberta e sede por novidade — alta taxa de descoberta sem medo de mudar de clima no meio da sessão.';
+        'Exploração aberta e sede por novidade: alta taxa de descoberta sem medo de mudar de clima no meio da sessão.';
     } else if (impressionCards.repeticao.label === 'Alta') {
       impressionLeadText = 'Apego sincero às faixas que definem o seu momento.';
       impressionInsight =
         'Apego sincero às faixas do momento: o botão de repetir trabalha dobrado para extrair cada detalhe de poucas músicas.';
     } else {
       impressionLeadText = 'Exploras bastante, mas manténs uma identidade clara.';
-      impressionInsight = `Exploras bastante, mas manténs uma identidade clara — consistência ${impressionCards.consistencia.label.toLowerCase()} e descoberta ${impressionCards.descoberta.label.toLowerCase()} em equilíbrio natural.`;
+      impressionInsight = `Identidade em equilíbrio: consistência ${impressionCards.consistencia.label.toLowerCase()} e descoberta ${impressionCards.descoberta.label.toLowerCase()} caminhando juntas na sua escuta.`;
     }
   }
 

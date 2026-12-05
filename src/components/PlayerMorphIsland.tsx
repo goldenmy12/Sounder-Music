@@ -8,6 +8,7 @@ import {
   Equal,
   FileText,
   Heart,
+  ImagePlus,
   ListPlus,
   Minus,
   Music2,
@@ -17,17 +18,21 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import {
+  formatSleepTimerBadge,
+  setSleepTimerState,
+  useSleepTimerState,
+  type SleepTimerState,
+} from '../audio/sleepTimerStore';
 import { formatDuration } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
 import type { AppScreen, Track } from '../types/music';
 import { CoverArt } from './CoverArt';
 
-export type PlayerIslandMode = null | 'queue' | 'timer' | 'track-info';
+export { formatSleepTimerBadge, type SleepTimerState };
 
-export type SleepTimerState =
-  | { mode: 'off' }
-  | { mode: 'minutes'; minutes: number; remainingSec: number }
-  | { mode: 'end-of-track' }
-  | { mode: 'tracks'; remainingTracks: number };
+export type PlayerIslandMode = null | 'queue' | 'timer' | 'track-info';
 
 const TIMER_MINUTE_STEPS = [5, 10, 15, 20, 30, 45, 60, 90, 120] as const;
 
@@ -37,14 +42,20 @@ interface PlayerMorphIslandProps {
   queue: Track[];
   isPlaying: boolean;
   inPlaylist: boolean;
-  sleepTimer: SleepTimerState;
-  onSetSleepTimer: (next: SleepTimerState) => void;
   onSelectTrack: (track: Track) => void;
   onToggleLike: (trackId: string) => void;
   onTogglePlaylist: (trackId: string) => void;
   onUpdateTrackMeta: (
     trackId: string,
-    patch: { title: string; artist: string; album: string; genre: string; releaseYear: number }
+    patch: {
+      title: string;
+      artist: string;
+      album: string;
+      genre: string;
+      releaseYear: number;
+      coverUrl?: string;
+      applyCoverToAlbum?: boolean;
+    }
   ) => void;
   onDeleteTrack: (trackId: string) => void;
   onNavigate: (screen: AppScreen) => void;
@@ -62,57 +73,22 @@ function formatCountdown(totalSec: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function formatSleepTimerBadge(timer: SleepTimerState): string | null {
-  if (timer.mode === 'off') return null;
-  if (timer.mode === 'end-of-track') return 'Fim';
-  if (timer.mode === 'tracks') return `${timer.remainingTracks}x`;
-  const mins = Math.max(1, Math.ceil(timer.remainingSec / 60));
-  return `${mins}m`;
-}
-
-export function PlayerMorphIsland({
-  mode,
-  track,
-  queue,
+function TimerIslandPanel({
   isPlaying,
-  inPlaylist,
-  sleepTimer,
-  onSetSleepTimer,
-  onSelectTrack,
-  onToggleLike,
-  onTogglePlaylist,
-  onUpdateTrackMeta,
-  onDeleteTrack,
-  onNavigate,
   onClose,
-}: PlayerMorphIslandProps) {
-  const [tagViewOpen, setTagViewOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+}: {
+  isPlaying: boolean;
+  onClose: () => void;
+}) {
+  const sleepTimer = useSleepTimerState();
   const [showTracksStepper, setShowTracksStepper] = useState(sleepTimer.mode === 'tracks');
   const [trackCountDraft, setTrackCountDraft] = useState(
     sleepTimer.mode === 'tracks' ? sleepTimer.remainingTracks : 3
   );
 
-  // Editable tag draft state for "Detalhes"
-  const [tagTitle, setTagTitle] = useState(track.title);
-  const [tagArtist, setTagArtist] = useState(track.artist);
-  const [tagAlbum, setTagAlbum] = useState(track.album);
-  const [tagGenre, setTagGenre] = useState(track.genre);
-  const [tagYear, setTagYear] = useState(String(track.releaseYear));
-
   // Scrubbable vertical-tick dial ref
   const dialRef = useRef<HTMLDivElement | null>(null);
   const isScrubbingDialRef = useRef(false);
-
-  useEffect(() => {
-    setTagViewOpen(false);
-    setConfirmDelete(false);
-    setTagTitle(track.title);
-    setTagArtist(track.artist);
-    setTagAlbum(track.album);
-    setTagGenre(track.genre);
-    setTagYear(String(track.releaseYear));
-  }, [track.id, track.title, track.artist, track.album, track.genre, track.releaseYear, mode]);
 
   useEffect(() => {
     if (sleepTimer.mode === 'tracks') {
@@ -130,7 +106,7 @@ export function PlayerMorphIsland({
 
   const selectDialMinutes = (minutes: number) => {
     setShowTracksStepper(false);
-    onSetSleepTimer({
+    setSleepTimerState({
       mode: 'minutes',
       minutes,
       remainingSec: minutes * 60,
@@ -149,8 +125,302 @@ export function PlayerMorphIsland({
     selectDialMinutes(TIMER_MINUTE_STEPS[idx]);
   };
 
+  const headlineText =
+    sleepTimer.mode === 'minutes'
+      ? isPlaying
+        ? formatCountdown(sleepTimer.remainingSec)
+        : `${sleepTimer.minutes} min`
+      : sleepTimer.mode === 'end-of-track'
+        ? 'Fim da música'
+        : sleepTimer.mode === 'tracks'
+          ? `${sleepTimer.remainingTracks} ${sleepTimer.remainingTracks === 1 ? 'faixa' : 'faixas'}`
+          : 'Desativado';
+
+  const activeDialMinutes =
+    sleepTimer.mode === 'minutes' ? sleepTimer.minutes : TIMER_MINUTE_STEPS[0];
+
+  return (
+    <div className="px-5 pt-4 pb-2">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[18px] font-bold tracking-tight text-white">Temporizador</h3>
+
+        <div className="flex items-center gap-2">
+          {sleepTimer.mode !== 'off' && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={() => {
+                setShowTracksStepper(false);
+                setSleepTimerState({ mode: 'off' });
+              }}
+              className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white/85"
+            >
+              Desativar
+            </motion.button>
+          )}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.86 }}
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
+            aria-label="Recolher temporizador"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </motion.button>
+        </div>
+      </div>
+
+      {/* Center Readout */}
+      <div className="mt-3 text-center">
+        <p className="text-[24px] font-semibold tracking-tight text-white tabular-nums">
+          {headlineText}
+        </p>
+        {sleepTimer.mode === 'minutes' && (
+          <p className="text-[11px] text-white/50 mt-0.5">
+            Pausa automática após {sleepTimer.minutes} min
+          </p>
+        )}
+      </div>
+
+      {/* Interactive Vertical-Tick Horizontal Ruler Dial */}
+      <div className="mt-4 mb-4">
+        <div
+          ref={dialRef}
+          onPointerDown={(e) => {
+            isScrubbingDialRef.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pickDialFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!isScrubbingDialRef.current) return;
+            pickDialFromClientX(e.clientX);
+          }}
+          onPointerUp={() => {
+            isScrubbingDialRef.current = false;
+          }}
+          onPointerCancel={() => {
+            isScrubbingDialRef.current = false;
+          }}
+          className="relative flex items-end justify-between px-2 pt-2 pb-1 select-none touch-none cursor-ew-resize"
+          role="slider"
+          aria-label="Minutos do temporizador"
+          aria-valuemin={5}
+          aria-valuemax={120}
+          aria-valuenow={activeDialMinutes}
+        >
+          {TIMER_MINUTE_STEPS.map((minutes, idx) => {
+            const isSelected = sleepTimer.mode === 'minutes' && sleepTimer.minutes === minutes;
+            const isPassed = sleepTimer.mode === 'minutes' && idx <= activeMinuteStepIndex;
+            return (
+              <button
+                key={minutes}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  selectDialMinutes(minutes);
+                }}
+                className="flex flex-col items-center gap-1.5 py-1 px-1.5 group focus:outline-none"
+                aria-label={`${minutes} minutos`}
+              >
+                <motion.span
+                  animate={{
+                    scaleY: isSelected ? 1 : 0.81,
+                    opacity: isSelected ? 1 : isPassed ? 0.85 : 0.48,
+                  }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+                  className={`timer-tick-bar block w-[3.5px] h-[42px] origin-bottom will-change-transform rounded-full transition-colors ${
+                    isSelected
+                      ? 'timer-tick-active bg-white shadow-[0_0_12px_rgba(255,255,255,0.45)]'
+                      : 'bg-white/75 group-hover:bg-white'
+                  }`}
+                />
+                <span
+                  className={`font-mono text-[10px] tabular-nums transition-opacity ${
+                    isSelected
+                      ? 'text-white font-semibold opacity-100'
+                      : idx === 0 || idx === TIMER_MINUTE_STEPS.length - 1
+                        ? 'text-white/45 opacity-80'
+                        : 'text-white/45 opacity-0 group-hover:opacity-80'
+                  }`}
+                >
+                  {minutes}m
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Inline Track Count Stepper when "Definir faixas" is open */}
+      {showTracksStepper && (
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-3 px-3.5 py-2.5 rounded-2xl bg-white/[0.08] border border-white/[0.08] flex items-center justify-between"
+        >
+          <span className="text-xs font-medium text-white/80">Parar após</span>
+          <div className="flex items-center gap-3">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.86 }}
+              onClick={() => {
+                const next = Math.max(1, trackCountDraft - 1);
+                setTrackCountDraft(next);
+                setSleepTimerState({ mode: 'tracks', remainingTracks: next });
+              }}
+              className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
+              aria-label="Menos faixas"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </motion.button>
+            <span className="font-mono text-sm font-semibold text-white min-w-[64px] text-center tabular-nums">
+              {trackCountDraft} {trackCountDraft === 1 ? 'faixa' : 'faixas'}
+            </span>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.86 }}
+              onClick={() => {
+                const next = Math.min(20, trackCountDraft + 1);
+                setTrackCountDraft(next);
+                setSleepTimerState({ mode: 'tracks', remainingTracks: next });
+              }}
+              className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
+              aria-label="Mais faixas"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </motion.button>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Two Frosted Pill Buttons matching right phone mockup */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.95 }}
+          onClick={() => {
+            setShowTracksStepper(false);
+            setSleepTimerState(
+              sleepTimer.mode === 'end-of-track'
+                ? { mode: 'off' }
+                : { mode: 'end-of-track' }
+            );
+          }}
+          className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
+            sleepTimer.mode === 'end-of-track'
+              ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+              : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
+          }`}
+        >
+          Fim da música
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.95 }}
+          onClick={() => {
+            const willShow = !showTracksStepper || sleepTimer.mode !== 'tracks';
+            setShowTracksStepper(willShow);
+            if (willShow) {
+              setSleepTimerState({ mode: 'tracks', remainingTracks: trackCountDraft });
+            }
+          }}
+          className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
+            sleepTimer.mode === 'tracks'
+              ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+              : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
+          }`}
+        >
+          Definir faixas
+        </motion.button>
+      </div>
+
+      <div className="mt-3.5 mx-0 h-px bg-white/[0.08]" />
+    </div>
+  );
+}
+
+export function PlayerMorphIsland({
+  mode,
+  track,
+  queue,
+  isPlaying,
+  inPlaylist,
+  onSelectTrack,
+  onToggleLike,
+  onTogglePlaylist,
+  onUpdateTrackMeta,
+  onDeleteTrack,
+  onNavigate,
+  onClose,
+}: PlayerMorphIslandProps) {
+  const [tagViewOpen, setTagViewOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Editable tag draft state for "Detalhes"
+  const [tagTitle, setTagTitle] = useState(track.title);
+  const [tagArtist, setTagArtist] = useState(track.artist);
+  const [tagAlbum, setTagAlbum] = useState(track.album);
+  const [tagGenre, setTagGenre] = useState(track.genre);
+  const [tagYear, setTagYear] = useState(
+    track.releaseYear >= 1900 ? String(track.releaseYear) : ''
+  );
+  const [tagCoverUrl, setTagCoverUrl] = useState(track.coverUrl);
+  const [applyCoverToAlbum, setApplyCoverToAlbum] = useState(true);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  useBackHandler(tagViewOpen, () => setTagViewOpen(false));
+
+  const [queueExpanded, setQueueExpanded] = useState(false);
+  const [queueWindow, setQueueWindow] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: 80,
+  });
+
+  useEffect(() => {
+    setTagViewOpen(false);
+    setConfirmDelete(false);
+    setQueueExpanded(false);
+    setTagTitle(track.title);
+    setTagArtist(track.artist);
+    setTagAlbum(track.album);
+    setTagGenre(track.genre);
+    setTagYear(track.releaseYear >= 1900 ? String(track.releaseYear) : '');
+    setTagCoverUrl(track.coverUrl);
+    setApplyCoverToAlbum(true);
+  }, [
+    track.id,
+    track.title,
+    track.artist,
+    track.album,
+    track.genre,
+    track.releaseYear,
+    track.coverUrl,
+    mode,
+  ]);
+
+  useEffect(() => {
+    if (mode !== 'queue') return;
+    const idx = Math.max(
+      0,
+      queue.findIndex((item) => item.id === track.id)
+    );
+    const start = Math.max(0, idx - 15);
+    const end = Math.min(queue.length, Math.max(start + 80, idx + 65));
+    setQueueWindow({ start, end });
+  }, [mode, track.id, queue.length]);
+
+  const handleCoverPick = async (file: File) => {
+    const optimized = await optimizeCoverBlobToDataUrl(file);
+    if (optimized) {
+      setTagCoverUrl(optimized);
+    }
+  };
+
   const handleSaveInlineTags = () => {
     const parsedYear = Number(tagYear);
+    const coverChanged = tagCoverUrl !== track.coverUrl;
     onUpdateTrackMeta(track.id, {
       title: tagTitle.trim() || track.title,
       artist: tagArtist.trim() || 'Artista desconhecido',
@@ -160,6 +430,8 @@ export function PlayerMorphIsland({
         Number.isFinite(parsedYear) && parsedYear >= 1950 && parsedYear <= 2030
           ? parsedYear
           : track.releaseYear,
+      coverUrl: coverChanged ? tagCoverUrl : undefined,
+      applyCoverToAlbum: coverChanged && applyCoverToAlbum,
     });
     setTagViewOpen(false);
   };
@@ -167,13 +439,71 @@ export function PlayerMorphIsland({
   const activeQualityTag = (track.qualityLine || 'AUDIO').split('·')[0].trim();
 
   // ---------------------------------------------------------------------------
-  // MODE 1: FILA (Queue) — Frosted translucent panel matching mockup left phone
+  // MODE 1: FILA (Queue) — 3-track "A seguir" preview with bottom fade + expand
   // ---------------------------------------------------------------------------
   if (mode === 'queue') {
     const activeIdx = Math.max(
       0,
       queue.findIndex((item) => item.id === track.id)
     );
+    const upNextAll = queue.slice(activeIdx + 1);
+    const hasMoreUpNext = upNextAll.length > 3;
+    const previewUpNext = queueExpanded ? upNextAll : upNextAll.slice(0, 3);
+
+    const safeStart = Math.min(queueWindow.start, Math.max(0, queue.length - 1));
+    const safeEnd = Math.min(queue.length, Math.max(queueWindow.end, safeStart + 1));
+    const expandedQueueSlice = queue.slice(safeStart, safeEnd);
+
+    const renderQueueRow = (item: Track, isCurrent: boolean) => {
+      const itemFormat = (item.qualityLine || '').split('·')[0].trim();
+      return (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => onSelectTrack(item)}
+          className={`queue-row-opt w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors active:scale-[0.985] ${
+            isCurrent
+              ? 'player-morph-row-active bg-white/[0.14] border border-white/[0.12]'
+              : 'hover:bg-white/[0.07] border border-transparent'
+          }`}
+        >
+          <CoverArt
+            src={item.coverUrl}
+            alt={item.title}
+            accentColor={item.accentColor}
+            sizeClass="w-10 h-10"
+            roundedClass="rounded-[10px]"
+            isPlaying={isCurrent && isPlaying}
+            showEqualizer={isCurrent && isPlaying}
+          />
+
+          <div className="min-w-0 flex-1">
+            <p
+              className={`text-[13.5px] font-semibold leading-tight truncate ${
+                isCurrent ? 'text-white' : 'text-white/90'
+              }`}
+            >
+              {item.title}
+            </p>
+            <p className="text-[11.5px] text-white/55 truncate mt-0.5">{item.artist}</p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="text-right leading-tight">
+              {itemFormat && (
+                <p className="font-mono text-[9px] uppercase tracking-wider text-white/40">
+                  {itemFormat}
+                </p>
+              )}
+              <p className="font-mono text-[11px] text-white/65 tabular-nums">
+                {formatDuration(item.durationSec)}
+              </p>
+            </div>
+            <Equal className="w-3.5 h-3.5 text-white/35 shrink-0" />
+          </div>
+        </button>
+      );
+    };
 
     return (
       <div className="px-4 pt-4 pb-2 flex flex-col max-h-[58vh]">
@@ -197,61 +527,85 @@ export function PlayerMorphIsland({
           </motion.button>
         </div>
 
-        {/* Scrollable Queue Tracks */}
+        {/* Scrollable Queue: Compact 3-track "A seguir" preview with bottom fade OR full expanded queue */}
         <div className="overflow-y-auto no-scrollbar space-y-1.5 pr-0.5 pb-1">
-          {queue.map((item) => {
-            const isCurrent = item.id === track.id;
-            const itemFormat = (item.qualityLine || '').split('·')[0].trim();
+          {!queueExpanded ? (
+            <>
+              {queue[activeIdx] && renderQueueRow(queue[activeIdx], true)}
 
-            return (
-              <motion.button
-                key={item.id}
-                type="button"
-                whileTap={{ scale: 0.985 }}
-                onClick={() => onSelectTrack(item)}
-                className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-left transition-colors ${
-                  isCurrent
-                    ? 'player-morph-row-active bg-white/[0.14] border border-white/[0.12]'
-                    : 'hover:bg-white/[0.07] border border-transparent'
-                }`}
-              >
-                <CoverArt
-                  src={item.coverUrl}
-                  alt={item.title}
-                  accentColor={item.accentColor}
-                  sizeClass="w-10 h-10"
-                  roundedClass="rounded-[10px]"
-                  isPlaying={isCurrent && isPlaying}
-                  showEqualizer={isCurrent && isPlaying}
-                />
-
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`text-[13.5px] font-semibold leading-tight truncate ${
-                      isCurrent ? 'text-white' : 'text-white/90'
-                    }`}
-                  >
-                    {item.title}
+              {previewUpNext.length > 0 && (
+                <div className="pt-1.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45 px-2 pb-1.5">
+                    A seguir ({upNextAll.length})
                   </p>
-                  <p className="text-[11.5px] text-white/55 truncate mt-0.5">{item.artist}</p>
-                </div>
-
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="text-right leading-tight">
-                    {itemFormat && (
-                      <p className="font-mono text-[9px] uppercase tracking-wider text-white/40">
-                        {itemFormat}
-                      </p>
+                  <div className="relative">
+                    <div className="space-y-1">
+                      {previewUpNext.map((item) => renderQueueRow(item, false))}
+                    </div>
+                    {hasMoreUpNext && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#11121B] via-[#11121B]/75 to-transparent rounded-b-2xl"
+                      />
                     )}
-                    <p className="font-mono text-[11px] text-white/65 tabular-nums">
-                      {formatDuration(item.durationSec)}
-                    </p>
                   </div>
-                  <Equal className="w-3.5 h-3.5 text-white/35 shrink-0" />
                 </div>
-              </motion.button>
-            );
-          })}
+              )}
+
+              {(hasMoreUpNext || activeIdx > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setQueueExpanded(true)}
+                  className="w-full py-2 mt-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#C6BCFF] hover:text-white transition-colors"
+                >
+                  Mostrar mais
+                  {upNextAll.length > 3 ? ` (+${upNextAll.length - 3} na fila)` : ''}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {safeStart > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQueueWindow((prev) => ({
+                      start: Math.max(0, prev.start - 60),
+                      end: prev.end,
+                    }))
+                  }
+                  className="w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-[11px] font-medium text-white/75 transition-colors"
+                >
+                  Carregar {Math.min(60, safeStart)} faixas anteriores
+                </button>
+              )}
+
+              {expandedQueueSlice.map((item) => renderQueueRow(item, item.id === track.id))}
+
+              {safeEnd < queue.length && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQueueWindow((prev) => ({
+                      start: prev.start,
+                      end: Math.min(queue.length, prev.end + 80),
+                    }))
+                  }
+                  className="w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] text-[11px] font-medium text-white/75 transition-colors"
+                >
+                  Carregar mais ({queue.length - safeEnd} restantes)
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setQueueExpanded(false)}
+                className="w-full py-2 mt-1 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-white/75 hover:text-white transition-colors"
+              >
+                Mostrar menos
+              </button>
+            </>
+          )}
         </div>
 
         <div className="mt-2 mx-1 h-px bg-white/[0.08] shrink-0" />
@@ -260,229 +614,10 @@ export function PlayerMorphIsland({
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 2: TEMPORIZADOR (Sleep Timer) — Compact frosted card matching right phone
+  // MODE 2: TEMPORIZADOR (Sleep Timer) — Isolated subscriber to sleepTimerStore
   // ---------------------------------------------------------------------------
   if (mode === 'timer') {
-    const headlineText =
-      sleepTimer.mode === 'minutes'
-        ? isPlaying
-          ? formatCountdown(sleepTimer.remainingSec)
-          : `${sleepTimer.minutes} min`
-        : sleepTimer.mode === 'end-of-track'
-          ? 'Fim da música'
-          : sleepTimer.mode === 'tracks'
-            ? `${sleepTimer.remainingTracks} ${sleepTimer.remainingTracks === 1 ? 'faixa' : 'faixas'}`
-            : 'Desativado';
-
-    const activeDialMinutes =
-      sleepTimer.mode === 'minutes' ? sleepTimer.minutes : TIMER_MINUTE_STEPS[0];
-
-    return (
-      <div className="px-5 pt-4 pb-2">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[18px] font-bold tracking-tight text-white">Temporizador</h3>
-
-          <div className="flex items-center gap-2">
-            {sleepTimer.mode !== 'off' && (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={() => {
-                  setShowTracksStepper(false);
-                  onSetSleepTimer({ mode: 'off' });
-                }}
-                className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white/85"
-              >
-                Desativar
-              </motion.button>
-            )}
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.86 }}
-              onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
-              aria-label="Recolher temporizador"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </motion.button>
-          </div>
-        </div>
-
-        {/* Center Readout */}
-        <div className="mt-3 text-center">
-          <motion.p
-            key={headlineText}
-            initial={{ opacity: 0.65, y: 3 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16 }}
-            className="text-[24px] font-semibold tracking-tight text-white tabular-nums"
-          >
-            {headlineText}
-          </motion.p>
-          {sleepTimer.mode === 'minutes' && (
-            <p className="text-[11px] text-white/50 mt-0.5">
-              Pausa automática após {sleepTimer.minutes} min
-            </p>
-          )}
-        </div>
-
-        {/* Interactive Vertical-Tick Horizontal Ruler Dial */}
-        <div className="mt-4 mb-4">
-          <div
-            ref={dialRef}
-            onPointerDown={(e) => {
-              isScrubbingDialRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              pickDialFromClientX(e.clientX);
-            }}
-            onPointerMove={(e) => {
-              if (!isScrubbingDialRef.current) return;
-              pickDialFromClientX(e.clientX);
-            }}
-            onPointerUp={() => {
-              isScrubbingDialRef.current = false;
-            }}
-            onPointerCancel={() => {
-              isScrubbingDialRef.current = false;
-            }}
-            className="relative flex items-end justify-between px-2 pt-2 pb-1 select-none touch-none cursor-ew-resize"
-            role="slider"
-            aria-label="Minutos do temporizador"
-            aria-valuemin={5}
-            aria-valuemax={120}
-            aria-valuenow={activeDialMinutes}
-          >
-            {TIMER_MINUTE_STEPS.map((minutes, idx) => {
-              const isSelected = sleepTimer.mode === 'minutes' && sleepTimer.minutes === minutes;
-              const isPassed = sleepTimer.mode === 'minutes' && idx <= activeMinuteStepIndex;
-              return (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    selectDialMinutes(minutes);
-                  }}
-                  className="flex flex-col items-center gap-1.5 py-1 px-1.5 group focus:outline-none"
-                  aria-label={`${minutes} minutos`}
-                >
-                  <motion.span
-                    animate={{
-                      height: isSelected ? 42 : 34,
-                      opacity: isSelected ? 1 : isPassed ? 0.85 : 0.48,
-                    }}
-                    transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-                    className={`timer-tick-bar block w-[3.5px] rounded-full transition-colors ${
-                      isSelected
-                        ? 'timer-tick-active bg-white shadow-[0_0_12px_rgba(255,255,255,0.45)]'
-                        : 'bg-white/75 group-hover:bg-white'
-                    }`}
-                  />
-                  <span
-                    className={`font-mono text-[10px] tabular-nums transition-opacity ${
-                      isSelected
-                        ? 'text-white font-semibold opacity-100'
-                        : idx === 0 || idx === TIMER_MINUTE_STEPS.length - 1
-                          ? 'text-white/45 opacity-80'
-                          : 'text-white/45 opacity-0 group-hover:opacity-80'
-                    }`}
-                  >
-                    {minutes}m
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Inline Track Count Stepper when "Definir faixas" is open */}
-        {showTracksStepper && (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-3 px-3.5 py-2.5 rounded-2xl bg-white/[0.08] border border-white/[0.08] flex items-center justify-between"
-          >
-            <span className="text-xs font-medium text-white/80">Parar após</span>
-            <div className="flex items-center gap-3">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.86 }}
-                onClick={() => {
-                  const next = Math.max(1, trackCountDraft - 1);
-                  setTrackCountDraft(next);
-                  onSetSleepTimer({ mode: 'tracks', remainingTracks: next });
-                }}
-                className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
-                aria-label="Menos faixas"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </motion.button>
-              <span className="font-mono text-sm font-semibold text-white min-w-[64px] text-center tabular-nums">
-                {trackCountDraft} {trackCountDraft === 1 ? 'faixa' : 'faixas'}
-              </span>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.86 }}
-                onClick={() => {
-                  const next = Math.min(20, trackCountDraft + 1);
-                  setTrackCountDraft(next);
-                  onSetSleepTimer({ mode: 'tracks', remainingTracks: next });
-                }}
-                className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
-                aria-label="Mais faixas"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </motion.button>
-            </div>
-          </motion.div>
-        )}
-
-        {/* Two Frosted Pill Buttons matching right phone mockup */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              setShowTracksStepper(false);
-              onSetSleepTimer(
-                sleepTimer.mode === 'end-of-track'
-                  ? { mode: 'off' }
-                  : { mode: 'end-of-track' }
-              );
-            }}
-            className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
-              sleepTimer.mode === 'end-of-track'
-                ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
-                : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
-            }`}
-          >
-            Fim da música
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={() => {
-              const willShow = !showTracksStepper || sleepTimer.mode !== 'tracks';
-              setShowTracksStepper(willShow);
-              if (willShow) {
-                onSetSleepTimer({ mode: 'tracks', remainingTracks: trackCountDraft });
-              }
-            }}
-            className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
-              sleepTimer.mode === 'tracks'
-                ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
-                : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
-            }`}
-          >
-            Definir faixas
-          </motion.button>
-        </div>
-
-        <div className="mt-3.5 mx-0 h-px bg-white/[0.08]" />
-      </div>
-    );
+    return <TimerIslandPanel isPlaying={isPlaying} onClose={onClose} />;
   }
 
   // ---------------------------------------------------------------------------
@@ -667,6 +802,46 @@ export function PlayerMorphIsland({
         </div>
       ) : (
         <div className="pt-3 pb-1 space-y-2.5 overflow-y-auto no-scrollbar">
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleCoverPick(f);
+              e.target.value = '';
+            }}
+          />
+          <div className="flex items-center gap-3 bg-white/[0.05] border border-white/10 rounded-xl p-2">
+            <CoverArt
+              src={tagCoverUrl}
+              alt={tagTitle || track.title}
+              accentColor={track.accentColor}
+              sizeClass="w-11 h-11"
+              roundedClass="rounded-lg"
+            />
+            <div className="min-w-0 flex-1 space-y-1">
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1F1D3A] hover:bg-[#7C6CF6] text-[11px] font-medium text-[#C8C0FF] hover:text-white transition-colors"
+              >
+                <ImagePlus className="w-3 h-3" />
+                <span>Alterar capa</span>
+              </button>
+              <label className="flex items-center gap-1.5 text-[10px] text-white/60 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={applyCoverToAlbum}
+                  onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
+                  className="accent-[#7C6CF6] rounded"
+                />
+                <span>Aplicar a todo o álbum</span>
+              </label>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <input
               type="text"

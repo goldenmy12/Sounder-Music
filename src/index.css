@@ -143,10 +143,25 @@
   scrollbar-width: none;
 }
 
-/* Mobile list scroll optimization for large music libraries */
+/* Mobile list & grid scroll optimization for large music libraries */
 .track-row-opt {
   content-visibility: auto;
-  contain-intrinsic-size: 68px;
+  contain-intrinsic-size: auto 66px;
+}
+
+.queue-row-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.grid-card-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 216px;
+}
+
+.genre-card-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 122px;
 }
 
 /* Sounder Android Player Scrubber */
@@ -193,21 +208,9 @@ input[type="range"].sounder-scrubber:active::-webkit-slider-thumb {
   transform: scale(1.22);
 }
 
-@keyframes sounderGradientFlow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
+/* Static vibrant gradient text (zero continuous background-position repaint) */
 .animate-gradient-text {
-  background-size: 240% 240%;
-  animation: sounderGradientFlow 5s ease-in-out infinite;
+  background-size: 100% 100%;
 }
 
 /* ============================================================================
@@ -247,16 +250,19 @@ html[data-theme="light"] .bg-\[\#0E0F17\] {
 /* Secondary Chips, Pills, Icon Circles, Progress Wells */
 html[data-theme="light"] .bg-\[\#151520\],
 html[data-theme="light"] .bg-\[\#151522\],
+html[data-theme="light"] .bg-\[\#161623\],
 html[data-theme="light"] .bg-\[\#171722\],
 html[data-theme="light"] .bg-\[\#171723\],
 html[data-theme="light"] .bg-\[\#181924\],
 html[data-theme="light"] .bg-\[\#19182D\],
 html[data-theme="light"] .bg-\[\#191926\],
+html[data-theme="light"] .bg-\[\#191927\],
 html[data-theme="light"] .bg-\[\#1A1A28\],
 html[data-theme="light"] .bg-\[\#1A1B26\],
 html[data-theme="light"] .bg-\[\#1A1B2A\],
 html[data-theme="light"] .bg-\[\#1B1B2E\],
 html[data-theme="light"] .bg-\[\#1B1C29\],
+html[data-theme="light"] .bg-\[\#1C1C2A\],
 html[data-theme="light"] .bg-\[\#1C1D27\],
 html[data-theme="light"] .bg-\[\#1E1F2E\],
 html[data-theme="light"] .bg-\[\#222232\],
@@ -279,6 +285,7 @@ html[data-theme="light"] .hover\:bg-white\/\[0\.12\]:hover {
 }
 
 /* Colored Icon Badges & Mood Tags -> Clean Pastel Tints */
+html[data-theme="light"] .bg-\[\#1C1B33\],
 html[data-theme="light"] .bg-\[\#1E1D36\],
 html[data-theme="light"] .bg-\[\#1E1B3A\],
 html[data-theme="light"] .bg-\[\#1D1B3B\],
@@ -287,7 +294,9 @@ html[data-theme="light"] .bg-\[\#221F3B\] {
   background-color: rgba(124, 108, 246, 0.13);
 }
 
+html[data-theme="light"] .bg-\[\#122620\],
 html[data-theme="light"] .bg-\[\#132924\],
+html[data-theme="light"] .bg-\[\#152925\],
 html[data-theme="light"] .bg-\[\#152B26\],
 html[data-theme="light"] .bg-\[\#10261F\] {
   background-color: rgba(16, 185, 129, 0.14);
@@ -295,8 +304,17 @@ html[data-theme="light"] .bg-\[\#10261F\] {
 
 html[data-theme="light"] .bg-\[\#2D1A1C\],
 html[data-theme="light"] .bg-\[\#2C1A1C\],
+html[data-theme="light"] .bg-\[\#2B161B\],
 html[data-theme="light"] .bg-\[\#2B171B\] {
   background-color: rgba(232, 117, 100, 0.15);
+}
+
+html[data-theme="light"] .text-\[\#A7F3D0\] {
+  color: #065f46;
+}
+
+html[data-theme="light"] .text-\[\#FCA5A5\] {
+  color: #991b1b;
 }
 
 /* Floating Bottom Chrome & Mini-Player */
@@ -316,9 +334,7 @@ html[data-theme="light"] .bottom-chrome-card {
 }
 
 html[data-theme="light"] .bottom-chrome-card.player-morphed-island {
-  background-color: rgba(255, 255, 255, 0.88);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background-color: rgba(255, 255, 255, 0.96);
   border-color: rgba(15, 23, 42, 0.11);
   box-shadow: 0 18px 46px rgba(15, 23, 42, 0.16);
 }
@@ -494,11 +510,9 @@ html[data-theme="light"] .stat-era-card .animate-gradient-text {
   background-image: linear-gradient(90deg, #d96b27, #dc5242, #c9377b);
 }
 
-/* Preserve Crisp White Text on Solid Brand Purple Buttons, Active Sliding Pills, and Dark/Gradient Cards */
+/* Preserve Crisp White Text on Solid Brand Purple Buttons and Dark/Gradient Cards */
 html[data-theme="light"] .bg-\[\#7C6CF6\],
 html[data-theme="light"] .bg-\[\#7C6CF6\] *,
-html[data-theme="light"] button:has(> .bg-\[\#7C6CF6\]),
-html[data-theme="light"] button:has(> .bg-\[\#7C6CF6\]) *,
 html[data-theme="light"] button[style*="background-color"].text-white,
 html[data-theme="light"] button[style*="background-color"].text-white * {
   color: #ffffff;
@@ -615,11 +629,6 @@ html[data-theme="light"] [role="switch"] > span.bg-white {
   background-clip: text;
   color: transparent !important;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 8px var(--streak-glow-soft));
-}
-
-.streak-icon-heated {
-  filter: drop-shadow(0 0 6px var(--streak-glow-soft));
 }
 
 .streak-glow-aura {
@@ -666,5 +675,24 @@ html[data-theme="light"] .streak-tier-30 {
   --streak-glow-soft: rgba(185, 28, 28, 0.21);
   --streak-aura: rgba(185, 28, 28, 0.15);
 }
+
+/* Semantic Insight Moment Highlights (Distinct Colors by Mood / Category) */
+.insight-tone-curiosity { color: #38e8c6; }
+.insight-tone-energy { color: #ff8a5b; }
+.insight-tone-night { color: #b794ff; }
+.insight-tone-morning { color: #fbbf24; }
+.insight-tone-afternoon { color: #38bdf8; }
+.insight-tone-nostalgia { color: #f472b6; }
+.insight-tone-focus { color: #8b7cff; }
+.insight-tone-modern { color: #22d3ee; }
+
+html[data-theme="light"] .insight-tone-curiosity { color: #0f766e; }
+html[data-theme="light"] .insight-tone-energy { color: #c2410c; }
+html[data-theme="light"] .insight-tone-night { color: #6d28d9; }
+html[data-theme="light"] .insight-tone-morning { color: #b45309; }
+html[data-theme="light"] .insight-tone-afternoon { color: #0369a1; }
+html[data-theme="light"] .insight-tone-nostalgia { color: #be185d; }
+html[data-theme="light"] .insight-tone-focus { color: #4f46e5; }
+html[data-theme="light"] .insight-tone-modern { color: #0e7490; }
 
 

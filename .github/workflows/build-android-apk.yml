@@ -31,7 +31,7 @@ jobs:
 
       - name: Add Capacitor Android native wrapper
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app
           npx cap add android
 
       - name: Configure Android permissions, edge-to-edge & Sounder launcher icons

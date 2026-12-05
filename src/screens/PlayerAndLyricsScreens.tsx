@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlignLeft,
@@ -15,26 +15,30 @@ import {
   Rewind,
   Shuffle,
 } from 'lucide-react';
+import { useSleepTimerBadge } from '../audio/sleepTimerStore';
+import { soundEngine } from '../audio/soundEngine';
 import { formatDuration, toLocalDateKey } from '../data/musicData';
-import type { AppScreen, DiaryEntry, DiaryMood, ListeningEvent, Track } from '../types/music';
+import { useBackHandler } from '../hooks/useBackHandler';
+import type {
+  AppScreen,
+  DiaryEntry,
+  DiaryMood,
+  ListeningEvent,
+  LyricLine,
+  Track,
+} from '../types/music';
 import { CoverArt } from '../components/CoverArt';
-import {
-  formatSleepTimerBadge,
-  type PlayerIslandMode,
-  type SleepTimerState,
-} from '../components/PlayerMorphIsland';
+import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
 
 interface PlayerScreenProps {
   track: Track;
   queue: Track[];
   events: ListeningEvent[];
   isPlaying: boolean;
-  currentTime: number;
   duration: number;
   shuffle: boolean;
   eqEnabled: boolean;
   activeIslandMode: PlayerIslandMode;
-  sleepTimer: SleepTimerState;
   onToggleIslandMode: (mode: Exclude<PlayerIslandMode, null>) => void;
   onTogglePlay: () => void;
   onNext: () => void;
@@ -47,17 +51,276 @@ interface PlayerScreenProps {
 
 const MOOD_OPTIONS: DiaryMood[] = ['Nostálgico', 'Calmo', 'Melancólico', 'Energético'];
 
+/** Isolated "Tocando agora" / final-15s countdown pill (only re-renders in last 15s at 1Hz) */
+const PlayerUpNextPill = memo(function PlayerUpNextPill({
+  duration,
+  nextTrack,
+  onOpenLibrary,
+}: {
+  duration: number;
+  nextTrack: Track | null;
+  onOpenLibrary: () => void;
+}) {
+  const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
+
+  useEffect(() => {
+    const compute = () => {
+      if (!nextTrack) {
+        setCountdownSecs(null);
+        return;
+      }
+      const t = soundEngine.getCurrentTime();
+      const dur = Math.max(1, soundEngine.getDuration() || duration);
+      const rem = Math.max(0, dur - t);
+      const nextVal = t > 1 && rem > 0 && rem <= 15 ? Math.max(1, Math.ceil(rem)) : null;
+      setCountdownSecs((prev) => (prev === nextVal ? prev : nextVal));
+    };
+
+    compute();
+    const unsubTime = soundEngine.subscribe('timeupdate', compute);
+    const unsubPlay = soundEngine.subscribe('playstate', compute);
+    return () => {
+      unsubTime();
+      unsubPlay();
+    };
+  }, [duration, nextTrack]);
+
+  const showUpNextCountdown = countdownSecs !== null && nextTrack !== null;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpenLibrary}
+      className={`px-3.5 py-1.5 rounded-full border text-xs transition-colors max-w-[215px] truncate ${
+        showUpNextCountdown
+          ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/55 text-white font-medium'
+          : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
+      }`}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={showUpNextCountdown ? `next-${nextTrack?.id}` : 'now'}
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -3 }}
+          transition={{ duration: 0.18 }}
+          className="block truncate"
+        >
+          {showUpNextCountdown && nextTrack
+            ? `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`
+            : 'Tocando agora'}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
+});
+
+/** Isolated Sleep Timer badge button (re-renders at most once per minute) */
+const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
+  isActivePanel,
+  onToggle,
+}: {
+  isActivePanel: boolean;
+  onToggle: () => void;
+}) {
+  const sleepTimerBadge = useSleepTimerBadge();
+
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.85, rotate: -14 }}
+      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
+      onClick={onToggle}
+      className={`h-9 min-w-9 px-2 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+        sleepTimerBadge || isActivePanel
+          ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
+          : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.11]'
+      }`}
+      aria-label="Temporizador noturno"
+      title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
+    >
+      {sleepTimerBadge ? (
+        <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
+      ) : (
+        <Moon className="w-4 h-4" fill="currentColor" />
+      )}
+    </motion.button>
+  );
+});
+
+/** Zero-re-render GPU-accelerated scrubber & live elapsed timer via ref + rAF */
+const PlayerScrubber = memo(function PlayerScrubber({
+  trackId,
+  duration,
+  isPlaying,
+  onSeek,
+}: {
+  trackId: string;
+  duration: number;
+  isPlaying: boolean;
+  onSeek: (sec: number) => void;
+}) {
+  const safeDuration = Math.max(1, duration);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const elapsedRef = useRef<HTMLSpanElement | null>(null);
+  const isDraggingRef = useRef(false);
+  const lastFormattedSecRef = useRef<number>(-1);
+
+  const applyTimeToDom = (t: number, dur: number) => {
+    const safeDur = Math.max(1, dur);
+    const clamped = Math.min(safeDur, Math.max(0, t));
+    const ratio = clamped / safeDur;
+    if (fillRef.current) {
+      fillRef.current.style.transform = `scale3d(${ratio}, 1, 1)`;
+    }
+    if (inputRef.current && !isDraggingRef.current) {
+      inputRef.current.value = String(clamped);
+    }
+    const wholeSec = Math.floor(clamped);
+    if (elapsedRef.current && lastFormattedSecRef.current !== wholeSec) {
+      lastFormattedSecRef.current = wholeSec;
+      elapsedRef.current.textContent = formatDuration(wholeSec);
+    }
+  };
+
+  useEffect(() => {
+    lastFormattedSecRef.current = -1;
+    let rafId = 0;
+
+    const syncNow = () => {
+      if (isDraggingRef.current) return;
+      const t = soundEngine.getCurrentTime();
+      const dur = Math.max(1, soundEngine.getDuration() || safeDuration);
+      applyTimeToDom(t, dur);
+    };
+
+    syncNow();
+    const unsubTime = soundEngine.subscribe('timeupdate', syncNow);
+
+    if (isPlaying) {
+      const tick = () => {
+        syncNow();
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    return () => {
+      unsubTime();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [trackId, safeDuration, isPlaying]);
+
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      <div className="relative h-5 flex items-center">
+        {/* Visual Track + GPU-composited scale3d Fill */}
+        <div
+          className="absolute inset-x-0 h-[6.5px] rounded-full overflow-hidden pointer-events-none"
+          style={{ backgroundColor: 'var(--scrubber-track)' }}
+        >
+          <div
+            ref={fillRef}
+            className="w-full h-full origin-left rounded-full will-change-transform"
+            style={{
+              backgroundColor: 'var(--scrubber-fill)',
+              transform: 'scale3d(0, 1, 1)',
+            }}
+          />
+        </div>
+        <input
+          ref={inputRef}
+          type="range"
+          min={0}
+          max={safeDuration}
+          step={0.5}
+          defaultValue={0}
+          onPointerDown={() => {
+            isDraggingRef.current = true;
+          }}
+          onPointerUp={() => {
+            isDraggingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            isDraggingRef.current = false;
+          }}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            applyTimeToDom(val, safeDuration);
+            onSeek(val);
+          }}
+          aria-label="Progresso da música"
+          className="sounder-scrubber relative z-10 w-full"
+          style={{
+            background: 'transparent',
+            height: '6.5px',
+          }}
+        />
+      </div>
+      <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
+        <span ref={elapsedRef}>0:00</span>
+        <span>{formatDuration(safeDuration)}</span>
+      </div>
+    </div>
+  );
+});
+
+/** Isolated 1Hz remaining time readout — only mounted when the "Restam" slide is active */
+const RemainingSlideText = memo(function RemainingSlideText({
+  duration,
+  plays,
+}: {
+  duration: number;
+  plays: number;
+}) {
+  const [remSec, setRemSec] = useState(() => {
+    const dur = Math.max(1, soundEngine.getDuration() || duration);
+    return Math.max(0, Math.floor(dur - soundEngine.getCurrentTime()));
+  });
+
+  useEffect(() => {
+    const update = () => {
+      const dur = Math.max(1, soundEngine.getDuration() || duration);
+      const next = Math.max(0, Math.floor(dur - soundEngine.getCurrentTime()));
+      setRemSec((prev) => (prev === next ? prev : next));
+    };
+    update();
+    return soundEngine.subscribe('timeupdate', update);
+  }, [duration]);
+
+  return (
+    <>
+      {formatDuration(remSec)} · {plays} {plays === 1 ? 'play total' : 'plays totais'}
+    </>
+  );
+});
+
+/** Isolated 1Hz timestamp inside the open Diary sheet */
+const DiaryLiveTimestamp = memo(function DiaryLiveTimestamp() {
+  const [sec, setSec] = useState(() => Math.floor(soundEngine.getCurrentTime()));
+
+  useEffect(() => {
+    const update = () => {
+      const next = Math.floor(soundEngine.getCurrentTime());
+      setSec((prev) => (prev === next ? prev : next));
+    };
+    update();
+    return soundEngine.subscribe('timeupdate', update);
+  }, []);
+
+  return <>{formatDuration(sec)} - Agora</>;
+});
+
 export function PlayerScreen({
   track,
   queue,
   events,
   isPlaying,
-  currentTime,
   duration,
   shuffle,
   eqEnabled,
   activeIslandMode,
-  sleepTimer,
   onToggleIslandMode,
   onTogglePlay,
   onNext,
@@ -85,11 +348,7 @@ export function PlayerScreen({
   const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [isPressingCover, setIsPressingCover] = useState(false);
 
-  const sleepTimerBadge = formatSleepTimerBadge(sleepTimer);
-
   const safeDuration = Math.max(1, duration || track.durationSec);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remainingSec = Math.max(0, safeDuration - currentTime);
 
   const currentIdx = useMemo(
     () => Math.max(0, queue.findIndex((t) => t.id === track.id)),
@@ -97,12 +356,7 @@ export function PlayerScreen({
   );
   const nextTrack = queue.length > 1 ? queue[(currentIdx + 1) % queue.length] : null;
 
-  // Ending countdown notice in "Tocando agora" pill during final 15 seconds
-  const showUpNextCountdown =
-    Boolean(nextTrack) && currentTime > 1 && remainingSec > 0 && remainingSec <= 15;
-  const countdownSecs = Math.max(1, Math.ceil(remainingSec));
-
-  // Build interactive cycling info pill slides from real playback, queue & listening events
+  // Build interactive cycling info pill slides (NEVER depends on currentTime / remainingSec!)
   const infoSlides = useMemo(() => {
     const nowMs = Date.now();
     const todayKey = toLocalDateKey(new Date(nowMs));
@@ -145,10 +399,12 @@ export function PlayerScreen({
           : `Primeiras audições de ${track.artist} no dispositivo`;
     }
 
-    const sortedByPlays = [...queue].sort((a, b) => b.plays - a.plays);
-    const rankInLibrary = sortedByPlays.findIndex((t) => t.id === track.id) + 1;
+    let rankInLibrary = 1;
+    for (let i = 0; i < queue.length; i++) {
+      if (queue[i].plays > track.plays) rankInLibrary += 1;
+    }
 
-    const slides: Array<{ label?: string; text: string }> = [
+    const slides: Array<{ label?: string; text?: string; isRemaining?: boolean }> = [
       { text: track.qualityLine },
       { label: 'Faixa', text: `${currentIdx + 1} de ${queue.length} no dispositivo` },
       { label: 'Pasta:', text: track.folderName || track.album },
@@ -159,19 +415,19 @@ export function PlayerScreen({
       { label: 'Semana:', text: artistWeeklyInsight },
       {
         label: `#${rankInLibrary}`,
-        text: `mais ouvida · ${track.genre} · ${track.releaseYear}`,
+        text: `mais ouvida · ${track.genre}${track.releaseYear >= 1900 ? ` · ${track.releaseYear}` : ''}`,
       },
       {
         label: 'Restam',
-        text: `${formatDuration(remainingSec)} · ${track.plays} ${
-          track.plays === 1 ? 'play total' : 'plays totais'
-        }`,
+        isRemaining: true,
       },
     ];
     return slides;
-  }, [queue, track, events, currentIdx, nextTrack, remainingSec]);
+  }, [queue, track, events, currentIdx, nextTrack]);
 
   const activeInfoSlide = infoSlides[infoModeIdx % infoSlides.length];
+
+  useBackHandler(diaryOpen, () => setDiaryOpen(false));
 
   const openDiary = () => {
     setDiarySavedEntry(null);
@@ -181,10 +437,11 @@ export function PlayerScreen({
   };
 
   const handleSaveDiary = () => {
+    const liveTime = soundEngine.getCurrentTime();
     const cleanNote =
       noteText.trim() ||
-      `Ouvindo ${track.title} no momento ${formatDuration(currentTime)} — atmosfera marcante.`;
-    const timestamp = `${formatDuration(currentTime)} - Agora`;
+      `Ouvindo ${track.title} no momento ${formatDuration(liveTime)} — atmosfera marcante.`;
+    const timestamp = `${formatDuration(liveTime)} - Agora`;
     const newEntry: Omit<DiaryEntry, 'id'> = {
       trackId: track.id,
       trackTitle: track.title,
@@ -252,18 +509,23 @@ export function PlayerScreen({
       style={{ touchAction: diaryOpen || activeIslandMode !== null ? 'auto' : 'none' }}
       className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none"
     >
-      {/* Smooth Ambient Backdrop optimized for mobile GPU (Redmi Note 10) */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      {/* Smooth Ambient Backdrop optimized for mobile GPU */}
+      <div
+        className="absolute inset-0 pointer-events-none overflow-hidden"
+        style={{ contain: 'strict' }}
+        aria-hidden="true"
+      >
         {track.coverUrl ? (
           <img
             key={track.coverUrl}
             src={track.coverUrl}
             alt=""
-            className="absolute -top-12 inset-x-0 w-full h-[64%] object-cover scale-125 blur-[36px] opacity-[0.34] will-change-transform transform-gpu"
+            decoding="async"
+            className="absolute -top-12 inset-x-0 w-full h-[60%] object-cover scale-120 blur-[22px] opacity-[0.34] transform-gpu"
           />
         ) : (
           <div
-            className="absolute -top-12 inset-x-0 h-[58%] blur-[36px] opacity-[0.28] will-change-transform transform-gpu"
+            className="absolute -top-12 inset-x-0 h-[56%] opacity-[0.32]"
             style={{
               background: `radial-gradient(ellipse at 50% 22%, ${track.accentColor}, transparent 72%)`,
             }}
@@ -287,30 +549,11 @@ export function PlayerScreen({
 
         {/* Top Action Row with Up-Next Countdown inside "Tocando agora" pill */}
         <header className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
-            className={`px-3.5 py-1.5 rounded-full border text-xs transition-colors max-w-[215px] truncate ${
-              showUpNextCountdown
-                ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/55 text-white font-medium'
-                : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
-            }`}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={showUpNextCountdown ? `next-${nextTrack?.id}` : 'now'}
-                initial={{ opacity: 0, y: 3 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -3 }}
-                transition={{ duration: 0.18 }}
-                className="block truncate"
-              >
-                {showUpNextCountdown && nextTrack
-                  ? `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`
-                  : 'Tocando agora'}
-              </motion.span>
-            </AnimatePresence>
-          </button>
+          <PlayerUpNextPill
+            duration={safeDuration}
+            nextTrack={nextTrack}
+            onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
+          />
 
           <div className="flex items-center gap-1.5 shrink-0">
             <motion.button
@@ -500,56 +743,26 @@ export function PlayerScreen({
             </button>
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.85, rotate: -14 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-            onClick={() => onToggleIslandMode('timer')}
-            className={`h-9 min-w-9 px-2 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              sleepTimerBadge || activeIslandMode === 'timer'
-                ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
-                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.11]'
-            }`}
-            aria-label="Temporizador noturno"
-            title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
-          >
-            {sleepTimerBadge ? (
-              <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
-            ) : (
-              <Moon className="w-4 h-4" fill="currentColor" />
-            )}
-          </motion.button>
+          <PlayerSleepTimerButton
+            isActivePanel={activeIslandMode === 'timer'}
+            onToggle={() => onToggleIslandMode('timer')}
+          />
         </div>
 
-        {/* Bolder Scrubber & Monospace Timestamps */}
-        <div className="mt-1.5 space-y-1.5">
-          <input
-            type="range"
-            min={0}
-            max={safeDuration}
-            step={0.5}
-            value={currentTime}
-            onChange={(e) => onSeek(Number(e.target.value))}
-            aria-label="Progresso da música"
-            className="sounder-scrubber w-full"
-            style={{
-              background: `linear-gradient(to right, var(--scrubber-fill) ${progressPct}%, var(--scrubber-track) ${progressPct}%)`,
-              borderRadius: '9999px',
-              height: '6.5px',
-            }}
-          />
-          <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
-            <span>{formatDuration(currentTime)}</span>
-            <span>{formatDuration(safeDuration)}</span>
-          </div>
-        </div>
+        {/* Bolder Scrubber & Monospace Timestamps (isolated ref + rAF + scale3d) */}
+        <PlayerScrubber
+          trackId={track.id}
+          duration={safeDuration}
+          isPlaying={isPlaying}
+          onSeek={onSeek}
+        />
 
         {/* Compact Interactive Tappable Info Pill with Bold Prefix */}
         <div className="flex justify-center mt-0.5">
           <button
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-all"
+            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-[background-color,transform]"
             title="Toque para alternar informações da faixa"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -566,7 +779,13 @@ export function PlayerScreen({
                     {activeInfoSlide.label}
                   </strong>
                 )}
-                <span>{activeInfoSlide.text}</span>
+                <span>
+                  {activeInfoSlide.isRemaining ? (
+                    <RemainingSlideText duration={safeDuration} plays={track.plays} />
+                  ) : (
+                    activeInfoSlide.text
+                  )}
+                </span>
               </motion.span>
             </AnimatePresence>
           </button>
@@ -577,7 +796,7 @@ export function PlayerScreen({
           <button
             type="button"
             onClick={openDiary}
-            className="w-fit max-w-[240px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-1 flex items-center gap-1.5 text-left transition-all active:scale-[0.98] opacity-85 hover:opacity-100"
+            className="w-fit max-w-[240px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-1 flex items-center gap-1.5 text-left transition-[background-color,border-color,opacity,transform] active:scale-[0.98] opacity-85 hover:opacity-100"
           >
             <Pencil className="w-3 h-3 text-[#9B8EFF]/80 shrink-0" />
             <span className="text-[11px] font-medium text-white/75 shrink-0">
@@ -677,7 +896,7 @@ export function PlayerScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 bg-black/60 backdrop-blur-xs flex flex-col justify-end"
+            className="absolute inset-0 z-40 bg-black/72 flex flex-col justify-end"
             onClick={() => setDiaryOpen(false)}
           >
             <motion.div
@@ -731,7 +950,7 @@ export function PlayerScreen({
                         {track.title}
                       </p>
                       <p className="font-mono text-xs text-[#7E7F96] tabular-nums">
-                        {formatDuration(currentTime)} - Agora
+                        <DiaryLiveTimestamp />
                       </p>
                     </div>
                   </div>
@@ -845,9 +1064,124 @@ export function PlayerScreen({
   );
 }
 
+/** Isolated synced lyrics list: only re-renders when active line index changes; drives active bar via ref + scale3d */
+const SyncedLyricsList = memo(function SyncedLyricsList({
+  lines,
+  durationSec,
+  onSeek,
+}: {
+  lines: LyricLine[];
+  durationSec: number;
+  onSeek: (sec: number) => void;
+}) {
+  const computeActiveIndex = (t: number): number => {
+    if (lines.length === 0) return 0;
+    if (t < 1) return Math.min(2, lines.length - 1);
+    let idx = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (t >= lines[i].timeSec) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx;
+  };
+
+  const [displayActiveIdx, setDisplayActiveIdx] = useState(() =>
+    computeActiveIndex(soundEngine.getCurrentTime())
+  );
+  const activeBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateProgress = () => {
+      const t = soundEngine.getCurrentTime();
+      const nextIdx = computeActiveIndex(t);
+      setDisplayActiveIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+
+      const barEl = activeBarRef.current;
+      if (barEl && lines.length > 0 && nextIdx < lines.length - 1) {
+        const line = lines[nextIdx];
+        const nextTime = lines[nextIdx + 1]?.timeSec ?? durationSec;
+        const segLen = Math.max(1, nextTime - line.timeSec);
+        const ratio =
+          t < 1 ? 0.35 : Math.min(1, Math.max(0.08, (t - line.timeSec) / segLen));
+        barEl.style.transform = `scale3d(${ratio}, 1, 1)`;
+      }
+    };
+
+    const startLoop = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (!soundEngine.isPlaying()) return;
+      const tick = () => {
+        updateProgress();
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    updateProgress();
+    startLoop();
+
+    const unsubTime = soundEngine.subscribe('timeupdate', updateProgress);
+    const unsubPlay = soundEngine.subscribe('playstate', () => {
+      updateProgress();
+      if (soundEngine.isPlaying()) {
+        startLoop();
+      } else if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    });
+
+    return () => {
+      unsubTime();
+      unsubPlay();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [lines, durationSec]);
+
+  return (
+    <div className="space-y-6 pt-3">
+      {lines.map((line, idx) => {
+        const isActive = idx === displayActiveIdx;
+
+        return (
+          <div key={`${line.timeSec}-${idx}`} className="space-y-5">
+            <button
+              type="button"
+              onClick={() => onSeek(line.timeSec)}
+              className={`block w-full text-left text-[26px] leading-[1.28] tracking-tight transition-colors duration-200 ${
+                isActive
+                  ? 'text-white font-semibold'
+                  : 'text-[#67687D] font-normal hover:text-[#9A9BB2]'
+              }`}
+            >
+              {line.text}
+            </button>
+
+            {idx < lines.length - 1 && (
+              <div className="w-28 h-[3px] mx-auto rounded-full bg-white/[0.12] overflow-hidden">
+                <div
+                  ref={isActive ? activeBarRef : undefined}
+                  className={`w-full h-full origin-left rounded-full will-change-transform ${
+                    isActive ? 'bg-white' : 'bg-white/20'
+                  }`}
+                  style={{ transform: isActive ? 'scale3d(0.08, 1, 1)' : 'scale3d(0, 1, 1)' }}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
 interface LyricsScreenProps {
   track: Track;
-  currentTime: number;
   onBack: () => void;
   onSeek: (sec: number) => void;
   onNavigate: (screen: AppScreen) => void;
@@ -856,7 +1190,6 @@ interface LyricsScreenProps {
 
 export function LyricsScreen({
   track,
-  currentTime,
   onBack,
   onSeek,
   onNavigate,
@@ -865,15 +1198,6 @@ export function LyricsScreen({
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState(track.lyrics.map((l) => l.text).join('\n'));
   const lines = track.lyrics;
-
-  let activeIndex = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (currentTime >= lines[i].timeSec) {
-      activeIndex = i;
-    }
-  }
-  const displayActiveIdx =
-    lines.length === 0 ? 0 : currentTime < 1 ? Math.min(2, lines.length - 1) : activeIndex;
 
   const handleSave = () => {
     onSaveLyrics(track.id, draftText);
@@ -973,47 +1297,7 @@ export function LyricsScreen({
           </button>
         </div>
       ) : (
-        <div className="space-y-6 pt-3">
-          {lines.map((line, idx) => {
-            const isActive = idx === displayActiveIdx;
-            const nextTime = lines[idx + 1]?.timeSec ?? track.durationSec;
-            const segLen = Math.max(1, nextTime - line.timeSec);
-            const segProgress = isActive
-              ? currentTime < 1
-                ? 35
-                : Math.min(100, Math.max(8, ((currentTime - line.timeSec) / segLen) * 100))
-              : idx < displayActiveIdx
-                ? 100
-                : 0;
-
-            return (
-              <div key={`${line.timeSec}-${idx}`} className="space-y-5">
-                <button
-                  type="button"
-                  onClick={() => onSeek(line.timeSec)}
-                  className={`block w-full text-left text-[26px] leading-[1.28] tracking-tight transition-all duration-300 ${
-                    isActive
-                      ? 'text-white font-semibold'
-                      : 'text-[#67687D] font-normal hover:text-[#9A9BB2]'
-                  }`}
-                >
-                  {line.text}
-                </button>
-
-                {idx < lines.length - 1 && (
-                  <div className="w-28 h-[3px] mx-auto rounded-full bg-white/[0.12] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isActive ? 'bg-white' : 'bg-white/20'
-                      }`}
-                      style={{ width: `${isActive ? segProgress : 0}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <SyncedLyricsList lines={lines} durationSec={track.durationSec} onSeek={onSeek} />
       )}
     </motion.div>
   );

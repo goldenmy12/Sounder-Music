@@ -87,6 +87,7 @@ export interface Track {
   formatLabel: string;
   qualityLine: string;
   releaseYear: number;
+  trackNumber?: number;
   coverUrl: string;
   accentColor: string;
   plays: number;
@@ -97,6 +98,7 @@ export interface Track {
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
   folderName?: string;
+  metadataEnriched?: boolean;
   synthRecipe?: SynthRecipe;
   localObjectUrl?: string;
 }
@@ -167,4 +169,6 @@ export interface AppSettings {
   fadeSeconds: 0 | 3 | 6;
   replayGain: boolean;
   theme?: 'dark' | 'light';
+  /** Minimum percentage of track duration required to count as a real play (default: 90) */
+  playCountThresholdPct?: number;
 }

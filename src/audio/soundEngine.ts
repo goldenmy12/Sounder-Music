@@ -357,6 +357,13 @@ class SounderAudioEngine {
   }
 
   public getCurrentTime(): number {
+    if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
+      const t = this.htmlAudio.currentTime;
+      if (Number.isFinite(t)) return t;
+    } else if (this.playing && this.lastTickPerf > 0) {
+      const elapsed = Math.max(0, (performance.now() - this.lastTickPerf) / 1000);
+      return Math.min(this.duration, this.currentTime + elapsed);
+    }
     return this.currentTime;
   }
 

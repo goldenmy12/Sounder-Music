@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { User } from 'lucide-react';
 import {
   getCachedArtistProfile,
+  getCachedArtistProfileSync,
   resolveArtistProfileOfflineFirst,
 } from '../audio/artistMetadataStore';
 
@@ -19,16 +20,22 @@ interface ArtistPortraitProps {
  * Displays ONLY a real photograph of the artist/group resolved offline-first
  * from IndexedDB / Deezer / Wikipedia (never falls back to an album cover).
  */
-export function ArtistPortrait({
+export const ArtistPortrait = memo(function ArtistPortrait({
   artistName,
   sizeClass = 'w-full aspect-square',
   roundedClass = 'rounded-full',
   className = '',
 }: ArtistPortraitProps) {
   const cacheKey = artistName.trim().toLowerCase();
-  const [photoUrl, setPhotoUrl] = useState<string | null>(() =>
-    portraitMemoryCache.has(cacheKey) ? portraitMemoryCache.get(cacheKey) ?? null : null
-  );
+  const [photoUrl, setPhotoUrl] = useState<string | null>(() => {
+    if (portraitMemoryCache.has(cacheKey)) return portraitMemoryCache.get(cacheKey) ?? null;
+    const syncProfile = getCachedArtistProfileSync(artistName);
+    if (syncProfile?.photoDataUrl) {
+      portraitMemoryCache.set(cacheKey, syncProfile.photoDataUrl);
+      return syncProfile.photoDataUrl;
+    }
+    return null;
+  });
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
@@ -37,6 +44,13 @@ export function ArtistPortrait({
 
     if (portraitMemoryCache.has(cacheKey)) {
       setPhotoUrl(portraitMemoryCache.get(cacheKey) ?? null);
+      return;
+    }
+
+    const syncProfile = getCachedArtistProfileSync(artistName);
+    if (syncProfile?.photoDataUrl) {
+      portraitMemoryCache.set(cacheKey, syncProfile.photoDataUrl);
+      setPhotoUrl(syncProfile.photoDataUrl);
       return;
     }
 
@@ -73,6 +87,7 @@ export function ArtistPortrait({
           alt={artistName}
           referrerPolicy="no-referrer"
           loading="lazy"
+          decoding="async"
           onError={() => setImgError(true)}
           className="w-full h-full object-cover object-top"
         />
@@ -83,4 +98,4 @@ export function ArtistPortrait({
       )}
     </div>
   );
-}
+});
