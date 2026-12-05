@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUp, ChevronLeft, Play, Upload } from 'lucide-react';
+import { ChevronLeft, Pause, Play, Upload } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import {
@@ -14,6 +14,7 @@ import {
   TagCloudChart,
   TimelineBarChart,
 } from '../components/SounderCharts';
+import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import type { AppScreen, StatsSectionTab, Track } from '../types/music';
 
 const CARD_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -22,10 +23,12 @@ const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
 interface StatsOverviewScreenProps {
   stats: FullListeningStats;
   tracks: Track[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
   initialTab?: StatsSectionTab;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
-  onPlayTrack: (track: Track) => void;
+  onPlayTrack: (track: Track, queue?: Track[]) => void;
   onTriggerImport: () => void;
 }
 
@@ -42,6 +45,8 @@ const STATS_SECTION_TABS: StatsSectionTab[] = [
 export function StatsOverviewScreen({
   stats,
   tracks,
+  currentTrackId,
+  isPlaying,
   initialTab = 'Início',
   onBack,
   onNavigate,
@@ -126,7 +131,7 @@ export function StatsOverviewScreen({
                   sizeClass="w-full h-full"
                   roundedClass="rounded-none"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+                <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
                   <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
                     #1 · {leader.plays} {leader.plays === 1 ? 'reprodução' : 'reproduções'}
                   </p>
@@ -204,7 +209,7 @@ export function StatsOverviewScreen({
               sizeClass="w-full h-full"
               roundedClass="rounded-none"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+            <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
               <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
                 #1 · {leader.totalPlays}{' '}
                 {leader.totalPlays === 1 ? 'reprodução' : 'reproduções'}
@@ -267,7 +272,7 @@ export function StatsOverviewScreen({
             sizeClass="w-full h-full"
             roundedClass="rounded-none"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+          <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
             <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
               #1 · {leader.totalPlays}{' '}
               {leader.totalPlays === 1 ? 'reprodução' : 'reproduções'}
@@ -397,18 +402,7 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.45, ease: CARD_EASE }}
           className="space-y-3"
         >
-          <div className="flex items-start gap-1">
-            <span className="font-mono text-[56px] leading-none font-medium tracking-tight text-white tabular-nums">
-              <AnimatedNumber value={stats.streakDays} duration={0.75} />
-            </span>
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.15, ease: CARD_EASE }}
-            >
-              <ArrowUp className="w-6 h-6 text-[#7C6CF6] mt-1" strokeWidth={2.5} />
-            </motion.div>
-          </div>
+          <StreakDaysDisplay days={stats.streakDays} animatedCount />
           <p className="text-sm text-[#8E8FA6]">Dias ouvindo música sem parar</p>
 
           {recordedDays.length > 0 && (
@@ -516,7 +510,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
-              className="relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
               <p className="relative text-xs text-[#A9A6CF]">Mood Musical</p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
@@ -529,7 +523,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
-              className="relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
               <p className="relative text-xs text-[#CFA5A0]">Era favorita</p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
@@ -538,40 +532,109 @@ export function StatsOverviewScreen({
             </motion.div>
           </div>
 
-          {/* Full-width "Você não vive sem" Highlight Card */}
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={CARD_VIEWPORT}
-            transition={{ duration: 0.45, delay: 0.22, ease: CARD_EASE }}
-            whileTap={{ scale: 0.975 }}
-            onClick={() =>
-              stats.obsessedTrack ? onPlayTrack(stats.obsessedTrack) : onTriggerImport()
-            }
-            className="w-full bg-[#12121B] border border-white/[0.04] hover:border-[#7C6CF6]/40 rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors"
-          >
-            <CoverArt
-              src={stats.obsessedTrack?.coverUrl ?? ''}
-              alt={stats.obsessedTrack?.title ?? 'Sem faixa favorita'}
-              accentColor={stats.obsessedTrack?.accentColor ?? '#7C6CF6'}
-              sizeClass="w-14 h-14"
-              roundedClass="rounded-xl"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-[#7E7F96]">Você não vive sem</p>
-              <p className="text-base font-semibold text-white truncate mt-0.5">
-                {stats.obsessedTrack ? stats.obsessedTrack.title : 'Nenhuma faixa reproduzida'}
-              </p>
-              <p className="text-xs text-[#8E8FA6] truncate">
-                {stats.obsessedTrack
-                  ? `${stats.obsessedTrack.artist} · ${stats.obsessedTrack.plays} ${
-                      stats.obsessedTrack.plays === 1 ? 'play' : 'plays'
-                    }`
-                  : 'Toque para importar e ouvir sua primeira música'}
-              </p>
-            </div>
-          </motion.button>
+          {/* Full-width "Você não vive sem" Highlight Card — Click to listen immediately */}
+          {(() => {
+            const obsessed = stats.obsessedTrack;
+            const isObsessedCurrent = Boolean(obsessed && obsessed.id === currentTrackId);
+            const isObsessedPlaying = isObsessedCurrent && isPlaying;
+            const handlePlayObsessed = () => {
+              if (obsessed) {
+                if (isObsessedPlaying) {
+                  onNavigate({ type: 'player' });
+                } else {
+                  onPlayTrack(obsessed, stats.topTracks);
+                }
+              } else if (tracks.length > 0) {
+                onPlayTrack(tracks[0], tracks);
+              } else {
+                onTriggerImport();
+              }
+            };
+
+            return (
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={CARD_VIEWPORT}
+                transition={{ duration: 0.45, delay: 0.22, ease: CARD_EASE }}
+                whileTap={{ scale: 0.98 }}
+                role="button"
+                tabIndex={0}
+                onClick={handlePlayObsessed}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handlePlayObsessed();
+                  }
+                }}
+                className={`w-full bg-[#12121B] border rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors group ${
+                  isObsessedPlaying
+                    ? 'border-[#7C6CF6]/60'
+                    : 'border-white/[0.04] hover:border-[#7C6CF6]/45'
+                }`}
+                aria-label={
+                  obsessed
+                    ? `Ouvir ${obsessed.title} de ${obsessed.artist}`
+                    : 'Importar ou ouvir sua primeira música'
+                }
+              >
+                <CoverArt
+                  src={obsessed?.coverUrl ?? ''}
+                  alt={obsessed?.title ?? 'Sem faixa favorita'}
+                  accentColor={obsessed?.accentColor ?? '#7C6CF6'}
+                  sizeClass="w-14 h-14"
+                  roundedClass="rounded-xl"
+                  isPlaying={isObsessedPlaying}
+                  showEqualizer={isObsessedPlaying}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-[#7E7F96]">
+                    Você não vive sem
+                    {isObsessedPlaying && (
+                      <span className="ml-1.5 text-[#7C6CF6] font-medium">· Tocando</span>
+                    )}
+                  </p>
+                  <p className="text-base font-semibold text-white group-hover:text-[#A497FF] transition-colors truncate mt-0.5">
+                    {obsessed ? obsessed.title : 'Nenhuma faixa reproduzida'}
+                  </p>
+                  <p className="text-xs text-[#8E8FA6] truncate">
+                    {obsessed
+                      ? `${obsessed.artist} · ${obsessed.plays} ${
+                          obsessed.plays === 1 ? 'play' : 'plays'
+                        }`
+                      : tracks.length > 0
+                        ? 'Toque para ouvir sua biblioteca'
+                        : 'Toque para importar e ouvir sua primeira música'}
+                  </p>
+                </div>
+
+                {obsessed && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.86 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPlayTrack(obsessed, stats.topTracks);
+                    }}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      isObsessedPlaying
+                        ? 'bg-[#7C6CF6] text-white'
+                        : 'bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white'
+                    }`}
+                    aria-label={
+                      isObsessedPlaying ? `Pausar ${obsessed.title}` : `Tocar ${obsessed.title}`
+                    }
+                  >
+                    {isObsessedPlaying ? (
+                      <Pause className="w-4 h-4" fill="currentColor" />
+                    ) : (
+                      <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                    )}
+                  </motion.button>
+                )}
+              </motion.div>
+            );
+          })()}
         </section>
       </div>
 

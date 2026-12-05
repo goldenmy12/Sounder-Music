@@ -9,6 +9,54 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --nav-inactive: #1e1f2b;
+    --nav-surface: #0b0b11;
+    --chart-track: #181924;
+    --chart-wedge-bg: #191b26;
+    --chart-stroke: #0a0a0e;
+    --chart-selected-stroke: #ffffff;
+    --chart-center: #0e0f16;
+    --chart-center-inner: #181924;
+    --chart-grid: rgba(255, 255, 255, 0.08);
+    --chart-bar-zero: #181926;
+    --chart-cap-icon: #0a0a0e;
+    --chart-decade-top: #3ee6d0;
+    --player-scrim: linear-gradient(
+      180deg,
+      rgba(8, 8, 12, 0.16) 0%,
+      rgba(8, 8, 12, 0.48) 42%,
+      rgba(8, 8, 12, 0.92) 68%,
+      #08080c 82%,
+      #08080c 100%
+    );
+    --scrubber-fill: #ffffff;
+    --scrubber-track: rgba(255, 255, 255, 0.11);
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --nav-inactive: #a9aec4;
+    --nav-surface: #ffffff;
+    --chart-track: #e6e9f3;
+    --chart-wedge-bg: #e7eaf4;
+    --chart-stroke: #f4f5fa;
+    --chart-selected-stroke: #141522;
+    --chart-center: #f4f5fa;
+    --chart-center-inner: #e6e9f3;
+    --chart-grid: rgba(15, 23, 42, 0.11);
+    --chart-bar-zero: #e3e6f2;
+    --chart-cap-icon: #ffffff;
+    --chart-decade-top: #0891b2;
+    --player-scrim: linear-gradient(
+      180deg,
+      rgba(244, 245, 250, 0.24) 0%,
+      rgba(244, 245, 250, 0.62) 44%,
+      rgba(244, 245, 250, 0.95) 68%,
+      #f4f5fa 82%,
+      #f4f5fa 100%
+    );
+    --scrubber-fill: #151624;
+    --scrubber-track: rgba(15, 23, 42, 0.12);
   }
 
   html,
@@ -17,6 +65,13 @@
     background-color: #050508;
     color: #f4f4f8;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 240ms ease, color 240ms ease;
+  }
+
+  :root[data-theme="light"],
+  :root[data-theme="light"] body {
+    background-color: #e6e9f2;
+    color: #151624;
   }
 
   button,
@@ -140,3 +195,462 @@ input[type="range"].sounder-scrubber:active::-webkit-slider-thumb {
   background-size: 240% 240%;
   animation: sounderGradientFlow 5s ease-in-out infinite;
 }
+
+/* ============================================================================
+ * SOUNDER LIGHT THEME (Clean Alabaster Canvas, Crisp White Cards, Deep Slate Ink)
+ * ============================================================================ */
+
+/* Outer Canvas & Main App Shell */
+html[data-theme="light"] .bg-\[\#040407\] {
+  background-color: #e6e9f2;
+}
+
+html[data-theme="light"] .bg-\[\#0A0A0E\],
+html[data-theme="light"] .bg-\[\#08080C\],
+html[data-theme="light"] .bg-\[\#07070C\],
+html[data-theme="light"] .bg-\[\#09090F\] {
+  background-color: #f4f5fa;
+}
+
+html[data-theme="light"] .sm\:shadow-\[0_24px_80px_rgba\(0\,0\,0\,0\.85\)\] {
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
+}
+
+/* Elevated Primary Cards & Bottom Sheets */
+html[data-theme="light"] .bg-\[\#12121B\],
+html[data-theme="light"] .bg-\[\#12131B\],
+html[data-theme="light"] .bg-\[\#13131C\],
+html[data-theme="light"] .bg-\[\#13131F\],
+html[data-theme="light"] .bg-\[\#14141E\],
+html[data-theme="light"] .bg-\[\#14141F\],
+html[data-theme="light"] .bg-\[\#0C0C13\],
+html[data-theme="light"] .bg-\[\#0B0B11\],
+html[data-theme="light"] .bg-\[\#0E0F17\] {
+  background-color: #ffffff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+/* Secondary Chips, Pills, Icon Circles, Progress Wells */
+html[data-theme="light"] .bg-\[\#151520\],
+html[data-theme="light"] .bg-\[\#151522\],
+html[data-theme="light"] .bg-\[\#171722\],
+html[data-theme="light"] .bg-\[\#171723\],
+html[data-theme="light"] .bg-\[\#181924\],
+html[data-theme="light"] .bg-\[\#19182D\],
+html[data-theme="light"] .bg-\[\#191926\],
+html[data-theme="light"] .bg-\[\#1A1A28\],
+html[data-theme="light"] .bg-\[\#1A1B26\],
+html[data-theme="light"] .bg-\[\#1A1B2A\],
+html[data-theme="light"] .bg-\[\#1B1B2E\],
+html[data-theme="light"] .bg-\[\#1B1C29\],
+html[data-theme="light"] .bg-\[\#1C1D27\],
+html[data-theme="light"] .bg-\[\#1E1F2E\],
+html[data-theme="light"] .bg-\[\#222232\],
+html[data-theme="light"] .bg-\[\#232334\] {
+  background-color: #eaedf6;
+}
+
+/* Hover States on Secondary Light Surfaces */
+html[data-theme="light"] .hover\:bg-\[\#1D1D2D\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#1E1E2E\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#222234\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#232436\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.02\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.04\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.06\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.085\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.11\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.12\]:hover {
+  background-color: #dfe4f2;
+}
+
+/* Colored Icon Badges & Mood Tags -> Clean Pastel Tints */
+html[data-theme="light"] .bg-\[\#1E1D36\],
+html[data-theme="light"] .bg-\[\#1E1B3A\],
+html[data-theme="light"] .bg-\[\#1D1B3B\],
+html[data-theme="light"] .bg-\[\#1F1D3A\],
+html[data-theme="light"] .bg-\[\#221F3B\] {
+  background-color: rgba(124, 108, 246, 0.13);
+}
+
+html[data-theme="light"] .bg-\[\#132924\],
+html[data-theme="light"] .bg-\[\#152B26\],
+html[data-theme="light"] .bg-\[\#10261F\] {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+html[data-theme="light"] .bg-\[\#2D1A1C\],
+html[data-theme="light"] .bg-\[\#2C1A1C\],
+html[data-theme="light"] .bg-\[\#2B171B\] {
+  background-color: rgba(232, 117, 100, 0.15);
+}
+
+/* Floating Bottom Chrome & Mini-Player */
+html[data-theme="light"] .bottom-chrome-fade {
+  background-image: linear-gradient(
+    to top,
+    #f4f5fa 0%,
+    rgba(244, 245, 250, 0.88) 55%,
+    transparent 100%
+  );
+}
+
+html[data-theme="light"] .bottom-chrome-card {
+  background-color: #ffffff;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .bottom-chrome-card.player-morphed-island {
+  background-color: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+  border-color: rgba(15, 23, 42, 0.11);
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .player-morph-row-active {
+  background-color: rgba(124, 108, 246, 0.13);
+  border-color: rgba(124, 108, 246, 0.24);
+}
+
+html[data-theme="light"] .player-morph-pill {
+  background-color: rgba(15, 23, 42, 0.075);
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+html[data-theme="light"] .player-morph-pill:hover {
+  background-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .timer-tick-bar {
+  background-color: rgba(21, 22, 36, 0.45);
+}
+
+html[data-theme="light"] .timer-tick-bar.timer-tick-active {
+  background-color: #7c6cf6;
+  box-shadow: 0 0 12px rgba(124, 108, 246, 0.4);
+}
+
+html[data-theme="light"] .mini-player-bar {
+  background-color: #7c6cf6;
+}
+
+/* Frosted Glass Controls (Player, Lyrics, Modals) */
+html[data-theme="light"] .bg-black\/28,
+html[data-theme="light"] .bg-black\/52,
+html[data-theme="light"] .bg-black\/55 {
+  background-color: rgba(255, 255, 255, 0.78);
+}
+
+html[data-theme="light"] .bg-white\/\[0\.025\],
+html[data-theme="light"] .bg-white\/\[0\.045\],
+html[data-theme="light"] .bg-white\/\[0\.06\],
+html[data-theme="light"] .bg-white\/\[0\.07\],
+html[data-theme="light"] .bg-white\/\[0\.08\],
+html[data-theme="light"] .bg-white\/\[0\.1\],
+html[data-theme="light"] .bg-white\/\[0\.12\] {
+  background-color: rgba(15, 23, 42, 0.055);
+}
+
+html[data-theme="light"] .bg-white\/20 {
+  background-color: rgba(15, 23, 42, 0.18);
+}
+
+/* Subtle Borders & Dividers */
+html[data-theme="light"] .border-white\/\[0\.04\],
+html[data-theme="light"] .border-white\/\[0\.05\],
+html[data-theme="light"] .border-white\/\[0\.06\],
+html[data-theme="light"] .border-white\/\[0\.07\],
+html[data-theme="light"] .border-white\/\[0\.08\],
+html[data-theme="light"] .border-white\/\[0\.09\],
+html[data-theme="light"] .border-white\/10,
+html[data-theme="light"] .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.085);
+}
+
+html[data-theme="light"] .divide-white\/\[0\.05\] > :not(:last-child),
+html[data-theme="light"] .divide-white\/\[0\.06\] > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .bg-white\/\[0\.08\].h-px {
+  background-color: rgba(15, 23, 42, 0.08);
+}
+
+/* Primary Ink Typography */
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-\[\#F4F4F8\],
+html[data-theme="light"] .text-\[\#F2F3F8\],
+html[data-theme="light"] .text-\[\#E4E5F0\],
+html[data-theme="light"] .text-\[\#D7D8E5\],
+html[data-theme="light"] .text-\[\#D4D5E2\],
+html[data-theme="light"] .text-white\/95,
+html[data-theme="light"] .text-white\/85,
+html[data-theme="light"] .text-white\/80 {
+  color: #151624;
+}
+
+html[data-theme="light"] .text-\[\#C8C9DA\],
+html[data-theme="light"] .text-\[\#C6C7D6\],
+html[data-theme="light"] .text-\[\#B8B9CC\],
+html[data-theme="light"] .text-\[\#B5B6C9\],
+html[data-theme="light"] .text-\[\#B4B5C8\],
+html[data-theme="light"] .text-white\/75,
+html[data-theme="light"] .text-white\/70,
+html[data-theme="light"] .text-white\/65 {
+  color: #34384e;
+}
+
+html[data-theme="light"] .text-\[\#9A9BB2\],
+html[data-theme="light"] .text-\[\#8E8FA6\],
+html[data-theme="light"] .text-\[\#7E7F96\],
+html[data-theme="light"] .text-\[\#73748B\],
+html[data-theme="light"] .text-\[\#6F7085\],
+html[data-theme="light"] .text-\[\#5F6075\],
+html[data-theme="light"] .text-white\/60,
+html[data-theme="light"] .text-white\/55,
+html[data-theme="light"] .text-white\/50,
+html[data-theme="light"] .text-white\/40,
+html[data-theme="light"] .text-white\/25 {
+  color: #5b6078;
+}
+
+html[data-theme="light"] .hover\:text-white:hover {
+  color: #151624;
+}
+
+/* Richer Mint & Lavender Text Contrast on Light Surfaces */
+html[data-theme="light"] .text-\[\#5EE0B5\],
+html[data-theme="light"] .text-\[\#56CEB2\],
+html[data-theme="light"] .text-\[\#58CFAF\] {
+  color: #0d9471;
+}
+
+html[data-theme="light"] .text-\[\#A497FF\],
+html[data-theme="light"] .text-\[\#A599FF\],
+html[data-theme="light"] .text-\[\#A396FF\],
+html[data-theme="light"] .text-\[\#A293FF\],
+html[data-theme="light"] .text-\[\#9C8FFF\],
+html[data-theme="light"] .text-\[\#9C8EFF\],
+html[data-theme="light"] .text-\[\#9B8EFF\]\/75 {
+  color: #6353e8;
+}
+
+/* Player & Mini-Player Transport Controls in Light Mode */
+html[data-theme="light"] .text-\[\#232433\],
+html[data-theme="light"] .text-\[\#2B2D3E\] {
+  color: #464b64;
+}
+
+html[data-theme="light"] input[type="range"].sounder-scrubber::-webkit-slider-thumb {
+  background: #151624;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+}
+
+html[data-theme="light"] input[type="range"].sounder-scrubber::-moz-range-thumb {
+  background: #151624;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+}
+
+/* Mood Musical & Era Favorita Light Pastel Gradient Cards */
+html[data-theme="light"] .stat-mood-card {
+  background-image: linear-gradient(135deg, #eae5ff 0%, #f5f2ff 56%, #ffffff 100%);
+  border-color: rgba(124, 108, 246, 0.28);
+}
+
+html[data-theme="light"] .stat-mood-card > p:first-child {
+  color: #5b52a8;
+}
+
+html[data-theme="light"] .stat-mood-card .animate-gradient-text {
+  background-image: linear-gradient(90deg, #5442dc, #7c6cf6, #0ea5a4);
+}
+
+html[data-theme="light"] .stat-era-card {
+  background-image: linear-gradient(135deg, #ffe7e2 0%, #fff4f1 56%, #ffffff 100%);
+  border-color: rgba(232, 117, 100, 0.3);
+}
+
+html[data-theme="light"] .stat-era-card > p:first-child {
+  color: #9e5348;
+}
+
+html[data-theme="light"] .stat-era-card .animate-gradient-text {
+  background-image: linear-gradient(90deg, #d96b27, #dc5242, #c9377b);
+}
+
+/* Preserve Crisp White Text on Solid Brand Purple Buttons, Active Sliding Pills, and Dark/Gradient Cards */
+html[data-theme="light"] .bg-\[\#7C6CF6\],
+html[data-theme="light"] .bg-\[\#7C6CF6\] *,
+html[data-theme="light"] button:has(> .bg-\[\#7C6CF6\]),
+html[data-theme="light"] button:has(> .bg-\[\#7C6CF6\]) *,
+html[data-theme="light"] button[style*="background-color"].text-white,
+html[data-theme="light"] button[style*="background-color"].text-white * {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .theme-keep-dark .text-white,
+html[data-theme="light"] .theme-keep-dark.text-white {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .theme-keep-dark .text-white\/85,
+html[data-theme="light"] .theme-keep-dark .text-white\/75,
+html[data-theme="light"] .theme-keep-dark .text-white\/70 {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+html[data-theme="light"] .theme-keep-dark .text-white\/60,
+html[data-theme="light"] .theme-keep-dark .text-white\/50 {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+html[data-theme="light"] .theme-keep-dark .text-\[\#A9ABC0\] {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+html[data-theme="light"] .theme-keep-dark .text-\[\#5EE0B5\] {
+  color: #5ee0b5;
+}
+
+html[data-theme="light"] .theme-keep-dark .bg-black\/35 {
+  background-color: rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] .theme-keep-dark .bg-\[\#0C0C12\]\/85 {
+  background-color: rgba(12, 12, 18, 0.85);
+}
+
+html[data-theme="light"] .theme-keep-dark .bg-white\/20 {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme="light"] .theme-keep-dark .bg-white {
+  background-color: #ffffff;
+}
+
+html[data-theme="light"] .theme-keep-dark .text-\[\#12121B\] {
+  color: #12121b;
+}
+
+/* Keep Toggle Switch Thumbs Pure White */
+html[data-theme="light"] [role="switch"] > span.bg-white {
+  background-color: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+}
+
+/* ============================================================================
+ * MÚSICA POR DÉCADA (Cyan Top Decade Highlight in Dark & Light Modes)
+ * ============================================================================ */
+.decade-top-label {
+  color: var(--chart-decade-top);
+}
+
+/* ============================================================================
+ * DIAS OUVINDO — PROGRESSIVE HEAT GRADIENT + SUBTLE MOTION GLOW (5 / 10 / 15 / 20 / 30+)
+ * ============================================================================ */
+.streak-tier-5 {
+  --streak-c1: #fff6cc;
+  --streak-c2: #fde68a;
+  --streak-c3: #facc15;
+  --streak-glow-soft: rgba(250, 204, 21, 0.22);
+  --streak-aura: rgba(250, 204, 21, 0.14);
+}
+
+.streak-tier-10 {
+  --streak-c1: #fef08a;
+  --streak-c2: #facc15;
+  --streak-c3: #f59e0b;
+  --streak-glow-soft: rgba(245, 158, 11, 0.25);
+  --streak-aura: rgba(245, 158, 11, 0.16);
+}
+
+.streak-tier-15 {
+  --streak-c1: #fde047;
+  --streak-c2: #fb923c;
+  --streak-c3: #f97316;
+  --streak-glow-soft: rgba(249, 115, 22, 0.28);
+  --streak-aura: rgba(249, 115, 22, 0.18);
+}
+
+.streak-tier-20 {
+  --streak-c1: #fb923c;
+  --streak-c2: #f87171;
+  --streak-c3: #ef4444;
+  --streak-glow-soft: rgba(239, 68, 68, 0.30);
+  --streak-aura: rgba(239, 68, 68, 0.20);
+}
+
+.streak-tier-30 {
+  --streak-c1: #fca5a5;
+  --streak-c2: #ef4444;
+  --streak-c3: #dc2626;
+  --streak-glow-soft: rgba(220, 38, 38, 0.32);
+  --streak-aura: rgba(220, 38, 38, 0.22);
+}
+
+.streak-number-heated {
+  background-image: linear-gradient(
+    110deg,
+    var(--streak-c1) 0%,
+    var(--streak-c2) 48%,
+    var(--streak-c3) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 8px var(--streak-glow-soft));
+}
+
+.streak-icon-heated {
+  filter: drop-shadow(0 0 6px var(--streak-glow-soft));
+}
+
+.streak-glow-aura {
+  background: radial-gradient(circle, var(--streak-aura) 0%, transparent 72%);
+}
+
+/* Light Mode Progressive Streak Palette (Deeper, High-Contrast Warm Amber -> Orange -> Crimson) */
+html[data-theme="light"] .streak-tier-5 {
+  --streak-c1: #b48305;
+  --streak-c2: #ca8a04;
+  --streak-c3: #eab308;
+  --streak-glow-soft: rgba(202, 138, 4, 0.15);
+  --streak-aura: rgba(202, 138, 4, 0.11);
+}
+
+html[data-theme="light"] .streak-tier-10 {
+  --streak-c1: #a16207;
+  --streak-c2: #d97706;
+  --streak-c3: #eab308;
+  --streak-glow-soft: rgba(217, 119, 6, 0.17);
+  --streak-aura: rgba(217, 119, 6, 0.12);
+}
+
+html[data-theme="light"] .streak-tier-15 {
+  --streak-c1: #c2410c;
+  --streak-c2: #ea580c;
+  --streak-c3: #f59e0b;
+  --streak-glow-soft: rgba(234, 88, 12, 0.18);
+  --streak-aura: rgba(234, 88, 12, 0.13);
+}
+
+html[data-theme="light"] .streak-tier-20 {
+  --streak-c1: #dc2626;
+  --streak-c2: #ea580c;
+  --streak-c3: #e11d48;
+  --streak-glow-soft: rgba(220, 38, 38, 0.19);
+  --streak-aura: rgba(220, 38, 38, 0.14);
+}
+
+html[data-theme="light"] .streak-tier-30 {
+  --streak-c1: #991b1b;
+  --streak-c2: #dc2626;
+  --streak-c3: #ef4444;
+  --streak-glow-soft: rgba(185, 28, 28, 0.21);
+  --streak-aura: rgba(185, 28, 28, 0.15);
+}
+
+

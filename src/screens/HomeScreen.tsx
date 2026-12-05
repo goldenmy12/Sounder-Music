@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowUp,
   Check,
   Clock,
   FolderUp,
@@ -17,6 +16,7 @@ import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getPurpleShadeByIntensity } from '../components/SounderCharts';
+import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt, USER_PROFILE_DATA } from '../data/musicData';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
 import { PlaylistCollage } from './PlaylistDetailScreen';
@@ -354,12 +354,7 @@ export function HomeScreen({
           onClick={() => onNavigate({ type: 'stats-overview' })}
           className="text-left group block"
         >
-          <div className="flex items-start gap-1">
-            <span className="font-mono text-[56px] leading-none font-medium tracking-tight text-white tabular-nums group-hover:text-[#A497FF] transition-colors">
-              {stats.streakDays}
-            </span>
-            <ArrowUp className="w-6 h-6 text-[#7C6CF6] mt-1" strokeWidth={2.5} />
-          </div>
+          <StreakDaysDisplay days={stats.streakDays} animatedCount={false} />
           <p className="text-sm text-[#9A9BB2] mt-1">Dias ouvindo música sem parar</p>
         </button>
 
@@ -543,7 +538,7 @@ export function HomeScreen({
                   return (
                     <div
                       key={pl.id}
-                      className={`w-[254px] shrink-0 rounded-[22px] p-3.5 bg-gradient-to-br ${pl.gradientClass} border border-white/[0.07] flex flex-col justify-between gap-3`}
+                      className={`theme-keep-dark w-[254px] shrink-0 rounded-[22px] p-3.5 bg-gradient-to-br ${pl.gradientClass} border border-white/[0.07] flex flex-col justify-between gap-3`}
                     >
                       {/* Top Badge + Save button */}
                       <div className="flex items-center justify-between gap-2">
@@ -816,7 +811,7 @@ export function HomeScreen({
                         matchTrack &&
                         onPlayTrack(matchTrack, genreTracks.length > 0 ? genreTracks : undefined)
                       }
-                      className={`relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
+                      className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
                         GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
                       } active:scale-[0.98] transition-transform`}
                     >

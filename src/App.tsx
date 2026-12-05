@@ -6,6 +6,11 @@ import { parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
+import {
+  PlayerMorphIsland,
+  type PlayerIslandMode,
+  type SleepTimerState,
+} from './components/PlayerMorphIsland';
 import { pickAccentForString, slugifyId, USER_PROFILE_DATA } from './data/musicData';
 import {
   AlbumDetailScreen,
@@ -62,7 +67,7 @@ function loadSavedLibrary(): SavedLibraryState | null {
 
 /** Exact Figma control bar icons: Home, Biblioteca, Estatísticas, Pesquisa, Play/Pause, Next */
 function HomeNavIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
@@ -75,7 +80,7 @@ function HomeNavIcon({ active }: { active: boolean }) {
 }
 
 function LibraryHeartGridIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
@@ -109,7 +114,7 @@ function LibraryHeartGridIcon({ active }: { active: boolean }) {
 }
 
 function StatsCardNavIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect
@@ -121,8 +126,8 @@ function StatsCardNavIcon({ active }: { active: boolean }) {
         fill={fill}
         className="transition-colors duration-150"
       />
-      <rect x="6" y="7" width="12" height="2" rx="1" fill="#0B0B11" />
-      <circle cx="8.8" cy="14.2" r="2.9" fill="#0B0B11" />
+      <rect x="6" y="7" width="12" height="2" rx="1" fill="var(--nav-surface)" />
+      <circle cx="8.8" cy="14.2" r="2.9" fill="var(--nav-surface)" />
       <circle
         cx="8.8"
         cy="14.2"
@@ -130,14 +135,14 @@ function StatsCardNavIcon({ active }: { active: boolean }) {
         fill={fill}
         className="transition-colors duration-150"
       />
-      <rect x="13.5" y="13.4" width="1.9" height="3.7" rx="0.95" fill="#0B0B11" />
-      <rect x="16.4" y="11.2" width="1.9" height="5.9" rx="0.95" fill="#0B0B11" />
+      <rect x="13.5" y="13.4" width="1.9" height="3.7" rx="0.95" fill="var(--nav-surface)" />
+      <rect x="16.4" y="11.2" width="1.9" height="5.9" rx="0.95" fill="var(--nav-surface)" />
     </svg>
   );
 }
 
 function SearchNavIcon({ active }: { active: boolean }) {
-  const stroke = active ? '#7C6CF6' : '#1E1F2B';
+  const stroke = active ? '#7C6CF6' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle
@@ -227,19 +232,27 @@ export default function App() {
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(
     () => saved?.hasCompletedOnboarding ?? (saved?.tracks?.length ?? 0) > 0
   );
-  const [settings, setSettings] = useState<AppSettings>(
-    () =>
-      saved?.settings ?? {
-        foldersCount: 0,
-        autoUpdate: true,
-        fadeSeconds: 3,
-        replayGain: true,
-      }
-  );
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    foldersCount: saved?.settings?.foldersCount ?? 0,
+    autoUpdate: saved?.settings?.autoUpdate ?? true,
+    fadeSeconds: saved?.settings?.fadeSeconds ?? 3,
+    replayGain: saved?.settings?.replayGain ?? true,
+    theme: saved?.settings?.theme ?? 'dark',
+  }));
   const [eqState, setEqState] = useState<EqualizerState>(
     () => saved?.equalizer ?? DEFAULT_EQUALIZER_STATE
   );
   const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
+
+  const activeTheme = settings.theme ?? 'dark';
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', activeTheme === 'light' ? '#F4F5FA' : '#0A0A0E');
+    }
+  }, [activeTheme]);
 
   const [importingStatus, setImportingStatus] = useState<string | null>(null);
 
@@ -265,6 +278,8 @@ export default function App() {
   const [duration, setDuration] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [playbackQueueIds, setPlaybackQueueIds] = useState<string[] | null>(null);
+  const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
+  const [sleepTimer, setSleepTimer] = useState<SleepTimerState>({ mode: 'off' });
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? tracks[0] ?? null,
@@ -298,8 +313,33 @@ export default function App() {
   currentTrackRef.current = currentTrack;
   const shuffleRef = useRef(shuffle);
   shuffleRef.current = shuffle;
+  const sleepTimerRef = useRef<SleepTimerState>(sleepTimer);
+  sleepTimerRef.current = sleepTimer;
   const recordedPlaySessionRef = useRef<string | null>(null);
   const loadedTrackIdRef = useRef<string | null>(null);
+
+  // Auto-collapse morphed island whenever leaving Player screen
+  useEffect(() => {
+    if (currentScreen.type !== 'player' && playerIslandMode !== null) {
+      setPlayerIslandMode(null);
+    }
+  }, [currentScreen.type, playerIslandMode]);
+
+  // Real minute-based sleep timer countdown while playing
+  useEffect(() => {
+    if (sleepTimer.mode !== 'minutes' || !isPlaying) return;
+    const id = window.setInterval(() => {
+      setSleepTimer((prev) => {
+        if (prev.mode !== 'minutes') return prev;
+        if (prev.remainingSec <= 1) {
+          soundEngine.pause();
+          return { mode: 'off' };
+        }
+        return { ...prev, remainingSec: prev.remainingSec - 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sleepTimer.mode, isPlaying]);
 
   // Hydrate persisted audio blobs from IndexedDB on mount
   useEffect(() => {
@@ -336,6 +376,7 @@ export default function App() {
   }, [currentTrack]);
 
   const navigate = useCallback((screen: AppScreen) => {
+    setPlayerIslandMode(null);
     setNavStack((prev) => {
       const top = prev[prev.length - 1];
       if (top.type === screen.type && JSON.stringify(top) === JSON.stringify(screen)) {
@@ -349,6 +390,7 @@ export default function App() {
   }, []);
 
   const navigateRootTab = useCallback((screen: AppScreen) => {
+    setPlayerIslandMode(null);
     setNavStack([screen]);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'instant' });
@@ -356,10 +398,15 @@ export default function App() {
   }, []);
 
   const goBack = useCallback(() => {
+    setPlayerIslandMode(null);
     setNavStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : [{ type: 'home' }]));
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'instant' });
     }
+  }, []);
+
+  const togglePlayerIslandMode = useCallback((target: Exclude<PlayerIslandMode, null>) => {
+    setPlayerIslandMode((prev) => (prev === target ? null : target));
   }, []);
 
   const recordRealPlay = useCallback((track: Track, listenedSec: number) => {
@@ -474,6 +521,22 @@ export default function App() {
         recordedPlaySessionRef.current = active.id;
         recordRealPlay(active, active.durationSec);
       }
+
+      const timer = sleepTimerRef.current;
+      if (timer.mode === 'end-of-track') {
+        soundEngine.pause();
+        setSleepTimer({ mode: 'off' });
+        return;
+      }
+      if (timer.mode === 'tracks') {
+        if (timer.remainingTracks <= 1) {
+          soundEngine.pause();
+          setSleepTimer({ mode: 'off' });
+          return;
+        }
+        setSleepTimer({ mode: 'tracks', remainingTracks: timer.remainingTracks - 1 });
+      }
+
       handleNextTrack();
     });
 
@@ -947,6 +1010,8 @@ export default function App() {
                 key="stats-overview"
                 stats={stats}
                 tracks={tracks}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
                 initialTab={currentScreen.initialTab}
                 onBack={goBack}
                 onNavigate={navigate}
@@ -1020,17 +1085,14 @@ export default function App() {
                 duration={duration}
                 shuffle={shuffle}
                 eqEnabled={eqState.enabled}
-                inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
+                activeIslandMode={playerIslandMode}
+                sleepTimer={sleepTimer}
+                onToggleIslandMode={togglePlayerIslandMode}
                 onTogglePlay={() => soundEngine.toggle()}
                 onNext={handleNextTrack}
                 onPrev={handlePrevTrack}
                 onSeek={(sec) => soundEngine.seek(sec)}
                 onToggleShuffle={() => setShuffle((s) => !s)}
-                onSelectTrack={handlePlayTrack}
-                onToggleLike={handleToggleLike}
-                onTogglePlaylist={handleTogglePlaylistTrack}
-                onUpdateTrackMeta={handleUpdateTrackMeta}
-                onDeleteTrack={handleDeleteTrack}
                 onSaveDiary={handleSaveDiary}
                 onNavigate={navigate}
               />
@@ -1162,10 +1224,71 @@ export default function App() {
           </AnimatePresence>
         </div>
 
-        {/* Unified Floating Rounded Control UI: Mini-Player + 4-Icon Android Nav */}
+        {/* Tap-outside Scrim when Bottom Island is Morphed on Player Screen */}
+        <AnimatePresence>
+          {currentScreen.type === 'player' && currentTrack && playerIslandMode !== null && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setPlayerIslandMode(null)}
+              aria-label="Fechar painel expandido"
+              className="absolute inset-0 z-20 bg-black/22 cursor-default"
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
         {showBottomChrome && (
-        <div className="absolute bottom-0 inset-x-0 z-30 px-2.5 pb-2.5 pt-2 bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent pointer-events-none">
-          <div className="pointer-events-auto bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)] overflow-hidden">
+        <div
+          className={`bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-2.5 pt-2 pointer-events-none transition-colors duration-300 ${
+            currentScreen.type === 'player' && playerIslandMode !== null
+              ? 'bg-gradient-to-t from-[#060609]/65 via-transparent to-transparent'
+              : 'bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent'
+          }`}
+        >
+          <motion.div
+            layout
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className={`bottom-chrome-card pointer-events-auto overflow-hidden ${
+              currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
+                ? 'player-morphed-island bg-[#11121B]/78 backdrop-blur-2xl rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
+                : 'bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)]'
+            }`}
+          >
+            {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música) */}
+            <AnimatePresence initial={false} mode="wait">
+              {currentScreen.type === 'player' && currentTrack && playerIslandMode !== null && (
+                <motion.div
+                  key={`player-island-${playerIslandMode}`}
+                  initial={{ opacity: 0, height: 0, y: 14 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: 10 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 33 }}
+                  className="overflow-hidden"
+                >
+                  <PlayerMorphIsland
+                    mode={playerIslandMode}
+                    track={currentTrack}
+                    queue={activeQueue}
+                    isPlaying={isPlaying}
+                    inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
+                    sleepTimer={sleepTimer}
+                    onSetSleepTimer={setSleepTimer}
+                    onSelectTrack={handlePlayTrack}
+                    onToggleLike={handleToggleLike}
+                    onTogglePlaylist={handleTogglePlaylistTrack}
+                    onUpdateTrackMeta={handleUpdateTrackMeta}
+                    onDeleteTrack={handleDeleteTrack}
+                    onNavigate={navigate}
+                    onClose={() => setPlayerIslandMode(null)}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             {/* Upper Mini-Player Row */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
@@ -1199,7 +1322,7 @@ export default function App() {
                         </p>
                         <div className="w-full h-[6.5px] rounded-full bg-[#222232] mt-2.5 overflow-hidden">
                           <div
-                            className="h-full bg-white rounded-full transition-all duration-150"
+                            className="mini-player-bar h-full bg-white rounded-full transition-all duration-150"
                             style={{ width: `${Math.max(4, progressPct)}%` }}
                           />
                         </div>
@@ -1311,7 +1434,7 @@ export default function App() {
                 </motion.button>
               ))}
             </nav>
-          </div>
+          </motion.div>
         </div>
         )}
       </div>

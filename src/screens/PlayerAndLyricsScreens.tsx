@@ -1,31 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlignLeft,
   BarChart2,
   Check,
   ChevronLeft,
-  Disc3,
   FastForward,
-  Heart,
   ListMusic,
-  ListPlus,
   Moon,
   MoreHorizontal,
-  Music2,
   Pause,
   Pencil,
   Play,
   Rewind,
   Shuffle,
-  Tag,
-  Trash2,
-  User,
-  X,
 } from 'lucide-react';
 import { formatDuration, toLocalDateKey } from '../data/musicData';
 import type { AppScreen, DiaryEntry, DiaryMood, ListeningEvent, Track } from '../types/music';
 import { CoverArt } from '../components/CoverArt';
+import {
+  formatSleepTimerBadge,
+  type PlayerIslandMode,
+  type SleepTimerState,
+} from '../components/PlayerMorphIsland';
 
 interface PlayerScreenProps {
   track: Track;
@@ -35,21 +32,15 @@ interface PlayerScreenProps {
   currentTime: number;
   duration: number;
   shuffle: boolean;
-  inPlaylist: boolean;
   eqEnabled: boolean;
+  activeIslandMode: PlayerIslandMode;
+  sleepTimer: SleepTimerState;
+  onToggleIslandMode: (mode: Exclude<PlayerIslandMode, null>) => void;
   onTogglePlay: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSeek: (sec: number) => void;
   onToggleShuffle: () => void;
-  onSelectTrack: (track: Track) => void;
-  onToggleLike: (trackId: string) => void;
-  onTogglePlaylist: (trackId: string) => void;
-  onUpdateTrackMeta: (
-    trackId: string,
-    patch: { title: string; artist: string; album: string; genre: string; releaseYear: number }
-  ) => void;
-  onDeleteTrack: (trackId: string) => void;
   onSaveDiary: (entry: Omit<DiaryEntry, 'id'>) => void;
   onNavigate: (screen: AppScreen) => void;
 }
@@ -64,18 +55,15 @@ export function PlayerScreen({
   currentTime,
   duration,
   shuffle,
-  inPlaylist,
   eqEnabled,
+  activeIslandMode,
+  sleepTimer,
+  onToggleIslandMode,
   onTogglePlay,
   onNext,
   onPrev,
   onSeek,
   onToggleShuffle,
-  onSelectTrack,
-  onToggleLike,
-  onTogglePlaylist,
-  onUpdateTrackMeta,
-  onDeleteTrack,
   onSaveDiary,
   onNavigate,
 }: PlayerScreenProps) {
@@ -84,37 +72,14 @@ export function PlayerScreen({
   const [selectedMood, setSelectedMood] = useState<DiaryMood>('Nostálgico');
   const [noteText, setNoteText] = useState('');
   const [privateOnly, setPrivateOnly] = useState(true);
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [sleepTimerMin, setSleepTimerMin] = useState<number | null>(null);
   const [infoModeIdx, setInfoModeIdx] = useState(0);
-
-  // Album cover click -> morph into miniature + quick actions / tag editor
-  const [albumMenuOpen, setAlbumMenuOpen] = useState(false);
-  const [tagViewOpen, setTagViewOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  // Editable tag draft fields
-  const [tagTitle, setTagTitle] = useState(track.title);
-  const [tagArtist, setTagArtist] = useState(track.artist);
-  const [tagAlbum, setTagAlbum] = useState(track.album);
-  const [tagGenre, setTagGenre] = useState(track.genre);
-  const [tagYear, setTagYear] = useState(String(track.releaseYear));
 
   // Swipe-down to Músicas page gesture state
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    setAlbumMenuOpen(false);
-    setTagViewOpen(false);
-    setConfirmDelete(false);
-    setTagTitle(track.title);
-    setTagArtist(track.artist);
-    setTagAlbum(track.album);
-    setTagGenre(track.genre);
-    setTagYear(String(track.releaseYear));
-  }, [track.id, track.title, track.artist, track.album, track.genre, track.releaseYear]);
+  const sleepTimerBadge = formatSleepTimerBadge(sleepTimer);
 
   const safeDuration = Math.max(1, duration || track.durationSec);
   const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
@@ -227,28 +192,9 @@ export function PlayerScreen({
     setDiarySavedEntry(newEntry);
   };
 
-  const cycleSleepTimer = () => {
-    setSleepTimerMin((prev) => (prev === null ? 15 : prev === 15 ? 30 : prev === 30 ? 45 : null));
-  };
-
-  const handleSaveInlineTags = () => {
-    const parsedYear = Number(tagYear);
-    onUpdateTrackMeta(track.id, {
-      title: tagTitle.trim() || track.title,
-      artist: tagArtist.trim() || 'Artista desconhecido',
-      album: tagAlbum.trim() || 'Single',
-      genre: tagGenre.trim() || 'Alternativo',
-      releaseYear:
-        Number.isFinite(parsedYear) && parsedYear >= 1950 && parsedYear <= 2030
-          ? parsedYear
-          : track.releaseYear,
-    });
-    setTagViewOpen(false);
-  };
-
   // Swipe-down gesture handlers (works on both touch & mouse, ignores range slider and open sheets)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (diaryOpen || queueOpen || tagViewOpen) return;
+    if (diaryOpen || activeIslandMode !== null) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, [data-no-swipe="true"]')) return;
     dragStartYRef.current = e.clientY;
@@ -314,12 +260,11 @@ export function PlayerScreen({
             }}
           />
         )}
-        {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed deep dark bottom */}
+        {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed clean bottom */}
         <div
-          className="absolute inset-0"
+          className="player-ambient-scrim absolute inset-0"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(8,8,12,0.16) 0%, rgba(8,8,12,0.48) 42%, rgba(8,8,12,0.92) 68%, #08080C 82%, #08080C 100%)',
+            background: 'var(--player-scrim)',
           }}
         />
       </div>
@@ -392,294 +337,43 @@ export function PlayerScreen({
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => {
-                setAlbumMenuOpen((open) => !open);
-                setTagViewOpen(false);
-                setConfirmDelete(false);
-              }}
+              onClick={() => onToggleIslandMode('track-info')}
               className={`w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
-                albumMenuOpen
+                activeIslandMode === 'track-info'
                   ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
                   : 'bg-black/28 border-white/[0.06] text-white/75 hover:text-white hover:bg-black/40'
               }`}
               aria-label="Mais opções da faixa"
-              title="Opções da faixa"
+              title="Dados da música"
             >
               <MoreHorizontal className="w-4 h-4" />
             </motion.button>
           </div>
         </header>
 
-        {/* Album Artwork Slot with Play/Pause Spring Scaling + Morph-to-Thumbnail Options Card */}
+        {/* Album Artwork Slot — Tap morphs bottom island into "Dados da música"; slightly larger paused scale */}
         <div className="my-4 w-full aspect-square relative">
-          {!albumMenuOpen ? (
-            <motion.button
-              type="button"
-              onClick={() => {
-                setAlbumMenuOpen(true);
-                setTagViewOpen(false);
-                setConfirmDelete(false);
-              }}
-              animate={{
-                scale: isPlaying ? 1 : 0.91,
-              }}
-              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-              className="w-full h-full block text-left focus:outline-none"
-              aria-label="Abrir opções da faixa"
-            >
-              <motion.div
-                layoutId={`player-cover-${track.id}`}
-                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60"
-              >
-                <CoverArt
-                  src={track.coverUrl}
-                  alt={track.title}
-                  accentColor={track.accentColor}
-                  sizeClass="w-full h-full"
-                  roundedClass="rounded-[24px]"
-                />
-              </motion.div>
-            </motion.button>
-          ) : (
-            <motion.div
-              data-no-swipe="true"
-              initial={{ opacity: 0.4 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.2 }}
-              className="w-full h-full rounded-[24px] bg-black/52 backdrop-blur-xl border border-white/[0.09] p-4 flex flex-col justify-between overflow-y-auto no-scrollbar shadow-2xl shadow-black/60"
-            >
-              {/* Morphed Miniature Album Header */}
-              <div className="flex items-center gap-3 pb-3 border-b border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAlbumMenuOpen(false);
-                    setTagViewOpen(false);
-                    setConfirmDelete(false);
-                  }}
-                  className="shrink-0"
-                  aria-label="Voltar capa ao tamanho normal"
-                >
-                  <motion.div
-                    layoutId={`player-cover-${track.id}`}
-                    transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                    className="w-14 h-14 rounded-xl overflow-hidden shadow-lg"
-                  >
-                    <CoverArt
-                      src={track.coverUrl}
-                      alt={track.title}
-                      accentColor={track.accentColor}
-                      sizeClass="w-14 h-14"
-                      roundedClass="rounded-xl"
-                    />
-                  </motion.div>
-                </button>
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white truncate">{track.title}</p>
-                  <p className="text-xs text-white/60 truncate">
-                    {track.artist} · {track.album}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAlbumMenuOpen(false);
-                    setTagViewOpen(false);
-                    setConfirmDelete(false);
-                  }}
-                  className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80 shrink-0"
-                  aria-label="Fechar opções"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Action List OR Inline Tag Info Editor */}
-              {!tagViewOpen ? (
-                <div className="flex-1 flex flex-col justify-center gap-0.5 pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAlbumMenuOpen(false);
-                      onNavigate({ type: 'track-stats', trackId: track.id });
-                    }}
-                    className="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <Music2 className="w-4 h-4 text-[#9B8EFF] shrink-0" />
-                    <span className="text-xs font-medium text-white/95 truncate">
-                      Ir para a música
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAlbumMenuOpen(false);
-                      onNavigate({ type: 'album-detail', albumId: track.albumId });
-                    }}
-                    className="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <Disc3 className="w-4 h-4 text-[#7C6CF6] shrink-0" />
-                    <span className="text-xs font-medium text-white/90 truncate">
-                      Ir para o álbum
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAlbumMenuOpen(false);
-                      onNavigate({ type: 'artist-detail', artistId: track.artistId });
-                    }}
-                    className="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <User className="w-4 h-4 text-[#5EE0B5] shrink-0" />
-                    <span className="text-xs font-medium text-white/90 truncate">
-                      Ir para o artista
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleLike(track.id)}
-                    className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Heart
-                        className={`w-4 h-4 shrink-0 ${
-                          track.liked ? 'text-[#E87564]' : 'text-white/75'
-                        }`}
-                        fill={track.liked ? 'currentColor' : 'none'}
-                      />
-                      <span className="text-xs font-medium text-white/90 truncate">
-                        {track.liked ? 'Favoritada' : 'Favoritar'}
-                      </span>
-                    </span>
-                    {track.liked && <Check className="w-3.5 h-3.5 text-[#5EE0B5] shrink-0" />}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onTogglePlaylist(track.id)}
-                    className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <ListPlus
-                        className={`w-4 h-4 shrink-0 ${
-                          inPlaylist ? 'text-[#5EE0B5]' : 'text-white/75'
-                        }`}
-                      />
-                      <span className="text-xs font-medium text-white/90 truncate">
-                        {inPlaylist ? 'Na lista de reprodução' : 'Adicionar à lista de reprodução'}
-                      </span>
-                    </span>
-                    {inPlaylist && <Check className="w-3.5 h-3.5 text-[#5EE0B5] shrink-0" />}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTagViewOpen(true)}
-                    className="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
-                  >
-                    <Tag className="w-4 h-4 text-[#A598FF] shrink-0" />
-                    <span className="text-xs font-medium text-white/90 truncate">
-                      Informações de tag
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!confirmDelete) {
-                        setConfirmDelete(true);
-                        return;
-                      }
-                      setAlbumMenuOpen(false);
-                      onDeleteTrack(track.id);
-                      if (queue.length <= 1) {
-                        onNavigate({ type: 'library', initialTab: 'Músicas' });
-                      }
-                    }}
-                    className={`w-full flex items-center gap-3 px-2.5 py-1.5 rounded-xl text-left transition-colors ${
-                      confirmDelete
-                        ? 'bg-[#E87564]/20 text-[#FF9B8C]'
-                        : 'hover:bg-[#E87564]/15 text-[#E87564]'
-                    }`}
-                  >
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span className="text-xs font-medium truncate">
-                      {confirmDelete ? 'Toque novamente para excluir' : 'Excluir música'}
-                    </span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex-1 flex flex-col justify-between pt-2.5 gap-2">
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={tagTitle}
-                        onChange={(e) => setTagTitle(e.target.value)}
-                        placeholder="Título"
-                        className="col-span-2 bg-white/[0.06] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={tagArtist}
-                        onChange={(e) => setTagArtist(e.target.value)}
-                        placeholder="Artista"
-                        className="bg-white/[0.06] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={tagAlbum}
-                        onChange={(e) => setTagAlbum(e.target.value)}
-                        placeholder="Álbum"
-                        className="bg-white/[0.06] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={tagGenre}
-                        onChange={(e) => setTagGenre(e.target.value)}
-                        placeholder="Gênero"
-                        className="bg-white/[0.06] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
-                      />
-                      <input
-                        type="number"
-                        value={tagYear}
-                        onChange={(e) => setTagYear(e.target.value)}
-                        placeholder="Ano"
-                        className="bg-white/[0.06] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:border-[#7C6CF6] focus:outline-none"
-                      />
-                    </div>
-                    <p className="font-mono text-[10px] text-white/50 truncate pt-0.5">
-                      {track.qualityLine} · {formatDuration(track.durationSec)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setTagViewOpen(false)}
-                      className="px-3 py-1.5 rounded-full bg-white/[0.08] text-[11px] text-white/80 hover:text-white"
-                    >
-                      Voltar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveInlineTags}
-                      className="px-4 py-1.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-[11px] font-semibold text-white"
-                    >
-                      Salvar tags
-                    </button>
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          )}
+          <motion.button
+            type="button"
+            onClick={() => onToggleIslandMode('track-info')}
+            whileTap={{ scale: isPlaying ? 0.975 : 0.94 }}
+            animate={{
+              scale: isPlaying ? 1 : 0.96,
+            }}
+            transition={{ type: 'spring', stiffness: 290, damping: 25 }}
+            className="w-full h-full block text-left focus:outline-none"
+            aria-label="Abrir dados da música"
+          >
+            <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
+              <CoverArt
+                src={track.coverUrl}
+                alt={track.title}
+                accentColor={track.accentColor}
+                sizeClass="w-full h-full"
+                roundedClass="rounded-[24px]"
+              />
+            </div>
+          </motion.button>
         </div>
 
         {/* Track Title (clickable -> Song page) + Sleep Timer Moon */}
@@ -706,17 +400,17 @@ export function PlayerScreen({
             type="button"
             whileTap={{ scale: 0.85, rotate: -14 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-            onClick={cycleSleepTimer}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 backdrop-blur-sm transition-colors ${
-              sleepTimerMin
+            onClick={() => onToggleIslandMode('timer')}
+            className={`h-10 min-w-10 px-2 rounded-full flex items-center justify-center shrink-0 backdrop-blur-sm transition-colors ${
+              sleepTimerBadge || activeIslandMode === 'timer'
                 ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
                 : 'bg-white/[0.06] text-white/70 hover:text-white hover:bg-white/[0.11]'
             }`}
             aria-label="Temporizador noturno"
-            title={sleepTimerMin ? `Timer: ${sleepTimerMin} min` : 'Ativar timer de sono'}
+            title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
           >
-            {sleepTimerMin ? (
-              <span className="font-mono text-[11px] font-semibold">{sleepTimerMin}m</span>
+            {sleepTimerBadge ? (
+              <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
             ) : (
               <Moon className="w-4 h-4" fill="currentColor" />
             )}
@@ -735,7 +429,7 @@ export function PlayerScreen({
             aria-label="Progresso da música"
             className="sounder-scrubber w-full"
             style={{
-              background: `linear-gradient(to right, #FFFFFF ${progressPct}%, rgba(255,255,255,0.11) ${progressPct}%)`,
+              background: `linear-gradient(to right, var(--scrubber-fill) ${progressPct}%, var(--scrubber-track) ${progressPct}%)`,
               borderRadius: '9999px',
               height: '7px',
             }}
@@ -798,8 +492,12 @@ export function PlayerScreen({
             type="button"
             whileTap={{ scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-            onClick={() => setQueueOpen(true)}
-            className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] backdrop-blur-sm flex items-center justify-center text-white/70 hover:text-white transition-colors"
+            onClick={() => onToggleIslandMode('queue')}
+            className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+              activeIslandMode === 'queue'
+                ? 'bg-[#7C6CF6]/28 text-[#A599FF] border border-[#7C6CF6]/50'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/70 hover:text-white'
+            }`}
             aria-label="Abrir fila de reprodução"
           >
             <ListMusic className="w-4 h-4" />
@@ -1035,73 +733,6 @@ export function PlayerScreen({
                   </button>
                 </motion.div>
               )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Queue Drawer */}
-      <AnimatePresence>
-        {queueOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 bg-black/60 backdrop-blur-xs flex flex-col justify-end"
-            onClick={() => setQueueOpen(false)}
-          >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 290 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-[#0F0F17] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-5 pb-24 max-h-[70%] overflow-y-auto space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-white">A seguir na fila</h3>
-                <button
-                  type="button"
-                  onClick={() => setQueueOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
-                  aria-label="Fechar fila"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-3">
-                {queue.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectTrack(item);
-                      setQueueOpen(false);
-                    }}
-                    className="w-full flex items-center gap-3 text-left"
-                  >
-                    <CoverArt
-                      src={item.coverUrl}
-                      alt={item.title}
-                      sizeClass="w-10 h-10"
-                      roundedClass="rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-medium truncate ${
-                          item.id === track.id ? 'text-[#7C6CF6]' : 'text-white'
-                        }`}
-                      >
-                        {item.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{item.artist}</p>
-                    </div>
-                    <span className="font-mono text-xs text-[#7E7F96] tabular-nums">
-                      {formatDuration(item.durationSec)}
-                    </span>
-                  </button>
-                ))}
-              </div>
             </motion.div>
           </motion.div>
         )}

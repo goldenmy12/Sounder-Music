@@ -10,6 +10,7 @@ import {
   FastForward,
   Folder,
   FolderUp,
+  Moon,
   Play,
   Plus,
   QrCode,
@@ -17,6 +18,7 @@ import {
   Reply,
   Sliders,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -932,7 +934,66 @@ export function SettingsScreen({
         <h1 className="text-xl font-semibold tracking-wide text-white uppercase">DEFINIÇÕES</h1>
       </header>
 
-      <section className="space-y-2">
+      {/* APARÊNCIA: Tema Claro / Escuro */}
+      <section className="space-y-2.5">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+          APARÊNCIA
+        </h2>
+
+        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+              {(settings.theme ?? 'dark') === 'light' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-white">Tema do aplicativo</p>
+              <p className="text-xs text-[#6F7085] mt-0.5">
+                {(settings.theme ?? 'dark') === 'light'
+                  ? 'Modo claro suave ativado'
+                  : 'Modo escuro padrão ativado'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+            {(
+              [
+                { id: 'dark', label: 'Escuro', Icon: Moon },
+                { id: 'light', label: 'Claro', Icon: Sun },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = (settings.theme ?? 'dark') === id;
+              return (
+                <motion.button
+                  key={id}
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => onUpdateSettings({ theme: id })}
+                  className={`relative py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    active ? 'theme-keep-dark text-white' : 'text-[#8E8FA6] hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settingsThemeActivePill"
+                      transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                    />
+                  )}
+                  <Icon className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">{label}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-2 pt-2 border-t border-white/[0.06]">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
           BIBLIOTECA
         </h2>

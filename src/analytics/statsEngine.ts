@@ -342,16 +342,41 @@ export function computeFullStats(
   const maxHourCount = Math.max(...hourlyCounts);
   const peakHour = maxHourCount > 0 ? hourlyCounts.indexOf(maxHourCount) : null;
 
-  // Decade bars computed from played events (or imported catalog if 0 plays yet)
-  const decadeSourceYears: number[] =
-    events.length > 0
-      ? events.map((e) => e.year)
-      : tracks.map((t) => t.releaseYear);
+  // Decade bars computed from played events (using live track releaseYear) or imported catalog if 0 plays yet
+  const trackById = new Map(tracks.map((t) => [t.id, t]));
+  const mapYearToDecadeKey = (rawYear: number): string | null => {
+    const y = Number(rawYear);
+    if (!Number.isFinite(y) || y < 1900 || y > 2099) return null;
+    if (y < 1970) return '60s';
+    if (y >= 2020) return '2020s';
+    const bucket = DECADE_BUCKETS.find((b) => y >= b.min && y <= b.max);
+    return bucket ? bucket.key : null;
+  };
 
-  const rawDecades = DECADE_BUCKETS.map((bucket) => {
-    const count = decadeSourceYears.filter((y) => y >= bucket.min && y <= bucket.max).length;
-    return { decadeKey: bucket.key, label: bucket.label, count };
+  const eventYears = events
+    .map((e) => {
+      const liveTrack = trackById.get(e.trackId);
+      return liveTrack?.releaseYear ?? e.year;
+    })
+    .filter((y) => mapYearToDecadeKey(y) !== null);
+
+  const catalogYears = tracks
+    .map((t) => t.releaseYear)
+    .filter((y) => mapYearToDecadeKey(y) !== null);
+
+  const decadeSourceYears: number[] = eventYears.length > 0 ? eventYears : catalogYears;
+
+  const decadeCounts = new Map<string, number>();
+  decadeSourceYears.forEach((y) => {
+    const key = mapYearToDecadeKey(y);
+    if (key) decadeCounts.set(key, (decadeCounts.get(key) ?? 0) + 1);
   });
+
+  const rawDecades = DECADE_BUCKETS.map((bucket) => ({
+    decadeKey: bucket.key,
+    label: bucket.label,
+    count: decadeCounts.get(bucket.key) ?? 0,
+  }));
   const maxDecadeCount = Math.max(...rawDecades.map((d) => d.count), 0);
   const decadeBars: DecadeBarItem[] = rawDecades.map((d) => ({
     ...d,
