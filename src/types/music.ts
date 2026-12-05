@@ -93,6 +93,7 @@ export interface Track {
   addedAtIso: string;
   lastPlayedIso?: string;
   liked: boolean;
+  nativeUri?: string;
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
   folderName?: string;
