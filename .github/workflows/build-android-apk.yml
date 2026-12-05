@@ -77,12 +77,13 @@ jobs:
                 );
                 java = java.replace(
                   "public class MainActivity extends BridgeActivity {}",
-                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n}"
+                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n}"
                 );
                 fs.writeFileSync(mainAct, java);
               }
             }
           '
+          cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
             cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"

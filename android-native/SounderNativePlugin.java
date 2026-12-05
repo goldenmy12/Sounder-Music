@@ -1,0 +1,611 @@
+package com.sounder.music;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadata;
+import android.media.MediaMetadataRetriever;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.DocumentsContract;
+import android.util.Base64;
+
+import androidx.activity.result.ActivityResult;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(name = "SounderNative")
+public class SounderNativePlugin extends Plugin {
+    private static final String CHANNEL_ID = "sounder_playback_channel";
+    private static final int NOTIFICATION_ID = 4091;
+    private static final String ACTION_PLAY_PAUSE = "com.sounder.music.ACTION_PLAY_PAUSE";
+    private static final String ACTION_NEXT = "com.sounder.music.ACTION_NEXT";
+    private static final String ACTION_PREV = "com.sounder.music.ACTION_PREV";
+
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private MediaSession mediaSession;
+    private BroadcastReceiver mediaReceiver;
+    private boolean receiverRegistered = false;
+
+    private static class ScannedDoc {
+        Uri uri;
+        String name;
+        String mime;
+        long size;
+        String folderName;
+    }
+
+    @Override
+    public void load() {
+        super.load();
+        createNotificationChannel();
+        initMediaSession();
+        registerMediaReceiver();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        super.handleOnDestroy();
+        if (receiverRegistered) {
+            try {
+                getContext().unregisterReceiver(mediaReceiver);
+            } catch (Exception ignored) {}
+            receiverRegistered = false;
+        }
+        if (mediaSession != null) {
+            try {
+                mediaSession.release();
+            } catch (Exception ignored) {}
+            mediaSession = null;
+        }
+        executor.shutdownNow();
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "Reprodução de Música",
+                NotificationManager.IMPORTANCE_LOW
+            );
+            channel.setDescription("Controles de reprodução do Sounder Music");
+            channel.setShowBadge(false);
+            NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void initMediaSession() {
+        mediaSession = new MediaSession(getContext(), "SounderMusicSession");
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override
+            public void onPlay() {
+                emitMediaAction("play");
+            }
+            @Override
+            public void onPause() {
+                emitMediaAction("pause");
+            }
+            @Override
+            public void onSkipToNext() {
+                emitMediaAction("next");
+            }
+            @Override
+            public void onSkipToPrevious() {
+                emitMediaAction("prev");
+            }
+        });
+        mediaSession.setActive(true);
+    }
+
+    private void registerMediaReceiver() {
+        if (receiverRegistered) return;
+        mediaReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                String action = intent.getAction();
+                if (ACTION_PLAY_PAUSE.equals(action)) {
+                    emitMediaAction("toggle");
+                } else if (ACTION_NEXT.equals(action)) {
+                    emitMediaAction("next");
+                } else if (ACTION_PREV.equals(action)) {
+                    emitMediaAction("prev");
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_PLAY_PAUSE);
+        filter.addAction(ACTION_NEXT);
+        filter.addAction(ACTION_PREV);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getContext().registerReceiver(mediaReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            getContext().registerReceiver(mediaReceiver, filter);
+        }
+        receiverRegistered = true;
+    }
+
+    private void emitMediaAction(String action) {
+        JSObject data = new JSObject();
+        data.put("action", action);
+        notifyListeners("mediaAction", data);
+    }
+
+    @PluginMethod
+    public void pickAndScanFolder(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION |
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        );
+        startActivityForResult(call, intent, "onFolderPicked");
+    }
+
+    @ActivityCallback
+    private void onFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject res = new JSObject();
+            res.put("cancelled", true);
+            call.resolve(res);
+            return;
+        }
+        Uri treeUri = result.getData().getData();
+        if (treeUri == null) {
+            JSObject res = new JSObject();
+            res.put("cancelled", true);
+            call.resolve(res);
+            return;
+        }
+
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+        } catch (Exception ignored) {}
+
+        JSObject started = new JSObject();
+        started.put("started", true);
+        started.put("treeUri", treeUri.toString());
+        call.resolve(started);
+
+        executor.execute(() -> scanTreeInBackground(treeUri));
+    }
+
+    private void scanTreeInBackground(Uri treeUri) {
+        ContentResolver resolver = getContext().getContentResolver();
+        String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
+
+        List<ScannedDoc> audioDocs = new ArrayList<>();
+        Map<String, String> lrcByBase = new HashMap<>();
+
+        collectDocsRecursive(resolver, treeUri, rootDocId, rootDocId, audioDocs, lrcByBase);
+
+        int total = audioDocs.size();
+        JSObject startEvt = new JSObject();
+        startEvt.put("total", total);
+        notifyListeners("folderScanStart", startEvt);
+
+        if (total == 0) {
+            JSObject endEvt = new JSObject();
+            endEvt.put("total", 0);
+            notifyListeners("folderScanComplete", endEvt);
+            return;
+        }
+
+        JSArray batch = new JSArray();
+        int done = 0;
+
+        for (ScannedDoc doc : audioDocs) {
+            JSObject item = extractAudioMeta(doc, lrcByBase);
+            batch.put(item);
+            done++;
+
+            if (batch.length() >= 15 || done == total) {
+                JSObject batchEvt = new JSObject();
+                batchEvt.put("done", done);
+                batchEvt.put("total", total);
+                batchEvt.put("tracks", batch);
+                notifyListeners("folderScanBatch", batchEvt);
+                batch = new JSArray();
+            }
+        }
+
+        JSObject endEvt = new JSObject();
+        endEvt.put("total", total);
+        notifyListeners("folderScanComplete", endEvt);
+    }
+
+    private void collectDocsRecursive(
+        ContentResolver resolver,
+        Uri treeUri,
+        String parentDocId,
+        String folderLabel,
+        List<ScannedDoc> audioDocs,
+        Map<String, String> lrcByBase
+    ) {
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        String[] projection = new String[]{
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        };
+
+        try (Cursor cursor = resolver.query(childrenUri, projection, null, null, null)) {
+            if (cursor == null) return;
+            while (cursor.moveToNext()) {
+                String docId = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                long size = cursor.isNull(3) ? 0L : cursor.getLong(3);
+                if (name == null) continue;
+
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    collectDocsRecursive(resolver, treeUri, docId, name, audioDocs, lrcByBase);
+                } else {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    if (lower.endsWith(".lrc")) {
+                        Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        String lrcText = readTextUri(resolver, docUri);
+                        if (lrcText != null && !lrcText.isEmpty()) {
+                            String base = lower.replaceFirst("\\.lrc$", "").trim();
+                            lrcByBase.put(base, lrcText);
+                        }
+                    } else if (isAudioFile(lower, mime)) {
+                        ScannedDoc d = new ScannedDoc();
+                        d.uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        d.name = name;
+                        d.mime = mime != null ? mime : "audio/mpeg";
+                        d.size = size;
+                        d.folderName = folderLabel.contains(":") ? "Música Local" : folderLabel;
+                        audioDocs.add(d);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean isAudioFile(String lowerName, String mime) {
+        if (mime != null && mime.startsWith("audio/")) return true;
+        return lowerName.endsWith(".mp3")
+            || lowerName.endsWith(".flac")
+            || lowerName.endsWith(".wav")
+            || lowerName.endsWith(".m4a")
+            || lowerName.endsWith(".ogg")
+            || lowerName.endsWith(".aac")
+            || lowerName.endsWith(".opus")
+            || lowerName.endsWith(".webm");
+    }
+
+    private String readTextUri(ContentResolver resolver, Uri uri) {
+        try (InputStream is = resolver.openInputStream(uri)) {
+            if (is == null) return null;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            int total = 0;
+            while ((n = is.read(buf)) > 0 && total < 256 * 1024) {
+                bos.write(buf, 0, n);
+                total += n;
+            }
+            return bos.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private JSObject extractAudioMeta(ScannedDoc doc, Map<String, String> lrcByBase) {
+        JSObject obj = new JSObject();
+        obj.put("uri", doc.uri.toString());
+        obj.put("fileName", doc.name);
+        obj.put("size", doc.size);
+        obj.put("folderName", doc.folderName);
+
+        String baseKey = doc.name.replaceFirst("\\.[^.]+$", "").toLowerCase(Locale.ROOT).trim();
+        if (lrcByBase.containsKey(baseKey)) {
+            obj.put("lrcText", lrcByBase.get(baseKey));
+        }
+
+        String ext = "mp3";
+        int dot = doc.name.lastIndexOf('.');
+        if (dot >= 0 && dot < doc.name.length() - 1) {
+            ext = doc.name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        }
+        obj.put("formatLabel", ext);
+
+        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(getContext(), doc.uri);
+            String title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+            String artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+            String albumArtist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST);
+            String album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+            String genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
+            String yearStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR);
+            String durStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+
+            if (title != null && !title.trim().isEmpty()) obj.put("title", title.trim());
+            String resolvedArtist = (artist != null && !artist.trim().isEmpty()) ? artist.trim()
+                : (albumArtist != null && !albumArtist.trim().isEmpty() ? albumArtist.trim() : null);
+            if (resolvedArtist != null) obj.put("artist", resolvedArtist);
+            if (album != null && !album.trim().isEmpty()) obj.put("album", album.trim());
+            if (genre != null && !genre.trim().isEmpty()) obj.put("genre", genre.trim());
+
+            if (yearStr != null) {
+                try {
+                    String digits = yearStr.replaceAll("[^0-9]", "");
+                    if (digits.length() >= 4) {
+                        obj.put("year", Integer.parseInt(digits.substring(0, 4)));
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            int durationSec = 180;
+            if (durStr != null) {
+                try {
+                    durationSec = Math.max(1, (int) Math.round(Long.parseLong(durStr) / 1000.0));
+                } catch (Exception ignored) {}
+            }
+            obj.put("durationSec", durationSec);
+
+            byte[] pic = mmr.getEmbeddedPicture();
+            if (pic != null && pic.length > 0) {
+                String coverDataUrl = compressCoverToDataUrl(pic);
+                if (coverDataUrl != null) {
+                    obj.put("coverDataUrl", coverDataUrl);
+                }
+            }
+        } catch (Exception ignored) {
+            obj.put("durationSec", 180);
+        } finally {
+            try {
+                mmr.release();
+            } catch (Exception ignored) {}
+        }
+
+        return obj;
+    }
+
+    private String compressCoverToDataUrl(byte[] rawBytes) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
+
+            int maxDim = 400;
+            int sample = 1;
+            int largest = Math.max(bounds.outWidth, bounds.outHeight);
+            while (largest / sample > maxDim * 2) {
+                sample *= 2;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
+            if (bmp == null) return null;
+
+            float scale = Math.min(1f, (float) maxDim / Math.max(bmp.getWidth(), bmp.getHeight()));
+            if (scale < 1f) {
+                int w = Math.max(1, Math.round(bmp.getWidth() * scale));
+                int h = Math.max(1, Math.round(bmp.getHeight() * scale));
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, w, h, true);
+                bmp.recycle();
+                bmp = scaled;
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out);
+            bmp.recycle();
+            return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @PluginMethod
+    public void prepareAudioUrl(PluginCall call) {
+        String uriStr = call.getString("uri");
+        String trackId = call.getString("trackId", "current");
+        if (uriStr == null || uriStr.isEmpty()) {
+            call.reject("Missing uri");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                Uri uri = Uri.parse(uriStr);
+                File cacheDir = new File(getContext().getCacheDir(), "sounder_audio");
+                if (!cacheDir.exists()) cacheDir.mkdirs();
+
+                // Clean old cached files if more than 12 exist
+                File[] existing = cacheDir.listFiles();
+                if (existing != null && existing.length > 12) {
+                    for (File f : existing) {
+                        if (!f.getName().contains(trackId)) {
+                            f.delete();
+                        }
+                    }
+                }
+
+                File outFile = new File(cacheDir, "trk_" + trackId.replaceAll("[^a-zA-Z0-9_-]", "_") + ".audio");
+                if (!outFile.exists() || outFile.length() == 0) {
+                    try (InputStream is = getContext().getContentResolver().openInputStream(uri);
+                         FileOutputStream fos = new FileOutputStream(outFile)) {
+                        if (is == null) {
+                            call.reject("Cannot open stream");
+                            return;
+                        }
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = is.read(buf)) > 0) {
+                            fos.write(buf, 0, n);
+                        }
+                    }
+                }
+
+                String localUrl = getBridge().getLocalUrl() + "/_capacitor_file_" + outFile.getAbsolutePath();
+                JSObject res = new JSObject();
+                res.put("url", localUrl);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("Failed to prepare audio: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void updateMediaNotification(PluginCall call) {
+        String title = call.getString("title", "Sounder Music");
+        String artist = call.getString("artist", "Artista desconhecido");
+        String album = call.getString("album", "");
+        String coverDataUrl = call.getString("coverDataUrl", "");
+        boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                    getActivity(),
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    4092
+                );
+                call.resolve();
+                return;
+            }
+        }
+
+        Bitmap coverBitmap = null;
+        if (coverDataUrl != null && coverDataUrl.startsWith("data:image")) {
+            try {
+                int comma = coverDataUrl.indexOf(',');
+                if (comma > 0) {
+                    byte[] decoded = Base64.decode(coverDataUrl.substring(comma + 1), Base64.DEFAULT);
+                    coverBitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        if (mediaSession != null) {
+            MediaMetadata.Builder metaBuilder = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, album);
+            if (coverBitmap != null) {
+                metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, coverBitmap);
+            }
+            mediaSession.setMetadata(metaBuilder.build());
+
+            PlaybackState state = new PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_PLAY |
+                    PlaybackState.ACTION_PAUSE |
+                    PlaybackState.ACTION_PLAY_PAUSE |
+                    PlaybackState.ACTION_SKIP_TO_NEXT |
+                    PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                )
+                .setState(
+                    isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                    isPlaying ? 1.0f : 0.0f
+                )
+                .build();
+            mediaSession.setPlaybackState(state);
+        }
+
+        Intent openAppIntent = getContext().getPackageManager()
+            .getLaunchIntentForPackage(getContext().getPackageName());
+        PendingIntent contentIntent = PendingIntent.getActivity(
+            getContext(),
+            0,
+            openAppIntent != null ? openAppIntent : new Intent(),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        PendingIntent prevPi = PendingIntent.getBroadcast(
+            getContext(), 1, new Intent(ACTION_PREV).setPackage(getContext().getPackageName()),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        PendingIntent playPausePi = PendingIntent.getBroadcast(
+            getContext(), 2, new Intent(ACTION_PLAY_PAUSE).setPackage(getContext().getPackageName()),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        PendingIntent nextPi = PendingIntent.getBroadcast(
+            getContext(), 3, new Intent(ACTION_NEXT).setPackage(getContext().getPackageName()),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(getContext(), CHANNEL_ID)
+            : new Notification.Builder(getContext());
+
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setSubText(album)
+            .setContentIntent(contentIntent)
+            .setOngoing(isPlaying)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_previous, "Anterior", prevPi
+            ).build())
+            .addAction(new Notification.Action.Builder(
+                isPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                isPlaying ? "Pausar" : "Tocar",
+                playPausePi
+            ).build())
+            .addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_next, "Próxima", nextPi
+            ).build())
+            .setStyle(new Notification.MediaStyle()
+                .setMediaSession(mediaSession != null ? mediaSession.getSessionToken() : null)
+                .setShowActionsInCompactView(0, 1, 2));
+
+        if (coverBitmap != null) {
+            builder.setLargeIcon(coverBitmap);
+        }
+
+        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(NOTIFICATION_ID, builder.build());
+        }
+        call.resolve();
+    }
+}
