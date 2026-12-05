@@ -231,39 +231,68 @@ export function InsightCallout({ text }: { text: string }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 12, scale: 0.985 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
-      transition={{ duration: 0.45, delay: 0.14, ease: STAT_EASE }}
-      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-start gap-3"
+      transition={{ duration: 0.42, delay: 0.08, ease: STAT_EASE }}
+      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
     >
-      <Info
-        className={`w-4 h-4 shrink-0 mt-0.5 ${tone ? `insight-tone-${tone}` : 'text-[#7C6CF6]'}`}
-      />
-      <p className="text-xs leading-relaxed text-[#A6A7BD]">
-        {lead && tone ? (
-          <>
-            <strong className={`font-bold insight-tone-${tone}`}>{lead}</strong>
-            {formatInsightBody(rest, 'body')}
-          </>
-        ) : (
-          formatInsightBody(text, 'full')
-        )}
-      </p>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={text}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -5 }}
+          transition={{ duration: 0.24, ease: STAT_EASE }}
+          className="flex items-start gap-3 will-change-transform"
+        >
+          <motion.span
+            initial={{ scale: 0.82, opacity: 0.6 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.28, ease: STAT_EASE }}
+            className="shrink-0 mt-0.5 inline-flex"
+          >
+            <Info
+              className={`w-4 h-4 ${tone ? `insight-tone-${tone}` : 'text-[#7C6CF6]'}`}
+            />
+          </motion.span>
+          <p className="text-xs leading-relaxed text-[#A6A7BD]">
+            {lead && tone ? (
+              <>
+                <strong className={`font-bold insight-tone-${tone}`}>{lead}</strong>
+                {formatInsightBody(rest, 'body')}
+              </>
+            ) : (
+              formatInsightBody(text, 'full')
+            )}
+          </p>
+        </motion.div>
+      </AnimatePresence>
     </motion.div>
   );
 }
 
 /* ============================================================================
- * 1. TIMELINE BAR CHART (Seg..Dom with Hoje / Ontem / Tudo)
+ * 1. TIMELINE BAR CHART (Seg..Dom with Hoje / Ontem / Desde o início)
  * ============================================================================ */
 interface TimelineBarChartProps {
   timelineByFilter: Record<TimelineFilter, Array<{ day: string; value: number }>>;
+  externalFilter?: TimelineFilter;
 }
 
-export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
-  const [filter, setFilter] = useState<TimelineFilter>('Hoje');
+export function TimelineBarChart({
+  timelineByFilter,
+  externalFilter,
+}: TimelineBarChartProps) {
+  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Tudo');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (externalFilter) {
+      setFilter(externalFilter);
+      setSelectedDay(null);
+    }
+  }, [externalFilter]);
 
   const data = timelineByFilter[filter];
   const rawMax = Math.max(...data.map((d) => d.value), 0);
@@ -308,9 +337,10 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
           const active = filter === tab;
+          const label = tab === 'Tudo' ? 'Desde o início' : tab;
           return (
             <motion.button
               key={tab}
@@ -322,11 +352,11 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
               }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#7C6CF6] text-white'
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
                   : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
+              {label}
             </motion.button>
           );
         })}
@@ -594,6 +624,7 @@ interface PeakHourClockChartProps {
   insight: string;
   events?: ListeningEvent[];
   subjectName?: string;
+  externalPeriod?: PeakHourPeriod;
 }
 
 export function PeakHourClockChart({
@@ -603,10 +634,18 @@ export function PeakHourClockChart({
   insight,
   events,
   subjectName,
+  externalPeriod,
 }: PeakHourClockChartProps) {
-  const [period, setPeriod] = useState<PeakHourPeriod>('Desde o início');
+  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Desde o início');
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const gradScope = useId().replace(/:/g, '');
+
+  useEffect(() => {
+    if (externalPeriod) {
+      setPeriod(externalPeriod);
+      setActiveHour(null);
+    }
+  }, [externalPeriod]);
 
   const computed = useMemo(() => {
     if (!events) {

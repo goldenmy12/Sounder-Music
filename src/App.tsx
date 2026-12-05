@@ -445,6 +445,14 @@ export default function App() {
     search: 0,
   });
 
+  // 100% GPU directional slide state when switching between keep-alive root tabs
+  const lastActiveRootTabRef = useRef<RootTabKey>('home');
+  const [tabTransition, setTabTransition] = useState<{
+    entering: RootTabKey | null;
+    exiting: RootTabKey | null;
+    dir: 1 | -1;
+  }>({ entering: null, exiting: null, dir: 1 });
+
   // Mark root tab as visited once activated so it stays mounted in keep-alive
   useEffect(() => {
     if (isRootTabType(currentScreen.type)) {
@@ -453,13 +461,31 @@ export default function App() {
     }
   }, [currentScreen.type]);
 
-  // Synchronously restore saved scrollTop before browser paint when switching back to a keep-alive tab
+  // Synchronously restore saved scrollTop before browser paint & trigger directional GPU tab slide
   useLayoutEffect(() => {
     if (isRootTabType(currentScreen.type)) {
       const key = currentScreen.type;
       const el = tabScrollRefs.current[key];
       if (el) {
         el.scrollTop = tabScrollPositions.current[key];
+      }
+      const prevTab = lastActiveRootTabRef.current;
+      if (prevTab !== key) {
+        const order: Record<RootTabKey, number> = {
+          home: 0,
+          library: 1,
+          'stats-overview': 2,
+          search: 3,
+        };
+        const dir: 1 | -1 = order[key] > order[prevTab] ? 1 : -1;
+        lastActiveRootTabRef.current = key;
+        setTabTransition({ entering: key, exiting: prevTab, dir });
+        const timer = window.setTimeout(() => {
+          setTabTransition((cur) =>
+            cur.entering === key ? { entering: null, exiting: null, dir: cur.dir } : cur
+          );
+        }, 230);
+        return () => window.clearTimeout(timer);
       }
     } else if (detailScrollRef.current) {
       if (restoringSearchDetailRef.current) {
@@ -470,6 +496,24 @@ export default function App() {
       }
     }
   }, [currentScreen]);
+
+  const getRootTabClass = (key: RootTabKey): string => {
+    const base = 'absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)]';
+    if (currentScreen.type === key) {
+      if (tabTransition.entering === key) {
+        return `${base} block z-10 ${
+          tabTransition.dir === 1 ? 'tab-enter-from-right' : 'tab-enter-from-left'
+        }`;
+      }
+      return `${base} block z-10`;
+    }
+    if (tabTransition.exiting === key && isRootTabType(currentScreen.type)) {
+      return `${base} block z-0 ${
+        tabTransition.dir === 1 ? 'tab-exit-to-left' : 'tab-exit-to-right'
+      }`;
+    }
+    return `${base} hidden`;
+  };
 
   // Hidden file & folder import inputs
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -840,53 +884,162 @@ export default function App() {
     });
   }, []);
 
+  const [metadataScanStatus, setMetadataScanStatus] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    updated: number;
+    finishedMessage?: string;
+  }>({ running: false, done: 0, total: 0, updated: 0 });
+
+  const incompleteMetaCount = useMemo(
+    () =>
+      tracks.filter(
+        (t) =>
+          !t.coverUrl ||
+          t.releaseYear < 1900 ||
+          !t.genre ||
+          t.genre.toLowerCase() === 'alternativo' ||
+          !t.metadataEnriched
+      ).length,
+    [tracks]
+  );
+
   const applyTrackEnrichment = useCallback((trackId: string, rec: TrackEnrichmentRecord) => {
     startTransition(() => {
-      setTracks((prev) =>
-        prev.map((t) => {
-          if (t.id !== trackId) return t;
-          const nextYear =
-            t.releaseYear >= 1900 && t.releaseYear <= 2035
-              ? t.releaseYear
-              : rec.year ?? t.releaseYear;
-          const hasCustomGenre =
-            Boolean(t.genre) &&
-            t.genre.toLowerCase() !== 'alternativo' &&
-            t.genre.toLowerCase() !== 'unknown';
-          const nextGenre = hasCustomGenre ? t.genre : rec.genre ?? t.genre;
-          const nextBpm = rec.bpm && rec.bpm >= 50 ? rec.bpm : t.bpm;
-          const nextDanceability =
-            typeof rec.danceability === 'number'
-              ? rec.danceability
-              : t.audioProfile.dancabilidade;
+      setTracks((prev) => {
+        const targetTrack = prev.find((item) => item.id === trackId);
+        const targetAlbumId = targetTrack?.albumId;
+        const canPropagateCover = Boolean(rec.coverDataUrl && targetAlbumId);
 
-          return {
-            ...t,
-            releaseYear: nextYear,
-            genre: nextGenre,
-            bpm: nextBpm,
-            metadataEnriched: true,
-            audioProfile: {
-              ...t.audioProfile,
-              dancabilidade: nextDanceability,
-            },
-          };
-        })
-      );
+        return prev.map((t) => {
+          if (t.id === trackId) {
+            const nextYear =
+              t.releaseYear >= 1900 && t.releaseYear <= 2035
+                ? t.releaseYear
+                : rec.year ?? t.releaseYear;
+            const hasCustomGenre =
+              Boolean(t.genre) &&
+              t.genre.toLowerCase() !== 'alternativo' &&
+              t.genre.toLowerCase() !== 'unknown';
+            const nextGenre = hasCustomGenre ? t.genre : rec.genre ?? t.genre;
+            const nextBpm = rec.bpm && rec.bpm >= 50 ? rec.bpm : t.bpm;
+            const nextDanceability =
+              typeof rec.danceability === 'number'
+                ? rec.danceability
+                : t.audioProfile.dancabilidade;
+            const nextCoverUrl = t.coverUrl || rec.coverDataUrl || '';
+
+            return {
+              ...t,
+              releaseYear: nextYear,
+              genre: nextGenre,
+              bpm: nextBpm,
+              coverUrl: nextCoverUrl,
+              metadataEnriched: true,
+              audioProfile: {
+                ...t.audioProfile,
+                dancabilidade: nextDanceability,
+              },
+            };
+          }
+          // Share fetched album cover across sibling tracks of the same album missing artwork
+          if (canPropagateCover && t.albumId === targetAlbumId && !t.coverUrl) {
+            return {
+              ...t,
+              coverUrl: rec.coverDataUrl!,
+            };
+          }
+          return t;
+        });
+      });
     });
   }, []);
 
-  // Gentle background enrichment for unenriched tracks (year, genre, online danceability)
+  // Gentle automatic background enrichment for tracks missing cover art, year, genre, or danceability
   const didScheduleInitialEnrichRef = useRef(false);
   useEffect(() => {
     if (didScheduleInitialEnrichRef.current || tracks.length === 0) return;
-    const candidates = tracks.filter((t) => !t.metadataEnriched || t.releaseYear < 1900);
+    const candidates = tracks
+      .filter(
+        (t) =>
+          !t.coverUrl ||
+          !t.metadataEnriched ||
+          t.releaseYear < 1900 ||
+          !t.genre ||
+          t.genre.toLowerCase() === 'alternativo'
+      )
+      .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
     if (candidates.length === 0) return;
     didScheduleInitialEnrichRef.current = true;
     return scheduleIdleWork(() => {
-      void enrichTracksBatch(candidates, applyTrackEnrichment, 15);
-    }, 2200);
+      void enrichTracksBatch(candidates, applyTrackEnrichment, 20);
+    }, 2000);
   }, [tracks, applyTrackEnrichment]);
+
+  const handleEnrichMissingMetadata = useCallback(async () => {
+    if (metadataScanStatus.running) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setMetadataScanStatus({
+        running: false,
+        done: 0,
+        total: 0,
+        updated: 0,
+        finishedMessage: 'Sem conexão com a internet. Conecte-se para buscar capas e metadados.',
+      });
+      return;
+    }
+
+    const candidates = tracksRef.current
+      .filter(
+        (t) =>
+          !t.coverUrl ||
+          t.releaseYear < 1900 ||
+          !t.genre ||
+          t.genre.toLowerCase() === 'alternativo' ||
+          !t.metadataEnriched
+      )
+      .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
+
+    if (candidates.length === 0) {
+      setMetadataScanStatus({
+        running: false,
+        done: 0,
+        total: 0,
+        updated: 0,
+        finishedMessage: 'Todas as faixas já possuem capa e metadados completos!',
+      });
+      return;
+    }
+
+    const batchLimit = Math.min(candidates.length, 60);
+    setMetadataScanStatus({
+      running: true,
+      done: 0,
+      total: batchLimit,
+      updated: 0,
+    });
+
+    const result = await enrichTracksBatch(candidates, applyTrackEnrichment, batchLimit, {
+      forceRefresh: true,
+      onProgress: (done, total, updated) => {
+        setMetadataScanStatus({ running: true, done, total, updated });
+      },
+    });
+
+    setMetadataScanStatus({
+      running: false,
+      done: result.done,
+      total: batchLimit,
+      updated: result.updated,
+      finishedMessage:
+        result.updated > 0
+          ? `Concluído: ${result.updated} ${
+              result.updated === 1 ? 'faixa atualizada' : 'faixas atualizadas'
+            } e salvas em cache offline.`
+          : 'Busca concluída. Nenhum novo dado encontrado online.',
+    });
+  }, [metadataScanStatus.running, applyTrackEnrichment]);
 
   const playTrackWithLazyBlob = useCallback(
     async (track: Track) => {
@@ -920,9 +1073,12 @@ export default function App() {
       setDuration(playable.durationSec);
       soundEngine.loadTrack(playable, true);
 
-      // Enrich year, genre & online danceability on-demand if not yet enriched
-      if (!playable.metadataEnriched || playable.releaseYear < 1900) {
-        void enrichTrackMetadataOfflineFirst(playable, false).then((rec) => {
+      // Enrich missing cover, year, genre & online danceability on-demand
+      if (!playable.coverUrl || !playable.metadataEnriched || playable.releaseYear < 1900) {
+        void enrichTrackMetadataOfflineFirst(
+          { ...playable, hasCover: Boolean(playable.coverUrl) },
+          false
+        ).then((rec) => {
           if (rec) applyTrackEnrichment(playable.id, rec);
         });
       }
@@ -1074,7 +1230,9 @@ export default function App() {
         void prefetchArtistsMetadata(scannedArtists.splice(0, scannedArtists.length));
       }
       if (scannedTracksForEnrich.length > 0) {
-        const batch = scannedTracksForEnrich.splice(0, scannedTracksForEnrich.length);
+        const batch = scannedTracksForEnrich
+          .splice(0, scannedTracksForEnrich.length)
+          .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
         void enrichTracksBatch(batch, applyTrackEnrichment, 25);
       }
     });
@@ -1338,7 +1496,11 @@ export default function App() {
         void prefetchArtistsMetadata(importedArtists);
       }
       if (importedTracksForEnrich.length > 0) {
-        void enrichTracksBatch(importedTracksForEnrich, applyTrackEnrichment, 25);
+        void enrichTracksBatch(
+          importedTracksForEnrich.map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) })),
+          applyTrackEnrichment,
+          25
+        );
       }
     } finally {
       document.removeEventListener('visibilitychange', onVisibility);
@@ -1932,9 +2094,7 @@ export default function App() {
                   tabScrollPositions.current.home = e.currentTarget.scrollTop;
                 }
               }}
-              className={`absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)] ${
-                currentScreen.type === 'home' ? 'block' : 'hidden'
-              }`}
+              className={getRootTabClass('home')}
             >
               <MemoHomeScreen
                 tracks={tracks}
@@ -1964,9 +2124,7 @@ export default function App() {
                   tabScrollPositions.current.library = e.currentTarget.scrollTop;
                 }
               }}
-              className={`absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)] ${
-                currentScreen.type === 'library' ? 'block' : 'hidden'
-              }`}
+              className={getRootTabClass('library')}
             >
               <MemoLibraryScreen
                 tracks={tracks}
@@ -2003,14 +2161,13 @@ export default function App() {
                   tabScrollPositions.current['stats-overview'] = e.currentTarget.scrollTop;
                 }
               }}
-              className={`absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)] ${
-                currentScreen.type === 'stats-overview' ? 'block' : 'hidden'
-              }`}
+              className={getRootTabClass('stats-overview')}
             >
               <MemoStatsOverviewScreen
                 stats={stats}
                 tracks={tracks}
                 events={events}
+                diaryEntries={diaryEntries}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
                 initialTab={statsTabReq.initialTab}
@@ -2034,9 +2191,7 @@ export default function App() {
                   tabScrollPositions.current.search = e.currentTarget.scrollTop;
                 }
               }}
-              className={`absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)] ${
-                currentScreen.type === 'search' ? 'block' : 'hidden'
-              }`}
+              className={getRootTabClass('search')}
             >
               <MemoSearchScreen
                 tracks={tracks}
@@ -2234,10 +2389,13 @@ export default function App() {
                     songCount={tracks.length}
                     playsCount={stats.totalPlays}
                     diaryCount={diaryEntries.length}
+                    incompleteMetaCount={incompleteMetaCount}
+                    metadataScanStatus={metadataScanStatus}
                     onBack={goBack}
                     onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
                     onTriggerImportFiles={triggerImportFiles}
                     onTriggerImportFolder={triggerImportFolder}
+                    onEnrichMissingMetadata={handleEnrichMissingMetadata}
                     onExportStatsBackup={handleExportStatsBackup}
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}

@@ -1,11 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Clock,
   FolderUp,
   Play,
   RotateCw,
   Settings,
   Upload,
 } from 'lucide-react';
+import {
+  formatMixRemainingTime,
+  resolveDailyMix,
+} from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
@@ -64,21 +69,37 @@ export function HomeScreen({
     selectedDateKey && recordedDays.some((d) => d.dateKey === selectedDateKey)
       ? selectedDateKey
       : defaultDateKey;
-  const [mixOffset, setMixOffset] = useState(0);
+
+  const [mixClockMs, setMixClockMs] = useState(() => Date.now());
+  const [mixLockHint, setMixLockHint] = useState<string | null>(null);
   const [spinRefresh, setSpinRefresh] = useState(false);
 
-  const dailyMixTracks = useMemo(() => {
-    if (tracks.length === 0) return [];
-    const ordered = stats.topTracks.length > 0 ? stats.topTracks : tracks;
-    return Array.from({ length: Math.min(4, ordered.length) }, (_, i) => {
-      return ordered[(mixOffset + i) % ordered.length];
-    });
-  }, [tracks, stats.topTracks, mixOffset]);
+  const dailyMix = useMemo(
+    () => resolveDailyMix(tracks, events, stats, mixClockMs),
+    [tracks, events, stats, mixClockMs]
+  );
+  const dailyMixTracks = dailyMix.tracks;
+
+  // Schedule an exact wakeup if the 24h lock expires while the app stays open
+  useEffect(() => {
+    if (dailyMix.remainingMs <= 0) return;
+    const delay = Math.min(dailyMix.remainingMs + 500, 60 * 60 * 1000);
+    const timer = window.setTimeout(() => setMixClockMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [dailyMix.nextRefreshAtMs, dailyMix.remainingMs]);
 
   const handleRefreshMix = () => {
-    if (tracks.length <= 1) return;
+    if (tracks.length === 0) return;
+    const now = Date.now();
+    if (now < dailyMix.nextRefreshAtMs) {
+      const remainingText = formatMixRemainingTime(dailyMix.nextRefreshAtMs - now);
+      setMixLockHint(`Mix fixo por 24h · atualiza em ${remainingText}`);
+      window.setTimeout(() => setMixLockHint(null), 2600);
+      return;
+    }
     setSpinRefresh(true);
-    setMixOffset((prev) => (prev + 2) % tracks.length);
+    setMixClockMs(now);
+    setMixLockHint(null);
     window.setTimeout(() => setSpinRefresh(false), 380);
   };
 
@@ -171,7 +192,13 @@ export function HomeScreen({
           onClick={() => onNavigate({ type: 'stats-overview' })}
           className="text-left group block"
         >
-          <StreakDaysDisplay days={stats.streakDays} animatedCount={false} />
+          <StreakDaysDisplay
+            days={stats.streakDays}
+            trend={stats.streakTrend}
+            todayPlays={stats.todayPlaysCount}
+            previousPlays={stats.previousDayPlaysCount}
+            animatedCount={false}
+          />
           <p className="text-sm text-[#9A9BB2] mt-1">Dias ouvindo música sem parar</p>
         </button>
 
@@ -241,22 +268,29 @@ export function HomeScreen({
         </section>
       ) : (
         <>
-          {/* MIX DIÁRIO (Computed from user's real tracks) */}
+          {/* MIX DIÁRIO (Real metrics with 24h persistence lock) */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
-                  MIX DIÁRIO
-                </h2>
-                <p className="text-xs text-[#7E7F96] mt-0.5">
-                  Com base na sua biblioteca pessoal
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
+                    MIX DIÁRIO
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#171724] border border-white/[0.06] text-[10px] font-mono text-[#9A9BB2] tabular-nums">
+                    <Clock className="w-2.5 h-2.5 text-[#7C6CF6]" />
+                    <span>{formatMixRemainingTime(dailyMix.remainingMs)}</span>
+                  </span>
+                </div>
+                <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
+                  {mixLockHint ?? dailyMix.reason}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleRefreshMix}
                 className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
-                aria-label="Atualizar Mix Diário"
+                aria-label="Status do Mix Diário"
+                title={`Atualiza em ${formatMixRemainingTime(dailyMix.remainingMs)}`}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
