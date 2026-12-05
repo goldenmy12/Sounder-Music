@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, ChevronRight, Copy, Download, Smartphone, X } from 'lucide-react';
+import { useBackHandler } from '../hooks/useBackHandler';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -10,6 +11,8 @@ export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps)
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  useBackHandler(showGuide, () => setShowGuide(false));
 
   const currentUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -128,7 +131,7 @@ function InstallGuideModal({
 }: InstallGuideModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
       onClick={onClose}
     >
       <div

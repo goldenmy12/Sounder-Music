@@ -24,6 +24,9 @@ import android.os.Build;
 import android.provider.DocumentsContract;
 import android.util.Base64;
 
+import android.content.SharedPreferences;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -50,6 +53,8 @@ import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "SounderNative")
 public class SounderNativePlugin extends Plugin {
+    private static final String PREFS_NAME = "sounder_native_prefs";
+    private static final String KEY_LAST_TREE_URI = "last_tree_uri";
     private static final String CHANNEL_ID = "sounder_playback_channel";
     private static final int NOTIFICATION_ID = 4091;
     private static final String ACTION_PLAY_PAUSE = "com.sounder.music.ACTION_PLAY_PAUSE";
@@ -60,6 +65,7 @@ public class SounderNativePlugin extends Plugin {
     private MediaSession mediaSession;
     private BroadcastReceiver mediaReceiver;
     private boolean receiverRegistered = false;
+    private OnBackPressedCallback backCallback;
 
     private static class ScannedDoc {
         Uri uri;
@@ -75,11 +81,37 @@ public class SounderNativePlugin extends Plugin {
         createNotificationChannel();
         initMediaSession();
         registerMediaReceiver();
+        registerBackInterceptor();
+    }
+
+    private void registerBackInterceptor() {
+        Activity activity = getActivity();
+        if (activity instanceof ComponentActivity) {
+            activity.runOnUiThread(() -> {
+                if (backCallback != null) return;
+                backCallback = new OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() {
+                        JSObject data = new JSObject();
+                        data.put("source", "android");
+                        notifyListeners("hardwareBack", data);
+                    }
+                };
+                ((ComponentActivity) activity).getOnBackPressedDispatcher().addCallback(
+                    (ComponentActivity) activity,
+                    backCallback
+                );
+            });
+        }
     }
 
     @Override
     protected void handleOnDestroy() {
         super.handleOnDestroy();
+        if (backCallback != null) {
+            backCallback.remove();
+            backCallback = null;
+        }
         if (receiverRegistered) {
             try {
                 getContext().unregisterReceiver(mediaReceiver);
@@ -168,6 +200,40 @@ public class SounderNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void minimizeApp(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> activity.moveTaskToBack(true));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void rescanSavedFolder(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedUri = prefs.getString(KEY_LAST_TREE_URI, null);
+        if (savedUri == null || savedUri.isEmpty()) {
+            JSObject res = new JSObject();
+            res.put("hasSavedFolder", false);
+            call.resolve(res);
+            return;
+        }
+        try {
+            Uri treeUri = Uri.parse(savedUri);
+            JSObject started = new JSObject();
+            started.put("hasSavedFolder", true);
+            started.put("started", true);
+            started.put("treeUri", savedUri);
+            call.resolve(started);
+            executor.execute(() -> scanTreeInBackground(treeUri));
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("hasSavedFolder", false);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
     public void pickAndScanFolder(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(
@@ -200,6 +266,12 @@ public class SounderNativePlugin extends Plugin {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             );
         } catch (Exception ignored) {}
+
+        getContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_TREE_URI, treeUri.toString())
+            .apply();
 
         JSObject started = new JSObject();
         started.put("started", true);
@@ -360,6 +432,8 @@ public class SounderNativePlugin extends Plugin {
             String album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
             String genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
             String yearStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR);
+            String dateStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE);
+            String trackNumStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER);
             String durStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
 
             if (title != null && !title.trim().isEmpty()) obj.put("title", title.trim());
@@ -369,11 +443,24 @@ public class SounderNativePlugin extends Plugin {
             if (album != null && !album.trim().isEmpty()) obj.put("album", album.trim());
             if (genre != null && !genre.trim().isEmpty()) obj.put("genre", genre.trim());
 
-            if (yearStr != null) {
+            String rawDateCandidate = (yearStr != null && !yearStr.trim().isEmpty()) ? yearStr : dateStr;
+            if (rawDateCandidate != null) {
                 try {
-                    String digits = yearStr.replaceAll("[^0-9]", "");
-                    if (digits.length() >= 4) {
-                        obj.put("year", Integer.parseInt(digits.substring(0, 4)));
+                    java.util.regex.Matcher ym = java.util.regex.Pattern
+                        .compile("(19\\d{2}|20[0-3]\\d)")
+                        .matcher(rawDateCandidate);
+                    if (ym.find()) {
+                        obj.put("year", Integer.parseInt(ym.group(1)));
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            if (trackNumStr != null && !trackNumStr.trim().isEmpty()) {
+                try {
+                    String firstPart = trackNumStr.trim().split("/")[0].replaceAll("[^0-9]", "");
+                    if (!firstPart.isEmpty()) {
+                        int tn = Integer.parseInt(firstPart);
+                        if (tn > 0 && tn < 999) obj.put("trackNumber", tn);
                     }
                 } catch (Exception ignored) {}
             }

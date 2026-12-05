@@ -33,18 +33,40 @@ function cleanPrimaryArtistName(rawName: string): string {
     .trim();
 }
 
+let artistDbPromise: Promise<IDBDatabase> | null = null;
+const artistMemoryCache = new Map<string, CachedArtistProfile | null>();
+const artistReadInFlight = new Map<string, Promise<CachedArtistProfile | null>>();
+
 function openArtistDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(ARTIST_DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(ARTIST_STORE_NAME)) {
-        db.createObjectStore(ARTIST_STORE_NAME, { keyPath: 'artistKey' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (!artistDbPromise) {
+    artistDbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(ARTIST_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(ARTIST_STORE_NAME)) {
+          db.createObjectStore(ARTIST_STORE_NAME, { keyPath: 'artistKey' });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => {
+          artistDbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        artistDbPromise = null;
+        reject(req.error);
+      };
+    });
+  }
+  return artistDbPromise;
+}
+
+export function getCachedArtistProfileSync(artistName: string): CachedArtistProfile | null {
+  const key = normalizeKey(artistName);
+  if (!key || !artistMemoryCache.has(key)) return null;
+  return artistMemoryCache.get(key) ?? null;
 }
 
 export async function getCachedArtistProfile(
@@ -52,22 +74,39 @@ export async function getCachedArtistProfile(
 ): Promise<CachedArtistProfile | null> {
   const key = normalizeKey(artistName);
   if (!key) return null;
-  try {
-    const db = await openArtistDb();
-    const record = await new Promise<CachedArtistProfile | null>((resolve, reject) => {
-      const tx = db.transaction(ARTIST_STORE_NAME, 'readonly');
-      const req = tx.objectStore(ARTIST_STORE_NAME).get(key);
-      req.onsuccess = () => resolve((req.result as CachedArtistProfile | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return record;
-  } catch {
-    return null;
+  if (artistMemoryCache.has(key)) {
+    return artistMemoryCache.get(key) ?? null;
   }
+  const existing = artistReadInFlight.get(key);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const db = await openArtistDb();
+      const record = await new Promise<CachedArtistProfile | null>((resolve, reject) => {
+        const tx = db.transaction(ARTIST_STORE_NAME, 'readonly');
+        const req = tx.objectStore(ARTIST_STORE_NAME).get(key);
+        req.onsuccess = () => resolve((req.result as CachedArtistProfile | undefined) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+      artistMemoryCache.set(key, record);
+      return record;
+    } catch {
+      return null;
+    } finally {
+      artistReadInFlight.delete(key);
+    }
+  })();
+
+  artistReadInFlight.set(key, task);
+  return task;
 }
 
 export async function saveCachedArtistProfile(profile: CachedArtistProfile): Promise<void> {
+  const key = normalizeKey(profile.artistKey || profile.name);
+  if (key) {
+    artistMemoryCache.set(key, profile);
+  }
   try {
     const db = await openArtistDb();
     await new Promise<void>((resolve, reject) => {
@@ -76,7 +115,6 @@ export async function saveCachedArtistProfile(profile: CachedArtistProfile): Pro
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
   } catch {
     // Graceful no-op if IndexedDB is unavailable
   }

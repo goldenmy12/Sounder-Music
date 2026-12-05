@@ -15,7 +15,7 @@ import {
   TimelineBarChart,
 } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
-import type { AppScreen, StatsSectionTab, Track } from '../types/music';
+import type { AppScreen, ListeningEvent, StatsSectionTab, Track } from '../types/music';
 
 const CARD_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
@@ -23,9 +23,11 @@ const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
 interface StatsOverviewScreenProps {
   stats: FullListeningStats;
   tracks: Track[];
+  events: ListeningEvent[];
   currentTrackId: string | null;
   isPlaying: boolean;
   initialTab?: StatsSectionTab;
+  navRequestId?: number;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
@@ -45,9 +47,11 @@ const STATS_SECTION_TABS: StatsSectionTab[] = [
 export function StatsOverviewScreen({
   stats,
   tracks,
+  events,
   currentTrackId,
   isPlaying,
   initialTab = 'Início',
+  navRequestId = 0,
   onBack,
   onNavigate,
   onPlayTrack,
@@ -89,7 +93,7 @@ export function StatsOverviewScreen({
       }, 120);
       return () => window.clearTimeout(timer);
     }
-  }, [initialTab]);
+  }, [initialTab, navRequestId]);
 
   const recordedDays = stats.recordedDays;
   const maxDayPlays = Math.max(...recordedDays.map((d) => d.count), 1);
@@ -281,7 +285,8 @@ export function StatsOverviewScreen({
               {leader.title}
             </p>
             <p className="text-xs text-[#A9ABC0] truncate">
-              {leader.artist} · {leader.year}
+              {leader.artist}
+              {leader.year >= 1900 ? ` · ${leader.year}` : ''}
             </p>
           </div>
         </button>
@@ -346,24 +351,18 @@ export function StatsOverviewScreen({
         {STATS_SECTION_TABS.map((tab) => {
           const active = activeTab === tab;
           return (
-            <motion.button
+            <button
               key={tab}
               type="button"
-              whileTap={{ scale: 0.93 }}
               onClick={() => scrollToSection(tab)}
-              className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                active ? 'text-white' : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#7C6CF6] text-white'
+                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {active && (
-                <motion.span
-                  layoutId="statsTopActivePill"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-full bg-[#7C6CF6]"
-                />
-              )}
-              <span className="relative z-10">{tab}</span>
-            </motion.button>
+              {tab}
+            </button>
           );
         })}
       </div>
@@ -661,6 +660,7 @@ export function StatsOverviewScreen({
           peakHour={stats.peakHour}
           avgPerDay={stats.avgTracksPerDay}
           insight={stats.peakHourInsight}
+          events={events}
         />
       </div>
 
@@ -691,27 +691,21 @@ export function StatsOverviewScreen({
             {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
               const active = rankingTab === tab;
               return (
-                <motion.button
+                <button
                   key={tab}
                   type="button"
-                  whileTap={{ scale: 0.93 }}
                   onClick={() => {
                     setRankingTab(tab);
                     setShowAllRanking(false);
                   }}
-                  className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                    active ? 'text-white' : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                  className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-[#7C6CF6] text-white'
+                      : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="rankingActivePill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#7C6CF6]"
-                    />
-                  )}
-                  <span className="relative z-10">{tab}</span>
-                </motion.button>
+                  {tab}
+                </button>
               );
             })}
           </div>

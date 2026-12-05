@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
@@ -20,6 +20,8 @@ import {
   TimelineBarChart,
 } from '../components/SounderCharts';
 import { formatDuration, formatRelativeTimePt, toLocalDateKey } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { useListLongPress } from '../hooks/useLongPress';
 import type {
   AppScreen,
   AudioProfile,
@@ -107,16 +109,26 @@ export function PlaylistDetailScreen({
   isPlaying,
   onBack,
   onPlayTrack,
+  onOpenTrackMenu,
   onNavigate,
   onUpdatePlaylistTracks,
   onRenamePlaylist,
   onDeletePlaylist,
-}: PlaylistDetailScreenProps) {
+}: PlaylistDetailScreenProps & { onOpenTrackMenu?: (track: Track) => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [addingModalOpen, setAddingModalOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(playlist?.name ?? '');
   const [sectionView, setSectionView] = useState<'Músicas' | 'Stats'>('Músicas');
+
+  useBackHandler(menuOpen, () => setMenuOpen(false));
+  useBackHandler(addingModalOpen, () => setAddingModalOpen(false));
+  const trackLongPress = useListLongPress(onOpenTrackMenu);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setAddingModalOpen(false);
+  }, [playlist?.id]);
 
   const playlistTracks = useMemo(() => {
     if (!playlist) return [];
@@ -338,6 +350,14 @@ export function PlaylistDetailScreen({
         </button>
 
         {menuOpen && (
+          <div
+            className="fixed inset-0 z-20"
+            onClick={() => setMenuOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {menuOpen && (
           <div className="absolute right-0 top-11 w-52 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
             <button
               type="button"
@@ -510,24 +530,18 @@ export function PlaylistDetailScreen({
           {(['Músicas', 'Stats'] as const).map((tab) => {
             const active = sectionView === tab;
             return (
-              <motion.button
+              <button
                 key={tab}
                 type="button"
-                whileTap={{ scale: 0.93 }}
                 onClick={() => setSectionView(tab)}
-                className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  active ? 'text-white' : 'bg-[#171723] text-[#8E8FA6] hover:text-white'
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[#7C6CF6] text-white'
+                    : 'bg-[#171723] text-[#8E8FA6] hover:text-white'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="playlistSectionPill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-[#7C6CF6]"
-                  />
-                )}
-                <span className="relative z-10">{tab}</span>
-              </motion.button>
+                {tab}
+              </button>
             );
           })}
         </div>
@@ -554,8 +568,8 @@ export function PlaylistDetailScreen({
                 return (
                   <div
                     key={track.id}
-                    onClick={() => onPlayTrack(track)}
-                    className="flex items-center gap-3 py-0.5 cursor-pointer group"
+                    {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
+                    className="track-row-opt flex items-center gap-3 py-0.5 cursor-pointer group select-none"
                   >
                     <CoverArt
                       src={track.coverUrl}
@@ -580,7 +594,7 @@ export function PlaylistDetailScreen({
                       </button>
                       <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
                     </div>
-                    <div className="text-right shrink-0 flex items-center gap-2">
+                    <div className="text-right shrink-0 flex items-center gap-1.5">
                       <div>
                         <p className="font-mono text-[11px] text-[#C6C7D6] tabular-nums">
                           {track.plays}
@@ -589,6 +603,19 @@ export function PlaylistDetailScreen({
                           {formatDuration(track.durationSec)} | {track.formatLabel}
                         </p>
                       </div>
+                      {onOpenTrackMenu && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenTrackMenu(track);
+                          }}
+                          className="p-1 text-[#7E7F96] hover:text-white transition-colors"
+                          aria-label={`Opções de ${track.title}`}
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -619,6 +646,8 @@ export function PlaylistDetailScreen({
             peakHour={peakData.peakHour}
             avgPerDay={peakData.avgPerDay}
             insight={peakData.insight}
+            events={playlistEvents}
+            subjectName={playlist?.name}
           />
         </div>
 
@@ -645,7 +674,7 @@ export function PlaylistDetailScreen({
       {/* Pick Tracks Modal */}
       {addingModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
           onClick={() => setAddingModalOpen(false)}
         >
           <div
@@ -666,13 +695,13 @@ export function PlaylistDetailScreen({
 
             <div className="overflow-y-auto no-scrollbar space-y-2.5 flex-1">
               {allTracks.map((trk) => {
-                const selected = playlist.trackIds.includes(trk.id);
+                const selected = playlistTrackIdSet.has(trk.id);
                 return (
                   <button
                     key={trk.id}
                     type="button"
                     onClick={() => handleToggleTrackInPlaylist(trk.id)}
-                    className={`w-full flex items-center gap-3 p-2 rounded-xl border text-left transition-colors ${
+                    className={`track-row-opt w-full flex items-center gap-3 p-2 rounded-xl border text-left transition-colors ${
                       selected
                         ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
                         : 'bg-[#0E0E16] border-white/[0.04] hover:border-white/10'

@@ -1,14 +1,9 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import {
-  Check,
-  Clock,
   FolderUp,
-  History,
   Play,
   RotateCw,
   Settings,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
@@ -18,9 +13,8 @@ import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getPurpleShadeByIntensity } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
-import { formatRelativeTimePt, USER_PROFILE_DATA } from '../data/musicData';
+import { formatRelativeTimePt } from '../data/musicData';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
-import { PlaylistCollage } from './PlaylistDetailScreen';
 
 interface HomeScreenProps {
   tracks: Track[];
@@ -28,31 +22,13 @@ interface HomeScreenProps {
   stats: FullListeningStats;
   currentTrackId: string | null;
   isPlaying: boolean;
+  profileBannerUrl?: string | null;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
-  onCreatePlaylist: (name: string, trackIds: string[]) => UserPlaylist;
+  onOpenTrackMenu?: (track: Track) => void;
+  onCreatePlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
-}
-
-interface ProceduralPlaylistCard {
-  id: 'time-of-day' | 'long-unheard' | 'never-heard';
-  badge: string;
-  title: string;
-  subtitle: string;
-  tracks: Track[];
-  gradientClass: string;
-  accentTextClass: string;
-  icon: 'clock' | 'history' | 'sparkles';
-}
-
-function seededScore(id: string, seed: number): number {
-  let hash = 2166136261 ^ seed;
-  for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return ((hash >>> 0) % 1000) / 1000;
 }
 
 const GENRE_GRADIENTS = [
@@ -67,14 +43,18 @@ export function HomeScreen({
   stats,
   currentTrackId,
   isPlaying,
+  profileBannerUrl,
   onNavigate,
   onPlayTrack,
-  onCreatePlaylist,
+  onOpenTrackMenu,
   onTriggerImportFiles,
   onTriggerImportFolder,
 }: HomeScreenProps) {
   const recordedDays = stats.recordedDays;
-  const maxDayPlays = Math.max(...recordedDays.map((d) => d.count), 1);
+  const maxDayPlays = useMemo(
+    () => Math.max(...recordedDays.map((d) => d.count), 1),
+    [recordedDays]
+  );
   const defaultDateKey =
     recordedDays.find((d) => d.isToday)?.dateKey ??
     recordedDays[recordedDays.length - 1]?.dateKey ??
@@ -86,17 +66,14 @@ export function HomeScreen({
       : defaultDateKey;
   const [mixOffset, setMixOffset] = useState(0);
   const [spinRefresh, setSpinRefresh] = useState(false);
-  const [procSeed, setProcSeed] = useState(0);
-  const [spinProc, setSpinProc] = useState(false);
-  const [savedProcIds, setSavedProcIds] = useState<Record<string, string>>({});
 
-  const dailyMixTracks =
-    tracks.length > 0
-      ? Array.from({ length: Math.min(4, tracks.length) }, (_, i) => {
-          const ordered = stats.topTracks.length > 0 ? stats.topTracks : tracks;
-          return ordered[(mixOffset + i) % ordered.length];
-        })
-      : [];
+  const dailyMixTracks = useMemo(() => {
+    if (tracks.length === 0) return [];
+    const ordered = stats.topTracks.length > 0 ? stats.topTracks : tracks;
+    return Array.from({ length: Math.min(4, ordered.length) }, (_, i) => {
+      return ordered[(mixOffset + i) % ordered.length];
+    });
+  }, [tracks, stats.topTracks, mixOffset]);
 
   const handleRefreshMix = () => {
     if (tracks.length <= 1) return;
@@ -104,186 +81,6 @@ export function HomeScreen({
     setMixOffset((prev) => (prev + 2) % tracks.length);
     window.setTimeout(() => setSpinRefresh(false), 380);
   };
-
-  const handleRefreshProcedural = () => {
-    if (tracks.length <= 1) return;
-    setSpinProc(true);
-    setProcSeed((prev) => prev + 1);
-    setSavedProcIds({});
-    window.setTimeout(() => setSpinProc(false), 380);
-  };
-
-  const proceduralPlaylists = useMemo<ProceduralPlaylistCard[]>(() => {
-    if (tracks.length === 0) return [];
-    const cards: ProceduralPlaylistCard[] = [];
-    const maxTracks = Math.min(10, tracks.length);
-
-    // 1) Suggested playlist for the current time of day based on listening history around this hour
-    const nowHour = new Date().getHours();
-    const hourStr = String(nowHour).padStart(2, '0');
-    const hourWindowTrackPlays = new Map<string, number>();
-    const hourWindowGenrePlays = new Map<string, number>();
-    let windowEventCount = 0;
-
-    for (const ev of events) {
-      const evDate = new Date(ev.playedAtIso);
-      if (Number.isNaN(evDate.getTime())) continue;
-      const evHour = evDate.getHours();
-      const diff = Math.abs(evHour - nowHour);
-      const circularDiff = Math.min(diff, 24 - diff);
-      if (circularDiff <= 2) {
-        windowEventCount += 1;
-        hourWindowTrackPlays.set(ev.trackId, (hourWindowTrackPlays.get(ev.trackId) ?? 0) + 1);
-        hourWindowGenrePlays.set(ev.genre, (hourWindowGenrePlays.get(ev.genre) ?? 0) + 1);
-      }
-    }
-
-    const hourTitle =
-      nowHour >= 5 && nowHour <= 11
-        ? `Trilha da manhã · ${hourStr}h`
-        : nowHour >= 12 && nowHour <= 17
-          ? `Ritmo da tarde · ${hourStr}h`
-          : nowHour >= 18 && nowHour <= 22
-            ? `Para ouvir às ${hourStr}h`
-            : `Madrugada · ${hourStr}h`;
-
-    const hourScoredTracks = [...tracks]
-      .sort((a, b) => {
-        const jitterA = seededScore(a.id, procSeed + 11) * 1.4;
-        const jitterB = seededScore(b.id, procSeed + 11) * 1.4;
-        if (windowEventCount > 0) {
-          const scoreA =
-            (hourWindowTrackPlays.get(a.id) ?? 0) * 6 +
-            (hourWindowGenrePlays.get(a.genre) ?? 0) * 2 +
-            jitterA;
-          const scoreB =
-            (hourWindowTrackPlays.get(b.id) ?? 0) * 6 +
-            (hourWindowGenrePlays.get(b.genre) ?? 0) * 2 +
-            jitterB;
-          return scoreB - scoreA;
-        }
-        // Fallback by time-of-day audio profile when no events were recorded in this hour window yet
-        const moodScore = (t: Track) => {
-          const p = t.audioProfile;
-          if (nowHour >= 5 && nowHour <= 11) return p.humor * 0.6 + p.energia * 0.4;
-          if (nowHour >= 12 && nowHour <= 17) return p.energia * 0.6 + p.dancabilidade * 0.4;
-          if (nowHour >= 18 && nowHour <= 22) return p.humor * 0.5 + p.repeticao * 0.5;
-          return (100 - p.energia) * 0.6 + p.descoberta * 0.4;
-        };
-        return moodScore(b) + jitterB * 18 - (moodScore(a) + jitterA * 18);
-      })
-      .slice(0, maxTracks);
-
-    cards.push({
-      id: 'time-of-day',
-      badge: `Horário · ${hourStr}h`,
-      title: hourTitle,
-      subtitle:
-        windowEventCount > 0
-          ? 'Baseado no que você mais ouve nesse horário'
-          : `Selecionada para o clima das ${hourStr}h`,
-      tracks: hourScoredTracks,
-      gradientClass: 'from-[#2A256A] via-[#191834] to-[#12121B]',
-      accentTextClass: 'text-[#A99CFF]',
-      icon: 'clock',
-    });
-
-    // 2) Tracks not listened to in a long time (oldest lastPlayedIso among played tracks)
-    const playedTracks = tracks.filter((t) => t.plays > 0);
-    if (playedTracks.length > 0) {
-      const sortedOldestPlayed = [...playedTracks].sort((a, b) => {
-        const timeA = a.lastPlayedIso ? new Date(a.lastPlayedIso).getTime() : 0;
-        const timeB = b.lastPlayedIso ? new Date(b.lastPlayedIso).getTime() : 0;
-        if (timeA !== timeB) return timeA - timeB;
-        return seededScore(a.id, procSeed + 23) - seededScore(b.id, procSeed + 23);
-      });
-      const rotation =
-        sortedOldestPlayed.length > 3
-          ? (procSeed * 2) % Math.max(1, sortedOldestPlayed.length - 2)
-          : 0;
-      const rotated = [
-        ...sortedOldestPlayed.slice(rotation),
-        ...sortedOldestPlayed.slice(0, rotation),
-      ].slice(0, maxTracks);
-      const oldestRef = rotated[0]?.lastPlayedIso;
-
-      cards.push({
-        id: 'long-unheard',
-        badge: 'Redescoberta',
-        title: 'Faz tempo que não ouve',
-        subtitle: oldestRef
-          ? `Sem ouvir desde ${formatRelativeTimePt(oldestRef)}`
-          : 'Faixas paradas há mais tempo na biblioteca',
-        tracks: rotated,
-        gradientClass: 'from-[#1B3A39] via-[#132227] to-[#12121B]',
-        accentTextClass: 'text-[#6FE7C2]',
-        icon: 'history',
-      });
-    } else {
-      const oldestAdded = [...tracks]
-        .sort((a, b) => {
-          const timeA = new Date(a.addedAtIso).getTime() || 0;
-          const timeB = new Date(b.addedAtIso).getTime() || 0;
-          if (timeA !== timeB) return timeA - timeB;
-          return seededScore(a.id, procSeed + 29) - seededScore(b.id, procSeed + 29);
-        })
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'long-unheard',
-        badge: 'Redescoberta',
-        title: 'Faz tempo que não ouve',
-        subtitle: 'Faixas mais antigas da sua biblioteca',
-        tracks: oldestAdded,
-        gradientClass: 'from-[#1B3A39] via-[#132227] to-[#12121B]',
-        accentTextClass: 'text-[#6FE7C2]',
-        icon: 'history',
-      });
-    }
-
-    // 3) Tracks never listened to yet (plays === 0), or least-played if all tracks have plays
-    const unplayedTracks = tracks.filter((t) => t.plays === 0);
-    if (unplayedTracks.length > 0) {
-      const pickedUnplayed = [...unplayedTracks]
-        .sort(
-          (a, b) => seededScore(a.id, procSeed + 41) - seededScore(b.id, procSeed + 41)
-        )
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'never-heard',
-        badge: 'Inéditas',
-        title: 'Ainda não ouviu',
-        subtitle: `${unplayedTracks.length} ${
-          unplayedTracks.length === 1 ? 'faixa esperando' : 'faixas esperando'
-        } o primeiro play`,
-        tracks: pickedUnplayed,
-        gradientClass: 'from-[#47243C] via-[#231728] to-[#12121B]',
-        accentTextClass: 'text-[#F39686]',
-        icon: 'sparkles',
-      });
-    } else {
-      const leastPlayed = [...tracks]
-        .sort((a, b) => {
-          if (a.plays !== b.plays) return a.plays - b.plays;
-          return seededScore(a.id, procSeed + 53) - seededScore(b.id, procSeed + 53);
-        })
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'never-heard',
-        badge: 'Explorar',
-        title: 'Pouco exploradas',
-        subtitle: 'Suas faixas com menos reproduções',
-        tracks: leastPlayed,
-        gradientClass: 'from-[#47243C] via-[#231728] to-[#12121B]',
-        accentTextClass: 'text-[#F39686]',
-        icon: 'sparkles',
-      });
-    }
-
-    return cards;
-  }, [tracks, events, procSeed]);
 
   const statCells = [
     { value: tracks.length, label: 'Músicas', tab: 'Músicas' as const },
@@ -293,7 +90,27 @@ export function HomeScreen({
   ];
 
   // Top 3 genres from real imported tracks for "OUÇA AGORA"
-  const topGenres = stats.tagCloud.slice(0, 3);
+  const topGenreCards = useMemo(() => {
+    const topGenres = stats.tagCloud.slice(0, 3);
+    if (topGenres.length === 0) return [];
+    const byGenre = new Map<string, Track[]>();
+    for (const tag of topGenres) {
+      byGenre.set(tag.genre, []);
+    }
+    for (const t of tracks) {
+      const bucket = byGenre.get(t.genre);
+      if (bucket) bucket.push(t);
+    }
+    return topGenres.map((tag) => {
+      const genreTracks = byGenre.get(tag.genre) ?? [];
+      return {
+        genre: tag.genre,
+        genreTracks,
+        matchTrack: genreTracks[0] ?? tracks[0],
+        count: genreTracks.length,
+      };
+    });
+  }, [stats.tagCloud, tracks]);
 
   return (
     <div className="px-4 pt-5 pb-40 space-y-7">
@@ -308,12 +125,21 @@ export function HomeScreen({
             className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#151524]"
             aria-label="Abrir perfil"
           >
-            <ProfileIllustration className="w-full h-full scale-150 translate-y-1" />
+            {profileBannerUrl ? (
+              <img
+                key={profileBannerUrl.slice(0, 64)}
+                src={profileBannerUrl}
+                alt="Foto de perfil"
+                className="w-full h-full object-cover object-center"
+              />
+            ) : (
+              <ProfileIllustration className="w-full h-full scale-150 translate-y-1" />
+            )}
           </button>
           <button
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
-            className="w-9 h-9 rounded-full bg-[#171722] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-all"
+            className="w-9 h-9 rounded-full bg-[#171722] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
             aria-label="Abrir definições"
           >
             <Settings className="w-4 h-4" />
@@ -526,29 +352,48 @@ export function HomeScreen({
                 {events.slice(0, 3).map((ev) => {
                   const matched = tracks.find((t) => t.id === ev.trackId);
                   return (
-                    <button
+                    <div
                       key={ev.id}
-                      type="button"
-                      onClick={() => matched && onPlayTrack(matched)}
+                      onContextMenu={(e) => {
+                        if (!matched || !onOpenTrackMenu) return;
+                        e.preventDefault();
+                        onOpenTrackMenu(matched);
+                      }}
                       className="w-full flex items-center gap-3 py-1 text-left group"
                     >
-                      <CoverArt
-                        src={matched?.coverUrl ?? ''}
-                        alt={ev.title}
-                        accentColor={matched?.accentColor}
-                        sizeClass="w-11 h-11"
-                        roundedClass="rounded-lg"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-white group-hover:text-[#7C6CF6] transition-colors truncate">
-                          {ev.title}
-                        </p>
-                        <p className="text-xs text-[#7E7F96] truncate">{ev.album}</p>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => matched && onPlayTrack(matched)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                      >
+                        <CoverArt
+                          src={matched?.coverUrl ?? ''}
+                          alt={ev.title}
+                          accentColor={matched?.accentColor}
+                          sizeClass="w-11 h-11"
+                          roundedClass="rounded-lg"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-white group-hover:text-[#7C6CF6] transition-colors truncate">
+                            {ev.title}
+                          </p>
+                          <p className="text-xs text-[#7E7F96] truncate">{ev.album}</p>
+                        </div>
+                      </button>
                       <span className="text-[11px] text-[#6F7085] whitespace-nowrap shrink-0">
                         {formatRelativeTimePt(ev.playedAtIso)}
                       </span>
-                    </button>
+                      {matched && onOpenTrackMenu && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTrackMenu(matched)}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
+                          aria-label={`Opções de ${ev.title}`}
+                        >
+                          <span className="text-sm leading-none tracking-tighter">•••</span>
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -634,7 +479,7 @@ export function HomeScreen({
           )}
 
           {/* OUÇA AGORA (Top real genres) */}
-          {topGenres.length > 0 && (
+          {topGenreCards.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
@@ -650,34 +495,32 @@ export function HomeScreen({
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
-                {topGenres.map((tag, idx) => {
-                  const genreTracks = tracks.filter((t) => t.genre === tag.genre);
-                  const matchTrack = genreTracks[0] ?? tracks[0];
-                  const genreTrackCount = genreTracks.length;
-                  return (
-                    <button
-                      key={tag.genre}
-                      type="button"
-                      onClick={() =>
-                        matchTrack &&
-                        onPlayTrack(matchTrack, genreTracks.length > 0 ? genreTracks : undefined)
-                      }
-                      className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
-                        GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
-                      } active:scale-[0.98] transition-transform`}
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-white truncate">{tag.genre}</p>
-                        <p className="text-[10px] text-white/75 mt-0.5">
-                          {genreTrackCount} {genreTrackCount === 1 ? 'música' : 'músicas'}
-                        </p>
-                      </div>
-                      <div className="self-end w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-white">
-                        <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
-                      </div>
-                    </button>
-                  );
-                })}
+                {topGenreCards.map((card, idx) => (
+                  <button
+                    key={card.genre}
+                    type="button"
+                    onClick={() =>
+                      card.matchTrack &&
+                      onPlayTrack(
+                        card.matchTrack,
+                        card.genreTracks.length > 0 ? card.genreTracks : undefined
+                      )
+                    }
+                    className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
+                      GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
+                    } active:scale-[0.98] transition-transform`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-white truncate">{card.genre}</p>
+                      <p className="text-[10px] text-white/75 mt-0.5">
+                        {card.count} {card.count === 1 ? 'música' : 'músicas'}
+                      </p>
+                    </div>
+                    <div className="self-end w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-white">
+                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                    </div>
+                  </button>
+                ))}
               </div>
             </section>
           )}

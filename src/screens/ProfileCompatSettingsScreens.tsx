@@ -1,13 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   Bluetooth,
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   FastForward,
+  FileUp,
   Folder,
   FolderUp,
   Moon,
@@ -16,6 +19,7 @@ import {
   QrCode,
   RefreshCw,
   Reply,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Sun,
@@ -23,6 +27,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  validateStatsBackupJson,
+  type SounderStatsBackup,
+  type StatsBackupPreview,
+} from '../analytics/statsBackup';
+import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -34,6 +44,7 @@ import {
   toLocalDateKey,
   USER_PROFILE_DATA,
 } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
 import type {
   AppScreen,
   AppSettings,
@@ -403,7 +414,18 @@ export function ProfileScreen({
   const [diaryMood, setDiaryMood] = useState<DiaryMood>('Nostálgico');
   const [diaryTrackId, setDiaryTrackId] = useState<string>(() => tracks[0]?.id ?? '');
 
-  const handleBannerChange = (file: File) => {
+  useBackHandler(composerOpen, () => setComposerOpen(false));
+
+  const handleBannerChange = async (file: File) => {
+    try {
+      const optimized = await optimizeCoverBlobToDataUrl(file);
+      if (optimized) {
+        onUpdateBannerUrl(optimized);
+        return;
+      }
+    } catch {
+      // Fallback to FileReader below
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -583,6 +605,7 @@ export function ProfileScreen({
       <div className="relative w-full h-[192px] rounded-[24px] overflow-hidden border border-white/[0.06] bg-[#14141E]">
         {bannerUrl ? (
           <img
+            key={bannerUrl.slice(0, 64)}
             src={bannerUrl}
             alt={USER_PROFILE_DATA.name}
             referrerPolicy="no-referrer"
@@ -594,7 +617,7 @@ export function ProfileScreen({
         <button
           type="button"
           onClick={() => bannerInputRef.current?.click()}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/55 backdrop-blur-xs border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-all"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/65 border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-colors"
           aria-label="Alterar imagem de capa do perfil"
           title="Alterar imagem do perfil"
         >
@@ -625,7 +648,7 @@ export function ProfileScreen({
             <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
               <p className="text-sm font-medium text-white">Nenhuma reprodução registrada</p>
               <p className="text-xs text-[#8E8FA6]">
-                Reproduza suas músicas importadas por pelo menos 5 segundos para registrar aqui.
+                Reproduza suas músicas até atingir a porcentagem configurada nas Definições (padrão 90%) para registrar aqui.
               </p>
             </div>
           ) : (
@@ -765,7 +788,7 @@ export function ProfileScreen({
 
           {composerOpen && (
             <div
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
               onClick={() => setComposerOpen(false)}
             >
               <div
@@ -882,10 +905,13 @@ interface SettingsScreenProps {
   settings: AppSettings;
   songCount: number;
   playsCount: number;
+  diaryCount: number;
   onBack: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
+  onExportStatsBackup: () => string;
+  onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
   onOpenOnboarding: () => void;
 }
@@ -894,16 +920,92 @@ export function SettingsScreen({
   settings,
   songCount,
   playsCount,
+  diaryCount,
   onBack,
   onUpdateSettings,
   onTriggerImportFiles,
   onTriggerImportFolder,
+  onExportStatsBackup,
+  onImportStatsBackup,
   onClearStats,
   onOpenOnboarding,
 }: SettingsScreenProps) {
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+
+  // Backup & Restore state
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{
+    filename: string;
+    backup: SounderStatsBackup;
+    preview: StatsBackupPreview;
+  } | null>(null);
+
+  useBackHandler(Boolean(pendingRestore), () => setPendingRestore(null));
+
+  const handleExportClick = () => {
+    try {
+      const filename = onExportStatsBackup();
+      setBackupNotice({
+        kind: 'success',
+        message: `Backup exportado: ${filename}`,
+      });
+      window.setTimeout(() => setBackupNotice(null), 4000);
+    } catch {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Não foi possível gerar o arquivo de backup.',
+      });
+    }
+  };
+
+  const handleBackupFileSelected = async (file: File) => {
+    setBackupNotice(null);
+    if (file.size > 25 * 1024 * 1024) {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Arquivo muito grande (máximo 25 MB). Selecione um backup JSON válido.',
+      });
+      return;
+    }
+    try {
+      const rawText = await file.text();
+      const result = validateStatsBackupJson(rawText);
+      if (!result.ok) {
+        setBackupNotice({ kind: 'error', message: result.error });
+        return;
+      }
+      setPendingRestore({
+        filename: file.name,
+        backup: result.backup,
+        preview: result.preview,
+      });
+    } catch {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Erro ao ler o arquivo selecionado. Verifique as permissões e tente novamente.',
+      });
+    }
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingRestore) return;
+    onImportStatsBackup(pendingRestore.backup);
+    const restoredPlays = pendingRestore.preview.totalEvents;
+    setPendingRestore(null);
+    setBackupNotice({
+      kind: 'success',
+      message: `Backup aplicado com sucesso (${restoredPlays} ${
+        restoredPlays === 1 ? 'reprodução restaurada' : 'reproduções restauradas'
+      }).`,
+    });
+    window.setTimeout(() => setBackupNotice(null), 4500);
+  };
 
   const handleRefreshLibrary = () => {
     setScanning(true);
@@ -973,25 +1075,19 @@ export function SettingsScreen({
             ).map(({ id, label, Icon }) => {
               const active = (settings.theme ?? 'dark') === id;
               return (
-                <motion.button
+                <button
                   key={id}
                   type="button"
-                  whileTap={{ scale: 0.96 }}
                   onClick={() => onUpdateSettings({ theme: id })}
-                  className={`relative py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                    active ? 'theme-keep-dark text-white' : 'text-[#8E8FA6] hover:text-white'
+                  className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    active
+                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      : 'text-[#8E8FA6] hover:text-white'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="settingsThemeActivePill"
-                      transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#7C6CF6]"
-                    />
-                  )}
-                  <Icon className="w-3.5 h-3.5 relative z-10" />
-                  <span className="relative z-10">{label}</span>
-                </motion.button>
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
               );
             })}
           </div>
@@ -1123,6 +1219,60 @@ export function SettingsScreen({
             </div>
           </div>
 
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#152925] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                  <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">Contabilizar reprodução</p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    Conta nas estatísticas ao atingir {settings.playCountThresholdPct ?? 90}% da música
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-sm font-semibold text-[#5EE0B5] tabular-nums shrink-0">
+                {settings.playCountThresholdPct ?? 90}%
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap pl-[54px]">
+              {[50, 70, 80, 90, 95].map((pct) => {
+                const active = (settings.playCountThresholdPct ?? 90) === pct;
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => onUpdateSettings({ playCountThresholdPct: pct })}
+                    className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pl-[54px] pr-1">
+              <input
+                type="range"
+                min={30}
+                max={100}
+                step={5}
+                value={settings.playCountThresholdPct ?? 90}
+                onChange={(e) =>
+                  onUpdateSettings({ playCountThresholdPct: Number(e.target.value) })
+                }
+                aria-label="Porcentagem mínima para contabilizar reprodução"
+                className="w-full accent-[#7C6CF6] h-1.5 bg-[#222234] rounded-full cursor-pointer"
+              />
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={cycleFade}
@@ -1195,6 +1345,91 @@ export function SettingsScreen({
           </button>
 
           <PWAInstallButton variant="settings" />
+        </div>
+      </section>
+
+      {/* BACKUP E RESTAURAÇÃO DE ESTATÍSTICAS */}
+      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+          ESTATÍSTICAS E BACKUP
+        </h2>
+
+        <input
+          ref={backupFileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void handleBackupFileSelected(file);
+            e.target.value = '';
+          }}
+        />
+
+        {backupNotice && (
+          <div
+            role="status"
+            className={`rounded-2xl px-3.5 py-3 border flex items-start gap-2.5 text-xs leading-relaxed ${
+              backupNotice.kind === 'success'
+                ? 'bg-[#122620] border-[#5EE0B5]/35 text-[#A7F3D0]'
+                : 'bg-[#2B161B] border-[#E87564]/40 text-[#FCA5A5]'
+            }`}
+          >
+            {backupNotice.kind === 'success' ? (
+              <ShieldCheck className="w-4 h-4 text-[#5EE0B5] shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-[#E87564] shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1">{backupNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setBackupNotice(null)}
+              className="opacity-70 hover:opacity-100 shrink-0"
+              aria-label="Fechar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        <div className="divide-y divide-white/[0.05]">
+          <button
+            type="button"
+            onClick={handleExportClick}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                <Download className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Exportar backup das estatísticas</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Salva histórico ({playsCount} plays), diário ({diaryCount}) e preferências em JSON
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                <FileUp className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Importar e restaurar backup</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Valida o arquivo .json antes de substituir seus dados atuais
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
 
           <button
             type="button"
@@ -1229,6 +1464,101 @@ export function SettingsScreen({
           <strong className="font-semibold text-[#A599FF]">Angola</strong>
         </p>
       </footer>
+
+      {/* Validated Backup Restore Confirmation Modal */}
+      {pendingRestore && (
+        <div
+          onClick={() => setPendingRestore(null)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] bg-[#14141F] border border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-white">Backup validado</h3>
+                  <p className="text-[11px] text-[#7E7F96] truncate">{pendingRestore.filename}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalEvents}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Reproduções</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalDiaryEntries}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Notas no Diário</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalTracksWithStats}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Faixas com dados</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalPlaylists}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Playlists</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#9A9BB2] leading-relaxed">
+              Exportado em{' '}
+              <strong className="text-white font-medium">
+                {new Date(pendingRestore.preview.exportedAtIso).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </strong>
+              . Ao aplicar, suas estatísticas e histórico atuais serão substituídos pelos dados
+              deste backup. Suas músicas locais serão mantidas.
+            </p>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#B8B9CC] transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white transition-colors"
+              >
+                Aplicar backup
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 }
