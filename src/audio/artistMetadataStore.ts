@@ -454,20 +454,18 @@ export async function resolveArtistProfileOfflineFirst(
   const key = normalizeKey(artistName);
   if (!key || key === 'artista desconhecido') return null;
 
-  if (!forceRefresh) {
-    const cached = await getCachedArtistProfile(artistName);
-    if (cached && cached.photoDataUrl) {
-      return cached;
-    }
+  const cached = await getCachedArtistProfile(artistName);
+  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography) {
+    return cached;
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return await getCachedArtistProfile(artistName);
+    return cached;
   }
 
   const queryName = cleanPrimaryArtistName(artistName) || artistName;
 
-  // Run all artist-portrait sources in parallel
+  // Run all artist-portrait & biography sources in parallel
   const [deezerPhoto, wikiPt, wikiEn, audioDb] = await Promise.all([
     fetchDeezerArtistPhoto(queryName),
     fetchFromWikipediaStrictArtist(queryName, 'pt'),
@@ -476,10 +474,9 @@ export async function resolveArtistProfileOfflineFirst(
   ]);
 
   const biography =
-    wikiPt?.biography || audioDb?.biography || wikiEn?.biography || null;
+    wikiPt?.biography || audioDb?.biography || wikiEn?.biography || cached?.biography || null;
 
   // Build prioritized list of verified person/group portrait URLs (never album art)
-  // Prefer Wikimedia Commons / Deezer / AudioDB so we get both high quality & offline DataURL caching
   const candidateUrls: string[] = [];
   if (deezerPhoto) candidateUrls.push(deezerPhoto);
   if (wikiEn?.photoUrl) candidateUrls.push(wikiEn.photoUrl);
@@ -487,22 +484,31 @@ export async function resolveArtistProfileOfflineFirst(
   if (audioDb?.photoUrl) candidateUrls.push(audioDb.photoUrl);
 
   // Try to download a candidate into a genuine offline base64 DataURL first
-  let photoDataUrl: string | null = null;
-  for (const url of candidateUrls) {
-    const offlineImg = await downloadImageAsOfflineDataUrl(url, 720);
-    if (offlineImg) {
-      photoDataUrl = offlineImg;
-      break;
+  let photoDataUrl: string | null = cached?.photoDataUrl?.startsWith('data:')
+    ? cached.photoDataUrl
+    : null;
+
+  if (!photoDataUrl || forceRefresh) {
+    photoDataUrl = null;
+    for (const url of candidateUrls) {
+      const offlineImg = await downloadImageAsOfflineDataUrl(url, 720);
+      if (offlineImg) {
+        photoDataUrl = offlineImg;
+        break;
+      }
+    }
+    if (!photoDataUrl && candidateUrls.length > 0) {
+      photoDataUrl = candidateUrls[0];
+    }
+    if (!photoDataUrl && cached?.photoDataUrl) {
+      photoDataUrl = cached.photoDataUrl;
     }
   }
 
-  // If all CDNs restricted CORS pixel read (e.g. Deezer CDN without CORS header),
-  // still use the verified Deezer/AudioDB artist portrait URL (which renders natively in <img>!)
-  if (!photoDataUrl && candidateUrls.length > 0) {
-    photoDataUrl = candidateUrls[0];
-  }
-
-  const appearsIn = await fetchAppearancesFromItunes(queryName, existingAlbumTitles);
+  const appearsIn =
+    cached?.appearsIn && cached.appearsIn.length > 0 && !forceRefresh
+      ? cached.appearsIn
+      : await fetchAppearancesFromItunes(queryName, existingAlbumTitles);
 
   const source = deezerPhoto
     ? 'Deezer + Wikipedia'
@@ -512,7 +518,7 @@ export async function resolveArtistProfileOfflineFirst(
         ? 'Wikipedia'
         : audioDb
           ? 'TheAudioDB'
-          : 'Biblioteca local';
+          : cached?.source || 'Biblioteca local';
 
   const profile: CachedArtistProfile = {
     artistKey: key,
@@ -529,4 +535,36 @@ export async function resolveArtistProfileOfflineFirst(
   }
 
   return profile;
+}
+
+/**
+ * Prefetches artist portraits and biographies in the background (concurrency 2)
+ * right after importing songs so artist pages & avatars are ready offline.
+ */
+export async function prefetchArtistsMetadata(artistNames: string[]): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const unique = Array.from(
+    new Set(
+      artistNames
+        .map((n) => n.trim())
+        .filter((n) => n && normalizeKey(n) !== 'artista desconhecido')
+    )
+  ).slice(0, 30);
+
+  if (unique.length === 0) return;
+
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < unique.length) {
+      const idx = cursor++;
+      const name = unique[idx];
+      try {
+        await resolveArtistProfileOfflineFirst(name, [], false);
+      } catch {
+        // Ignore individual network failures during background prefetch
+      }
+    }
+  };
+
+  await Promise.all([worker(), worker()]);
 }

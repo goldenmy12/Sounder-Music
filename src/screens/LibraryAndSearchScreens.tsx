@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowDownWideNarrow,
@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   FolderUp,
   MoreHorizontal,
-  Pencil,
   Play,
   Plus,
   Search,
@@ -97,6 +96,19 @@ export function LibraryScreen({
   const [editAlbum, setEditAlbum] = useState('');
   const [editGenre, setEditGenre] = useState('');
   const [editYear, setEditYear] = useState('');
+
+  // Long-press on a track row to open metadata editor
+  const trackLongPressTimerRef = useRef<number | null>(null);
+  const trackLongPressTriggeredRef = useRef(false);
+  const trackLongPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const cancelTrackLongPress = () => {
+    if (trackLongPressTimerRef.current !== null) {
+      window.clearTimeout(trackLongPressTimerRef.current);
+      trackLongPressTimerRef.current = null;
+    }
+    trackLongPressOriginRef.current = null;
+  };
 
   const openEditor = (t: Track) => {
     setEditingTrack(t);
@@ -444,15 +456,46 @@ export function LibraryScreen({
                 return (
                   <div
                     key={track.id}
-                    onClick={() => onPlayTrack(track, sortedTracks)}
-                    className="flex items-center gap-3 py-0.5 cursor-pointer group"
+                    onPointerDown={(e) => {
+                      trackLongPressTriggeredRef.current = false;
+                      trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                      cancelTrackLongPress();
+                      trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                      trackLongPressTimerRef.current = window.setTimeout(() => {
+                        trackLongPressTimerRef.current = null;
+                        trackLongPressTriggeredRef.current = true;
+                        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                          navigator.vibrate(18);
+                        }
+                        openEditor(track);
+                      }, 480);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!trackLongPressOriginRef.current) return;
+                      const dx = Math.abs(e.clientX - trackLongPressOriginRef.current.x);
+                      const dy = Math.abs(e.clientY - trackLongPressOriginRef.current.y);
+                      if (dx > 10 || dy > 10) {
+                        cancelTrackLongPress();
+                      }
+                    }}
+                    onPointerUp={cancelTrackLongPress}
+                    onPointerCancel={cancelTrackLongPress}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (trackLongPressTriggeredRef.current) {
+                        trackLongPressTriggeredRef.current = false;
+                        return;
+                      }
+                      onPlayTrack(track, sortedTracks);
+                    }}
+                    className="flex items-center gap-3.5 py-1.5 cursor-pointer group select-none"
                   >
                     <CoverArt
                       src={track.coverUrl}
                       alt={track.title}
                       accentColor={track.accentColor}
-                      sizeClass="w-11 h-11"
-                      roundedClass="rounded-lg"
+                      sizeClass="w-13 h-13"
+                      roundedClass="rounded-xl"
                       isPlaying={isCurrent && isPlaying}
                       showEqualizer={isCurrent && isPlaying}
                     />
@@ -461,35 +504,27 @@ export function LibraryScreen({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (trackLongPressTriggeredRef.current) {
+                            trackLongPressTriggeredRef.current = false;
+                            return;
+                          }
                           onNavigate({ type: 'track-stats', trackId: track.id });
                         }}
-                        className={`block text-left text-sm font-semibold truncate max-w-full hover:underline ${
+                        className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
                           isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                         }`}
                       >
                         {track.title}
                       </button>
-                      <p className="text-xs text-[#7E7F96] truncate">
-                        {track.artist} - {track.album}
+                      <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
+                        {track.artist} · {track.album}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums whitespace-nowrap">
+                    <div className="flex items-center shrink-0">
+                      <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
                         {formatDuration(track.durationSec)} | {track.formatLabel}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditor(track);
-                        }}
-                        className="p-1.5 text-[#6F7085] hover:text-white transition-colors"
-                        aria-label={`Editar tags de ${track.title}`}
-                        title="Editar tags (artista, gênero, ano)"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
                 );

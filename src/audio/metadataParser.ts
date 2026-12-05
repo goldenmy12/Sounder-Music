@@ -750,33 +750,56 @@ async function parseOgg(file: File): Promise<RawParsedTags> {
 /* ============================================================================
  * COVER IMAGE OPTIMIZER (keeps embedded covers crisp & safe for localStorage)
  * ============================================================================ */
+const coverResizeCache = new Map<string, string>();
+
+async function getBlobFingerprint(blob: Blob): Promise<string> {
+  const slice = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+  let hex = '';
+  for (let i = 0; i < slice.length; i++) {
+    hex += slice[i].toString(16).padStart(2, '0');
+  }
+  return `${blob.size}:${blob.type}:${hex}`;
+}
+
 async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | undefined> {
-  const objectUrl = URL.createObjectURL(blob);
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('invalid-cover-image'));
-      el.src = objectUrl;
-    });
+    const cacheKey = await getBlobFingerprint(blob);
+    const cached = coverResizeCache.get(cacheKey);
+    if (cached) return cached;
 
-    const maxDim = 480;
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
-    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('invalid-cover-image'));
+        el.src = objectUrl;
+      });
 
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(img, 0, 0, width, height);
-      return canvas.toDataURL('image/jpeg', 0.84);
+      const maxDim = 480;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+      const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        if (coverResizeCache.size > 120) {
+          const firstKey = coverResizeCache.keys().next().value;
+          if (firstKey) coverResizeCache.delete(firstKey);
+        }
+        coverResizeCache.set(cacheKey, dataUrl);
+        return dataUrl;
+      }
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
   } catch {
     // Fallback to raw DataURL if canvas decode fails
-  } finally {
-    URL.revokeObjectURL(objectUrl);
   }
 
   return new Promise((resolve) => {
@@ -791,10 +814,18 @@ function readAudioDuration(file: File): Promise<number> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const audio = new Audio();
+    let settled = false;
     const cleanup = (sec: number) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      audio.src = '';
       URL.revokeObjectURL(url);
       resolve(Number.isFinite(sec) && sec > 0 ? Math.round(sec) : 180);
     };
+    const timer = window.setTimeout(() => cleanup(180), 2500);
     audio.preload = 'metadata';
     audio.onloadedmetadata = () => cleanup(audio.duration);
     audio.onerror = () => cleanup(180);
