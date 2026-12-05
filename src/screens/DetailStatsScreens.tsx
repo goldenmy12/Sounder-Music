@@ -1,0 +1,1928 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Check,
+  ChevronLeft,
+  Copy,
+  MoreHorizontal,
+  Play,
+  RefreshCw,
+  Shuffle,
+  SlidersHorizontal,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { buildTimelineForEvents } from '../analytics/statsEngine';
+import {
+  computeMissingAlbumTracks,
+  resolveAlbumTracklistOfflineFirst,
+  type CachedAlbumTracklist,
+} from '../audio/albumMetadataStore';
+import {
+  resolveArtistProfileOfflineFirst,
+  type CachedArtistProfile,
+} from '../audio/artistMetadataStore';
+import { CoverArt } from '../components/CoverArt';
+import {
+  AlbumDonutChart,
+  MusicalRadarChart,
+  PeakHourClockChart,
+  TimelineBarChart,
+} from '../components/SounderCharts';
+import { formatDuration, formatRelativeTimePt, toLocalDateKey } from '../data/musicData';
+import type {
+  AppScreen,
+  AudioProfile,
+  DerivedAlbum,
+  DerivedArtist,
+  ListeningEvent,
+  TimelineFilter,
+  Track,
+} from '../types/music';
+
+function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <line
+        x1="10"
+        y1="3.5"
+        x2="10"
+        y2="16.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+      <rect x="4.5" y="7.5" width="3.5" height="5" rx="1.75" fill="currentColor" />
+      <rect x="12" y="7.5" width="3.5" height="5" rx="1.75" fill="currentColor" />
+    </svg>
+  );
+}
+
+function buildPeakClockData(
+  events: ListeningEvent[],
+  subjectName?: string
+): {
+  hourlyCounts: number[];
+  peakHour: number | null;
+  avgPerDay: number;
+  insight: string;
+} {
+  const hourlyCounts = new Array<number>(24).fill(0);
+  const activeDates = new Set<string>();
+
+  events.forEach((ev) => {
+    const dt = new Date(ev.playedAtIso);
+    const h = dt.getHours();
+    if (h >= 0 && h < 24) hourlyCounts[h] += 1;
+    activeDates.add(toLocalDateKey(dt));
+  });
+
+  const maxCount = Math.max(...hourlyCounts);
+  const peakHour = maxCount > 0 ? hourlyCounts.indexOf(maxCount) : null;
+  const avgPerDay =
+    events.length > 0 ? Math.max(1, Math.round(events.length / Math.max(1, activeDates.size))) : 0;
+
+  const target = subjectName ? subjectName : 'esta seleção';
+  let insight = subjectName
+    ? `Ouça ${subjectName} para revelar em quais horas do dia você mais escuta esse artista.`
+    : 'Toque esta seleção algumas vezes para mapear seus horários de pico reais.';
+  if (peakHour !== null) {
+    const hFmt = `${String(peakHour).padStart(2, '0')}h`;
+    if (peakHour >= 0 && peakHour <= 5) {
+      insight = `Presença de madrugada: às ${hFmt} você costuma ouvir ${target} com mais força nos fones.`;
+    } else if (peakHour >= 6 && peakHour <= 11) {
+      insight = `Companhia matinal: pico às ${hFmt}, quando ${target} abre o ritmo do seu dia.`;
+    } else if (peakHour >= 12 && peakHour <= 17) {
+      insight = `Energia da tarde: às ${hFmt} ${target} domina sua rotação diária.`;
+    } else {
+      insight = `Clima noturno confirmado: pico às ${hFmt}, horário em que você mais mergulha no som de ${target}.`;
+    }
+  }
+
+  return { hourlyCounts, peakHour, avgPerDay, insight };
+}
+
+function buildRadarInsightForSubject(
+  name: string,
+  plays: number,
+  profile: AudioProfile
+): { traits: string[]; insight: string } {
+  if (plays === 0) {
+    return {
+      traits: ['Aguardando play', 'Biblioteca local'],
+      insight: `Assim que você ouvir "${name}", o radar passa a refletir sua frequência real.`,
+    };
+  }
+
+  const traits: string[] = [];
+  if (profile.repeticao >= 65) traits.push('Viciante');
+  else traits.push('Equilibrado');
+
+  if (profile.energia >= 70) traits.push('Intenso');
+  else traits.push('Introspectivo');
+
+  if (profile.dancabilidade >= 68) traits.push('Pulsante');
+  else traits.push('Atmosférico');
+
+  const insight =
+    plays >= 5
+      ? `"${name}" virou âncora na sua escuta com ${plays} reproduções — presença constante e assinatura bem marcada.`
+      : `"${name}" já soma ${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}, equilibrando novidade com o clima da sua biblioteca.`;
+
+  return { traits, insight };
+}
+
+function MetricTriplet({
+  plays,
+  totalMinutes,
+  lastPlayedIso,
+}: {
+  plays: number;
+  totalMinutes: number;
+  lastPlayedIso?: string;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-2.5">
+      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+        <p className="font-mono text-lg font-semibold text-white tabular-nums">
+          {totalMinutes}
+          <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">min</span>
+        </p>
+        <p className="text-[11px] text-[#6F7085] mt-0.5">Tempo total</p>
+      </div>
+      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+        <p className="text-base font-semibold text-[#5EE0B5] truncate">
+          {formatRelativeTimePt(lastPlayedIso)}
+        </p>
+        <p className="text-[11px] text-[#6F7085] mt-1">Última repro.</p>
+      </div>
+      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+        <p className="font-mono text-lg font-semibold text-white tabular-nums">
+          {plays}
+          <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">
+            /Vezes
+          </span>
+        </p>
+        <p className="text-[11px] text-[#6F7085] mt-0.5">Repro total</p>
+      </div>
+    </div>
+  );
+}
+
+function TopThreeStrip({
+  tracks,
+  onPlayTrack,
+  onOpenTrack,
+}: {
+  tracks: Track[];
+  onPlayTrack: (track: Track) => void;
+  onOpenTrack?: (track: Track) => void;
+}) {
+  const top3 = [...tracks].sort((a, b) => b.plays - a.plays).slice(0, 3);
+  if (top3.length === 0) return null;
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+        FAIXA MAIS OUVIDA
+      </h3>
+      <div className="grid grid-cols-3 gap-2.5">
+        {top3.map((t, idx) => (
+          <div key={t.id} className="text-left group">
+            <button
+              type="button"
+              onClick={() => onPlayTrack(t)}
+              className="relative block w-full"
+              aria-label={`Tocar ${t.title}`}
+            >
+              <CoverArt
+                src={t.coverUrl}
+                alt={t.title}
+                accentColor={t.accentColor}
+                sizeClass="w-full aspect-square"
+                roundedClass="rounded-xl"
+              />
+              <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/60 backdrop-blur-xs px-1.5 py-0.5 rounded-md">
+                #{idx + 1}
+              </span>
+            </button>
+            <div className="flex items-end justify-between gap-1 mt-1.5">
+              <button
+                type="button"
+                onClick={() => (onOpenTrack ? onOpenTrack(t) : onPlayTrack(t))}
+                className="min-w-0 text-left flex-1"
+              >
+                <p className="text-[11px] font-semibold text-white uppercase truncate hover:text-[#7C6CF6] transition-colors">
+                  {t.title}
+                </p>
+                <p className="text-[10px] text-[#7E7F96] truncate">{t.artist}</p>
+              </button>
+              <span className="font-mono text-xs text-[#9A9BB2] tabular-nums shrink-0">
+                {t.plays}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ============================================================================
+ * 1. TRACK STATS SCREEN
+ * ============================================================================ */
+interface TrackStatsScreenProps {
+  track: Track;
+  allTracks: Track[];
+  events: ListeningEvent[];
+  onBack: () => void;
+  onPlayTrack: (track: Track) => void;
+  onNavigate: (screen: AppScreen) => void;
+}
+
+export function TrackStatsScreen({
+  track,
+  allTracks,
+  events,
+  onBack,
+  onPlayTrack,
+  onNavigate,
+}: TrackStatsScreenProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const trackEvents = useMemo(
+    () => events.filter((e) => e.trackId === track.id),
+    [events, track.id]
+  );
+  const albumTracks = useMemo(
+    () => allTracks.filter((t) => t.albumId === track.albumId),
+    [allTracks, track.albumId]
+  );
+
+  const timelineByFilter = useMemo(() => buildTimelineForEvents(trackEvents), [trackEvents]);
+  const peakClock = useMemo(
+    () => buildPeakClockData(trackEvents, track.title),
+    [trackEvents, track.title]
+  );
+  const totalMinutes = Math.round(
+    trackEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60
+  );
+
+  const liveProfile: AudioProfile =
+    track.plays === 0
+      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
+      : {
+          repeticao: Math.min(100, Math.round(24 + track.plays * 14)),
+          humor: track.audioProfile.humor,
+          energia: track.audioProfile.energia,
+          dancabilidade: track.audioProfile.dancabilidade,
+          descoberta: track.plays <= 2 ? 85 : Math.max(25, 85 - track.plays * 7),
+        };
+
+  const radarMeta = buildRadarInsightForSubject(track.title, track.plays, liveProfile);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-40 space-y-7"
+    >
+      {/* Top Bar */}
+      <header className="relative flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
+          aria-label="Voltar"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
+            aria-label="Opções da música"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                className="absolute right-0 mt-2 w-48 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate({ type: 'album-detail', albumId: track.albumId });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+                >
+                  Ir para o álbum
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate({ type: 'artist-detail', artistId: track.artistId });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+                >
+                  Ir para o artista
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate({ type: 'lyrics', trackId: track.id });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+                >
+                  Ver letra
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </header>
+
+      {/* Track Hero Split Card (matching image_c4fec428.png) */}
+      <div className="flex items-start gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
+          className="shrink-0 group"
+          aria-label={`Abrir álbum ${track.album}`}
+        >
+          <CoverArt
+            src={track.coverUrl}
+            alt={track.title}
+            accentColor={track.accentColor}
+            sizeClass="w-[152px] h-[152px]"
+            roundedClass="rounded-[20px]"
+          />
+        </button>
+
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h1 className="text-[18px] font-medium text-white uppercase leading-tight line-clamp-2">
+            {track.title}
+          </h1>
+          <button
+            type="button"
+            onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
+            className="text-[15px] font-normal text-[#7C6CF6] hover:text-[#9C8FFF] transition-colors block truncate max-w-full text-left"
+          >
+            {track.artist}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
+            className="text-xs text-[#9A9BB2] hover:text-white transition-colors uppercase block truncate max-w-full text-left"
+          >
+            {track.album}
+          </button>
+
+          <div className="font-mono text-[10.5px] text-[#7E7F96] leading-[1.45] pt-1.5 tabular-nums">
+            <p>{formatDuration(track.durationSec)} min</p>
+            <p>Ano: {track.releaseYear}</p>
+            <p className="uppercase line-clamp-2">{track.qualityLine}</p>
+          </div>
+
+          <div className="pt-2.5">
+            <button
+              type="button"
+              onClick={() => onPlayTrack(track)}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#151520] hover:bg-[#7C6CF6] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] hover:text-white transition-colors active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              <span>Tocar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3 Quick Stat Cards */}
+      <MetricTriplet
+        plays={track.plays}
+        totalMinutes={totalMinutes}
+        lastPlayedIso={track.lastPlayedIso}
+      />
+
+      {/* LINHA DO TEMPO (Track-only events) */}
+      <TimelineBarChart timelineByFilter={timelineByFilter} />
+
+      {/* HORÁRIO DE PICO (Track-only events with thermal purple-to-red gradient) */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <PeakHourClockChart
+          hourlyValues={peakClock.hourlyCounts}
+          peakHour={peakClock.peakHour}
+          avgPerDay={peakClock.avgPerDay}
+          insight={peakClock.insight}
+        />
+      </div>
+
+      {/* RADAR MUSICAL */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <MusicalRadarChart
+          profile={liveProfile}
+          traits={radarMeta.traits}
+          insight={radarMeta.insight}
+        />
+      </div>
+
+      {/* FAIXA MAIS OUVIDA */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <TopThreeStrip
+          tracks={albumTracks.length >= 2 ? albumTracks : allTracks}
+          onPlayTrack={onPlayTrack}
+          onOpenTrack={(t) => onNavigate({ type: 'track-stats', trackId: t.id })}
+        />
+      </div>
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+ * 2. ALBUM DETAIL SCREEN
+ * ============================================================================ */
+interface AlbumDetailScreenProps {
+  albumId: string;
+  albums: DerivedAlbum[];
+  allTracks: Track[];
+  events: ListeningEvent[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  onBack: () => void;
+  onPlayTrack: (track: Track) => void;
+  onNavigate: (screen: AppScreen) => void;
+}
+
+const DONUT_COLORS = ['#7C6CF6', '#5EE0B5', '#E87564', '#5B8DEF'];
+
+export function AlbumDetailScreen({
+  albumId,
+  albums,
+  allTracks,
+  events,
+  currentTrackId,
+  isPlaying,
+  onBack,
+  onPlayTrack,
+  onNavigate,
+}: AlbumDetailScreenProps) {
+  const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [artistAvatarUrl, setArtistAvatarUrl] = useState<string | null>(null);
+  const [artistAvatarFailed, setArtistAvatarFailed] = useState(false);
+  const [cachedAlbumTracklist, setCachedAlbumTracklist] = useState<CachedAlbumTracklist | null>(
+    null
+  );
+  const [refreshingAlbumMeta, setRefreshingAlbumMeta] = useState(false);
+
+  const album = albums.find((a) => a.id === albumId) ?? albums[0];
+  const displayTracks = useMemo(
+    () => (album ? allTracks.filter((t) => t.albumId === album.id) : []),
+    [album, allTracks]
+  );
+
+  const albumEvents = useMemo(() => {
+    const idSet = new Set(displayTracks.map((t) => t.id));
+    return events.filter((e) => idSet.has(e.trackId));
+  }, [displayTracks, events]);
+
+  const timelineByFilter = useMemo(() => buildTimelineForEvents(albumEvents), [albumEvents]);
+
+  // Offline-first fetch of artist portrait thumbnail (strictly person/group photo) + official album tracklist
+  useEffect(() => {
+    if (!album) return;
+    let cancelled = false;
+    setArtistAvatarUrl(null);
+    setArtistAvatarFailed(false);
+    setCachedAlbumTracklist(null);
+
+    resolveArtistProfileOfflineFirst(album.artist, [album.title], false).then((profile) => {
+      if (!cancelled && profile?.photoDataUrl) {
+        setArtistAvatarUrl(profile.photoDataUrl);
+      }
+    });
+
+    resolveAlbumTracklistOfflineFirst(album.artist, album.title, false).then((tracklist) => {
+      if (!cancelled && tracklist) {
+        setCachedAlbumTracklist(tracklist);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [album?.id, album?.artist, album?.title]);
+
+  const handleRefreshAlbumData = async () => {
+    if (!album || refreshingAlbumMeta) return;
+    setRefreshingAlbumMeta(true);
+    setMenuOpen(false);
+    try {
+      const [profile, tracklist] = await Promise.all([
+        resolveArtistProfileOfflineFirst(album.artist, [album.title], true),
+        resolveAlbumTracklistOfflineFirst(album.artist, album.title, true),
+      ]);
+      if (profile?.photoDataUrl) {
+        setArtistAvatarFailed(false);
+        setArtistAvatarUrl(profile.photoDataUrl);
+      }
+      if (tracklist) {
+        setCachedAlbumTracklist(tracklist);
+      }
+    } finally {
+      setRefreshingAlbumMeta(false);
+    }
+  };
+
+  // Compute missing tracks offline from cached official tracklist vs local library tracks
+  const missingTracks = useMemo(() => {
+    if (!cachedAlbumTracklist) return [];
+    return computeMissingAlbumTracks(
+      cachedAlbumTracklist.officialTracks,
+      displayTracks.map((t) => t.title)
+    );
+  }, [cachedAlbumTracklist, displayTracks]);
+
+  if (!album) {
+    return (
+      <div className="px-4 pt-6 pb-40 space-y-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm text-white"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>Voltar</span>
+        </button>
+        <p className="text-sm text-[#8E8FA6]">Nenhum álbum encontrado na sua biblioteca.</p>
+      </div>
+    );
+  }
+
+  const totalSec = displayTracks.reduce((sum, t) => sum + t.durationSec, 0);
+  const totalPlays = displayTracks.reduce((sum, t) => sum + t.plays, 0);
+  const totalMinutes = Math.round(albumEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60);
+  const lastPlayedIso = albumEvents[0]?.playedAtIso;
+
+  // Prefer other albums by the same artist first, then other albums in library
+  const sameArtistOtherAlbums = albums.filter(
+    (a) => a.id !== album.id && a.artistId === album.artistId
+  );
+  const otherLibraryAlbums = albums.filter(
+    (a) => a.id !== album.id && a.artistId !== album.artistId
+  );
+  const relatedAlbums = [...sameArtistOtherAlbums, ...otherLibraryAlbums].slice(0, 4);
+
+  const albumDonutColors = ['#E87564', '#5EE0B5', '#7C6CF6', '#5B8DEF'];
+  const donutSegments = [...displayTracks]
+    .sort((a, b) => b.plays - a.plays)
+    .slice(0, 4)
+    .filter((t) => t.plays > 0)
+    .map((t, idx) => ({
+      label: t.title,
+      pct: Math.max(1, Math.round((t.plays / Math.max(1, totalPlays)) * 100)),
+      color: albumDonutColors[idx % albumDonutColors.length],
+    }));
+
+  // Real behavioral Radar Musical computed specifically for this album
+  const uniqueTracksPlayed = new Set(albumEvents.map((e) => e.trackId)).size;
+  const avgRepeatsForAlbum = uniqueTracksPlayed > 0 ? totalPlays / uniqueTracksPlayed : 0;
+  const albumRadarProfile: AudioProfile =
+    totalPlays === 0
+      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
+      : {
+          repeticao: Math.min(100, Math.round(((avgRepeatsForAlbum - 1) / 3.5) * 100 + 28)),
+          descoberta: Math.min(
+            100,
+            Math.round((uniqueTracksPlayed / Math.max(1, displayTracks.length)) * 100)
+          ),
+          humor: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.humor, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+          energia: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.energia, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+          dancabilidade: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.dancabilidade, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+        };
+  const radarMeta = buildRadarInsightForSubject(album.title, totalPlays, albumRadarProfile);
+
+  const statsBlock = (
+    <motion.div
+      key={`album-stats-${viewMode}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      className={`space-y-7 ${viewMode === 'Músicas' ? 'pt-3 border-t border-white/[0.06]' : 'pt-1'}`}
+    >
+      <TimelineBarChart timelineByFilter={timelineByFilter} />
+
+      <div className="pt-2 border-t border-white/[0.06]">
+        <MusicalRadarChart
+          profile={albumRadarProfile}
+          traits={radarMeta.traits}
+          insight={radarMeta.insight}
+        />
+      </div>
+
+      <div className="pt-2 border-t border-white/[0.06]">
+        <AlbumDonutChart total={totalPlays} segments={donutSegments} />
+      </div>
+    </motion.div>
+  );
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-40 space-y-7"
+    >
+      {/* Top Bar */}
+      <header className="relative flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-base font-medium text-white"
+        >
+          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+            <ChevronLeft className="w-4 h-4" />
+          </span>
+          <span>Voltar</span>
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            aria-label="Opções do álbum"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                className="absolute right-0 mt-2 w-56 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onNavigate({ type: 'artist-detail', artistId: album.artistId });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                >
+                  <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                  <span>Ir para {album.artist}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRefreshAlbumData}
+                  disabled={refreshingAlbumMeta}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-[#7C6CF6] ${
+                      refreshingAlbumMeta ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>
+                    {refreshingAlbumMeta ? 'Atualizando álbum...' : 'Atualizar faixas offline'}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </header>
+
+      {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
+      <div className="relative">
+        <CoverArt
+          src={album.coverUrl}
+          alt={album.title}
+          sizeClass="w-full aspect-square"
+          roundedClass="rounded-[24px]"
+        />
+
+        <button
+          type="button"
+          onClick={() => onNavigate({ type: 'artist-detail', artistId: album.artistId })}
+          className="absolute bottom-3.5 left-3.5 w-14 h-14 rounded-full overflow-hidden bg-[#171724] ring-2 ring-black/65 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
+          aria-label={`Ver artista ${album.artist}`}
+          title={`Ver ${album.artist}`}
+        >
+          {artistAvatarUrl && !artistAvatarFailed ? (
+            <img
+              src={artistAvatarUrl}
+              alt={album.artist}
+              referrerPolicy="no-referrer"
+              onError={() => setArtistAvatarFailed(true)}
+              className="w-full h-full object-cover object-top"
+            />
+          ) : (
+            <UserRound className="w-6 h-6 text-white/70" />
+          )}
+        </button>
+      </div>
+
+      {/* Album Title + Subtitle + Play / Shuffle */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-white uppercase tracking-tight truncate">
+            {album.title}
+          </h1>
+          <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
+            {displayTracks.length} {displayTracks.length === 1 ? 'Música' : 'Músicas'} |{' '}
+            {formatDuration(totalSec)} min | Ano: {album.year}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => displayTracks[0] && onPlayTrack(displayTracks[0])}
+            className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
+            aria-label="Tocar álbum"
+          >
+            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
+              if (rand) onPlayTrack(rand);
+            }}
+            className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#232336] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+            aria-label="Tocar álbum aleatoriamente"
+          >
+            <Shuffle className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* 3 Quick Stat Cards */}
+      <MetricTriplet
+        plays={totalPlays}
+        totalMinutes={totalMinutes}
+        lastPlayedIso={lastPlayedIso}
+      />
+
+      {/* Top 3 Most Listened Tracks in Album */}
+      <TopThreeStrip
+        tracks={displayTracks}
+        onPlayTrack={onPlayTrack}
+        onOpenTrack={(t) => onNavigate({ type: 'track-stats', trackId: t.id })}
+      />
+
+      {/* MÚSICAS / STATS Dynamic Filter Bar (mirrors Artist page) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+            {viewMode === 'Stats' ? 'STATS' : 'MÚSICAS'}
+          </h3>
+          <div className="flex items-center gap-1.5">
+            {(['Músicas', 'Stats'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setViewMode(tab)}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  viewMode === tab
+                    ? 'bg-[#7C6CF6] text-white'
+                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Direct Stats View vs Full Tracklist + Missing Tracks + Related Albums + Stats */}
+        {viewMode === 'Stats' ? (
+          statsBlock
+        ) : (
+          <div className="space-y-7">
+            {/* Numbered Tracklist */}
+            <div className="space-y-3">
+              {displayTracks.map((track, idx) => {
+                const isCurrent = track.id === currentTrackId;
+                return (
+                  <div
+                    key={track.id}
+                    onClick={() => onPlayTrack(track)}
+                    className="flex items-center gap-3 py-1 cursor-pointer group"
+                  >
+                    <span className="font-mono text-xs text-[#7E7F96] tabular-nums w-4 text-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <CoverArt
+                      src={track.coverUrl}
+                      alt={track.title}
+                      accentColor={track.accentColor}
+                      sizeClass="w-10 h-10"
+                      roundedClass="rounded-lg"
+                      isPlaying={isCurrent && isPlaying}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm font-semibold uppercase truncate ${
+                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
+                    </div>
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <p className="text-xs text-white">{track.plays}</p>
+                      <p className="text-[10px] text-[#6F7085]">
+                        {formatDuration(track.durationSec)} | {track.formatLabel}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* MÚSICAS QUE FALTAM (Offline-cached official album tracklist diff) */}
+            {cachedAlbumTracklist && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                    MÚSICAS QUE FALTAM
+                  </h3>
+                  <span className="font-mono text-[10px] text-[#6F7085] tabular-nums">
+                    {missingTracks.length === 0
+                      ? 'Completo'
+                      : `${displayTracks.length}/${cachedAlbumTracklist.officialTracks.length}`}
+                  </span>
+                </div>
+
+                {missingTracks.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {missingTracks.map((item) => (
+                      <span
+                        key={`${item.trackNumber}-${item.title}`}
+                        className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[10px] leading-tight text-[#A2A4B8] max-w-full"
+                      >
+                        <span className="uppercase font-medium text-[#D0D2E2] truncate">
+                          {item.title}
+                        </span>
+                        <span className="text-[#6F7085] mx-1 shrink-0">-</span>
+                        <span className="text-[#85879E] truncate">{item.artist}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#121D1B] border border-[#5EE0B5]/25 text-[10px] text-[#5EE0B5]">
+                    <Check className="w-3 h-3" />
+                    <span>Você já tem todas as faixas oficiais deste álbum</span>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ALBUM (Other albums by artist / library) */}
+            {relatedAlbums.length > 0 && (
+              <section className="space-y-3">
+                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  ALBUM
+                </h3>
+                <div className="grid grid-cols-2 gap-3.5">
+                  {relatedAlbums.map((rel) => (
+                    <button
+                      key={rel.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: rel.id })}
+                      className="text-left group"
+                    >
+                      <CoverArt
+                        src={rel.coverUrl}
+                        alt={rel.title}
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-2xl"
+                      />
+                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
+                        {rel.title}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">{rel.artist}</p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Album Stats below in exact screenshot order: Linha do Tempo -> Radar Musical -> Donut */}
+            {statsBlock}
+          </div>
+        )}
+      </section>
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+ * 3. ARTIST DETAIL SCREEN
+ * ============================================================================ */
+interface ArtistDetailScreenProps {
+  artistId: string;
+  artists: DerivedArtist[];
+  albums: DerivedAlbum[];
+  allTracks: Track[];
+  events: ListeningEvent[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  onBack: () => void;
+  onPlayTrack: (track: Track) => void;
+  onNavigate: (screen: AppScreen) => void;
+}
+
+interface ArtistComparePayload {
+  artist: string;
+  plays: number;
+  minutes: number;
+  topTrack: string;
+  peakHour: number | null;
+}
+
+function encodeArtistShareCode(payload: ArtistComparePayload): string {
+  try {
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let binary = '';
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return `SNDR-${btoa(binary)}`;
+  } catch {
+    return '';
+  }
+}
+
+function decodeArtistShareCode(raw: string): ArtistComparePayload | null {
+  try {
+    const clean = raw.trim().replace(/^SNDR-/i, '');
+    const binary = atob(clean);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<ArtistComparePayload>;
+    if (typeof parsed.artist !== 'string' || typeof parsed.plays !== 'number') return null;
+    return {
+      artist: parsed.artist,
+      plays: Math.max(0, Math.round(parsed.plays)),
+      minutes: typeof parsed.minutes === 'number' ? Math.max(0, Math.round(parsed.minutes)) : 0,
+      topTrack: typeof parsed.topTrack === 'string' ? parsed.topTrack : '—',
+      peakHour: typeof parsed.peakHour === 'number' ? parsed.peakHour : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function ArtistDetailScreen({
+  artistId,
+  artists,
+  albums,
+  allTracks,
+  events,
+  currentTrackId,
+  isPlaying,
+  onBack,
+  onPlayTrack,
+  onNavigate,
+}: ArtistDetailScreenProps) {
+  const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
+  const [showAllTracks, setShowAllTracks] = useState(false);
+  const [rankingFilter, setRankingFilter] = useState<TimelineFilter>('Tudo');
+  const [showAllRanking, setShowAllRanking] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [friendCodeInput, setFriendCodeInput] = useState('');
+  const [friendCompare, setFriendCompare] = useState<ArtistComparePayload | null>(null);
+  const [friendCodeError, setFriendCodeError] = useState(false);
+
+  const [artistProfile, setArtistProfile] = useState<CachedArtistProfile | null>(null);
+  const [loadingArtistPhoto, setLoadingArtistPhoto] = useState<boolean>(true);
+  const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
+  const [refreshingMeta, setRefreshingMeta] = useState(false);
+
+  const artist = artists.find((a) => a.id === artistId) ?? artists[0];
+  const displayTracks = useMemo(
+    () => (artist ? allTracks.filter((t) => t.artistId === artist.id) : []),
+    [artist, allTracks]
+  );
+  const artistAlbums = useMemo(
+    () => (artist ? albums.filter((a) => a.artistId === artist.id) : []),
+    [artist, albums]
+  );
+
+  // Local library albums by OTHER artists where this artist appears in track credits
+  const localAppearanceAlbums = useMemo(() => {
+    if (!artist) return [];
+    const normName = artist.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    if (normName.length < 2) return [];
+
+    const matchedAlbumIds = new Set<string>();
+    allTracks.forEach((t) => {
+      if (t.artistId === artist.id) return;
+      const hay = `${t.artist} ${t.title}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (hay.includes(normName)) {
+        matchedAlbumIds.add(t.albumId);
+      }
+    });
+    return albums.filter((a) => matchedAlbumIds.has(a.id) && a.artistId !== artist.id);
+  }, [artist, allTracks, albums]);
+
+  // Offline-first fetch of artist portrait (person/group only), Portuguese biography & appearances
+  useEffect(() => {
+    if (!artist) return;
+    let cancelled = false;
+    setArtistProfile(null);
+    setHeroImgFailed(false);
+    setLoadingArtistPhoto(true);
+    setBioExpanded(false);
+
+    const existingTitles = artistAlbums.map((a) => a.title);
+    resolveArtistProfileOfflineFirst(artist.name, existingTitles, false)
+      .then((profile) => {
+        if (!cancelled) {
+          if (profile) setArtistProfile(profile);
+          setLoadingArtistPhoto(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadingArtistPhoto(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [artist?.id, artist?.name]);
+
+  const handleRefreshArtistMeta = async () => {
+    if (!artist || refreshingMeta) return;
+    setRefreshingMeta(true);
+    setHeroImgFailed(false);
+    setMenuOpen(false);
+    try {
+      const updated = await resolveArtistProfileOfflineFirst(
+        artist.name,
+        artistAlbums.map((a) => a.title),
+        true
+      );
+      if (updated) setArtistProfile(updated);
+    } finally {
+      setRefreshingMeta(false);
+    }
+  };
+
+  // Strictly scoped to this artist's listening events
+  const artistEvents = useMemo(() => {
+    const idSet = new Set(displayTracks.map((t) => t.id));
+    return events.filter((e) => idSet.has(e.trackId));
+  }, [displayTracks, events]);
+
+  const timelineByFilter = useMemo(() => buildTimelineForEvents(artistEvents), [artistEvents]);
+  const peakClock = useMemo(
+    () => buildPeakClockData(artistEvents, artist?.name),
+    [artistEvents, artist?.name]
+  );
+
+  // Real time-filtered ranking for this artist (Hoje / Ontem / Tudo)
+  const filteredRankingTracks = useMemo(() => {
+    if (rankingFilter === 'Tudo') {
+      return [...displayTracks]
+        .map((t) => ({ track: t, periodPlays: t.plays }))
+        .sort((a, b) => b.periodPlays - a.periodPlays);
+    }
+
+    const now = new Date();
+    const targetDate = new Date(now);
+    if (rankingFilter === 'Ontem') targetDate.setDate(now.getDate() - 1);
+    const targetKey = toLocalDateKey(targetDate);
+
+    const counts = new Map<string, number>();
+    artistEvents.forEach((ev) => {
+      if (toLocalDateKey(new Date(ev.playedAtIso)) === targetKey) {
+        counts.set(ev.trackId, (counts.get(ev.trackId) ?? 0) + 1);
+      }
+    });
+
+    return displayTracks
+      .map((t) => ({ track: t, periodPlays: counts.get(t.id) ?? 0 }))
+      .sort((a, b) => b.periodPlays - a.periodPlays || b.track.plays - a.track.plays);
+  }, [displayTracks, artistEvents, rankingFilter]);
+
+  if (!artist) {
+    return (
+      <div className="px-4 pt-6 pb-40 space-y-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm text-white"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>Voltar</span>
+        </button>
+        <p className="text-sm text-[#8E8FA6]">Nenhum artista encontrado na sua biblioteca.</p>
+      </div>
+    );
+  }
+
+  const rankedTracks = [...displayTracks].sort((a, b) => b.plays - a.plays);
+  const totalPlays = displayTracks.reduce((sum, t) => sum + t.plays, 0);
+  const totalMinutes = Math.round(artistEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60);
+  const lastPlayedIso = artistEvents[0]?.playedAtIso;
+
+  // Donut: break down by albums if artist has >=2 played albums (matches screenshot), else by top tracks
+  const playedAlbums = [...artistAlbums]
+    .filter((a) => a.totalPlays > 0)
+    .sort((a, b) => b.totalPlays - a.totalPlays);
+
+  const donutColorsOrder = ['#E87564', '#5EE0B5', '#7C6CF6', '#5B8DEF'];
+  const donutSegments =
+    playedAlbums.length >= 2
+      ? playedAlbums.slice(0, 4).map((alb, idx) => ({
+          label: alb.title,
+          pct: Math.max(1, Math.round((alb.totalPlays / Math.max(1, totalPlays)) * 100)),
+          color: donutColorsOrder[idx % donutColorsOrder.length],
+        }))
+      : rankedTracks
+          .slice(0, 4)
+          .filter((t) => t.plays > 0)
+          .map((t, idx) => ({
+            label: t.title,
+            pct: Math.max(1, Math.round((t.plays / Math.max(1, totalPlays)) * 100)),
+            color: donutColorsOrder[idx % donutColorsOrder.length],
+          }));
+
+  // Real behavioral Radar Musical computed specifically for this artist
+  const uniqueTracksPlayedCount = new Set(artistEvents.map((e) => e.trackId)).size;
+  const avgRepeatsForArtist =
+    uniqueTracksPlayedCount > 0 ? totalPlays / uniqueTracksPlayedCount : 0;
+  const artistRadarProfile: AudioProfile =
+    totalPlays === 0
+      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
+      : {
+          repeticao: Math.min(100, Math.round(((avgRepeatsForArtist - 1) / 3.5) * 100 + 28)),
+          descoberta: Math.min(
+            100,
+            Math.round((uniqueTracksPlayedCount / Math.max(1, displayTracks.length)) * 100)
+          ),
+          humor: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.humor, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+          energia: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.energia, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+          dancabilidade: Math.min(
+            100,
+            Math.round(
+              displayTracks.reduce((s, t) => s + t.audioProfile.dancabilidade, 0) /
+                Math.max(1, displayTracks.length)
+            )
+          ),
+        };
+  const radarMeta = buildRadarInsightForSubject(artist.name, totalPlays, artistRadarProfile);
+
+  // Strictly use verified person/group portrait photo (NEVER fall back to an album cover)
+  const heroPhotoSrc = !heroImgFailed ? artistProfile?.photoDataUrl ?? null : null;
+  const fallbackBio = `${artist.name} reúne ${displayTracks.length} ${
+    displayTracks.length === 1 ? 'faixa' : 'faixas'
+  } em ${artistAlbums.length} ${
+    artistAlbums.length === 1 ? 'álbum' : 'álbuns'
+  } na sua biblioteca local, com predominância de ${artist.primaryGenre}.`;
+  const displayBio = artistProfile?.biography || fallbackBio;
+
+  // Appearances list: local library collaborations first, then offline-cached discography appearances
+  const apiAppearances = artistProfile?.appearsIn ?? [];
+  const hasAppearances = localAppearanceAlbums.length > 0 || apiAppearances.length > 0;
+
+  const rankingLeader = filteredRankingTracks[0];
+  const rankingRest = filteredRankingTracks.slice(1, showAllRanking ? 10 : 5);
+  const visibleTrackList = showAllTracks ? rankedTracks : rankedTracks.slice(0, 5);
+
+  const mySharePayload: ArtistComparePayload = {
+    artist: artist.name,
+    plays: totalPlays,
+    minutes: totalMinutes,
+    topTrack: rankedTracks[0]?.title ?? '—',
+    peakHour: peakClock.peakHour,
+  };
+  const myShareCode = encodeArtistShareCode(mySharePayload);
+
+  const handleCopyShareCode = async () => {
+    if (!myShareCode) return;
+    try {
+      await navigator.clipboard.writeText(myShareCode);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Clipboard fallback ignored silently
+    }
+  };
+
+  const handleApplyFriendCode = () => {
+    const parsed = decodeArtistShareCode(friendCodeInput);
+    if (!parsed) {
+      setFriendCodeError(true);
+      return;
+    }
+    setFriendCodeError(false);
+    setFriendCompare(parsed);
+  };
+
+  const statsBlock = (
+    <motion.div
+      key={`artist-stats-${viewMode}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      className={`space-y-7 ${viewMode === 'Músicas' ? 'pt-3 border-t border-white/[0.06]' : 'pt-1'}`}
+    >
+      {viewMode === 'Músicas' && (
+        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">STATS</h2>
+      )}
+
+      {/* Large Donut Chart */}
+      <AlbumDonutChart total={totalPlays} segments={donutSegments} />
+
+      {/* Artist Ranking (matching Seu Stats: Hoje / Ontem / Tudo + 1:1 square #1 cover) */}
+      <section className="space-y-4 pt-2 border-t border-white/[0.06]">
+        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+          RANKING
+        </h3>
+        <div className="flex items-center gap-2">
+          {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => {
+                setRankingFilter(tab);
+                setShowAllRanking(false);
+              }}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                rankingFilter === tab
+                  ? 'bg-[#7C6CF6] text-white'
+                  : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        {rankingLeader ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onPlayTrack(rankingLeader.track)}
+              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-[#4EA6E8]/40"
+            >
+              <CoverArt
+                src={rankingLeader.track.coverUrl}
+                alt={rankingLeader.track.title}
+                accentColor={rankingLeader.track.accentColor}
+                sizeClass="w-full h-full"
+                roundedClass="rounded-none"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+                <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
+                  #1 · {rankingLeader.periodPlays}{' '}
+                  {rankingLeader.periodPlays === 1 ? 'reprodução' : 'reproduções'}
+                </p>
+                <p className="text-xl font-semibold text-white uppercase tracking-tight mt-0.5 truncate">
+                  {rankingLeader.track.title}
+                </p>
+                <p className="text-xs text-[#A9ABC0] truncate">
+                  {rankingLeader.track.album} - {rankingLeader.track.artist}
+                </p>
+              </div>
+            </button>
+
+            {rankingRest.length > 0 && (
+              <div className="divide-y divide-white/[0.05]">
+                {rankingRest.map(({ track: t, periodPlays }, idx) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onPlayTrack(t)}
+                    className="w-full flex items-center gap-3 py-2.5 text-left group"
+                  >
+                    <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                      #{idx + 2}
+                    </span>
+                    <span className="w-7 h-7 rounded-full bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                    </span>
+                    <span className="text-sm font-medium text-[#E4E5F0] uppercase truncate flex-1">
+                      {t.title}
+                    </span>
+                    <span className="font-mono text-sm text-white tabular-nums shrink-0">
+                      {periodPlays}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredRankingTracks.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllRanking((v) => !v)}
+                className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+              >
+                {showAllRanking ? 'Ver menos' : 'Ver mais'}
+              </button>
+            )}
+          </>
+        ) : (
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
+            <p className="text-xs text-[#8E8FA6]">
+              Nenhuma faixa de {artist.name} reproduzida ainda.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* Artist Radar Musical */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <MusicalRadarChart
+          profile={artistRadarProfile}
+          traits={radarMeta.traits}
+          insight={radarMeta.insight}
+        />
+      </div>
+
+      {/* Artist-Specific Horário de Pico (strictly events for THIS artist) */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <PeakHourClockChart
+          hourlyValues={peakClock.hourlyCounts}
+          peakHour={peakClock.peakHour}
+          avgPerDay={peakClock.avgPerDay}
+          insight={peakClock.insight}
+        />
+      </div>
+    </motion.div>
+  );
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="relative px-4 pt-5 pb-40 space-y-7"
+    >
+      {/* Top Bar */}
+      <header className="relative flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-base font-medium text-white"
+        >
+          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+            <ChevronLeft className="w-4 h-4" />
+          </span>
+          <span>Voltar</span>
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            aria-label="Opções do artista"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                className="absolute right-0 mt-2 w-52 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  onClick={handleRefreshArtistMeta}
+                  disabled={refreshingMeta}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
+                  <span>{refreshingMeta ? 'Baixando dados...' : 'Atualizar foto e bio'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setCompareOpen(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                >
+                  <CompareFriendIcon className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                  <span>Comparar com amigo</span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </header>
+
+      {/* Square Artist Portrait (Strictly photo of the person/group, never an album cover) */}
+      <div className="relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#14141E] border border-white/[0.06]">
+        {heroPhotoSrc ? (
+          <img
+            src={heroPhotoSrc}
+            alt={artist.name}
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
+            className="w-full h-full object-cover object-top transition-opacity duration-300"
+          />
+        ) : (
+          <div
+            className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 30%, rgba(124,108,246,0.22), #12121B 74%)',
+            }}
+          >
+            <div
+              className={`w-20 h-20 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 ${
+                loadingArtistPhoto || refreshingMeta ? 'animate-pulse' : ''
+              }`}
+            >
+              <UserRound className="w-10 h-10" />
+            </div>
+            <p className="text-sm font-medium text-white/80 truncate max-w-full">
+              {artist.name}
+            </p>
+            {!loadingArtistPhoto && !refreshingMeta && (
+              <button
+                type="button"
+                onClick={handleRefreshArtistMeta}
+                className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
+              >
+                Buscar foto do artista
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Artist Identity + Play / Shuffle / Compare Friend Action Row */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold text-white tracking-tight truncate">
+            {artist.name}
+          </h1>
+          <p className="text-xs text-[#7E7F96] mt-0.5">
+            {artistAlbums.length} {artistAlbums.length === 1 ? 'Álbum' : 'Álbuns'} |{' '}
+            {displayTracks.length} {displayTracks.length === 1 ? 'Música' : 'Músicas'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => rankedTracks[0] && onPlayTrack(rankedTracks[0])}
+            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
+            aria-label={`Tocar ${artist.name}`}
+          >
+            <Play className="w-3.5 h-3.5 ml-0.5" fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
+              if (rand) onPlayTrack(rand);
+            }}
+            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#252538] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+            aria-label="Aleatório"
+          >
+            <Shuffle className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6]/25 text-[#B5B6C9] hover:text-[#A497FF] flex items-center justify-center transition-colors"
+            aria-label="Comparar artista com um amigo"
+            title="Comparar com amigo"
+          >
+            <CompareFriendIcon className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* 3 Quick Stat Cards */}
+      <MetricTriplet
+        plays={totalPlays}
+        totalMinutes={totalMinutes}
+        lastPlayedIso={lastPlayedIso}
+      />
+
+      {/* LINHA DO TEMPO (Artist-only events) */}
+      <TimelineBarChart timelineByFilter={timelineByFilter} />
+
+      {/* MÚSICAS / STATS Quick Filter Bar */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+            {viewMode === 'Stats' ? 'STATS' : 'MÚSICAS'}
+          </h3>
+          <div className="flex items-center gap-1.5">
+            {(['Músicas', 'Stats'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setViewMode(tab)}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  viewMode === tab
+                    ? 'bg-[#7C6CF6] text-white'
+                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* When "Stats" is selected, jump directly into statistics without scrolling past tracks/albums/bio */}
+        {viewMode === 'Stats' ? (
+          statsBlock
+        ) : (
+          <div className="space-y-7">
+            {/* MÚSICAS LIST */}
+            <div className="space-y-3">
+              {visibleTrackList.map((track) => {
+                const isCurrent = track.id === currentTrackId;
+                return (
+                  <div
+                    key={track.id}
+                    onClick={() => onPlayTrack(track)}
+                    className="flex items-center gap-3 cursor-pointer group"
+                  >
+                    <CoverArt
+                      src={track.coverUrl}
+                      alt={track.title}
+                      accentColor={track.accentColor}
+                      sizeClass="w-10 h-10"
+                      roundedClass="rounded-lg"
+                      isPlaying={isCurrent && isPlaying}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm font-semibold uppercase truncate ${
+                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
+                    </div>
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <p className="text-xs text-white">{track.plays}</p>
+                      <p className="text-[10px] text-[#6F7085]">
+                        {formatDuration(track.durationSec)} | {track.formatLabel}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {rankedTracks.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTracks((v) => !v)}
+                  className="w-full py-2.5 mt-1 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                >
+                  {showAllTracks ? 'Ver menos' : 'Ver mais'}
+                </button>
+              )}
+            </div>
+
+            {/* ÁLBUM (Artist's own albums) */}
+            {artistAlbums.length > 0 && (
+              <section className="space-y-3">
+                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  ALBUM
+                </h3>
+                <div className="grid grid-cols-2 gap-3.5">
+                  {artistAlbums.map((alb) => (
+                    <button
+                      key={alb.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
+                      className="text-left group"
+                    >
+                      <CoverArt
+                        src={alb.coverUrl}
+                        alt={alb.title}
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-2xl"
+                      />
+                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
+                        {alb.title}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* APARECE EM (Collaborations in library + offline-cached discography appearances) */}
+            {hasAppearances && (
+              <section className="space-y-3">
+                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  APARECE EM
+                </h3>
+                <div className="grid grid-cols-2 gap-3.5">
+                  {localAppearanceAlbums.map((alb) => (
+                    <button
+                      key={alb.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
+                      className="text-left group"
+                    >
+                      <CoverArt
+                        src={alb.coverUrl}
+                        alt={alb.title}
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-2xl"
+                      />
+                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
+                        {alb.title}
+                      </p>
+                      <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
+                    </button>
+                  ))}
+
+                  {apiAppearances.slice(0, Math.max(0, 4 - localAppearanceAlbums.length)).map((item) => (
+                    <div key={`${item.title}-${item.artist}`} className="text-left">
+                      <CoverArt
+                        src={item.coverUrl}
+                        alt={item.title}
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-2xl"
+                      />
+                      <p className="text-sm font-medium text-white truncate mt-2">{item.title}</p>
+                      <p className="text-xs text-[#7E7F96] truncate">
+                        {item.artist}
+                        {item.year ? ` · ${item.year}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* SOBRE (Offline-cached API Biography with Ver tudo toggle) */}
+            <section className="space-y-2.5">
+              <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                SOBRE
+              </h3>
+              <p
+                className={`text-xs leading-relaxed text-[#9A9BB2] ${
+                  bioExpanded ? '' : 'line-clamp-5'
+                }`}
+              >
+                {displayBio}
+              </p>
+              {displayBio.length > 180 && (
+                <button
+                  type="button"
+                  onClick={() => setBioExpanded((v) => !v)}
+                  className="px-3.5 py-1 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-[11px] font-medium text-[#A6A8BE] hover:text-white transition-colors"
+                >
+                  {bioExpanded ? 'Mostrar menos' : 'Ver tudo'}
+                </button>
+              )}
+            </section>
+
+            {/* Full STATS block at bottom when browsing in Músicas mode */}
+            {statsBlock}
+          </div>
+        )}
+      </section>
+
+      {/* FRIEND ARTIST COMPARISON SHEET */}
+      <AnimatePresence>
+        {compareOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end justify-center"
+            onClick={() => setCompareOpen(false)}
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[412px] bg-[#0F0F18] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-5 pb-10 space-y-5 max-h-[82vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 text-[#9B8EFF] flex items-center justify-center">
+                    <CompareFriendIcon className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-semibold text-white">Duelo de Artista</h3>
+                    <p className="text-[11px] text-[#7E7F96]">Compare {artist.name} com um amigo</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(false)}
+                  className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white"
+                  aria-label="Fechar comparação"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Your snapshot card */}
+              <div className="bg-[#151522] border border-white/[0.06] rounded-2xl p-3.5 flex items-center gap-3">
+                <CoverArt
+                  src={heroPhotoSrc ?? ''}
+                  alt={artist.name}
+                  sizeClass="w-12 h-12"
+                  roundedClass="rounded-xl"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-white truncate">Seu resumo · {artist.name}</p>
+                  <p className="text-[11px] text-[#8E8FA6] font-mono tabular-nums mt-0.5">
+                    {totalPlays} plays · {totalMinutes} min · Top: {rankedTracks[0]?.title ?? '—'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Copy your Artist Code */}
+              <div className="space-y-2">
+                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
+                  1. Envie seu código deste artista
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyShareCode}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Código copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copiar código de {artist.name}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Paste Friend's Code */}
+              <div className="space-y-2">
+                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
+                  2. Cole o código do seu amigo
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={friendCodeInput}
+                    onChange={(e) => {
+                      setFriendCodeInput(e.target.value);
+                      setFriendCodeError(false);
+                    }}
+                    placeholder="SNDR-..."
+                    className="flex-1 bg-[#151522] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#5E6075] outline-none focus:border-[#7C6CF6]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyFriendCode}
+                    className="px-4 py-2 rounded-xl bg-[#1E1E30] hover:bg-[#2A2A42] text-xs font-medium text-white transition-colors shrink-0"
+                  >
+                    Comparar
+                  </button>
+                </div>
+                {friendCodeError && (
+                  <p className="text-[11px] text-[#E87564]">
+                    Código inválido. Peça para seu amigo copiar o código de artista no Sounder.
+                  </p>
+                )}
+              </div>
+
+              {/* Side-by-side result when friend code is loaded */}
+              {friendCompare && (
+                <div className="bg-[#151522] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#A599FF]">Você ({totalPlays})</span>
+                    <span className="text-[11px] text-[#7E7F96]">Reproduções</span>
+                    <span className="font-semibold text-[#5EE0B5]">
+                      Amigo ({friendCompare.plays})
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-[#222234] overflow-hidden flex">
+                    <div
+                      className="h-full bg-[#7C6CF6] transition-all"
+                      style={{
+                        width: `${Math.round(
+                          (totalPlays / Math.max(1, totalPlays + friendCompare.plays)) * 100
+                        )}%`,
+                      }}
+                    />
+                    <div className="h-full flex-1 bg-[#5EE0B5]" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div className="bg-black/25 rounded-xl p-2.5">
+                      <p className="text-[#7E7F96]">Sua #1</p>
+                      <p className="text-white font-medium truncate mt-0.5">
+                        {rankedTracks[0]?.title ?? '—'}
+                      </p>
+                    </div>
+                    <div className="bg-black/25 rounded-xl p-2.5">
+                      <p className="text-[#7E7F96]">#1 do amigo</p>
+                      <p className="text-white font-medium truncate mt-0.5">
+                        {friendCompare.topTrack}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Shortcut to full Compatibility Screen */}
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareOpen(false);
+                  onNavigate({ type: 'compatibility' });
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#161624] hover:bg-[#1E1E30] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                <span>Abrir Compatibilidade completa</span>
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}

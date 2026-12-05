@@ -1,0 +1,1160 @@
+import { useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Bluetooth,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FastForward,
+  Folder,
+  FolderUp,
+  Play,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Reply,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { FullListeningStats } from '../analytics/statsEngine';
+import { CoverArt } from '../components/CoverArt';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import { CompatibilityGauge, InsightCallout } from '../components/SounderCharts';
+import {
+  formatDuration,
+  formatRelativeTimePt,
+  toLocalDateKey,
+  USER_PROFILE_DATA,
+} from '../data/musicData';
+import type {
+  AppScreen,
+  AppSettings,
+  CompatibilityRecord,
+  DiaryEntry,
+  DiaryMood,
+  ListeningEvent,
+  Track,
+} from '../types/music';
+
+/* ============================================================================
+ * 1. COMPATIBILITY SCREEN
+ * ============================================================================ */
+interface CompatibilityScreenProps {
+  records: CompatibilityRecord[];
+  onBack: () => void;
+  onOpenResult: (id: string) => void;
+  onScanNewFriend: () => void;
+  onExportProfileFile: () => void;
+}
+
+const QR_DOT_MATRIX: Array<[number, number]> = [
+  [8, 1], [10, 1], [11, 1], [13, 1], [15, 1],
+  [9, 2], [12, 2], [14, 2],
+  [8, 3], [10, 3], [11, 3], [13, 3], [15, 3],
+  [9, 4], [10, 4], [13, 4], [14, 4],
+  [8, 5], [12, 5], [15, 5],
+  [9, 6], [11, 6], [13, 6], [15, 6],
+  [1, 8], [3, 8], [5, 8], [7, 8], [9, 8], [12, 8], [14, 8], [17, 8], [19, 8], [21, 8],
+  [2, 9], [4, 9], [8, 9], [10, 9], [13, 9], [16, 9], [18, 9], [20, 9], [22, 9],
+  [1, 10], [5, 10], [6, 10], [9, 10], [11, 10], [14, 10], [15, 10], [19, 10], [21, 10],
+  [3, 11], [4, 11], [7, 11], [10, 11], [12, 11], [13, 11], [17, 11], [20, 11], [22, 11],
+  [2, 12], [5, 12], [8, 12], [9, 12], [11, 12], [15, 12], [16, 12], [18, 12], [21, 12],
+  [1, 13], [3, 13], [6, 13], [10, 13], [13, 13], [14, 13], [17, 13], [19, 13], [22, 13],
+  [2, 14], [4, 14], [7, 14], [8, 14], [11, 14], [12, 14], [16, 14], [20, 14],
+  [8, 15], [10, 15], [13, 15], [15, 15], [18, 15], [21, 15], [22, 15],
+  [9, 16], [11, 16], [14, 16], [16, 16], [19, 16], [20, 16],
+  [8, 17], [12, 17], [13, 17], [15, 17], [17, 17], [22, 17],
+  [9, 18], [10, 18], [14, 18], [18, 18], [20, 18], [21, 18],
+  [8, 19], [11, 19], [13, 19], [16, 19], [17, 19], [19, 19], [22, 19],
+  [10, 20], [12, 20], [15, 20], [18, 20], [21, 20],
+  [8, 21], [9, 21], [13, 21], [14, 21], [16, 21], [19, 21], [22, 21],
+  [11, 22], [12, 22], [15, 22], [17, 22], [20, 22],
+];
+
+export function CompatibilityScreen({
+  records,
+  onBack,
+  onOpenResult,
+  onScanNewFriend,
+  onExportProfileFile,
+}: CompatibilityScreenProps) {
+  const [mode, setMode] = useState<'qr' | 'file' | 'bluetooth'>('qr');
+  const [exportedToast, setExportedToast] = useState(false);
+
+  const handleExport = () => {
+    onExportProfileFile();
+    setExportedToast(true);
+    window.setTimeout(() => setExportedToast(false), 2400);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-36 space-y-6"
+    >
+      <header className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          aria-label="Voltar"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <h1 className="text-xl font-semibold text-white">Compatibilidade</h1>
+      </header>
+
+      <div className="grid grid-cols-3 gap-2.5">
+        {[
+          { key: 'qr' as const, icon: QrCode, title: 'QR Code', sub: 'Gerar e escanear' },
+          { key: 'file' as const, icon: Reply, title: 'Ficheiro', sub: 'Exportar perfil' },
+          { key: 'bluetooth' as const, icon: Bluetooth, title: 'Bluetooth', sub: 'Proximidade' },
+        ].map((card) => {
+          const Icon = card.icon;
+          const active = mode === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setMode(card.key)}
+              className={`rounded-2xl py-4 px-2.5 flex flex-col items-center text-center transition-colors border ${
+                active
+                  ? 'bg-[#151524] border-[#7C6CF6] text-white'
+                  : 'bg-[#13131C] border-white/[0.05] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              <Icon className={`w-5 h-5 mb-2 ${active ? 'text-[#7C6CF6]' : 'text-[#8E8FA6]'}`} />
+              <span className="text-xs font-medium text-white">{card.title}</span>
+              <span className="text-[10px] text-[#6F7085] mt-0.5 leading-tight">{card.sub}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="space-y-4">
+        <p className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6] pl-2">
+          TEU CÓDIGO
+        </p>
+
+        <div className="flex justify-center py-2">
+          <svg
+            viewBox="0 0 240 240"
+            className="w-[248px] h-[248px]"
+            role="img"
+            aria-label="QR Code do perfil musical Sounder"
+          >
+            {[
+              [8, 8],
+              [172, 8],
+              [8, 172],
+            ].map(([x, y], i) => (
+              <g key={i}>
+                <rect
+                  x={x}
+                  y={y}
+                  width="60"
+                  height="60"
+                  rx="16"
+                  fill="none"
+                  stroke="#7C6CF6"
+                  strokeWidth="10"
+                />
+                <rect x={x + 18} y={y + 18} width="24" height="24" rx="7" fill="#7C6CF6" />
+              </g>
+            ))}
+
+            {QR_DOT_MATRIX.map(([gx, gy], idx) => (
+              <circle
+                key={idx}
+                cx={gx * 10 + 5}
+                cy={gy * 10 + 5}
+                r="3.2"
+                fill={mode === 'bluetooth' ? '#5EE0B5' : '#63657B'}
+              />
+            ))}
+          </svg>
+        </div>
+
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onScanNewFriend}
+            className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8E80FA] text-white text-sm font-medium transition-colors active:scale-[0.99]"
+          >
+            Escanear código de alguém
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExport}
+            className="w-full py-3.5 rounded-full bg-[#14141E] hover:bg-[#1C1C2A] border border-white/[0.05] text-[#9A9BB2] hover:text-white text-sm font-medium transition-colors"
+          >
+            {exportedToast
+              ? 'Perfil .json real exportado com sucesso!'
+              : 'Exportar perfil como ficheiro'}
+          </button>
+        </div>
+      </section>
+
+      <section className="space-y-3 pt-2 border-t border-white/[0.06]">
+        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+          HISTÓRICO
+        </h2>
+
+        {records.length === 0 ? (
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
+            <p className="text-xs text-[#8E8FA6]">
+              Escaneie o código de um amigo para comparar seus gostos musicais reais.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/[0.05]">
+            {records.map((rec) => {
+              const scoreColor =
+                rec.scorePct >= 70
+                  ? 'text-[#5EE0B5]'
+                  : rec.scorePct >= 55
+                    ? 'text-[#7C6CF6]'
+                    : 'text-[#E87564]';
+              return (
+                <button
+                  key={rec.id}
+                  type="button"
+                  onClick={() => onOpenResult(rec.id)}
+                  className="w-full flex items-center justify-between gap-3 py-3 text-left hover:bg-white/[0.02] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center -space-x-2 shrink-0">
+                      <span className="w-10 h-10 rounded-full bg-[#13131E] border border-white/[0.06] flex items-center justify-center text-sm font-medium text-[#A0A1B8]">
+                        {rec.userInitial}
+                      </span>
+                      <span className="w-10 h-10 rounded-full bg-[#1B1B2A] border border-white/[0.08] flex items-center justify-center text-sm font-medium text-[#C8C9DA]">
+                        {rec.peerInitial}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{rec.label}</p>
+                      <p className="text-xs text-[#6F7085] truncate">{rec.methodLabel}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono text-base font-medium tabular-nums shrink-0 ${scoreColor}`}
+                  >
+                    {rec.scorePct}%
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+ * 2. COMPATIBILITY RESULT SCREEN
+ * ============================================================================ */
+interface CompatibilityResultScreenProps {
+  record: CompatibilityRecord | null;
+  onBack: () => void;
+}
+
+export function CompatibilityResultScreen({
+  record,
+  onBack,
+}: CompatibilityResultScreenProps) {
+  if (!record) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24 }}
+      className="px-4 pt-5 pb-36 space-y-6"
+    >
+      <header className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          aria-label="Voltar"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <h1 className="text-xl font-semibold text-white">Resultado</h1>
+      </header>
+
+      <div className="flex items-center gap-3.5">
+        <div className="flex items-center -space-x-2">
+          <span className="w-12 h-12 rounded-full bg-[#13131E] border border-white/[0.06] flex items-center justify-center text-lg text-[#A0A1B8]">
+            {record.userInitial}
+          </span>
+          <span className="w-12 h-12 rounded-full bg-[#1B1B2A] border border-white/[0.08] flex items-center justify-center text-lg text-[#C8C9DA]">
+            {record.peerInitial}
+          </span>
+        </div>
+        <p className="text-base font-medium text-white">{record.label}</p>
+      </div>
+
+      <CompatibilityGauge
+        scorePct={record.scorePct}
+        peerName={record.peerName}
+        verdict={record.verdict}
+      />
+
+      <section className="space-y-4">
+        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+          POR CATEGORIA
+        </h2>
+
+        <div className="space-y-3.5">
+          {record.categories.map((cat) => (
+            <div key={cat.label} className="grid grid-cols-12 items-center gap-3">
+              <span className="col-span-3 text-xs text-[#9A9BB2]">{cat.label}</span>
+              <div className="col-span-7 h-2 rounded-full bg-[#1B1B29] overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: cat.pct / 100 }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                  className="h-full w-full origin-left rounded-full"
+                  style={{ backgroundColor: cat.color }}
+                />
+              </div>
+              <span
+                className="col-span-2 text-right font-mono text-xs font-medium tabular-nums"
+                style={{ color: cat.color }}
+              >
+                {cat.pct}%
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-2 pt-2 border-t border-white/[0.06]">
+        {record.sharedTags.map((tag, idx) => (
+          <span
+            key={tag}
+            className={`px-4 py-1.5 rounded-full bg-[#151522] border border-white/[0.05] text-xs font-medium ${
+              idx === 3 ? 'text-[#9A9BB2]' : 'text-[#8475F8]'
+            }`}
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        {record.insights.map((text, idx) => (
+          <InsightCallout key={idx} text={text} />
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+ * 3. PROFILE SCREEN (Real Listening Events, Real Diary, Dynamic Memories)
+ * ============================================================================ */
+interface ProfileScreenProps {
+  initialTab?: 'Histórico' | 'Diário' | 'Memórias';
+  events: ListeningEvent[];
+  diaryEntries: DiaryEntry[];
+  tracks: Track[];
+  stats: FullListeningStats;
+  bannerUrl: string | null;
+  onUpdateBannerUrl: (dataUrl: string) => void;
+  onSaveDiary: (entry: Omit<DiaryEntry, 'id'>) => void;
+  onDeleteDiary: (entryId: string) => void;
+  onBack: () => void;
+  onPlayTrack: (track: Track) => void;
+  onNavigate: (screen: AppScreen) => void;
+}
+
+export function ProfileScreen({
+  initialTab = 'Diário',
+  events,
+  diaryEntries,
+  tracks,
+  stats,
+  bannerUrl,
+  onUpdateBannerUrl,
+  onSaveDiary,
+  onDeleteDiary,
+  onBack,
+  onPlayTrack,
+  onNavigate,
+}: ProfileScreenProps) {
+  const [tab, setTab] = useState<'Histórico' | 'Diário' | 'Memórias'>(initialTab);
+  const bannerInputRef = useRef<HTMLInputElement | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [diaryNote, setDiaryNote] = useState('');
+  const [diaryMood, setDiaryMood] = useState<DiaryMood>('Nostálgico');
+  const [diaryTrackId, setDiaryTrackId] = useState<string>(() => tracks[0]?.id ?? '');
+
+  const handleBannerChange = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUpdateBannerUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCreateDiaryNote = () => {
+    const clean = diaryNote.trim();
+    if (!clean) return;
+    const chosen = tracks.find((t) => t.id === diaryTrackId) ?? tracks[0];
+    const now = new Date();
+    const hourStr = `${String(now.getHours()).padStart(2, '0')}h`;
+    onSaveDiary({
+      trackId: chosen?.id ?? '',
+      trackTitle: chosen?.title ?? 'Nota livre',
+      timestampLabel: '0:00 - Agora',
+      createdAtLabel: `Hoje - ${hourStr}`,
+      mood: diaryMood,
+      note: clean,
+      privateOnly: true,
+    });
+    setDiaryNote('');
+    setComposerOpen(false);
+  };
+
+  const { todayEvents, yesterdayEvents, olderEvents } = useMemo(() => {
+    const now = new Date();
+    const todayKey = toLocalDateKey(now);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterday);
+
+    const today: ListeningEvent[] = [];
+    const yest: ListeningEvent[] = [];
+    const older: ListeningEvent[] = [];
+
+    events.forEach((ev) => {
+      const k = toLocalDateKey(new Date(ev.playedAtIso));
+      if (k === todayKey) today.push(ev);
+      else if (k === yesterdayKey) yest.push(ev);
+      else older.push(ev);
+    });
+    return { todayEvents: today, yesterdayEvents: yest, olderEvents: older };
+  }, [events]);
+
+  const historyInsight = useMemo(() => {
+    if (events.length === 0) {
+      return 'Assim que você ouvir suas primeiras músicas importadas, seu histórico e padrões diários aparecem aqui.';
+    }
+    if (todayEvents.length > 0 && stats.peakHour !== null) {
+      return `Você ouviu ${todayEvents.length} ${
+        todayEvents.length === 1 ? 'música' : 'músicas'
+      } hoje — seu horário mais forte continua próximo das ${String(stats.peakHour).padStart(
+        2,
+        '0'
+      )}h.`;
+    }
+    return `Já são ${stats.totalPlays} reproduções registradas em ${stats.uniqueTracksPlayed} faixas distintas da sua coleção.`;
+  }, [events.length, todayEvents.length, stats.peakHour, stats.totalPlays, stats.uniqueTracksPlayed]);
+
+  const dynamicMemories = useMemo(() => {
+    const items: Array<{ title: string; desc: string; track: Track | null }> = [];
+    if (stats.obsessedTrack) {
+      items.push({
+        title: 'Faixa Inseparável',
+        desc: `"${stats.obsessedTrack.title}" de ${stats.obsessedTrack.artist} lidera sua biblioteca com ${stats.obsessedTrack.plays} ${
+          stats.obsessedTrack.plays === 1 ? 'reprodução' : 'reproduções'
+        }.`,
+        track: stats.obsessedTrack,
+      });
+    }
+    if (stats.peakHour !== null) {
+      const hFmt = `${String(stats.peakHour).padStart(2, '0')}h`;
+      items.push({
+        title: stats.peakHour >= 19 || stats.peakHour <= 4 ? 'Ritual Noturno' : 'Pulso do Dia',
+        desc: `Seu pico real de audição acontece às ${hFmt}, com média de ${stats.avgTracksPerDay} ${
+          stats.avgTracksPerDay === 1 ? 'faixa' : 'faixas'
+        } por dia ativo.`,
+        track: stats.topTracks[0] ?? null,
+      });
+    }
+    if (stats.favoriteEra !== 'Sem era') {
+      items.push({
+        title: `Estante dos ${stats.favoriteEra}`,
+        desc: `Os ${stats.favoriteEra} dominam o seu acervo atual, guiando o clima da sua escuta.`,
+        track: stats.topTracks[1] ?? stats.topTracks[0] ?? null,
+      });
+    }
+    return items;
+  }, [stats]);
+
+  const moodBadgeStyle = (mood: DiaryEntry['mood'], index: number) => {
+    if (mood === 'Nostálgico') return 'bg-[#1D1B3B] text-[#8E7FF9]';
+    if (mood === 'Calmo') {
+      return index % 2 === 1
+        ? 'bg-[#2C1A1C] text-[#DC6D64]'
+        : 'bg-[#152B26] text-[#58CFAF]';
+    }
+    if (mood === 'Melancólico') return 'bg-[#2C1A1C] text-[#DC6D64]';
+    return 'bg-[#1F1D3A] text-[#9C8EFF]';
+  };
+
+  const moodLabelPt = (mood: DiaryEntry['mood']) => {
+    if (mood === 'Nostálgico') return 'Nostalgia';
+    return mood;
+  };
+
+  const renderEventRow = (ev: ListeningEvent) => {
+    const match = tracks.find((t) => t.id === ev.trackId);
+    return (
+      <button
+        key={ev.id}
+        type="button"
+        onClick={() => match && onPlayTrack(match)}
+        className="w-full flex items-center gap-3 text-left group"
+      >
+        <CoverArt
+          src={match?.coverUrl ?? ''}
+          alt={ev.title}
+          accentColor={match?.accentColor}
+          sizeClass="w-11 h-11"
+          roundedClass="rounded-lg"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-white group-hover:text-[#7C6CF6] truncate">
+            {ev.title}
+          </p>
+          <p className="text-xs text-[#7E7F96] truncate">
+            {ev.artist} · {ev.album}
+          </p>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="font-mono text-[11px] text-[#7E7F96] tabular-nums">
+            {formatDuration(ev.durationSec)}
+          </p>
+          <p className="text-[10px] text-[#5F6075]">{formatRelativeTimePt(ev.playedAtIso)}</p>
+        </div>
+      </button>
+    );
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-40 space-y-6"
+    >
+      <header className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          aria-label="Voltar"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <h1 className="text-xl font-semibold tracking-wide text-white uppercase">PERFIL</h1>
+      </header>
+
+      <input
+        ref={bannerInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleBannerChange(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Clean Rounded Profile Banner matching image_5b143fb2.png */}
+      <div className="relative w-full h-[192px] rounded-[24px] overflow-hidden border border-white/[0.06] bg-[#14141E]">
+        <img
+          src={bannerUrl || USER_PROFILE_DATA.avatarUrl}
+          alt={USER_PROFILE_DATA.name}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center"
+        />
+        <button
+          type="button"
+          onClick={() => bannerInputRef.current?.click()}
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/55 backdrop-blur-xs border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-all"
+          aria-label="Alterar imagem de capa do perfil"
+          title="Alterar imagem do perfil"
+        >
+          <Camera className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-2.5">
+        {(['Histórico', 'Diário', 'Memórias'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setTab(item)}
+            className={`px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              tab === item
+                ? 'bg-[#7C6CF6] text-white'
+                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+            }`}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'Histórico' && (
+        <div className="space-y-6">
+          {events.length === 0 ? (
+            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
+              <p className="text-sm font-medium text-white">Nenhuma reprodução registrada</p>
+              <p className="text-xs text-[#8E8FA6]">
+                Reproduza suas músicas importadas por pelo menos 5 segundos para registrar aqui.
+              </p>
+            </div>
+          ) : (
+            <>
+              {todayEvents.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                    HOJE
+                  </h2>
+                  <div className="space-y-3">{todayEvents.slice(0, 12).map(renderEventRow)}</div>
+                </section>
+              )}
+
+              {yesterdayEvents.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                    ONTEM
+                  </h2>
+                  <div className="space-y-3">
+                    {yesterdayEvents.slice(0, 12).map(renderEventRow)}
+                  </div>
+                </section>
+              )}
+
+              {olderEvents.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                    ANTERIORES
+                  </h2>
+                  <div className="space-y-3">{olderEvents.slice(0, 12).map(renderEventRow)}</div>
+                </section>
+              )}
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onNavigate({ type: 'stats-overview' })}
+            className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+          >
+            Ver estatísticas completas
+          </button>
+
+          <InsightCallout text={historyInsight} />
+        </div>
+      )}
+
+      {tab === 'Diário' && (
+        <div className="space-y-4">
+          {diaryEntries.length === 0 ? (
+            <div className="bg-[#12131B] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
+              <p className="text-sm font-medium text-white">Seu Diário Musical está vazio</p>
+              <p className="text-xs text-[#8E8FA6] leading-relaxed">
+                Registre o que uma música te fez sentir enquanto ouve no Player ou escreva uma nota agora.
+              </p>
+              <button
+                type="button"
+                onClick={() => setComposerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Escrever primeira nota</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {diaryEntries.map((entry, idx) => {
+                const matchedTrack = tracks.find((t) => t.id === entry.trackId);
+                return (
+                  <div
+                    key={entry.id}
+                    className="bg-[#12131B] border border-white/[0.05] rounded-[20px] p-4.5 space-y-3.5 relative group"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-3.5 py-1 rounded-full text-xs font-medium ${moodBadgeStyle(
+                          entry.mood,
+                          idx
+                        )}`}
+                      >
+                        {moodLabelPt(entry.mood)}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-[#8E8FA6]">{entry.createdAtLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteDiary(entry.id)}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-[#6F7085] hover:text-[#E87564] transition-opacity"
+                          aria-label="Excluir nota"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-[14px] text-[#B4B5C8] leading-relaxed">{entry.note}</p>
+
+                    <div className="flex items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => matchedTrack && onPlayTrack(matchedTrack)}
+                        className="w-10 h-10 rounded-full bg-[#09090F] flex items-center justify-center text-[#7C6CF6] hover:bg-[#7C6CF6] hover:text-white transition-colors shrink-0 active:scale-95"
+                        aria-label={`Tocar ${entry.trackTitle}`}
+                      >
+                        <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          matchedTrack &&
+                          onNavigate({ type: 'track-stats', trackId: matchedTrack.id })
+                        }
+                        className="flex items-baseline gap-2.5 min-w-0 text-left hover:underline"
+                      >
+                        <span className="text-sm font-medium text-[#C8C9DA] uppercase truncate">
+                          {entry.trackTitle}
+                        </span>
+                        <span className="font-mono text-xs text-[#6F7085] whitespace-nowrap shrink-0">
+                          {entry.timestampLabel}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setComposerOpen(true)}
+                className="w-full py-3 rounded-full bg-[#151520] hover:bg-[#1D1D2D] border border-white/[0.06] text-xs font-medium text-[#A497FF] inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nova entrada no diário</span>
+              </button>
+            </>
+          )}
+
+          {composerOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+              onClick={() => setComposerOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[364px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-semibold text-white">Diário Musical</h3>
+                  <button
+                    type="button"
+                    onClick={() => setComposerOpen(false)}
+                    className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                    aria-label="Fechar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
+                    (m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setDiaryMood(m)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                          diaryMood === m
+                            ? 'bg-[#7C6CF6] text-white'
+                            : 'bg-[#1A1A28] text-[#8E8FA6]'
+                        }`}
+                      >
+                        {moodLabelPt(m)}
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {tracks.length > 0 && (
+                  <div>
+                    <label className="text-[11px] text-[#8E8FA6] block mb-1">Música</label>
+                    <select
+                      value={diaryTrackId}
+                      onChange={(e) => setDiaryTrackId(e.target.value)}
+                      className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+                    >
+                      {tracks.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title} — {t.artist}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <textarea
+                  rows={3}
+                  value={diaryNote}
+                  onChange={(e) => setDiaryNote(e.target.value)}
+                  placeholder="Esta música faz-me lembrar..."
+                  className="w-full bg-[#0B0B11] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={handleCreateDiaryNote}
+                  disabled={!diaryNote.trim()}
+                  className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
+                >
+                  Salvar no Diário
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'Memórias' && (
+        <div className="space-y-3.5">
+          {dynamicMemories.length === 0 ? (
+            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
+              <p className="text-sm font-medium text-white">Sem memórias formadas ainda</p>
+              <p className="text-xs text-[#8E8FA6]">
+                Conforme você escuta suas músicas, o Sounder cria marcos reais sobre seus hábitos.
+              </p>
+            </div>
+          ) : (
+            dynamicMemories.map((mem) => (
+              <button
+                key={mem.title}
+                type="button"
+                onClick={() => mem.track && onPlayTrack(mem.track)}
+                className="w-full bg-[#13131C] border border-white/[0.05] hover:border-[#7C6CF6]/50 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-colors"
+              >
+                <div className="w-11 h-11 rounded-xl bg-[#1E1B3A] flex items-center justify-center text-[#7C6CF6] shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">{mem.title}</p>
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-relaxed">{mem.desc}</p>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+ * 4. SETTINGS SCREEN (Real Library Import + Stats Reset)
+ * ============================================================================ */
+interface SettingsScreenProps {
+  settings: AppSettings;
+  songCount: number;
+  playsCount: number;
+  onBack: () => void;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onTriggerImportFiles: () => void;
+  onTriggerImportFolder: () => void;
+  onClearStats: () => void;
+  onOpenOnboarding: () => void;
+}
+
+export function SettingsScreen({
+  settings,
+  songCount,
+  playsCount,
+  onBack,
+  onUpdateSettings,
+  onTriggerImportFiles,
+  onTriggerImportFolder,
+  onClearStats,
+  onOpenOnboarding,
+}: SettingsScreenProps) {
+  const [scanning, setScanning] = useState(false);
+  const [scanDone, setScanDone] = useState(false);
+  const [clearedToast, setClearedToast] = useState(false);
+
+  const handleRefreshLibrary = () => {
+    setScanning(true);
+    setScanDone(false);
+    window.setTimeout(() => {
+      setScanning(false);
+      setScanDone(true);
+      window.setTimeout(() => setScanDone(false), 2000);
+    }, 650);
+  };
+
+  const cycleFade = () => {
+    const next = settings.fadeSeconds === 0 ? 3 : settings.fadeSeconds === 3 ? 6 : 0;
+    onUpdateSettings({ fadeSeconds: next });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-36 space-y-7"
+    >
+      <header className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          aria-label="Voltar"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <h1 className="text-xl font-semibold tracking-wide text-white uppercase">DEFINIÇÕES</h1>
+      </header>
+
+      <section className="space-y-2">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
+          BIBLIOTECA
+        </h2>
+
+        <div className="divide-y divide-white/[0.05]">
+          <button
+            type="button"
+            onClick={onTriggerImportFiles}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+                <Upload className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Importar arquivos de música</p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  {songCount} {songCount === 1 ? 'música importada' : 'músicas importadas'} (MP3, FLAC, WAV)
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onTriggerImportFolder}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                <FolderUp className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Pastas de música</p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  {settings.foldersCount} {settings.foldersCount === 1 ? 'importação' : 'importações'} · importar pasta inteira
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRefreshLibrary}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1A1B2A] text-[#A293FF] flex items-center justify-center shrink-0">
+                {scanning ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : scanDone ? (
+                  <Check className="w-4 h-4 text-[#5EE0B5]" />
+                ) : (
+                  <Folder className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  {scanning
+                    ? 'A sincronizar índices...'
+                    : scanDone
+                      ? 'Biblioteca verificada'
+                      : 'Atualizar Biblioteca'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <div className="flex items-center justify-between gap-3 py-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Auto atualização</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Atualiza estatísticas em tempo real ao reproduzir
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.autoUpdate}
+              onClick={() => onUpdateSettings({ autoUpdate: !settings.autoUpdate })}
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                settings.autoUpdate ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar auto atualização"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.autoUpdate ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-2 pt-2 border-t border-white/[0.06]">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
+          REPRODUÇÕES
+        </h2>
+
+        <div className="divide-y divide-white/[0.05]">
+          <div className="flex items-center justify-between gap-3 py-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+                <FastForward className="w-4 h-4" fill="currentColor" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Reprodução contínua</p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  Gapless ativo · {songCount} {songCount === 1 ? 'faixa' : 'faixas'} indexadas
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={cycleFade}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                <Sliders className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Fade in / Fade out</p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  {settings.fadeSeconds === 0
+                    ? 'Desativado'
+                    : `Transição suave de ${settings.fadeSeconds}s`}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <div className="flex items-center justify-between gap-3 py-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
+                <RefreshCw className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Replay gain</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Normaliza o volume entre faixas automaticamente
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.replayGain}
+              onClick={() => onUpdateSettings({ replayGain: !settings.replayGain })}
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                settings.replayGain ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar Replay gain"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.replayGain ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenOnboarding}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1B3A] text-[#7C6CF6] flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Ver introdução e permissões</p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  Reabrir boas-vindas e configuração inicial
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <PWAInstallButton variant="settings" />
+
+          <button
+            type="button"
+            onClick={() => {
+              onClearStats();
+              setClearedToast(true);
+              window.setTimeout(() => setClearedToast(false), 2200);
+            }}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#2B171B] text-[#E87564] flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  {clearedToast ? 'Estatísticas zeradas!' : 'Zerar histórico de estatísticas'}
+                </p>
+                <p className="text-xs text-[#6F7085] mt-0.5">
+                  Mantém suas músicas importadas ({playsCount} plays registrados)
+                </p>
+              </div>
+            </div>
+          </button>
+        </div>
+      </section>
+    </motion.div>
+  );
+}
