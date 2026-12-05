@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { computeFullStats } from './analytics/statsEngine';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
@@ -31,6 +31,11 @@ import {
   SettingsScreen,
 } from './screens/ProfileCompatSettingsScreens';
 import { StatsOverviewScreen } from './screens/StatsOverviewScreen';
+
+const MemoHomeScreen = memo(HomeScreen);
+const MemoLibraryScreen = memo(LibraryScreen);
+const MemoSearchScreen = memo(SearchScreen);
+const MemoStatsOverviewScreen = memo(StatsOverviewScreen);
 import type {
   AppScreen,
   AppSettings,
@@ -589,8 +594,8 @@ export default function App() {
   ]);
 
   // Real-time concurrent audio file & folder importer (streams tracks into UI as they are parsed)
-  const handleImportFiles = useCallback(async (fileList: FileList) => {
-    const allFiles = Array.from(fileList);
+  const handleImportFiles = useCallback(async (fileList: FileList | File[]) => {
+    const allFiles = Array.isArray(fileList) ? fileList : Array.from(fileList);
     const audioFiles = allFiles.filter(
       (f) =>
         f.type.startsWith('audio/') ||
@@ -719,27 +724,47 @@ export default function App() {
   const handleUpdateTrackMeta = useCallback(
     (
       trackId: string,
-      patch: { title: string; artist: string; album: string; genre: string; releaseYear: number }
+      patch: {
+        title: string;
+        artist: string;
+        album: string;
+        genre: string;
+        releaseYear: number;
+        coverUrl?: string;
+        applyCoverToAlbum?: boolean;
+      }
     ) => {
       const newArtistId = slugifyId('art', patch.artist);
       const newAlbumId = slugifyId('alb', `${patch.artist}-${patch.album}`);
-      setTracks((prev) =>
-        prev.map((t) =>
-          t.id === trackId
-            ? {
-                ...t,
-                title: patch.title,
-                artist: patch.artist,
-                artistId: newArtistId,
-                album: patch.album,
-                albumId: newAlbumId,
-                genre: patch.genre,
-                releaseYear: patch.releaseYear,
-                audioProfile: estimateAudioProfileForGenre(patch.genre, t.durationSec),
-              }
-            : t
-        )
-      );
+      setTracks((prev) => {
+        const target = prev.find((t) => t.id === trackId);
+        const oldAlbumId = target?.albumId;
+        return prev.map((t) => {
+          if (t.id === trackId) {
+            return {
+              ...t,
+              title: patch.title,
+              artist: patch.artist,
+              artistId: newArtistId,
+              album: patch.album,
+              albumId: newAlbumId,
+              genre: patch.genre,
+              releaseYear: patch.releaseYear,
+              coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : t.coverUrl,
+              audioProfile: estimateAudioProfileForGenre(patch.genre, t.durationSec),
+            };
+          }
+          if (
+            patch.applyCoverToAlbum &&
+            patch.coverUrl !== undefined &&
+            oldAlbumId &&
+            t.albumId === oldAlbumId
+          ) {
+            return { ...t, coverUrl: patch.coverUrl };
+          }
+          return t;
+        });
+      });
       setEvents((prev) =>
         prev.map((ev) =>
           ev.trackId === trackId
@@ -757,6 +782,12 @@ export default function App() {
     },
     []
   );
+
+  const handleUpdateAlbumCover = useCallback((albumId: string, coverUrl: string) => {
+    setTracks((prev) =>
+      prev.map((t) => (t.albumId === albumId ? { ...t, coverUrl } : t))
+    );
+  }, []);
 
   const handleDeleteTrack = useCallback((trackId: string) => {
     void deleteAudioBlob(trackId);
@@ -932,7 +963,56 @@ export default function App() {
   }, [stats]);
 
   const triggerImportFiles = useCallback(() => fileInputRef.current?.click(), []);
-  const triggerImportFolder = useCallback(() => folderInputRef.current?.click(), []);
+  const triggerImportFolder = useCallback(async () => {
+    // 1. Try modern File System Access API (recursive folder read) when supported
+    const win = window as unknown as {
+      showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+    };
+    if (typeof win.showDirectoryPicker === 'function') {
+      try {
+        const dirHandle = await win.showDirectoryPicker();
+        const collected: File[] = [];
+        const walk = async (handle: FileSystemDirectoryHandle) => {
+          for await (const entry of (
+            handle as unknown as AsyncIterable<[string, FileSystemHandle]>
+          )) {
+            const [, child] = entry;
+            if (child.kind === 'file') {
+              const file = await (child as FileSystemFileHandle).getFile();
+              collected.push(file);
+            } else if (child.kind === 'directory') {
+              await walk(child as FileSystemDirectoryHandle);
+            }
+          }
+        };
+        await walk(dirHandle);
+        if (collected.length > 0) {
+          void handleImportFiles(collected);
+        }
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        // Fall through to input picker if showDirectoryPicker fails in WebView
+      }
+    }
+
+    // 2. Android WebView / MIUI does not support <input webkitdirectory>; use clean multi-select picker
+    const isAndroid = /android/i.test(navigator.userAgent);
+    if (isAndroid) {
+      setImportingStatus(
+        'Abra a pasta desejada, segure 1 música e toque em "Selecionar tudo" para importar a pasta.'
+      );
+      window.setTimeout(() => {
+        setImportingStatus((curr) =>
+          curr?.startsWith('Abra a pasta desejada') ? null : curr
+        );
+      }, 4500);
+      fileInputRef.current?.click();
+      return;
+    }
+
+    folderInputRef.current?.click();
+  }, [handleImportFiles]);
 
   const showBottomChrome = currentScreen.type !== 'onboarding';
 
@@ -973,7 +1053,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac,.opus,.lrc"
+        accept="audio/*"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -986,7 +1066,7 @@ export default function App() {
       <input
         ref={folderInputRef}
         type="file"
-        accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac,.opus,.lrc"
+        accept="audio/*"
         multiple
         webkitdirectory=""
         className="hidden"
@@ -1043,7 +1123,7 @@ export default function App() {
             )}
 
             {currentScreen.type === 'home' && (
-              <HomeScreen
+              <MemoHomeScreen
                 key="home"
                 tracks={tracks}
                 events={events}
@@ -1059,7 +1139,7 @@ export default function App() {
             )}
 
             {currentScreen.type === 'stats-overview' && (
-              <StatsOverviewScreen
+              <MemoStatsOverviewScreen
                 key="stats-overview"
                 stats={stats}
                 tracks={tracks}
@@ -1074,7 +1154,7 @@ export default function App() {
             )}
 
             {currentScreen.type === 'library' && (
-              <LibraryScreen
+              <MemoLibraryScreen
                 key={`library-${currentScreen.initialTab ?? 'Músicas'}-${currentScreen.genreFilter ?? ''}`}
                 tracks={tracks}
                 albums={stats.derivedAlbums}
@@ -1113,7 +1193,7 @@ export default function App() {
             )}
 
             {currentScreen.type === 'search' && (
-              <SearchScreen
+              <MemoSearchScreen
                 key="search"
                 tracks={tracks}
                 albums={stats.derivedAlbums}
@@ -1198,6 +1278,7 @@ export default function App() {
                 onBack={goBack}
                 onPlayTrack={handlePlayTrack}
                 onNavigate={navigate}
+                onUpdateAlbumCover={handleUpdateAlbumCover}
               />
             )}
 
@@ -1302,12 +1383,10 @@ export default function App() {
               : 'bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent'
           }`}
         >
-          <motion.div
-            layout
-            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-            className={`bottom-chrome-card pointer-events-auto overflow-hidden ${
+          <div
+            className={`bottom-chrome-card pointer-events-auto overflow-hidden transition-colors duration-200 ${
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
-                ? 'player-morphed-island bg-[#11121B]/82 backdrop-blur-lg rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
+                ? 'player-morphed-island bg-[#11121B]/88 backdrop-blur-md rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
                 : 'bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)]'
             }`}
           >
@@ -1487,7 +1566,7 @@ export default function App() {
                 </motion.button>
               ))}
             </nav>
-          </motion.div>
+          </div>
         </div>
         )}
       </div>

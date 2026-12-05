@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ChevronLeft,
   Copy,
+  ImagePlus,
   MoreHorizontal,
   Play,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   resolveArtistProfileOfflineFirst,
   type CachedArtistProfile,
 } from '../audio/artistMetadataStore';
+import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
@@ -484,6 +486,7 @@ interface AlbumDetailScreenProps {
   onBack: () => void;
   onPlayTrack: (track: Track) => void;
   onNavigate: (screen: AppScreen) => void;
+  onUpdateAlbumCover?: (albumId: string, coverUrl: string) => void;
 }
 
 const DONUT_COLORS = ['#7C6CF6', '#5EE0B5', '#E87564', '#5B8DEF'];
@@ -498,6 +501,7 @@ export function AlbumDetailScreen({
   onBack,
   onPlayTrack,
   onNavigate,
+  onUpdateAlbumCover,
 }: AlbumDetailScreenProps) {
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -507,6 +511,7 @@ export function AlbumDetailScreen({
     null
   );
   const [refreshingAlbumMeta, setRefreshingAlbumMeta] = useState(false);
+  const albumCoverInputRef = useRef<HTMLInputElement | null>(null);
 
   const album = albums.find((a) => a.id === albumId) ?? albums[0];
   const displayTracks = useMemo(
@@ -732,6 +737,19 @@ export function AlbumDetailScreen({
                   <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
                   <span>Ir para {album.artist}</span>
                 </button>
+                {onUpdateAlbumCover && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      albumCoverInputRef.current?.click();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
+                    <span>Alterar capa do álbum</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRefreshAlbumData}
@@ -752,6 +770,23 @@ export function AlbumDetailScreen({
           </AnimatePresence>
         </div>
       </header>
+
+      <input
+        ref={albumCoverInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (f && album && onUpdateAlbumCover) {
+            const optimized = await optimizeCoverBlobToDataUrl(f);
+            if (optimized) {
+              onUpdateAlbumCover(album.id, optimized);
+            }
+          }
+          e.target.value = '';
+        }}
+      />
 
       {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
       <div className="relative">

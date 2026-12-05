@@ -83,6 +83,7 @@ export function PlayerScreen({
   // Long-press on album artwork to open track options
   const albumLongPressTimerRef = useRef<number | null>(null);
   const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const [isPressingCover, setIsPressingCover] = useState(false);
 
   const sleepTimerBadge = formatSleepTimerBadge(sleepTimer);
 
@@ -292,10 +293,10 @@ export function PlayerScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
-            className={`px-4 py-2 rounded-full backdrop-blur-md border text-[13px] transition-colors max-w-[230px] truncate ${
+            className={`px-4 py-2 rounded-full border text-[13px] transition-colors max-w-[230px] truncate ${
               showUpNextCountdown
-                ? 'bg-[#7C6CF6]/25 border-[#7C6CF6]/55 text-white font-medium'
-                : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
+                ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/55 text-white font-medium'
+                : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
             }`}
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -320,10 +321,10 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
-              className={`relative w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
+              className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
                 eqEnabled
-                  ? 'bg-[#7C6CF6]/28 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
+                  ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
+                  : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
               }`}
               aria-label="Abrir equalizador"
               title="Equalizador de áudio"
@@ -338,7 +339,7 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'lyrics', trackId: track.id })}
-              className="w-10 h-10 rounded-full bg-black/28 backdrop-blur-md border border-white/[0.06] flex items-center justify-center text-white/80 hover:text-white hover:bg-black/40 transition-colors"
+              className="w-10 h-10 rounded-full bg-black/40 border border-white/[0.08] flex items-center justify-center text-white/85 hover:text-white hover:bg-black/55 transition-colors"
               aria-label="Abrir letra da música"
               title="Letra sincronizada"
             >
@@ -349,10 +350,10 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
-              className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
+              className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
                 activeIslandMode === 'track-info'
-                  ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
+                  ? 'bg-[#7C6CF6]/35 border-[#7C6CF6]/60 text-white'
+                  : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
               }`}
               aria-label="Mais opções da faixa"
               title="Dados da música"
@@ -362,30 +363,34 @@ export function PlayerScreen({
           </div>
         </header>
 
-        {/* Album Artwork Slot — Long press (~0.5s) morphs bottom island into "Dados da música" */}
+        {/* Album Artwork Slot — Long press (~0.42s) morphs bottom island into "Dados da música" */}
         <div className="my-2 w-full aspect-square relative">
-          <motion.button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             onPointerDown={(e) => {
               albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+              setIsPressingCover(true);
               if (albumLongPressTimerRef.current !== null) {
                 window.clearTimeout(albumLongPressTimerRef.current);
               }
               albumLongPressTimerRef.current = window.setTimeout(() => {
                 albumLongPressTimerRef.current = null;
+                setIsPressingCover(false);
                 if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                  navigator.vibrate(18);
+                  navigator.vibrate(22);
                 }
                 onToggleIslandMode('track-info');
-              }, 480);
+              }, 420);
             }}
             onPointerMove={(e) => {
               if (!albumPressOriginRef.current || albumLongPressTimerRef.current === null) return;
               const dx = Math.abs(e.clientX - albumPressOriginRef.current.x);
               const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-              if (dx > 10 || dy > 10) {
+              if (dx > 24 || dy > 24) {
                 window.clearTimeout(albumLongPressTimerRef.current);
                 albumLongPressTimerRef.current = null;
+                setIsPressingCover(false);
               }
             }}
             onPointerUp={() => {
@@ -394,6 +399,7 @@ export function PlayerScreen({
                 albumLongPressTimerRef.current = null;
               }
               albumPressOriginRef.current = null;
+              setIsPressingCover(false);
             }}
             onPointerCancel={() => {
               if (albumLongPressTimerRef.current !== null) {
@@ -401,14 +407,26 @@ export function PlayerScreen({
                 albumLongPressTimerRef.current = null;
               }
               albumPressOriginRef.current = null;
+              setIsPressingCover(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onToggleIslandMode('track-info');
+              }
             }}
             onContextMenu={(e) => e.preventDefault()}
-            whileTap={{ scale: isPlaying ? 0.975 : 0.94 }}
-            animate={{
-              scale: isPlaying ? 1 : 0.96,
+            style={{
+              transform: isPressingCover
+                ? 'scale(0.96)'
+                : isPlaying
+                  ? 'scale(1)'
+                  : 'scale(0.96)',
+              transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-            transition={{ type: 'spring', stiffness: 290, damping: 25 }}
-            className="w-full h-full block text-left focus:outline-none select-none"
+            className={`w-full h-full block text-left focus:outline-none select-none rounded-[24px] ${
+              isPressingCover ? 'ring-2 ring-[#7C6CF6]/70' : ''
+            }`}
             aria-label="Segure na capa para abrir opções da música"
           >
             <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
@@ -420,7 +438,7 @@ export function PlayerScreen({
                 roundedClass="rounded-[24px]"
               />
             </div>
-          </motion.button>
+          </div>
         </div>
 
         {/* Track Title (clickable -> Song page) + Sleep Timer Moon */}

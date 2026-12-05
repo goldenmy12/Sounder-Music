@@ -148,6 +148,12 @@
   scrollbar-width: none;
 }
 
+/* Mobile list scroll optimization for large music libraries */
+.track-row-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: 68px;
+}
+
 /* Sounder Android Player Scrubber */
 input[type="range"].sounder-scrubber {
   -webkit-appearance: none;
