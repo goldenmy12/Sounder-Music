@@ -76,8 +76,13 @@ export function PlayerScreen({
 
   // Swipe-down to Músicas page gesture state
   const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragOffsetYRef = useRef(0);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number | null>(null);
+
+  // Long-press on album artwork to open track options
+  const albumLongPressTimerRef = useRef<number | null>(null);
+  const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const sleepTimerBadge = formatSleepTimerBadge(sleepTimer);
 
@@ -192,31 +197,36 @@ export function PlayerScreen({
     setDiarySavedEntry(newEntry);
   };
 
-  // Swipe-down gesture handlers (works on both touch & mouse, ignores range slider and open sheets)
+  // Swipe-down gesture handlers (works reliably on Android touch & mouse)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (diaryOpen || activeIslandMode !== null) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, [data-no-swipe="true"]')) return;
     dragStartYRef.current = e.clientY;
     dragStartXRef.current = e.clientX;
+    dragOffsetYRef.current = 0;
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragStartYRef.current === null || dragStartXRef.current === null) return;
     const dy = e.clientY - dragStartYRef.current;
     const dx = Math.abs(e.clientX - dragStartXRef.current);
-    if (dy > 14 && dy > dx * 1.2) {
-      setDragOffsetY(Math.min(150, dy * 0.65));
-    } else if (dy <= 0) {
+    if (dy > 10 && dy > dx * 1.1) {
+      const nextOffset = Math.min(160, dy * 0.7);
+      dragOffsetYRef.current = nextOffset;
+      setDragOffsetY(nextOffset);
+    } else if (dy <= 0 && dragOffsetYRef.current !== 0) {
+      dragOffsetYRef.current = 0;
       setDragOffsetY(0);
     }
   };
 
   const handlePointerEnd = () => {
     if (dragStartYRef.current === null) return;
-    const shouldDismiss = dragOffsetY >= 72;
+    const shouldDismiss = dragOffsetYRef.current >= 52;
     dragStartYRef.current = null;
     dragStartXRef.current = null;
+    dragOffsetYRef.current = 0;
     setDragOffsetY(0);
     if (shouldDismiss) {
       onNavigate({ type: 'library', initialTab: 'Músicas' });
@@ -238,9 +248,10 @@ export function PlayerScreen({
         stiffness: 420,
         damping: 36,
       }}
-      className="relative min-h-full bg-[#08080C] px-5 pt-3.5 pb-24 flex flex-col justify-between overflow-hidden select-none touch-pan-y"
+      style={{ touchAction: diaryOpen || activeIslandMode !== null ? 'auto' : 'none' }}
+      className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none"
     >
-      {/* Smooth High-Gaussian-Blur Album Cover Ambient Backdrop (diffused color wash, dark bottom) */}
+      {/* Smooth Ambient Backdrop optimized for mobile GPU (Redmi Note 10) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
         {track.coverUrl ? (
           <motion.img
@@ -248,13 +259,13 @@ export function PlayerScreen({
             src={track.coverUrl}
             alt=""
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.62 }}
-            transition={{ duration: 0.55 }}
-            className="absolute -top-14 inset-x-0 w-full h-[74%] object-cover scale-150 blur-[92px] saturate-[1.4]"
+            animate={{ opacity: 0.58 }}
+            transition={{ duration: 0.45 }}
+            className="absolute -top-14 inset-x-0 w-full h-[72%] object-cover scale-150 blur-[44px] saturate-[1.35] will-change-transform transform-gpu"
           />
         ) : (
           <div
-            className="absolute -top-14 inset-x-0 h-[66%] blur-[90px] opacity-[0.42]"
+            className="absolute -top-14 inset-x-0 h-[66%] blur-[44px] opacity-[0.42] will-change-transform transform-gpu"
             style={{
               background: `radial-gradient(ellipse at 50% 22%, ${track.accentColor}, transparent 72%)`,
             }}
@@ -270,10 +281,10 @@ export function PlayerScreen({
       </div>
 
       {/* Foreground Content */}
-      <div className="relative z-10 flex flex-col justify-between flex-1">
+      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1.5">
         {/* Subtle Android Swipe-Down Handle */}
-        <div className="flex justify-center pb-2.5">
-          <div className="w-9 h-1 rounded-full bg-white/20" />
+        <div className="flex justify-center pt-0.5 pb-1">
+          <div className="w-11 h-1.5 rounded-full bg-white/25" />
         </div>
 
         {/* Top Action Row with Up-Next Countdown inside "Tocando agora" pill */}
@@ -281,10 +292,10 @@ export function PlayerScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
-            className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-xs transition-colors max-w-[218px] truncate ${
+            className={`px-4 py-2 rounded-full backdrop-blur-md border text-[13px] transition-colors max-w-[230px] truncate ${
               showUpNextCountdown
                 ? 'bg-[#7C6CF6]/25 border-[#7C6CF6]/55 text-white font-medium'
-                : 'bg-black/28 border-white/[0.06] text-white/75 hover:text-white hover:bg-black/40'
+                : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
             }`}
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -309,17 +320,17 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
-              className={`relative w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
+              className={`relative w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
                 eqEnabled
                   ? 'bg-[#7C6CF6]/28 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/28 border-white/[0.06] text-white/75 hover:text-white hover:bg-black/40'
+                  : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
               }`}
               aria-label="Abrir equalizador"
               title="Equalizador de áudio"
             >
-              <BarChart2 className="w-4 h-4" />
+              <BarChart2 className="w-[18px] h-[18px]" />
               {eqEnabled && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#5EE0B5]" />
+                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#5EE0B5]" />
               )}
             </motion.button>
             <motion.button
@@ -327,42 +338,78 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'lyrics', trackId: track.id })}
-              className="w-9 h-9 rounded-full bg-black/28 backdrop-blur-md border border-white/[0.06] flex items-center justify-center text-white/75 hover:text-white hover:bg-black/40 transition-colors"
+              className="w-10 h-10 rounded-full bg-black/28 backdrop-blur-md border border-white/[0.06] flex items-center justify-center text-white/80 hover:text-white hover:bg-black/40 transition-colors"
               aria-label="Abrir letra da música"
               title="Letra sincronizada"
             >
-              <AlignLeft className="w-4 h-4" />
+              <AlignLeft className="w-[18px] h-[18px]" />
             </motion.button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
-              className={`w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
+              className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors ${
                 activeIslandMode === 'track-info'
                   ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/28 border-white/[0.06] text-white/75 hover:text-white hover:bg-black/40'
+                  : 'bg-black/28 border-white/[0.06] text-white/80 hover:text-white hover:bg-black/40'
               }`}
               aria-label="Mais opções da faixa"
               title="Dados da música"
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <MoreHorizontal className="w-[18px] h-[18px]" />
             </motion.button>
           </div>
         </header>
 
-        {/* Album Artwork Slot — Tap morphs bottom island into "Dados da música"; slightly larger paused scale */}
-        <div className="my-4 w-full aspect-square relative">
+        {/* Album Artwork Slot — Long press (~0.5s) morphs bottom island into "Dados da música" */}
+        <div className="my-2 w-full aspect-square relative">
           <motion.button
             type="button"
-            onClick={() => onToggleIslandMode('track-info')}
+            onPointerDown={(e) => {
+              albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+              if (albumLongPressTimerRef.current !== null) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+              }
+              albumLongPressTimerRef.current = window.setTimeout(() => {
+                albumLongPressTimerRef.current = null;
+                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                  navigator.vibrate(18);
+                }
+                onToggleIslandMode('track-info');
+              }, 480);
+            }}
+            onPointerMove={(e) => {
+              if (!albumPressOriginRef.current || albumLongPressTimerRef.current === null) return;
+              const dx = Math.abs(e.clientX - albumPressOriginRef.current.x);
+              const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
+              if (dx > 10 || dy > 10) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+                albumLongPressTimerRef.current = null;
+              }
+            }}
+            onPointerUp={() => {
+              if (albumLongPressTimerRef.current !== null) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+                albumLongPressTimerRef.current = null;
+              }
+              albumPressOriginRef.current = null;
+            }}
+            onPointerCancel={() => {
+              if (albumLongPressTimerRef.current !== null) {
+                window.clearTimeout(albumLongPressTimerRef.current);
+                albumLongPressTimerRef.current = null;
+              }
+              albumPressOriginRef.current = null;
+            }}
+            onContextMenu={(e) => e.preventDefault()}
             whileTap={{ scale: isPlaying ? 0.975 : 0.94 }}
             animate={{
               scale: isPlaying ? 1 : 0.96,
             }}
             transition={{ type: 'spring', stiffness: 290, damping: 25 }}
-            className="w-full h-full block text-left focus:outline-none"
-            aria-label="Abrir dados da música"
+            className="w-full h-full block text-left focus:outline-none select-none"
+            aria-label="Segure na capa para abrir opções da música"
           >
             <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
               <CoverArt
@@ -382,7 +429,7 @@ export function PlayerScreen({
             <button
               type="button"
               onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
-              className="text-[22px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
+              className="text-[24px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
               title="Abrir página da música"
             >
               {track.title}
@@ -390,7 +437,7 @@ export function PlayerScreen({
             <button
               type="button"
               onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
-              className="text-xs tracking-wide uppercase text-white/55 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
+              className="text-[13px] tracking-wide uppercase text-white/60 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
             >
               {track.artist} · {track.album}
             </button>
@@ -401,24 +448,24 @@ export function PlayerScreen({
             whileTap={{ scale: 0.85, rotate: -14 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
             onClick={() => onToggleIslandMode('timer')}
-            className={`h-10 min-w-10 px-2 rounded-full flex items-center justify-center shrink-0 backdrop-blur-sm transition-colors ${
+            className={`h-11 min-w-11 px-2.5 rounded-full flex items-center justify-center shrink-0 backdrop-blur-sm transition-colors ${
               sleepTimerBadge || activeIslandMode === 'timer'
                 ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
-                : 'bg-white/[0.06] text-white/70 hover:text-white hover:bg-white/[0.11]'
+                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.11]'
             }`}
             aria-label="Temporizador noturno"
             title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
           >
             {sleepTimerBadge ? (
-              <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
+              <span className="font-mono text-xs font-semibold">{sleepTimerBadge}</span>
             ) : (
-              <Moon className="w-4 h-4" fill="currentColor" />
+              <Moon className="w-[18px] h-[18px]" fill="currentColor" />
             )}
           </motion.button>
         </div>
 
         {/* Bolder Scrubber & Monospace Timestamps */}
-        <div className="mt-5 space-y-2">
+        <div className="mt-2.5 space-y-2">
           <input
             type="range"
             min={0}
@@ -431,21 +478,21 @@ export function PlayerScreen({
             style={{
               background: `linear-gradient(to right, var(--scrubber-fill) ${progressPct}%, var(--scrubber-track) ${progressPct}%)`,
               borderRadius: '9999px',
-              height: '7px',
+              height: '8px',
             }}
           />
-          <div className="flex items-center justify-between font-mono text-[11px] text-white/50 tabular-nums">
+          <div className="flex items-center justify-between font-mono text-xs text-white/55 tabular-nums">
             <span>{formatDuration(currentTime)}</span>
             <span>{formatDuration(safeDuration)}</span>
           </div>
         </div>
 
         {/* Compact Interactive Tappable Info Pill with Bold Prefix */}
-        <div className="flex justify-center mt-1.5">
+        <div className="flex justify-center mt-1">
           <button
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            className="max-w-full px-3 py-1 rounded-full bg-white/[0.045] hover:bg-white/[0.085] backdrop-blur-md border border-white/[0.05] active:scale-[0.98] transition-all"
+            className="max-w-full px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.09] backdrop-blur-md border border-white/[0.06] active:scale-[0.98] transition-all"
             title="Toque para alternar informações da faixa"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -455,7 +502,7 @@ export function PlayerScreen({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.15 }}
-                className="block font-mono text-[10px] text-white/65 tabular-nums truncate max-w-[276px]"
+                className="block font-mono text-[11.5px] text-white/70 tabular-nums truncate max-w-[290px]"
               >
                 {activeInfoSlide.label && (
                   <strong className="font-bold text-white/95 mr-1">
@@ -469,38 +516,38 @@ export function PlayerScreen({
         </div>
 
         {/* Subtle, Compact Diário Musical CTA */}
-        <div className="mt-2.5 flex justify-center">
+        <div className="mt-1.5 flex justify-center">
           <button
             type="button"
             onClick={openDiary}
-            className="w-fit max-w-[228px] rounded-full border border-white/[0.08] hover:border-[#7C6CF6]/35 bg-white/[0.025] hover:bg-white/[0.06] backdrop-blur-xs px-3 py-1.5 flex items-center gap-1.5 text-left transition-all active:scale-[0.98] opacity-75 hover:opacity-100"
+            className="w-fit max-w-[260px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] backdrop-blur-xs px-3.5 py-1.5 flex items-center gap-2 text-left transition-all active:scale-[0.98] opacity-85 hover:opacity-100"
           >
-            <Pencil className="w-3 h-3 text-[#9B8EFF]/75 shrink-0" />
-            <span className="text-[10.5px] font-medium text-white/65 shrink-0">
+            <Pencil className="w-3.5 h-3.5 text-[#9B8EFF]/80 shrink-0" />
+            <span className="text-xs font-medium text-white/75 shrink-0">
               Diário Musical
             </span>
-            <span className="text-[10px] text-white/25 shrink-0">·</span>
-            <span className="text-[10px] text-white/40 truncate">
+            <span className="text-xs text-white/30 shrink-0">·</span>
+            <span className="text-[11px] text-white/45 truncate">
               O que te faz sentir?
             </span>
           </button>
         </div>
 
         {/* Primary Transport Row with tactile spring micro-interactions */}
-        <div className="mt-4 flex items-center justify-between px-1">
+        <div className="mt-2 flex items-center justify-between px-1">
           <motion.button
             type="button"
             whileTap={{ scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={() => onToggleIslandMode('queue')}
-            className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+            className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
               activeIslandMode === 'queue'
                 ? 'bg-[#7C6CF6]/28 text-[#A599FF] border border-[#7C6CF6]/50'
-                : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/70 hover:text-white'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-white'
             }`}
             aria-label="Abrir fila de reprodução"
           >
-            <ListMusic className="w-4 h-4" />
+            <ListMusic className="w-5 h-5" />
           </motion.button>
 
           <motion.button
@@ -508,10 +555,10 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: -3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={onPrev}
-            className="p-2 text-[#2B2D3E] hover:text-white transition-colors"
+            className="p-2.5 text-[#36384E] hover:text-white transition-colors"
             aria-label="Faixa anterior"
           >
-            <Rewind className="w-9 h-9" fill="currentColor" />
+            <Rewind className="w-10 h-10" fill="currentColor" />
           </motion.button>
 
           <motion.button
@@ -520,7 +567,7 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
             onClick={onTogglePlay}
-            className="w-15 h-15 flex items-center justify-center text-white"
+            className="w-16 h-16 flex items-center justify-center text-white"
             aria-label={isPlaying ? 'Pausar' : 'Tocar'}
           >
             <motion.span
@@ -531,9 +578,9 @@ export function PlayerScreen({
               className="inline-flex items-center justify-center"
             >
               {isPlaying ? (
-                <Pause className="w-12 h-12" fill="currentColor" />
+                <Pause className="w-13 h-13" fill="currentColor" />
               ) : (
-                <Play className="w-12 h-12 ml-1" fill="currentColor" />
+                <Play className="w-13 h-13 ml-1" fill="currentColor" />
               )}
             </motion.span>
           </motion.button>
@@ -543,10 +590,10 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: 3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={onNext}
-            className="p-2 text-[#2B2D3E] hover:text-white transition-colors"
+            className="p-2.5 text-[#36384E] hover:text-white transition-colors"
             aria-label="Próxima faixa"
           >
-            <FastForward className="w-9 h-9" fill="currentColor" />
+            <FastForward className="w-10 h-10" fill="currentColor" />
           </motion.button>
 
           <motion.button
@@ -554,14 +601,14 @@ export function PlayerScreen({
             whileTap={{ scale: 0.85, rotate: 12 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
-            className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors ${
               shuffle
                 ? 'bg-[#7C6CF6]/25 text-[#9C8FFF] border border-[#7C6CF6]/40'
-                : 'bg-white/[0.06] text-white/70 hover:text-white hover:bg-white/[0.12]'
+                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12]'
             }`}
             aria-label="Ordem aleatória"
           >
-            <Shuffle className="w-4 h-4" />
+            <Shuffle className="w-5 h-5" />
           </motion.button>
         </div>
       </div>

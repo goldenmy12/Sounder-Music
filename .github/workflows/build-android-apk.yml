@@ -27,22 +27,23 @@ jobs:
 
       - name: Install web dependencies & build offline bundle
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Add Capacitor Android native wrapper
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
 
-      - name: Configure Android permissions & Sounder launcher icons
+      - name: Configure Android permissions, edge-to-edge & Sounder launcher icons
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
           node -e '
             const fs = require("fs");
             const file = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(file, "utf8");
             const perms = [
+              "    <uses-permission android:name=\"android.permission.INTERNET\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
               "    <uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
               "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
@@ -54,6 +55,34 @@ jobs:
               }
             }
             fs.writeFileSync(file, xml);
+
+            const stylesFile = "android/app/src/main/res/values/styles.xml";
+            if (fs.existsSync(stylesFile)) {
+              let styles = fs.readFileSync(stylesFile, "utf8");
+              if (!styles.includes("windowLayoutInDisplayCutoutMode")) {
+                styles = styles.replace(
+                  "</style>",
+                  "    <item name=\"android:statusBarColor\">@android:color/transparent</item>\n        <item name=\"android:navigationBarColor\">@android:color/transparent</item>\n        <item name=\"android:windowLayoutInDisplayCutoutMode\">shortEdges</item>\n    </style>"
+                );
+                fs.writeFileSync(stylesFile, styles);
+              }
+            }
+
+            const mainAct = "android/app/src/main/java/com/sounder/music/MainActivity.java";
+            if (fs.existsSync(mainAct)) {
+              let java = fs.readFileSync(mainAct, "utf8");
+              if (!java.includes("WindowCompat")) {
+                java = java.replace(
+                  "import com.getcapacitor.BridgeActivity;",
+                  "import android.graphics.Color;\nimport android.os.Bundle;\nimport android.view.WindowManager;\nimport androidx.core.view.WindowCompat;\nimport androidx.core.view.WindowInsetsControllerCompat;\nimport com.getcapacitor.BridgeActivity;"
+                );
+                java = java.replace(
+                  "public class MainActivity extends BridgeActivity {}",
+                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n}"
+                );
+                fs.writeFileSync(mainAct, java);
+              }
+            }
           '
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"

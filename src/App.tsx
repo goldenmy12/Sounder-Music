@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { computeFullStats } from './analytics/statsEngine';
+import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import { deleteAudioBlob, loadAllAudioBlobs, saveAudioBlob } from './audio/libraryStore';
 import { parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
@@ -553,25 +554,28 @@ export default function App() {
     soundEngine.setEqualizer(eqState);
   }, [eqState]);
 
-  // Persist user library, events, diary, playlists, banner, onboarding, equalizer, and settings
+  // Persist user library, events, diary, playlists, banner, onboarding, equalizer, and settings (debounced for 60fps mobile fluidity)
   useEffect(() => {
-    try {
-      const serializableTracks = tracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
-      const payload: SavedLibraryState = {
-        tracks: serializableTracks,
-        events,
-        diaryEntries,
-        compatibilityList,
-        playlists,
-        profileBannerUrl,
-        hasCompletedOnboarding,
-        equalizer: eqState,
-        settings,
-      };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore quota exceeded gracefully
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        const serializableTracks = tracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
+        const payload: SavedLibraryState = {
+          tracks: serializableTracks,
+          events,
+          diaryEntries,
+          compatibilityList,
+          playlists,
+          profileBannerUrl,
+          hasCompletedOnboarding,
+          equalizer: eqState,
+          settings,
+        };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore quota exceeded gracefully
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
   }, [
     tracks,
     events,
@@ -584,7 +588,7 @@ export default function App() {
     settings,
   ]);
 
-  // Real audio file & folder importer (ID3v2/FLAC/M4A/OGG cover, artist, tags & lyrics + IndexedDB persistence)
+  // Real-time concurrent audio file & folder importer (streams tracks into UI as they are parsed)
   const handleImportFiles = useCallback(async (fileList: FileList) => {
     const allFiles = Array.from(fileList);
     const audioFiles = allFiles.filter(
@@ -608,58 +612,105 @@ export default function App() {
       })
     );
 
+    const total = audioFiles.length;
     setImportingStatus(
-      `Analisando metadados de ${audioFiles.length} ${audioFiles.length === 1 ? 'música' : 'músicas'}...`
+      `Importando em tempo real: 0/${total} ${total === 1 ? 'música' : 'músicas'}...`
     );
 
-    const addedTracks: Track[] = [];
     const nowIso = new Date().toISOString();
+    const pendingBatch: Track[] = [];
+    const importedArtists: string[] = [];
+    let completedCount = 0;
+    let firstLoaded = Boolean(currentTrackRef.current);
+    let flushTimer: number | null = null;
 
-    for (let i = 0; i < audioFiles.length; i++) {
-      const file = audioFiles[i];
-      const baseKey = file.name.replace(/\.[^/.]+$/, '').toLowerCase().trim();
-      const sidecarLrc = lrcMap.get(baseKey);
-      const meta = await parseAudioFile(file, sidecarLrc);
-      const id = `trk-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
-      await saveAudioBlob(id, file);
-      const objectUrl = URL.createObjectURL(file);
+    const flushBatch = () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (pendingBatch.length === 0) return;
+      const chunk = pendingBatch.splice(0, pendingBatch.length);
+      setTracks((prev) => [...chunk, ...prev]);
 
-      addedTracks.push({
-        id,
-        title: meta.title,
-        artist: meta.artist,
-        artistId: slugifyId('art', meta.artist),
-        album: meta.album,
-        albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
-        genre: meta.genre,
-        durationSec: meta.durationSec,
-        bpm: 100,
-        formatLabel: meta.formatLabel,
-        qualityLine: meta.qualityLine,
-        releaseYear: meta.year,
-        coverUrl: meta.coverDataUrl ?? '',
-        accentColor: pickAccentForString(`${meta.artist}-${meta.album}`),
-        plays: 0,
-        addedAtIso: nowIso,
-        liked: false,
-        audioProfile: estimateAudioProfileForGenre(meta.genre, meta.durationSec),
-        lyrics: meta.lyrics,
-        folderName: meta.folderName,
-        localObjectUrl: objectUrl,
-      });
-    }
-
-    if (addedTracks.length > 0) {
-      setTracks((prev) => [...addedTracks, ...prev]);
-      setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
-
-      if (!currentTrackRef.current) {
-        const first = addedTracks[0];
+      if (!firstLoaded && !currentTrackRef.current && chunk.length > 0) {
+        firstLoaded = true;
+        const first = chunk[0];
         loadedTrackIdRef.current = first.id;
         setCurrentTrackId(first.id);
         setDuration(first.durationSec);
         soundEngine.loadTrack(first, false);
       }
+    };
+
+    const scheduleFlush = () => {
+      if (pendingBatch.length >= 4) {
+        flushBatch();
+      } else if (flushTimer === null) {
+        flushTimer = window.setTimeout(flushBatch, 110);
+      }
+    };
+
+    const concurrency = Math.min(4, total);
+    let nextIndex = 0;
+
+    const worker = async () => {
+      while (nextIndex < total) {
+        const i = nextIndex++;
+        const file = audioFiles[i];
+        try {
+          const baseKey = file.name.replace(/\.[^/.]+$/, '').toLowerCase().trim();
+          const sidecarLrc = lrcMap.get(baseKey);
+          const meta = await parseAudioFile(file, sidecarLrc);
+          const id = `trk-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+          await saveAudioBlob(id, file);
+          const objectUrl = URL.createObjectURL(file);
+
+          const track: Track = {
+            id,
+            title: meta.title,
+            artist: meta.artist,
+            artistId: slugifyId('art', meta.artist),
+            album: meta.album,
+            albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
+            genre: meta.genre,
+            durationSec: meta.durationSec,
+            bpm: 100,
+            formatLabel: meta.formatLabel,
+            qualityLine: meta.qualityLine,
+            releaseYear: meta.year,
+            coverUrl: meta.coverDataUrl ?? '',
+            accentColor: pickAccentForString(`${meta.artist}-${meta.album}`),
+            plays: 0,
+            addedAtIso: nowIso,
+            liked: false,
+            audioProfile: estimateAudioProfileForGenre(meta.genre, meta.durationSec),
+            lyrics: meta.lyrics,
+            folderName: meta.folderName,
+            localObjectUrl: objectUrl,
+          };
+
+          pendingBatch.push(track);
+          importedArtists.push(meta.artist);
+          scheduleFlush();
+        } catch {
+          // Skip unreadable audio file without interrupting batch
+        } finally {
+          completedCount++;
+          setImportingStatus(
+            `Importando em tempo real: ${completedCount}/${total} ${total === 1 ? 'música' : 'músicas'}...`
+          );
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    flushBatch();
+
+    if (importedArtists.length > 0) {
+      setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
+      // Prefetch artist portraits & biographies in background for offline use
+      void prefetchArtistsMetadata(importedArtists);
     }
 
     setImportingStatus(null);
@@ -963,7 +1014,7 @@ export default function App() {
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
-              className="absolute top-4 inset-x-4 z-50 bg-[#1B1B2E] border border-[#7C6CF6]/60 rounded-2xl px-4 py-2.5 text-center shadow-xl"
+              className="absolute top-[max(1rem,env(safe-area-inset-top))] inset-x-4 z-50 bg-[#1B1B2E] border border-[#7C6CF6]/60 rounded-2xl px-4 py-2.5 text-center shadow-xl"
             >
               <p className="text-xs font-medium text-white">{importingStatus}</p>
             </motion.div>
@@ -973,7 +1024,9 @@ export default function App() {
         {/* Main Scrollable Screen Viewport */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto no-scrollbar relative"
+          className={`flex-1 overflow-y-auto no-scrollbar relative ${
+            currentScreen.type !== 'player' ? 'pt-[env(safe-area-inset-top,0px)]' : ''
+          }`}
         >
           <AnimatePresence mode="wait">
             {currentScreen.type === 'onboarding' && (
@@ -1243,7 +1296,7 @@ export default function App() {
         {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
         {showBottomChrome && (
         <div
-          className={`bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-2.5 pt-2 pointer-events-none transition-colors duration-300 ${
+          className={`bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 ${
             currentScreen.type === 'player' && playerIslandMode !== null
               ? 'bg-gradient-to-t from-[#060609]/65 via-transparent to-transparent'
               : 'bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent'
@@ -1254,7 +1307,7 @@ export default function App() {
             transition={{ type: 'spring', stiffness: 360, damping: 32 }}
             className={`bottom-chrome-card pointer-events-auto overflow-hidden ${
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
-                ? 'player-morphed-island bg-[#11121B]/78 backdrop-blur-2xl rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
+                ? 'player-morphed-island bg-[#11121B]/82 backdrop-blur-lg rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
                 : 'bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)]'
             }`}
           >
@@ -1314,10 +1367,10 @@ export default function App() {
                         showEqualizer={isPlaying}
                       />
                       <div className="min-w-0 flex-1 pr-1">
-                        <p className="text-[16px] font-medium text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
+                        <p className="text-[16px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
                           {currentTrack.title}
                         </p>
-                        <p className="text-[12px] text-[#8E8FA6] mt-0.5 truncate">
+                        <p className="text-[13px] text-[#8E8FA6] mt-0.5 truncate">
                           {currentTrack.artist} - {currentTrack.album}
                         </p>
                         <div className="w-full h-[6.5px] rounded-full bg-[#222232] mt-2.5 overflow-hidden">
@@ -1335,7 +1388,7 @@ export default function App() {
                         whileTap={{ scale: 0.82 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className={`w-9 h-9 flex items-center justify-center transition-colors ${
+                        className={`w-10 h-10 flex items-center justify-center transition-colors ${
                           isPlaying
                             ? 'text-[#7C6CF6]'
                             : 'text-[#232433] hover:text-[#6F7085]'
@@ -1357,7 +1410,7 @@ export default function App() {
                         whileTap={{ scale: 0.82, x: 2 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-9 h-9 flex items-center justify-center text-[#232433] hover:text-[#6F7085] transition-colors"
+                        className="w-10 h-10 flex items-center justify-center text-[#232433] hover:text-[#6F7085] transition-colors"
                         aria-label="Próxima música"
                       >
                         <ControlNextIcon />
@@ -1373,7 +1426,7 @@ export default function App() {
 
             {/* Bottom 4-Icon Row: Home, Biblioteca, Estatísticas, Pesquisa */}
             <nav
-              className="h-[58px] grid grid-cols-4 items-center px-3"
+              className="h-[62px] grid grid-cols-4 items-center px-3"
               aria-label="Navegação Android"
             >
               {(
