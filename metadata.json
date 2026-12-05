@@ -1,0 +1,6 @@
+{
+  "name": "Sounder Music",
+  "description": "Aplicativo de música focado em estatísticas de audição em tempo real, gráficos interativos de perfil sonoro e reprodutor de áudio integrado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

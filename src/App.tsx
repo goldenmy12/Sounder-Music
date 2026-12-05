@@ -1,0 +1,1261 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { computeFullStats } from './analytics/statsEngine';
+import { deleteAudioBlob, loadAllAudioBlobs, saveAudioBlob } from './audio/libraryStore';
+import { parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
+import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
+import { AppSplashOverlay } from './components/AppSplashOverlay';
+import { CoverArt } from './components/CoverArt';
+import { pickAccentForString, slugifyId, USER_PROFILE_DATA } from './data/musicData';
+import {
+  AlbumDetailScreen,
+  ArtistDetailScreen,
+  TrackStatsScreen,
+} from './screens/DetailStatsScreens';
+import { EqualizerScreen } from './screens/EqualizerScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
+import { OnboardingScreen } from './screens/OnboardingScreen';
+import { LyricsScreen, PlayerScreen } from './screens/PlayerAndLyricsScreens';
+import { PlaylistDetailScreen } from './screens/PlaylistDetailScreen';
+import {
+  CompatibilityResultScreen,
+  CompatibilityScreen,
+  ProfileScreen,
+  SettingsScreen,
+} from './screens/ProfileCompatSettingsScreens';
+import { StatsOverviewScreen } from './screens/StatsOverviewScreen';
+import type {
+  AppScreen,
+  AppSettings,
+  CompatibilityRecord,
+  DiaryEntry,
+  EqualizerState,
+  ListeningEvent,
+  Track,
+  UserPlaylist,
+} from './types/music';
+
+const STORAGE_KEY = 'sounder_android_library_v2';
+
+interface SavedLibraryState {
+  tracks: Omit<Track, 'localObjectUrl'>[];
+  events: ListeningEvent[];
+  diaryEntries: DiaryEntry[];
+  compatibilityList: CompatibilityRecord[];
+  playlists?: UserPlaylist[];
+  profileBannerUrl?: string | null;
+  hasCompletedOnboarding?: boolean;
+  equalizer?: EqualizerState;
+  settings: AppSettings;
+}
+
+function loadSavedLibrary(): SavedLibraryState | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedLibraryState;
+  } catch {
+    return null;
+  }
+}
+
+/** Exact Figma control bar icons: Home, Biblioteca, Estatísticas, Pesquisa, Play/Pause, Next */
+function HomeNavIcon({ active }: { active: boolean }) {
+  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M10.7 3.45C11.46 2.85 12.54 2.85 13.3 3.45L19.9 8.66C20.47 9.11 20.8 9.8 20.8 10.53V18.6C20.8 19.93 19.73 21 18.4 21H15.1C14.55 21 14.1 20.55 14.1 20V16.4C14.1 15.24 13.16 14.3 12 14.3C10.84 14.3 9.9 15.24 9.9 16.4V20C9.9 20.55 9.45 21 8.9 21H5.6C4.27 21 3.2 19.93 3.2 18.6V10.53C3.2 9.8 3.53 9.11 4.1 8.66L10.7 3.45Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function LibraryHeartGridIcon({ active }: { active: boolean }) {
+  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.05 3.65C6.44 2.98 7.4 2.98 7.79 3.65L10.95 9.12C11.34 9.79 10.86 10.62 10.08 10.62H3.76C2.98 10.62 2.5 9.79 2.89 9.12L6.05 3.65Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <path
+        d="M17.4 10.7C17.4 10.7 13.2 8.2 13.2 5.65C13.2 4.18 14.36 3.1 15.72 3.1C16.52 3.1 17.08 3.52 17.4 4.12C17.72 3.52 18.28 3.1 19.08 3.1C20.44 3.1 21.6 4.18 21.6 5.65C21.6 8.2 17.4 10.7 17.4 10.7Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <circle
+        cx="6.9"
+        cy="17.1"
+        r="3.85"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect
+        x="13.55"
+        y="13.25"
+        width="7.7"
+        height="7.7"
+        rx="1.9"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function StatsCardNavIcon({ active }: { active: boolean }) {
+  const fill = active ? '#7C6CF6' : '#1E1F2B';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="2.8"
+        y="3.8"
+        width="18.4"
+        height="16.4"
+        rx="3.4"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect x="6" y="7" width="12" height="2" rx="1" fill="#0B0B11" />
+      <circle cx="8.8" cy="14.2" r="2.9" fill="#0B0B11" />
+      <circle
+        cx="8.8"
+        cy="14.2"
+        r="1.25"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect x="13.5" y="13.4" width="1.9" height="3.7" rx="0.95" fill="#0B0B11" />
+      <rect x="16.4" y="11.2" width="1.9" height="5.9" rx="0.95" fill="#0B0B11" />
+    </svg>
+  );
+}
+
+function SearchNavIcon({ active }: { active: boolean }) {
+  const stroke = active ? '#7C6CF6' : '#1E1F2B';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle
+        cx="11"
+        cy="11"
+        r="6.6"
+        stroke={stroke}
+        strokeWidth="2.8"
+        className="transition-colors duration-150"
+      />
+      <path
+        d="M16.1 16.1L20.4 20.4"
+        stroke={stroke}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function ControlPlayIcon({ isPlaying }: { isPlaying: boolean }) {
+  if (isPlaying) {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="4.2" width="5" height="15.6" rx="2" fill="currentColor" />
+        <rect x="14" y="4.2" width="5" height="15.6" rx="2" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.4 4.45C5.22 3.74 3.72 4.59 3.72 5.97V18.03C3.72 19.41 5.22 20.26 6.4 19.55L16.38 13.52C17.52 12.83 17.52 11.17 16.38 10.48L6.4 4.45Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function ControlNextIcon() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+      <path
+        d="M4.2 6.08C3.22 5.49 2 6.2 2 7.34V16.66C2 17.8 3.22 18.51 4.2 17.92L11.88 13.26C12.81 12.69 12.81 11.31 11.88 10.74L4.2 6.08Z"
+        fill="currentColor"
+      />
+      <path
+        d="M14.6 6.08C13.62 5.49 12.4 6.2 12.4 7.34V16.66C12.4 17.8 13.62 18.51 14.6 17.92L22.28 13.26C23.21 12.69 23.21 11.31 22.28 10.74L14.6 6.08Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function estimateAudioProfileForGenre(genre: string, durationSec: number): Track['audioProfile'] {
+  const g = genre.toLowerCase();
+  const isHighEnergy = /rock|metal|punk|eletr|dance|house|techno|rap|hip-hop|funk/.test(g);
+  const isDance = /pop|dance|funk|disco|house|hip-hop|r&b|city pop|samba/.test(g);
+  const isCalm = /jazz|blues|clássic|classic|ambient|lo-fi|indie|mpb|folk|gospel/.test(g);
+
+  return {
+    repeticao: 50,
+    humor: isCalm ? 62 : isDance ? 78 : 66,
+    energia: isHighEnergy ? 82 : isCalm ? 44 : 64,
+    dancabilidade: isDance ? 80 : isHighEnergy ? 62 : 48,
+    descoberta: durationSec > 300 ? 72 : 68,
+  };
+}
+
+export default function App() {
+  const saved = useMemo(() => loadSavedLibrary(), []);
+
+  // Zero fake preloaded songs — starts cleanly with user's persisted library (or empty)
+  const [tracks, setTracks] = useState<Track[]>(() => saved?.tracks ?? []);
+  const [events, setEvents] = useState<ListeningEvent[]>(() => saved?.events ?? []);
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>(
+    () => saved?.diaryEntries ?? []
+  );
+  const [compatibilityList, setCompatibilityList] = useState<CompatibilityRecord[]>(
+    () => saved?.compatibilityList ?? []
+  );
+  const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => saved?.playlists ?? []);
+  const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(
+    () => saved?.profileBannerUrl ?? null
+  );
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(
+    () => saved?.hasCompletedOnboarding ?? (saved?.tracks?.length ?? 0) > 0
+  );
+  const [settings, setSettings] = useState<AppSettings>(
+    () =>
+      saved?.settings ?? {
+        foldersCount: 0,
+        autoUpdate: true,
+        fadeSeconds: 3,
+        replayGain: true,
+      }
+  );
+  const [eqState, setEqState] = useState<EqualizerState>(
+    () => saved?.equalizer ?? DEFAULT_EQUALIZER_STATE
+  );
+  const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
+
+  const [importingStatus, setImportingStatus] = useState<string | null>(null);
+
+  // Android Navigation Stack (shows Onboarding on fresh launch before first setup)
+  const [navStack, setNavStack] = useState<AppScreen[]>(() =>
+    saved?.hasCompletedOnboarding || (saved?.tracks?.length ?? 0) > 0
+      ? [{ type: 'home' }]
+      : [{ type: 'onboarding' }]
+  );
+  const currentScreen = navStack[navStack.length - 1];
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Hidden file & folder import inputs
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Playback state (null when library is empty)
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(
+    () => saved?.tracks?.[0]?.id ?? null
+  );
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [duration, setDuration] = useState<number>(0);
+  const [shuffle, setShuffle] = useState<boolean>(false);
+
+  const currentTrack = useMemo(
+    () => tracks.find((t) => t.id === currentTrackId) ?? tracks[0] ?? null,
+    [tracks, currentTrackId]
+  );
+
+  // Compute 100% live real-data analytics across the entire app
+  const stats = useMemo(
+    () => computeFullStats(tracks, events, diaryEntries),
+    [tracks, events, diaryEntries]
+  );
+
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const currentTrackRef = useRef(currentTrack);
+  currentTrackRef.current = currentTrack;
+  const shuffleRef = useRef(shuffle);
+  shuffleRef.current = shuffle;
+  const recordedPlaySessionRef = useRef<string | null>(null);
+  const loadedTrackIdRef = useRef<string | null>(null);
+
+  // Hydrate persisted audio blobs from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    const createdUrls: string[] = [];
+
+    void loadAllAudioBlobs().then((blobMap) => {
+      if (cancelled || blobMap.size === 0) return;
+      setTracks((prev) =>
+        prev.map((track) => {
+          const blob = blobMap.get(track.id);
+          if (!blob) return track;
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          return { ...track, localObjectUrl: url };
+        })
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      createdUrls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  // Keep soundEngine loaded with current track once its localObjectUrl is ready
+  useEffect(() => {
+    if (!currentTrack || !currentTrack.localObjectUrl) return;
+    if (loadedTrackIdRef.current !== currentTrack.id) {
+      loadedTrackIdRef.current = currentTrack.id;
+      setDuration(currentTrack.durationSec);
+      soundEngine.loadTrack(currentTrack, false);
+    }
+  }, [currentTrack]);
+
+  const navigate = useCallback((screen: AppScreen) => {
+    setNavStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top.type === screen.type && JSON.stringify(top) === JSON.stringify(screen)) {
+        return prev;
+      }
+      return [...prev.slice(-12), screen];
+    });
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, []);
+
+  const navigateRootTab = useCallback((screen: AppScreen) => {
+    setNavStack([screen]);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, []);
+
+  const goBack = useCallback(() => {
+    setNavStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : [{ type: 'home' }]));
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, []);
+
+  const recordRealPlay = useCallback((track: Track, listenedSec: number) => {
+    const nowIso = new Date().toISOString();
+    setTracks((prev) =>
+      prev.map((item) =>
+        item.id === track.id
+          ? { ...item, plays: item.plays + 1, lastPlayedIso: nowIso }
+          : item
+      )
+    );
+    const newEvent: ListeningEvent = {
+      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      trackId: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      genre: track.genre,
+      year: track.releaseYear,
+      durationSec: track.durationSec,
+      listenedSec: Math.max(5, Math.round(listenedSec)),
+      playedAtIso: nowIso,
+    };
+    setEvents((prev) => [newEvent, ...prev.slice(0, 999)]);
+  }, []);
+
+  const handlePlayTrack = useCallback((track: Track) => {
+    if (!track.localObjectUrl) return;
+    if (currentTrackRef.current?.id === track.id && loadedTrackIdRef.current === track.id) {
+      soundEngine.toggle();
+      return;
+    }
+    recordedPlaySessionRef.current = null;
+    loadedTrackIdRef.current = track.id;
+    setCurrentTrackId(track.id);
+    setCurrentTime(0);
+    setDuration(track.durationSec);
+    soundEngine.loadTrack(track, true);
+  }, []);
+
+  const handleNextTrack = useCallback(() => {
+    const list = tracksRef.current.filter((t) => Boolean(t.localObjectUrl));
+    if (!list.length) return;
+    const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
+    let nextIdx = (idx + 1) % list.length;
+    if (shuffleRef.current && list.length > 1) {
+      do {
+        nextIdx = Math.floor(Math.random() * list.length);
+      } while (nextIdx === idx);
+    }
+    const nextTrack = list[nextIdx];
+    recordedPlaySessionRef.current = null;
+    loadedTrackIdRef.current = nextTrack.id;
+    setCurrentTrackId(nextTrack.id);
+    setCurrentTime(0);
+    setDuration(nextTrack.durationSec);
+    soundEngine.loadTrack(nextTrack, true);
+  }, []);
+
+  const handlePrevTrack = useCallback(() => {
+    if (soundEngine.getCurrentTime() > 4) {
+      soundEngine.seek(0);
+      return;
+    }
+    const list = tracksRef.current.filter((t) => Boolean(t.localObjectUrl));
+    if (!list.length) return;
+    const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
+    const prevIdx = (idx - 1 + list.length) % list.length;
+    const prevTrack = list[prevIdx];
+    recordedPlaySessionRef.current = null;
+    loadedTrackIdRef.current = prevTrack.id;
+    setCurrentTrackId(prevTrack.id);
+    setCurrentTime(0);
+    setDuration(prevTrack.durationSec);
+    soundEngine.loadTrack(prevTrack, true);
+  }, []);
+
+  // Subscribe to real audio playback events
+  useEffect(() => {
+    soundEngine.setVolume(0.8);
+
+    const unsubTime = soundEngine.subscribe('timeupdate', () => {
+      const t = soundEngine.getCurrentTime();
+      const d = soundEngine.getDuration();
+      setCurrentTime(t);
+      if (d > 0) setDuration(d);
+
+      const active = currentTrackRef.current;
+      // Register a real play event after 5s of playback (or 40% of very short clips)
+      const threshold = Math.min(5, Math.max(2, d * 0.4));
+      if (active && t >= threshold && recordedPlaySessionRef.current !== active.id) {
+        recordedPlaySessionRef.current = active.id;
+        recordRealPlay(active, Math.max(t, active.durationSec));
+      }
+    });
+
+    const unsubPlay = soundEngine.subscribe('playstate', () => {
+      setIsPlaying(soundEngine.isPlaying());
+    });
+
+    const unsubEnded = soundEngine.subscribe('ended', () => {
+      const active = currentTrackRef.current;
+      if (active && recordedPlaySessionRef.current !== active.id) {
+        recordedPlaySessionRef.current = active.id;
+        recordRealPlay(active, active.durationSec);
+      }
+      handleNextTrack();
+    });
+
+    return () => {
+      unsubTime();
+      unsubPlay();
+      unsubEnded();
+      soundEngine.pause();
+    };
+  }, [handleNextTrack, recordRealPlay]);
+
+  // Apply live equalizer DSP settings to Web Audio chain
+  useEffect(() => {
+    soundEngine.setEqualizer(eqState);
+  }, [eqState]);
+
+  // Persist user library, events, diary, playlists, banner, onboarding, equalizer, and settings
+  useEffect(() => {
+    try {
+      const serializableTracks = tracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
+      const payload: SavedLibraryState = {
+        tracks: serializableTracks,
+        events,
+        diaryEntries,
+        compatibilityList,
+        playlists,
+        profileBannerUrl,
+        hasCompletedOnboarding,
+        equalizer: eqState,
+        settings,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore quota exceeded gracefully
+    }
+  }, [
+    tracks,
+    events,
+    diaryEntries,
+    compatibilityList,
+    playlists,
+    profileBannerUrl,
+    hasCompletedOnboarding,
+    eqState,
+    settings,
+  ]);
+
+  // Real audio file & folder importer (ID3v2/FLAC/M4A/OGG cover, artist, tags & lyrics + IndexedDB persistence)
+  const handleImportFiles = useCallback(async (fileList: FileList) => {
+    const allFiles = Array.from(fileList);
+    const audioFiles = allFiles.filter(
+      (f) =>
+        f.type.startsWith('audio/') ||
+        /\.(mp3|flac|wav|m4a|ogg|aac|opus|webm)$/i.test(f.name)
+    );
+    if (audioFiles.length === 0) return;
+
+    // Pair optional sidecar .lrc lyric files by matching base filename
+    const lrcMap = new Map<string, string>();
+    const lrcFiles = allFiles.filter((f) => /\.lrc$/i.test(f.name));
+    await Promise.all(
+      lrcFiles.map(async (lrcFile) => {
+        try {
+          const baseKey = lrcFile.name.replace(/\.lrc$/i, '').toLowerCase().trim();
+          lrcMap.set(baseKey, await lrcFile.text());
+        } catch {
+          // Ignore unreadable sidecar
+        }
+      })
+    );
+
+    setImportingStatus(
+      `Analisando metadados de ${audioFiles.length} ${audioFiles.length === 1 ? 'música' : 'músicas'}...`
+    );
+
+    const addedTracks: Track[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (let i = 0; i < audioFiles.length; i++) {
+      const file = audioFiles[i];
+      const baseKey = file.name.replace(/\.[^/.]+$/, '').toLowerCase().trim();
+      const sidecarLrc = lrcMap.get(baseKey);
+      const meta = await parseAudioFile(file, sidecarLrc);
+      const id = `trk-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+      await saveAudioBlob(id, file);
+      const objectUrl = URL.createObjectURL(file);
+
+      addedTracks.push({
+        id,
+        title: meta.title,
+        artist: meta.artist,
+        artistId: slugifyId('art', meta.artist),
+        album: meta.album,
+        albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
+        genre: meta.genre,
+        durationSec: meta.durationSec,
+        bpm: 100,
+        formatLabel: meta.formatLabel,
+        qualityLine: meta.qualityLine,
+        releaseYear: meta.year,
+        coverUrl: meta.coverDataUrl ?? '',
+        accentColor: pickAccentForString(`${meta.artist}-${meta.album}`),
+        plays: 0,
+        addedAtIso: nowIso,
+        liked: false,
+        audioProfile: estimateAudioProfileForGenre(meta.genre, meta.durationSec),
+        lyrics: meta.lyrics,
+        folderName: meta.folderName,
+        localObjectUrl: objectUrl,
+      });
+    }
+
+    if (addedTracks.length > 0) {
+      setTracks((prev) => [...addedTracks, ...prev]);
+      setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
+
+      if (!currentTrackRef.current) {
+        const first = addedTracks[0];
+        loadedTrackIdRef.current = first.id;
+        setCurrentTrackId(first.id);
+        setDuration(first.durationSec);
+        soundEngine.loadTrack(first, false);
+      }
+    }
+
+    setImportingStatus(null);
+  }, []);
+
+  const handleUpdateTrackMeta = useCallback(
+    (
+      trackId: string,
+      patch: { title: string; artist: string; album: string; genre: string; releaseYear: number }
+    ) => {
+      const newArtistId = slugifyId('art', patch.artist);
+      const newAlbumId = slugifyId('alb', `${patch.artist}-${patch.album}`);
+      setTracks((prev) =>
+        prev.map((t) =>
+          t.id === trackId
+            ? {
+                ...t,
+                title: patch.title,
+                artist: patch.artist,
+                artistId: newArtistId,
+                album: patch.album,
+                albumId: newAlbumId,
+                genre: patch.genre,
+                releaseYear: patch.releaseYear,
+                audioProfile: estimateAudioProfileForGenre(patch.genre, t.durationSec),
+              }
+            : t
+        )
+      );
+      setEvents((prev) =>
+        prev.map((ev) =>
+          ev.trackId === trackId
+            ? {
+                ...ev,
+                title: patch.title,
+                artist: patch.artist,
+                album: patch.album,
+                genre: patch.genre,
+                year: patch.releaseYear,
+              }
+            : ev
+        )
+      );
+    },
+    []
+  );
+
+  const handleDeleteTrack = useCallback((trackId: string) => {
+    void deleteAudioBlob(trackId);
+    setTracks((prev) => {
+      const target = prev.find((t) => t.id === trackId);
+      if (target?.localObjectUrl) URL.revokeObjectURL(target.localObjectUrl);
+      const next = prev.filter((t) => t.id !== trackId);
+      if (currentTrackRef.current?.id === trackId) {
+        soundEngine.pause();
+        const fallback = next[0] ?? null;
+        setCurrentTrackId(fallback?.id ?? null);
+        loadedTrackIdRef.current = null;
+        setCurrentTime(0);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSaveLyrics = useCallback((trackId: string, rawText: string) => {
+    setTracks((prev) =>
+      prev.map((t) =>
+        t.id === trackId
+          ? { ...t, lyrics: parseLyricsTextToLines(rawText, t.durationSec) }
+          : t
+      )
+    );
+  }, []);
+
+  const handleToggleLike = useCallback((trackId: string) => {
+    setTracks((prev) =>
+      prev.map((t) => (t.id === trackId ? { ...t, liked: !t.liked } : t))
+    );
+  }, []);
+
+  const formatDateDash = () => {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    return `${dd}-${mm}-${now.getFullYear()}`;
+  };
+
+  const handleCreatePlaylist = useCallback((name: string, trackIds: string[]): UserPlaylist => {
+    const created: UserPlaylist = {
+      id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      trackIds: Array.from(new Set(trackIds)),
+      createdAtLabel: formatDateDash(),
+    };
+    setPlaylists((prev) => [created, ...prev]);
+    return created;
+  }, []);
+
+  const handleUpdatePlaylistTracks = useCallback((playlistId: string, trackIds: string[]) => {
+    setPlaylists((prev) =>
+      prev.map((pl) => (pl.id === playlistId ? { ...pl, trackIds } : pl))
+    );
+  }, []);
+
+  const handleRenamePlaylist = useCallback((playlistId: string, name: string) => {
+    setPlaylists((prev) =>
+      prev.map((pl) => (pl.id === playlistId ? { ...pl, name } : pl))
+    );
+  }, []);
+
+  const handleDeletePlaylist = useCallback((playlistId: string) => {
+    setPlaylists((prev) => prev.filter((pl) => pl.id !== playlistId));
+  }, []);
+
+  const handleTogglePlaylistTrack = useCallback((trackId: string) => {
+    setPlaylists((prev) => {
+      const existingQuick = prev.find((p) => p.id === 'pl-saved-favorites') ?? prev[0];
+      if (!existingQuick) {
+        return [
+          {
+            id: 'pl-saved-favorites',
+            name: 'Minha Lista',
+            trackIds: [trackId],
+            createdAtLabel: formatDateDash(),
+          },
+        ];
+      }
+      const hasTrack = existingQuick.trackIds.includes(trackId);
+      const nextIds = hasTrack
+        ? existingQuick.trackIds.filter((id) => id !== trackId)
+        : [...existingQuick.trackIds, trackId];
+      return prev.map((p) => (p.id === existingQuick.id ? { ...p, trackIds: nextIds } : p));
+    });
+  }, []);
+
+  const handleSaveDiary = useCallback((entry: Omit<DiaryEntry, 'id'>) => {
+    setDiaryEntries((prev) => [{ ...entry, id: `diary-${Date.now()}` }, ...prev]);
+  }, []);
+
+  const handleDeleteDiary = useCallback((entryId: string) => {
+    setDiaryEntries((prev) => prev.filter((d) => d.id !== entryId));
+  }, []);
+
+  const handleClearStats = useCallback(() => {
+    setEvents([]);
+    setTracks((prev) => prev.map((t) => ({ ...t, plays: 0, lastPlayedIso: undefined })));
+  }, []);
+
+  const handleScanNewFriend = useCallback(() => {
+    const friends = [
+      { name: 'Beatriz', initial: 'B', base: 82 },
+      { name: 'Rafael', initial: 'R', base: 74 },
+      { name: 'Sofia', initial: 'S', base: 88 },
+    ];
+    const pick = friends[compatibilityList.length % friends.length];
+    const userTopGenres = stats.tagCloud.slice(0, 2).map((g) => g.genre);
+    const score = Math.min(96, Math.max(54, pick.base + (stats.uniqueGenresCount % 9)));
+    const verdict = score >= 82 ? 'Extraordinária' : score >= 70 ? 'Muito Boa' : 'Equilibrada';
+    const peakLabel =
+      stats.peakHour !== null ? `${String(stats.peakHour).padStart(2, '0')}h` : '21h';
+
+    const newRec: CompatibilityRecord = {
+      id: `cmp-${Date.now()}`,
+      userInitial: USER_PROFILE_DATA.name[0],
+      peerInitial: pick.initial,
+      label: `${USER_PROFILE_DATA.name} - ${pick.name}`,
+      peerName: pick.name,
+      methodLabel: 'Agora - QR Code',
+      scorePct: score,
+      verdict,
+      categories: [
+        { label: 'Gêneros', pct: Math.min(98, score + 7), color: '#7C6CF6' },
+        { label: 'Décadas', pct: Math.min(95, score + 3), color: '#5EE0B5' },
+        { label: 'Horário', pct: Math.max(48, score - 6), color: '#7C6CF6' },
+        { label: 'Mood', pct: Math.max(44, score - 11), color: '#E87564' },
+      ],
+      sharedTags: [
+        userTopGenres[0] || 'Alternativo',
+        userTopGenres[1] || stats.favoriteEra,
+        stats.dominantMood,
+        `Pico ${peakLabel}`,
+      ],
+      insights: [
+        `Você e ${pick.name} compartilham afinidade em ${userTopGenres[0] || 'suas faixas favoritas'} e ritmo de audição por volta das ${peakLabel}.`,
+        `A combinação dos ${stats.favoriteEra !== 'Sem era' ? stats.favoriteEra : 'seus discos atuais'} cria alta sintonia para playlists conjuntas.`,
+      ],
+    };
+    setCompatibilityList((prev) => [newRec, ...prev]);
+    navigate({ type: 'compatibility-result', comparisonId: newRec.id });
+  }, [compatibilityList.length, navigate, stats]);
+
+  const handleExportProfileFile = useCallback(() => {
+    const profilePayload = {
+      app: 'Sounder Music Android',
+      user: USER_PROFILE_DATA.name,
+      exportedAt: new Date().toISOString(),
+      streakDays: stats.streakDays,
+      totalPlays: stats.totalPlays,
+      coefficientScore: stats.coefficientScore,
+      dominantMood: stats.dominantMood,
+      favoriteEra: stats.favoriteEra,
+      peakHour: stats.peakHour,
+      topGenres: stats.tagCloud.slice(0, 6).map((t) => ({ genre: t.genre, count: t.count })),
+      topTracks: stats.topTracks.slice(0, 5).map((t) => ({
+        title: t.title,
+        artist: t.artist,
+        plays: t.plays,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(profilePayload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sounder-perfil-real.json';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [stats]);
+
+  const triggerImportFiles = useCallback(() => fileInputRef.current?.click(), []);
+  const triggerImportFolder = useCallback(() => folderInputRef.current?.click(), []);
+
+  const showBottomChrome = currentScreen.type !== 'onboarding';
+
+  const showMiniPlayer =
+    showBottomChrome &&
+    currentTrack !== null &&
+    currentScreen.type !== 'player' &&
+    currentScreen.type !== 'compatibility' &&
+    currentScreen.type !== 'compatibility-result' &&
+    currentScreen.type !== 'settings';
+
+  const progressPct = currentTrack
+    ? Math.min(
+        100,
+        Math.max(0, (currentTime / Math.max(1, duration || currentTrack.durationSec)) * 100)
+      )
+    : 0;
+
+  const isHomeTab = currentScreen.type === 'home';
+  const isLibraryTab =
+    currentScreen.type === 'library' ||
+    currentScreen.type === 'playlist-detail' ||
+    currentScreen.type === 'player' ||
+    currentScreen.type === 'lyrics' ||
+    currentScreen.type === 'equalizer' ||
+    currentScreen.type === 'album-detail' ||
+    currentScreen.type === 'artist-detail';
+  const isStatsTab =
+    currentScreen.type === 'stats-overview' ||
+    currentScreen.type === 'track-stats' ||
+    currentScreen.type === 'compatibility' ||
+    currentScreen.type === 'compatibility-result';
+  const isSearchTab = currentScreen.type === 'search';
+
+  return (
+    <div className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4">
+      {/* Hidden Real Audio File & Folder Pickers */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac,.opus,.lrc"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            void handleImportFiles(e.target.files);
+            e.target.value = '';
+          }
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        accept="audio/*,.mp3,.flac,.wav,.m4a,.ogg,.aac,.opus,.lrc"
+        multiple
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            void handleImportFiles(e.target.files);
+            e.target.value = '';
+          }
+        }}
+      />
+
+      {/* Native 6.3" Android Viewport Shell (412x915 dp / 20:9 proportion on desktop, full-bleed on mobile) */}
+      <div className="relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] bg-[#0A0A0E] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+        {/* Animated App Launch Splash Overlay */}
+        <AnimatePresence>
+          {showLaunchSplash && (
+            <AppSplashOverlay onFinish={() => setShowLaunchSplash(false)} />
+          )}
+        </AnimatePresence>
+
+        {/* Importing Toast */}
+        <AnimatePresence>
+          {importingStatus && (
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="absolute top-4 inset-x-4 z-50 bg-[#1B1B2E] border border-[#7C6CF6]/60 rounded-2xl px-4 py-2.5 text-center shadow-xl"
+            >
+              <p className="text-xs font-medium text-white">{importingStatus}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Scrollable Screen Viewport */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto no-scrollbar relative"
+        >
+          <AnimatePresence mode="wait">
+            {currentScreen.type === 'onboarding' && (
+              <OnboardingScreen
+                key="onboarding"
+                importedCount={tracks.length}
+                onTriggerImportFiles={triggerImportFiles}
+                onTriggerImportFolder={triggerImportFolder}
+                onComplete={() => {
+                  setHasCompletedOnboarding(true);
+                  navigateRootTab({ type: 'home' });
+                }}
+              />
+            )}
+
+            {currentScreen.type === 'home' && (
+              <HomeScreen
+                key="home"
+                tracks={tracks}
+                events={events}
+                stats={stats}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                onNavigate={navigate}
+                onPlayTrack={handlePlayTrack}
+                onTriggerImportFiles={triggerImportFiles}
+                onTriggerImportFolder={triggerImportFolder}
+              />
+            )}
+
+            {currentScreen.type === 'stats-overview' && (
+              <StatsOverviewScreen
+                key="stats-overview"
+                stats={stats}
+                tracks={tracks}
+                initialTab={currentScreen.initialTab}
+                onBack={goBack}
+                onNavigate={navigate}
+                onPlayTrack={handlePlayTrack}
+                onTriggerImport={triggerImportFiles}
+              />
+            )}
+
+            {currentScreen.type === 'library' && (
+              <LibraryScreen
+                key={`library-${currentScreen.initialTab ?? 'Músicas'}-${currentScreen.genreFilter ?? ''}`}
+                tracks={tracks}
+                albums={stats.derivedAlbums}
+                artists={stats.derivedArtists}
+                playlists={playlists}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                initialTab={currentScreen.initialTab}
+                genreFilter={currentScreen.genreFilter}
+                onBack={goBack}
+                onNavigate={navigate}
+                onPlayTrack={handlePlayTrack}
+                onTriggerImportFiles={triggerImportFiles}
+                onTriggerImportFolder={triggerImportFolder}
+                onUpdateTrackMeta={handleUpdateTrackMeta}
+                onDeleteTrack={handleDeleteTrack}
+                onCreatePlaylist={handleCreatePlaylist}
+              />
+            )}
+
+            {currentScreen.type === 'playlist-detail' && (
+              <PlaylistDetailScreen
+                key={`playlist-${currentScreen.playlistId}`}
+                playlist={playlists.find((p) => p.id === currentScreen.playlistId) ?? null}
+                allTracks={tracks}
+                events={events}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                onBack={goBack}
+                onPlayTrack={handlePlayTrack}
+                onNavigate={navigate}
+                onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
+                onRenamePlaylist={handleRenamePlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+              />
+            )}
+
+            {currentScreen.type === 'search' && (
+              <SearchScreen
+                key="search"
+                tracks={tracks}
+                albums={stats.derivedAlbums}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                initialQuery={currentScreen.initialQuery}
+                onBack={goBack}
+                onNavigate={navigate}
+                onPlayTrack={handlePlayTrack}
+                onTriggerImportFiles={triggerImportFiles}
+              />
+            )}
+
+            {currentScreen.type === 'player' && currentTrack && (
+              <PlayerScreen
+                key="player"
+                track={currentTrack}
+                queue={tracks}
+                events={events}
+                isPlaying={isPlaying}
+                currentTime={currentTime}
+                duration={duration}
+                shuffle={shuffle}
+                eqEnabled={eqState.enabled}
+                inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
+                onTogglePlay={() => soundEngine.toggle()}
+                onNext={handleNextTrack}
+                onPrev={handlePrevTrack}
+                onSeek={(sec) => soundEngine.seek(sec)}
+                onToggleShuffle={() => setShuffle((s) => !s)}
+                onSelectTrack={handlePlayTrack}
+                onToggleLike={handleToggleLike}
+                onTogglePlaylist={handleTogglePlaylistTrack}
+                onUpdateTrackMeta={handleUpdateTrackMeta}
+                onDeleteTrack={handleDeleteTrack}
+                onSaveDiary={handleSaveDiary}
+                onNavigate={navigate}
+              />
+            )}
+
+            {currentScreen.type === 'equalizer' && (
+              <EqualizerScreen
+                key="equalizer"
+                eqState={eqState}
+                currentTrack={currentTrack}
+                isPlaying={isPlaying}
+                onChangeEq={setEqState}
+                onBack={goBack}
+              />
+            )}
+
+            {currentScreen.type === 'lyrics' && currentTrack && (
+              <LyricsScreen
+                key={`lyrics-${currentScreen.trackId}`}
+                track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
+                currentTime={currentTime}
+                onBack={goBack}
+                onSeek={(sec) => soundEngine.seek(sec)}
+                onNavigate={navigate}
+                onSaveLyrics={handleSaveLyrics}
+              />
+            )}
+
+            {currentScreen.type === 'track-stats' && currentTrack && (
+              <TrackStatsScreen
+                key={`track-stats-${currentScreen.trackId}`}
+                track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
+                allTracks={tracks}
+                events={events}
+                onBack={goBack}
+                onPlayTrack={handlePlayTrack}
+                onNavigate={navigate}
+              />
+            )}
+
+            {currentScreen.type === 'album-detail' && (
+              <AlbumDetailScreen
+                key={`album-${currentScreen.albumId}`}
+                albumId={currentScreen.albumId}
+                albums={stats.derivedAlbums}
+                allTracks={tracks}
+                events={events}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                onBack={goBack}
+                onPlayTrack={handlePlayTrack}
+                onNavigate={navigate}
+              />
+            )}
+
+            {currentScreen.type === 'artist-detail' && (
+              <ArtistDetailScreen
+                key={`artist-${currentScreen.artistId}`}
+                artistId={currentScreen.artistId}
+                artists={stats.derivedArtists}
+                albums={stats.derivedAlbums}
+                allTracks={tracks}
+                events={events}
+                currentTrackId={currentTrack?.id ?? null}
+                isPlaying={isPlaying}
+                onBack={goBack}
+                onPlayTrack={handlePlayTrack}
+                onNavigate={navigate}
+              />
+            )}
+
+            {currentScreen.type === 'compatibility' && (
+              <CompatibilityScreen
+                key="compatibility"
+                records={compatibilityList}
+                onBack={goBack}
+                onOpenResult={(id) =>
+                  navigate({ type: 'compatibility-result', comparisonId: id })
+                }
+                onScanNewFriend={handleScanNewFriend}
+                onExportProfileFile={handleExportProfileFile}
+              />
+            )}
+
+            {currentScreen.type === 'compatibility-result' && (
+              <CompatibilityResultScreen
+                key={`compat-res-${currentScreen.comparisonId}`}
+                record={
+                  compatibilityList.find((c) => c.id === currentScreen.comparisonId) ??
+                  compatibilityList[0] ??
+                  null
+                }
+                onBack={goBack}
+              />
+            )}
+
+            {currentScreen.type === 'profile' && (
+              <ProfileScreen
+                key={`profile-${currentScreen.initialTab ?? 'Diário'}`}
+                initialTab={currentScreen.initialTab}
+                events={events}
+                diaryEntries={diaryEntries}
+                tracks={tracks}
+                stats={stats}
+                bannerUrl={profileBannerUrl}
+                onUpdateBannerUrl={setProfileBannerUrl}
+                onSaveDiary={handleSaveDiary}
+                onDeleteDiary={handleDeleteDiary}
+                onBack={goBack}
+                onPlayTrack={handlePlayTrack}
+                onNavigate={navigate}
+              />
+            )}
+
+            {currentScreen.type === 'settings' && (
+              <SettingsScreen
+                key="settings"
+                settings={settings}
+                songCount={tracks.length}
+                playsCount={stats.totalPlays}
+                onBack={goBack}
+                onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+                onTriggerImportFiles={triggerImportFiles}
+                onTriggerImportFolder={triggerImportFolder}
+                onClearStats={handleClearStats}
+                onOpenOnboarding={() => navigate({ type: 'onboarding' })}
+              />
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Unified Floating Rounded Control UI: Mini-Player + 4-Icon Android Nav */}
+        {showBottomChrome && (
+        <div className="absolute bottom-0 inset-x-0 z-30 px-2.5 pb-2.5 pt-2 bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent pointer-events-none">
+          <div className="pointer-events-auto bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)] overflow-hidden">
+            {/* Upper Mini-Player Row */}
+            <AnimatePresence initial={false}>
+              {showMiniPlayer && currentTrack && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <div className="px-4 pt-3.5 pb-3.5 flex items-center gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => navigate({ type: 'player' })}
+                      className="flex items-center gap-3.5 min-w-0 flex-1 text-left group"
+                    >
+                      <CoverArt
+                        src={currentTrack.coverUrl}
+                        alt={currentTrack.title}
+                        accentColor={currentTrack.accentColor}
+                        sizeClass="w-[52px] h-[52px]"
+                        roundedClass="rounded-[11px]"
+                        isPlaying={isPlaying}
+                        showEqualizer={isPlaying}
+                      />
+                      <div className="min-w-0 flex-1 pr-1">
+                        <p className="text-[16px] font-medium text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
+                          {currentTrack.title}
+                        </p>
+                        <p className="text-[12px] text-[#8E8FA6] mt-0.5 truncate">
+                          {currentTrack.artist} - {currentTrack.album}
+                        </p>
+                        <div className="w-full h-[6.5px] rounded-full bg-[#222232] mt-2.5 overflow-hidden">
+                          <div
+                            className="h-full bg-white rounded-full transition-all duration-150"
+                            style={{ width: `${Math.max(4, progressPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => soundEngine.toggle()}
+                        className={`w-9 h-9 flex items-center justify-center active:scale-95 transition-colors ${
+                          isPlaying
+                            ? 'text-[#7C6CF6]'
+                            : 'text-[#232433] hover:text-[#6F7085]'
+                        }`}
+                        aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                      >
+                        <ControlPlayIcon isPlaying={isPlaying} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextTrack}
+                        className="w-9 h-9 flex items-center justify-center text-[#232433] hover:text-[#6F7085] active:scale-95 transition-colors"
+                        aria-label="Próxima música"
+                      >
+                        <ControlNextIcon />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Subtle inset divider between player and bottom icons */}
+                  <div className="mx-5 h-px bg-white/[0.08]" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Bottom 4-Icon Row: Home, Biblioteca, Estatísticas, Pesquisa */}
+            <nav
+              className="h-[58px] grid grid-cols-4 items-center px-3"
+              aria-label="Navegação Android"
+            >
+              <button
+                type="button"
+                onClick={() => navigateRootTab({ type: 'home' })}
+                className="h-full flex items-center justify-center active:scale-95 transition-transform"
+                aria-label="Home"
+              >
+                <HomeNavIcon active={isHomeTab} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateRootTab({ type: 'library', initialTab: 'Músicas' })}
+                className="h-full flex items-center justify-center active:scale-95 transition-transform"
+                aria-label="Biblioteca"
+              >
+                <LibraryHeartGridIcon active={isLibraryTab} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateRootTab({ type: 'stats-overview' })}
+                className="h-full flex items-center justify-center active:scale-95 transition-transform"
+                aria-label="Estatísticas"
+              >
+                <StatsCardNavIcon active={isStatsTab} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateRootTab({ type: 'search' })}
+                className="h-full flex items-center justify-center active:scale-95 transition-transform"
+                aria-label="Pesquisa"
+              >
+                <SearchNavIcon active={isSearchTab} />
+              </button>
+            </nav>
+          </div>
+        </div>
+        )}
+      </div>
+    </div>
+  );
+}
