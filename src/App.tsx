@@ -264,11 +264,25 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
+  const [playbackQueueIds, setPlaybackQueueIds] = useState<string[] | null>(null);
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? tracks[0] ?? null,
     [tracks, currentTrackId]
   );
+
+  // Active playback queue: follows the displayed list order (defaults to Músicas A-Z order)
+  const activeQueue = useMemo(() => {
+    const defaultSorted = [...tracks].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    if (!playbackQueueIds || playbackQueueIds.length === 0) {
+      return defaultSorted;
+    }
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    const resolved = playbackQueueIds
+      .map((id) => byId.get(id))
+      .filter((t): t is Track => Boolean(t));
+    return resolved.length > 0 ? resolved : defaultSorted;
+  }, [tracks, playbackQueueIds]);
 
   // Compute 100% live real-data analytics across the entire app
   const stats = useMemo(
@@ -278,6 +292,8 @@ export default function App() {
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
+  const activeQueueRef = useRef(activeQueue);
+  activeQueueRef.current = activeQueue;
   const currentTrackRef = useRef(currentTrack);
   currentTrackRef.current = currentTrack;
   const shuffleRef = useRef(shuffle);
@@ -370,8 +386,14 @@ export default function App() {
     setEvents((prev) => [newEvent, ...prev.slice(0, 999)]);
   }, []);
 
-  const handlePlayTrack = useCallback((track: Track) => {
+  const handlePlayTrack = useCallback((track: Track, customQueue?: Track[]) => {
     if (!track.localObjectUrl) return;
+    if (customQueue && customQueue.length > 0) {
+      setPlaybackQueueIds(customQueue.map((t) => t.id));
+      activeQueueRef.current = customQueue;
+    } else if (!activeQueueRef.current.some((t) => t.id === track.id)) {
+      setPlaybackQueueIds(null);
+    }
     if (currentTrackRef.current?.id === track.id && loadedTrackIdRef.current === track.id) {
       soundEngine.toggle();
       return;
@@ -385,7 +407,8 @@ export default function App() {
   }, []);
 
   const handleNextTrack = useCallback(() => {
-    const list = tracksRef.current.filter((t) => Boolean(t.localObjectUrl));
+    const source = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const list = source.filter((t) => Boolean(t.localObjectUrl));
     if (!list.length) return;
     const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
     let nextIdx = (idx + 1) % list.length;
@@ -408,7 +431,8 @@ export default function App() {
       soundEngine.seek(0);
       return;
     }
-    const list = tracksRef.current.filter((t) => Boolean(t.localObjectUrl));
+    const source = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const list = source.filter((t) => Boolean(t.localObjectUrl));
     if (!list.length) return;
     const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
     const prevIdx = (idx - 1 + list.length) % list.length;
@@ -912,6 +936,7 @@ export default function App() {
                 isPlaying={isPlaying}
                 onNavigate={navigate}
                 onPlayTrack={handlePlayTrack}
+                onCreatePlaylist={handleCreatePlaylist}
                 onTriggerImportFiles={triggerImportFiles}
                 onTriggerImportFolder={triggerImportFolder}
               />
@@ -988,7 +1013,7 @@ export default function App() {
               <PlayerScreen
                 key="player"
                 track={currentTrack}
-                queue={tracks}
+                queue={activeQueue}
                 events={events}
                 isPlaying={isPlaying}
                 currentTime={currentTime}
@@ -1182,26 +1207,38 @@ export default function App() {
                     </button>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.82 }}
+                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className={`w-9 h-9 flex items-center justify-center active:scale-95 transition-colors ${
+                        className={`w-9 h-9 flex items-center justify-center transition-colors ${
                           isPlaying
                             ? 'text-[#7C6CF6]'
                             : 'text-[#232433] hover:text-[#6F7085]'
                         }`}
                         aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                       >
-                        <ControlPlayIcon isPlaying={isPlaying} />
-                      </button>
-                      <button
+                        <motion.span
+                          key={isPlaying ? 'pause' : 'play'}
+                          initial={{ scale: 0.72, opacity: 0.5 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                          className="inline-flex items-center justify-center"
+                        >
+                          <ControlPlayIcon isPlaying={isPlaying} />
+                        </motion.span>
+                      </motion.button>
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.82, x: 2 }}
+                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-9 h-9 flex items-center justify-center text-[#232433] hover:text-[#6F7085] active:scale-95 transition-colors"
+                        className="w-9 h-9 flex items-center justify-center text-[#232433] hover:text-[#6F7085] transition-colors"
                         aria-label="Próxima música"
                       >
                         <ControlNextIcon />
-                      </button>
+                      </motion.button>
                     </div>
                   </div>
 
@@ -1216,41 +1253,63 @@ export default function App() {
               className="h-[58px] grid grid-cols-4 items-center px-3"
               aria-label="Navegação Android"
             >
-              <button
-                type="button"
-                onClick={() => navigateRootTab({ type: 'home' })}
-                className="h-full flex items-center justify-center active:scale-95 transition-transform"
-                aria-label="Home"
-              >
-                <HomeNavIcon active={isHomeTab} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateRootTab({ type: 'library', initialTab: 'Músicas' })}
-                className="h-full flex items-center justify-center active:scale-95 transition-transform"
-                aria-label="Biblioteca"
-              >
-                <LibraryHeartGridIcon active={isLibraryTab} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateRootTab({ type: 'stats-overview' })}
-                className="h-full flex items-center justify-center active:scale-95 transition-transform"
-                aria-label="Estatísticas"
-              >
-                <StatsCardNavIcon active={isStatsTab} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateRootTab({ type: 'search' })}
-                className="h-full flex items-center justify-center active:scale-95 transition-transform"
-                aria-label="Pesquisa"
-              >
-                <SearchNavIcon active={isSearchTab} />
-              </button>
+              {(
+                [
+                  {
+                    id: 'home',
+                    label: 'Home',
+                    active: isHomeTab,
+                    onClick: () => navigateRootTab({ type: 'home' }),
+                    icon: <HomeNavIcon active={isHomeTab} />,
+                  },
+                  {
+                    id: 'library',
+                    label: 'Biblioteca',
+                    active: isLibraryTab,
+                    onClick: () => navigateRootTab({ type: 'library', initialTab: 'Músicas' }),
+                    icon: <LibraryHeartGridIcon active={isLibraryTab} />,
+                  },
+                  {
+                    id: 'stats',
+                    label: 'Estatísticas',
+                    active: isStatsTab,
+                    onClick: () => navigateRootTab({ type: 'stats-overview' }),
+                    icon: <StatsCardNavIcon active={isStatsTab} />,
+                  },
+                  {
+                    id: 'search',
+                    label: 'Pesquisa',
+                    active: isSearchTab,
+                    onClick: () => navigateRootTab({ type: 'search' }),
+                    icon: <SearchNavIcon active={isSearchTab} />,
+                  },
+                ] as const
+              ).map((item) => (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  whileTap={{ scale: 0.84 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                  onClick={item.onClick}
+                  className="relative h-full flex flex-col items-center justify-center"
+                  aria-label={item.label}
+                >
+                  <motion.span
+                    animate={{ scale: item.active ? 1.08 : 1, y: item.active ? -1.5 : 0 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                    className="inline-flex items-center justify-center"
+                  >
+                    {item.icon}
+                  </motion.span>
+                  {item.active && (
+                    <motion.span
+                      layoutId="bottomNavActiveDot"
+                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                      className="absolute bottom-1.5 w-4 h-[3px] rounded-full bg-[#7C6CF6]"
+                    />
+                  )}
+                </motion.button>
+              ))}
             </nav>
           </div>
         </div>

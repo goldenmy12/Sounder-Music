@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { animate, AnimatePresence, motion, useInView } from 'motion/react';
 import { Info } from 'lucide-react';
 import type {
   DecadeBarItem,
@@ -7,6 +7,47 @@ import type {
   TagCloudItem,
 } from '../analytics/statsEngine';
 import type { AudioProfile, TimelineFilter } from '../types/music';
+
+const STAT_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const STAT_VIEWPORT = { once: true, amount: 0.22 } as const;
+
+export function AnimatedNumber({
+  value,
+  decimals = 0,
+  duration = 0.72,
+  padZero = 0,
+}: {
+  value: number;
+  decimals?: number;
+  duration?: number;
+  padZero?: number;
+}) {
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(spanRef, { once: true, amount: 0.3 });
+  const prevValueRef = useRef(0);
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    if (!inView) return;
+    const from = prevValueRef.current;
+    const controls = animate(from, value, {
+      duration,
+      ease: STAT_EASE,
+      onUpdate: (latest) => setDisplay(latest),
+    });
+    prevValueRef.current = value;
+    return () => controls.stop();
+  }, [inView, value, duration]);
+
+  const formatted =
+    decimals > 0
+      ? display.toFixed(decimals)
+      : padZero > 0
+        ? String(Math.round(display)).padStart(padZero, '0')
+        : String(Math.round(display));
+
+  return <span ref={spanRef}>{formatted}</span>;
+}
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -73,10 +114,16 @@ function getPeakThermalColor(heat: number): string {
 
 export function InsightCallout({ text }: { text: string }) {
   return (
-    <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-start gap-3">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.45, delay: 0.14, ease: STAT_EASE }}
+      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-start gap-3"
+    >
       <Info className="w-4 h-4 text-[#7C6CF6] shrink-0 mt-0.5" />
       <p className="text-xs leading-relaxed text-[#9A9BB2]">{text}</p>
-    </div>
+    </motion.div>
   );
 }
 
@@ -102,26 +149,46 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
     0,
   ];
 
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef, { once: true, amount: 0.22 });
+
   return (
-    <section className="space-y-4">
+    <motion.section
+      ref={sectionRef}
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.48, ease: STAT_EASE }}
+      className="space-y-4"
+    >
       <div className="flex items-center justify-between">
         <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
           LINHA DO TEMPO
         </h3>
-        {selectedDay && (
-          <span className="font-mono text-xs text-[#7C6CF6] tabular-nums">
-            {selectedDay}: {data.find((d) => d.day === selectedDay)?.value ?? 0} reprod.
-          </span>
-        )}
+        <AnimatePresence mode="wait">
+          {selectedDay && (
+            <motion.span
+              key={selectedDay}
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: STAT_EASE }}
+              className="font-mono text-xs text-[#7C6CF6] tabular-nums"
+            >
+              {selectedDay}: {data.find((d) => d.day === selectedDay)?.value ?? 0} reprod.
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="flex items-center gap-2">
         {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
           const active = filter === tab;
           return (
-            <button
+            <motion.button
               key={tab}
               type="button"
+              whileTap={{ scale: 0.93 }}
               onClick={() => {
                 setFilter(tab);
                 setSelectedDay(null);
@@ -133,7 +200,7 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
               }`}
             >
               {tab}
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -157,7 +224,7 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
                 ))}
               </div>
 
-              {data.map((item) => {
+              {data.map((item, idx) => {
                 const heightPct =
                   item.value === 0 ? 4 : Math.max(12, Math.min(100, (item.value / scaleMax) * 100));
                 const isZero = item.value === 0;
@@ -172,25 +239,33 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
                 const barFill = isZero ? '#181926' : getPurpleShadeByIntensity(purpleIntensity);
 
                 return (
-                  <button
+                  <motion.button
                     key={item.day}
                     type="button"
+                    whileTap={{ scaleY: 0.94, scaleX: 1.04 }}
                     onClick={() => setSelectedDay(isSelected ? null : item.day)}
                     className="relative z-10 flex-1 h-full flex items-end justify-center group"
                     aria-label={`${item.day}: ${item.value} reproduções`}
                   >
                     <motion.div
-                      initial={{ scaleY: 0 }}
-                      animate={{ scaleY: 1 }}
-                      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                      style={{ height: `${heightPct}%`, backgroundColor: barFill }}
-                      className={`w-full max-w-[34px] rounded-t-xl rounded-b-sm origin-bottom transition-all ${
+                      initial={{ height: '0%', opacity: 0.35 }}
+                      animate={{
+                        height: inView ? `${heightPct}%` : '0%',
+                        opacity: inView ? 1 : 0.35,
+                        backgroundColor: barFill,
+                      }}
+                      transition={{
+                        duration: 0.52,
+                        delay: idx * 0.04,
+                        ease: STAT_EASE,
+                      }}
+                      className={`w-full max-w-[34px] rounded-t-xl rounded-b-sm origin-bottom ${
                         isSelected
                           ? 'ring-2 ring-[#A99CFF]/80 brightness-110'
                           : 'group-hover:brightness-110'
                       }`}
                     />
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -199,7 +274,7 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
               {data.map((item) => (
                 <span
                   key={item.day}
-                  className={`flex-1 text-center text-[11px] ${
+                  className={`flex-1 text-center text-[11px] transition-colors ${
                     selectedDay === item.day ? 'text-white font-medium' : 'text-[#6F7085]'
                   }`}
                 >
@@ -210,7 +285,7 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
           </div>
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 
@@ -254,7 +329,13 @@ export function MusicalCoefficientChart({
   ];
 
   return (
-    <section className="space-y-5">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-5"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         COEFICIENTE MUSICAL
       </h3>
@@ -262,7 +343,7 @@ export function MusicalCoefficientChart({
       <div className="flex justify-center">
         <div className="relative w-full aspect-square flex items-center justify-center">
           <svg viewBox="12 12 216 216" className="w-full h-full">
-            {ringDefs.map((ring) => {
+            {ringDefs.map((ring, idx) => {
               const circ = 2 * Math.PI * ring.r;
               const visiblePct = ring.pct > 0 ? Math.max(8, ring.pct) : 0;
               const dashOffset = circ * (1 - visiblePct / 100);
@@ -289,8 +370,13 @@ export function MusicalCoefficientChart({
                       strokeLinecap="round"
                       strokeDasharray={circ}
                       initial={{ strokeDashoffset: circ }}
-                      animate={{ strokeDashoffset: dashOffset }}
-                      transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                      whileInView={{ strokeDashoffset: dashOffset }}
+                      viewport={STAT_VIEWPORT}
+                      transition={{
+                        duration: 0.95,
+                        delay: 0.06 + idx * 0.11,
+                        ease: STAT_EASE,
+                      }}
                       transform={`rotate(-90 ${cx} ${cy})`}
                     />
                   )}
@@ -323,30 +409,42 @@ export function MusicalCoefficientChart({
           </svg>
 
           {/* Center Score Number */}
-          <span className="absolute font-mono text-5xl font-medium text-white tabular-nums">
-            {score}
-          </span>
+          <motion.span
+            initial={{ opacity: 0, scale: 0.84 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={STAT_VIEWPORT}
+            transition={{ duration: 0.55, delay: 0.12, ease: STAT_EASE }}
+            className="absolute font-mono text-5xl font-medium text-white tabular-nums"
+          >
+            <AnimatedNumber value={score} duration={0.9} />
+          </motion.span>
         </div>
       </div>
 
       {/* 3-Column Real Counts */}
       <div className="grid grid-cols-3 gap-3 text-center">
-        <div>
-          <p className="font-mono text-2xl font-medium text-white tabular-nums">{tracksCount}</p>
-          <p className="text-xs text-[#7E7F96] mt-0.5">Faixas</p>
-        </div>
-        <div>
-          <p className="font-mono text-2xl font-medium text-white tabular-nums">{artistsCount}</p>
-          <p className="text-xs text-[#7E7F96] mt-0.5">Artistas</p>
-        </div>
-        <div>
-          <p className="font-mono text-2xl font-medium text-white tabular-nums">{albumsCount}</p>
-          <p className="text-xs text-[#7E7F96] mt-0.5">Álbuns</p>
-        </div>
+        {[
+          { label: 'Faixas', val: tracksCount },
+          { label: 'Artistas', val: artistsCount },
+          { label: 'Álbuns', val: albumsCount },
+        ].map((item, idx) => (
+          <motion.div
+            key={item.label}
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={STAT_VIEWPORT}
+            transition={{ duration: 0.42, delay: 0.14 + idx * 0.06, ease: STAT_EASE }}
+          >
+            <p className="font-mono text-2xl font-medium text-white tabular-nums">
+              <AnimatedNumber value={item.val} duration={0.75} />
+            </p>
+            <p className="text-xs text-[#7E7F96] mt-0.5">{item.label}</p>
+          </motion.div>
+        ))}
       </div>
 
       <InsightCallout text={insight} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -393,7 +491,13 @@ export function PeakHourClockChart({
     activeHour !== null ? hourlyValues[activeHour] ?? 0 : avgPerDay;
 
   return (
-    <section className="space-y-5">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-5"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         HORÁRIO DE PICO
       </h3>
@@ -461,13 +565,19 @@ export function PeakHourClockChart({
               return (
                 <motion.path
                   key={`val-${hourIdx}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: isSelected ? 1 : 0.94 }}
-                  transition={{ duration: 0.4, delay: hourIdx * 0.01 }}
+                  initial={{ opacity: 0, scale: 0.48 }}
+                  whileInView={{ opacity: isSelected ? 1 : 0.94, scale: isSelected ? 1.03 : 1 }}
+                  viewport={STAT_VIEWPORT}
+                  transition={{
+                    duration: 0.56,
+                    delay: 0.04 + hourIdx * 0.018,
+                    ease: STAT_EASE,
+                  }}
                   d={createWedgePath(hourIdx, rInner, outerR)}
                   fill={`url(#peakSliceGrad-${hourIdx})`}
                   stroke={isSelected ? '#FFFFFF' : '#0A0A0E'}
                   strokeWidth={isSelected ? '1.6' : '1.2'}
+                  style={{ transformOrigin: `${cx}px ${cy}px` }}
                   className="cursor-pointer"
                   onClick={() => setActiveHour(activeHour === hourIdx ? null : hourIdx)}
                 />
@@ -521,7 +631,7 @@ export function PeakHourClockChart({
           <p className="font-mono text-3xl font-medium text-white tabular-nums">
             {displayHour !== null ? (
               <>
-                {displayHour.toString().padStart(2, '0')}
+                <AnimatedNumber value={displayHour} padZero={2} duration={0.55} />
                 <span className="text-xl font-normal text-[#C6C7D6]">h</span>
               </>
             ) : (
@@ -533,7 +643,9 @@ export function PeakHourClockChart({
           </p>
         </div>
         <div>
-          <p className="font-mono text-3xl font-medium text-white tabular-nums">{displayCount}</p>
+          <p className="font-mono text-3xl font-medium text-white tabular-nums">
+            <AnimatedNumber value={displayCount} duration={0.55} />
+          </p>
           <p className="text-xs text-[#7E7F96] mt-1">
             {activeHour !== null ? 'Plays nessa hora' : 'Você ouve em média'}
           </p>
@@ -541,7 +653,7 @@ export function PeakHourClockChart({
       </div>
 
       <InsightCallout text={insight} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -585,7 +697,13 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
     .join(' ');
 
   return (
-    <section className="space-y-4">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-4"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         RADAR MUSICAL
       </h3>
@@ -634,9 +752,10 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
                 return (
                   <>
                     <motion.polygon
-                      initial={{ opacity: 0, scale: 0.85 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                      initial={{ opacity: 0, scale: 0.25 }}
+                      whileInView={{ opacity: 1, scale: 1 }}
+                      viewport={STAT_VIEWPORT}
+                      transition={{ duration: 0.72, delay: 0.08, ease: STAT_EASE }}
                       points={polygonPoints}
                       fill={radarStroke}
                       fillOpacity={0.25}
@@ -649,12 +768,21 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
                     {axes.map((a, idx) => {
                       const p = pointAt(idx, (Math.max(12, a.value) / 100) * maxR);
                       return (
-                        <circle
+                        <motion.circle
                           key={`dot-${idx}`}
                           cx={p.x}
                           cy={p.y}
                           r="3.8"
                           fill={getPurpleShadeByIntensity(a.value / 100)}
+                          initial={{ opacity: 0, scale: 0 }}
+                          whileInView={{ opacity: 1, scale: 1 }}
+                          viewport={STAT_VIEWPORT}
+                          transition={{
+                            duration: 0.36,
+                            delay: 0.24 + idx * 0.055,
+                            ease: STAT_EASE,
+                          }}
+                          style={{ transformOrigin: `${p.x}px ${p.y}px` }}
                         />
                       );
                     })}
@@ -688,18 +816,22 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {traits.map((trait) => (
-          <span
+        {traits.map((trait, idx) => (
+          <motion.span
             key={trait}
+            initial={{ opacity: 0, y: 8, scale: 0.94 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={STAT_VIEWPORT}
+            transition={{ duration: 0.36, delay: 0.12 + idx * 0.05, ease: STAT_EASE }}
             className="px-4 py-1.5 rounded-full bg-[#171722] border border-white/[0.05] text-xs text-[#C6C7D6]"
           >
             {trait}
-          </span>
+          </motion.span>
         ))}
       </div>
 
       <InsightCallout text={insight} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -715,33 +847,49 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   return (
-    <section className="space-y-4">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-4"
+    >
       <div className="flex items-center justify-between">
         <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
           MÚSICA POR DÉCADA
         </h3>
-        {selectedKey && (
-          <span className="font-mono text-xs text-[#5EE0B5] tabular-nums">
-            {decades.find((d) => d.decadeKey === selectedKey)?.count ?? 0} registros
-          </span>
-        )}
+        <AnimatePresence mode="wait">
+          {selectedKey && (
+            <motion.span
+              key={selectedKey}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.18, ease: STAT_EASE }}
+              className="font-mono text-xs text-[#5EE0B5] tabular-nums"
+            >
+              {decades.find((d) => d.decadeKey === selectedKey)?.count ?? 0} registros
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="space-y-2">
-        {decades.map((item) => {
+        {decades.map((item, idx) => {
           const isSelected = selectedKey === item.decadeKey;
           const barColor = item.isTop
             ? '#5EE0B5'
             : getPurpleShadeByIntensity(item.pct / 100);
           return (
-            <button
+            <motion.button
               key={item.decadeKey}
               type="button"
+              whileTap={{ scale: 0.985 }}
               onClick={() => setSelectedKey(isSelected ? null : item.decadeKey)}
               className="w-full grid grid-cols-12 items-center gap-3 text-left group"
             >
               <span
-                className={`col-span-3 text-right text-[11px] font-mono tabular-nums ${
+                className={`col-span-3 text-right text-[11px] font-mono tabular-nums transition-colors ${
                   item.isTop
                     ? 'text-[#5EE0B5] font-medium'
                     : isSelected
@@ -755,20 +903,25 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
                 {item.pct > 0 && (
                   <motion.div
                     initial={{ scaleX: 0 }}
-                    animate={{ scaleX: Math.max(0.06, item.pct / 100) }}
-                    transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                    whileInView={{ scaleX: Math.max(0.06, item.pct / 100) }}
+                    viewport={STAT_VIEWPORT}
+                    transition={{
+                      duration: 0.65,
+                      delay: 0.05 + idx * 0.055,
+                      ease: STAT_EASE,
+                    }}
                     className="h-full w-full origin-left rounded-md"
                     style={{ backgroundColor: barColor }}
                   />
                 )}
               </div>
-            </button>
+            </motion.button>
           );
         })}
       </div>
 
       <InsightCallout text={insight} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -789,7 +942,13 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
   };
 
   return (
-    <section className="space-y-4">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-4"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         NUVEM DE ETIQUETAS
       </h3>
@@ -802,20 +961,25 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         </div>
       ) : (
         <div className="flex flex-wrap items-baseline justify-center gap-x-3.5 gap-y-2 py-3 px-2">
-          {tags.map((item) => (
-            <button
+          {tags.map((item, idx) => (
+            <motion.button
               key={item.genre}
               type="button"
+              initial={{ opacity: 0, y: 10, scale: 0.92 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={STAT_VIEWPORT}
+              transition={{ duration: 0.38, delay: Math.min(0.45, idx * 0.032), ease: STAT_EASE }}
+              whileTap={{ scale: 0.92 }}
               onClick={() => onSelectGenre(item.genre)}
               className={`${tierClasses[item.tier]} hover:text-[#7C6CF6] transition-colors tracking-tight`}
               title={`${item.genre} (${item.count})`}
             >
               {item.genre}
-            </button>
+            </motion.button>
           ))}
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }
 
@@ -882,7 +1046,13 @@ export function MusicalImpressionChart({
   ];
 
   return (
-    <section className="space-y-4">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-4"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         IMPRESSÃO MUSICAL
       </h3>
@@ -926,9 +1096,10 @@ export function MusicalImpressionChart({
                 return (
                   <>
                     <motion.polygon
-                      initial={{ opacity: 0, scale: 0.85 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                      initial={{ opacity: 0, scale: 0.25 }}
+                      whileInView={{ opacity: 1, scale: 1 }}
+                      viewport={STAT_VIEWPORT}
+                      transition={{ duration: 0.72, delay: 0.08, ease: STAT_EASE }}
                       points={polyPoints}
                       fill={impPurple}
                       fillOpacity={0.3}
@@ -940,12 +1111,21 @@ export function MusicalImpressionChart({
                     {axisList.map((a, idx) => {
                       const p = pointAt(idx, (Math.max(10, a.value) / 100) * maxR);
                       return (
-                        <circle
+                        <motion.circle
                           key={`imp-dot-${idx}`}
                           cx={p.x}
                           cy={p.y}
                           r="4.8"
                           fill={getPurpleShadeByIntensity(a.value / 100)}
+                          initial={{ opacity: 0, scale: 0 }}
+                          whileInView={{ opacity: 1, scale: 1 }}
+                          viewport={STAT_VIEWPORT}
+                          transition={{
+                            duration: 0.36,
+                            delay: 0.22 + idx * 0.055,
+                            ease: STAT_EASE,
+                          }}
+                          style={{ transformOrigin: `${p.x}px ${p.y}px` }}
                         />
                       );
                     })}
@@ -983,22 +1163,27 @@ export function MusicalImpressionChart({
 
       {/* 2x2 Metric Level Cards */}
       <div className="grid grid-cols-2 gap-3">
-        {cardRows.map((card) => {
+        {cardRows.map((card, idx) => {
           const isPurpleCard = card.data.color === '#7C6CF6';
           const barColor = isPurpleCard
             ? getPurpleShadeByIntensity(card.data.score / 100)
             : card.data.color;
           return (
-            <div
+            <motion.div
               key={card.title}
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={STAT_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.08 + idx * 0.06, ease: STAT_EASE }}
               className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3.5 space-y-2.5"
             >
               <p className="text-xs text-[#9A9BB2]">{card.title}</p>
               <div className="h-2.5 w-full rounded-full bg-[#1E1F2E] overflow-hidden">
                 <motion.div
                   initial={{ scaleX: 0 }}
-                  animate={{ scaleX: Math.max(0.06, card.data.score / 100) }}
-                  transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                  whileInView={{ scaleX: Math.max(0.06, card.data.score / 100) }}
+                  viewport={STAT_VIEWPORT}
+                  transition={{ duration: 0.72, delay: 0.16 + idx * 0.07, ease: STAT_EASE }}
                   className="h-full w-full origin-left rounded-full"
                   style={{ backgroundColor: barColor }}
                 />
@@ -1006,13 +1191,13 @@ export function MusicalImpressionChart({
               <p className="text-xs font-medium" style={{ color: barColor }}>
                 {card.data.score === 0 ? 'Sem dados' : card.data.label}
               </p>
-            </div>
+            </motion.div>
           );
         })}
       </div>
 
       <InsightCallout text={insight || leadText} />
-    </section>
+    </motion.section>
   );
 }
 
@@ -1031,7 +1216,13 @@ export function AlbumDonutChart({ total, segments }: AlbumDonutChartProps) {
   let cumulativeOffset = 0;
 
   return (
-    <section className="space-y-5">
+    <motion.section
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="space-y-5"
+    >
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
         DONUT
       </h3>
@@ -1041,7 +1232,7 @@ export function AlbumDonutChart({ total, segments }: AlbumDonutChartProps) {
           <svg viewBox="16 16 228 228" className="w-full h-full -rotate-90">
             <circle cx="130" cy="130" r={radius} fill="none" stroke="#181924" strokeWidth="30" />
             {total > 0 &&
-              segments.map((seg) => {
+              segments.map((seg, idx) => {
                 const visualRatio = Math.max(0.11, (seg.pct / sumPct) * 0.88);
                 const dashLength = visualRatio * circumference;
                 const offset = cumulativeOffset;
@@ -1060,30 +1251,50 @@ export function AlbumDonutChart({ total, segments }: AlbumDonutChartProps) {
                     stroke={strokeColor}
                     strokeWidth="30"
                     strokeLinecap="round"
-                    strokeDasharray={`${dashLength} ${circumference}`}
                     strokeDashoffset={-offset}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.55 }}
+                    initial={{ strokeDasharray: `0 ${circumference}`, opacity: 0 }}
+                    whileInView={{
+                      strokeDasharray: `${dashLength} ${circumference}`,
+                      opacity: 1,
+                    }}
+                    viewport={STAT_VIEWPORT}
+                    transition={{
+                      duration: 0.85,
+                      delay: 0.08 + idx * 0.1,
+                      ease: STAT_EASE,
+                    }}
                   />
                 );
               })}
           </svg>
-          <span className="absolute font-mono text-6xl font-medium text-white tabular-nums">
-            {total}
-          </span>
+          <motion.span
+            initial={{ opacity: 0, scale: 0.85 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={STAT_VIEWPORT}
+            transition={{ duration: 0.5, delay: 0.14, ease: STAT_EASE }}
+            className="absolute font-mono text-6xl font-medium text-white tabular-nums"
+          >
+            <AnimatedNumber value={total} duration={0.8} />
+          </motion.span>
         </div>
       </div>
 
       {segments.length > 0 && (
         <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3">
-          {segments.map((seg) => {
+          {segments.map((seg, idx) => {
             const segColor =
               seg.color === '#7C6CF6'
                 ? getPurpleShadeByIntensity(seg.pct / 100)
                 : seg.color;
             return (
-              <div key={seg.label} className="flex items-start justify-between gap-3 text-xs">
+              <motion.div
+                key={seg.label}
+                initial={{ opacity: 0, x: -8 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={STAT_VIEWPORT}
+                transition={{ duration: 0.36, delay: 0.08 + idx * 0.06, ease: STAT_EASE }}
+                className="flex items-start justify-between gap-3 text-xs"
+              >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <span
                     className="w-2.5 h-2.5 rounded-[3px] shrink-0 mt-0.5"
@@ -1097,12 +1308,12 @@ export function AlbumDonutChart({ total, segments }: AlbumDonutChartProps) {
                 >
                   {seg.pct}%
                 </span>
-              </div>
+              </motion.div>
             );
           })}
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }
 
@@ -1119,7 +1330,13 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
   const strokeDashoffset = circumference * (1 - scorePct / 100);
 
   return (
-    <div className="bg-[#13131C] border border-white/[0.05] rounded-3xl px-6 py-8 flex flex-col items-center text-center">
+    <motion.div
+      initial={{ opacity: 0, y: 16, scale: 0.97 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={STAT_VIEWPORT}
+      transition={{ duration: 0.5, ease: STAT_EASE }}
+      className="bg-[#13131C] border border-white/[0.05] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
+    >
       <div className="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
         <svg viewBox="8 8 144 144" className="w-full h-full -rotate-90">
           <circle cx="80" cy="80" r={radius} fill="none" stroke="#1E202E" strokeWidth="11" />
@@ -1133,15 +1350,16 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
             strokeLinecap="round"
             strokeDasharray={circumference}
             initial={{ strokeDashoffset: circumference }}
-            animate={{ strokeDashoffset }}
-            transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+            whileInView={{ strokeDashoffset }}
+            viewport={STAT_VIEWPORT}
+            transition={{ duration: 0.95, delay: 0.08, ease: STAT_EASE }}
           />
         </svg>
         <span
           className="absolute font-mono text-5xl font-semibold tabular-nums"
           style={{ color: ringColor }}
         >
-          {scorePct}%
+          <AnimatedNumber value={scorePct} duration={0.9} />%
         </span>
       </div>
 
@@ -1151,6 +1369,6 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
           {verdict}
         </span>
       </p>
-    </div>
+    </motion.div>
   );
 }

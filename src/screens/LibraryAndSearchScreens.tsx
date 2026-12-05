@@ -38,7 +38,7 @@ interface LibraryScreenProps {
   genreFilter?: string;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
-  onPlayTrack: (track: Track) => void;
+  onPlayTrack: (track: Track, queue?: Track[]) => void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
   onUpdateTrackMeta: (
@@ -444,7 +444,7 @@ export function LibraryScreen({
                 return (
                   <div
                     key={track.id}
-                    onClick={() => onPlayTrack(track)}
+                    onClick={() => onPlayTrack(track, sortedTracks)}
                     className="flex items-center gap-3 py-0.5 cursor-pointer group"
                   >
                     <CoverArt
@@ -650,7 +650,9 @@ export function LibraryScreen({
 
                           <button
                             type="button"
-                            onClick={() => pers.tracks[0] && onPlayTrack(pers.tracks[0])}
+                            onClick={() =>
+                              pers.tracks[0] && onPlayTrack(pers.tracks[0], pers.tracks)
+                            }
                             className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-xs flex items-center justify-center text-white active:scale-95 transition-all"
                             aria-label={`Tocar ${pers.title}`}
                           >
@@ -771,7 +773,7 @@ export function LibraryScreen({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (item.tracks[0]) onPlayTrack(item.tracks[0]);
+                        if (item.tracks[0]) onPlayTrack(item.tracks[0], item.tracks);
                       }}
                       className="self-start inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white text-xs font-medium transition-colors active:scale-95"
                     >

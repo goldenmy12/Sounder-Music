@@ -14,6 +14,7 @@ import { buildTimelineForEvents } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
+  AnimatedNumber,
   MusicalRadarChart,
   PeakHourClockChart,
   TimelineBarChart,
@@ -445,41 +446,60 @@ export function PlaylistDetailScreen({
 
       {/* Metric Triplet (Tempo total | Última repro. | Repro total) */}
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3">
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.96 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.42, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+        >
           <p className="font-mono text-lg font-medium text-white tabular-nums leading-tight truncate">
-            {totalListenedMinutes}
+            <AnimatedNumber value={totalListenedMinutes} duration={0.7} />
             <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">min</span>
           </p>
           <p className="text-[11px] text-[#6F7085] mt-1 truncate">Tempo total</p>
-        </div>
+        </motion.div>
 
-        <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3">
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.96 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+        >
           <p className="text-lg font-medium text-[#5EE0B5] leading-tight truncate">
             {lastPlayedLabel}
           </p>
           <p className="text-[11px] text-[#6F7085] mt-1 truncate">Última repro.</p>
-        </div>
+        </motion.div>
 
-        <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3">
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.96 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+        >
           <p className="font-mono text-lg font-medium text-white tabular-nums leading-tight truncate">
-            {totalPlays}
+            <AnimatedNumber value={totalPlays} duration={0.7} />
             <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">/Vezes</span>
           </p>
           <p className="text-[11px] text-[#6F7085] mt-1 truncate">Repro total</p>
-        </div>
+        </motion.div>
       </div>
 
-      {/* Músicas / Stats Toggle Pill Row (Matches image_21a44531.png) */}
+      {/* Músicas / Stats Toggle Pill Row */}
       <div className="flex items-center justify-between">
         {sectionView === 'Músicas' ? (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.94 }}
             onClick={() => setAddingModalOpen(true)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.06] text-xs text-[#A396FF] hover:text-white transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Adicionar faixas</span>
-          </button>
+          </motion.button>
         ) : (
           <span className="text-[12px] font-medium tracking-wider uppercase text-[#8E8FA6]">
             ESTATÍSTICAS DA PLAYLIST
@@ -487,20 +507,29 @@ export function PlaylistDetailScreen({
         )}
 
         <div className="flex items-center gap-2">
-          {(['Músicas', 'Stats'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setSectionView(tab)}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                sectionView === tab
-                  ? 'bg-[#7C6CF6] text-white'
-                  : 'bg-[#171723] text-[#8E8FA6] hover:text-white'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+          {(['Músicas', 'Stats'] as const).map((tab) => {
+            const active = sectionView === tab;
+            return (
+              <motion.button
+                key={tab}
+                type="button"
+                whileTap={{ scale: 0.93 }}
+                onClick={() => setSectionView(tab)}
+                className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  active ? 'text-white' : 'bg-[#171723] text-[#8E8FA6] hover:text-white'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="playlistSectionPill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                  />
+                )}
+                <span className="relative z-10">{tab}</span>
+              </motion.button>
+            );
+          })}
         </div>
       </div>
 
