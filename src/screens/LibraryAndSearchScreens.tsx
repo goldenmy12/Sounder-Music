@@ -617,7 +617,7 @@ export function LibraryScreen({
                       return (
                         <div
                           key={pers.id}
-                          className={`relative rounded-[20px] p-4 min-h-[196px] flex flex-col justify-between bg-gradient-to-br ${pers.gradient} shadow-lg overflow-hidden`}
+                          className={`theme-keep-dark relative rounded-[20px] p-4 min-h-[196px] flex flex-col justify-between bg-gradient-to-br ${pers.gradient} shadow-lg overflow-hidden`}
                         >
                           <div className="flex items-start justify-between">
                             <button

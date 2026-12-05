@@ -632,7 +632,12 @@ export function PlaylistDetailScreen({
 
         {donutData.segments.length > 0 && (
           <div className="pt-2 border-t border-white/[0.06]">
-            <AlbumDonutChart total={donutData.total} segments={donutData.segments} />
+            <AlbumDonutChart
+              total={donutData.total}
+              segments={donutData.segments}
+              title="DIVISÃO DA PLAYLIST"
+              subtitle="Participação por faixa"
+            />
           </div>
         )}
       </div>

@@ -672,7 +672,12 @@ export function AlbumDetailScreen({
       </div>
 
       <div className="pt-2 border-t border-white/[0.06]">
-        <AlbumDonutChart total={totalPlays} segments={donutSegments} />
+        <AlbumDonutChart
+          total={totalPlays}
+          segments={donutSegments}
+          title="DISTRIBUIÇÃO DO ÁLBUM"
+          subtitle="Participação por faixa"
+        />
       </div>
     </motion.div>
   );
@@ -1313,8 +1318,13 @@ export function ArtistDetailScreen({
         <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">STATS</h2>
       )}
 
-      {/* Large Donut Chart */}
-      <AlbumDonutChart total={totalPlays} segments={donutSegments} />
+      {/* Interactive Listening Distribution Ring */}
+      <AlbumDonutChart
+        total={totalPlays}
+        segments={donutSegments}
+        title="DISTRIBUIÇÃO DE ESCUTA"
+        subtitle="Fatia mais ouvida do artista"
+      />
 
       {/* Artist Ranking (matching Seu Stats: Hoje / Ontem / Tudo + 1:1 square #1 cover) */}
       <section className="space-y-4 pt-2 border-t border-white/[0.06]">
@@ -1355,7 +1365,7 @@ export function ArtistDetailScreen({
                 sizeClass="w-full h-full"
                 roundedClass="rounded-none"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+              <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
                 <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
                   #1 · {rankingLeader.periodPlays}{' '}
                   {rankingLeader.periodPlays === 1 ? 'reprodução' : 'reproduções'}

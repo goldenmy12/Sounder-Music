@@ -165,4 +165,5 @@ export interface AppSettings {
   autoUpdate: boolean;
   fadeSeconds: 0 | 3 | 6;
   replayGain: boolean;
+  theme?: 'dark' | 'light';
 }
