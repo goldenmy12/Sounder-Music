@@ -282,10 +282,10 @@ export function PlayerScreen({
       </div>
 
       {/* Foreground Content */}
-      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1.5">
+      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1">
         {/* Subtle Android Swipe-Down Handle */}
-        <div className="flex justify-center pt-0.5 pb-1">
-          <div className="w-11 h-1.5 rounded-full bg-white/25" />
+        <div className="flex justify-center pt-0.5 pb-0.5">
+          <div className="w-10 h-1 rounded-full bg-white/25" />
         </div>
 
         {/* Top Action Row with Up-Next Countdown inside "Tocando agora" pill */}
@@ -293,7 +293,7 @@ export function PlayerScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
-            className={`px-4 py-2 rounded-full border text-[13px] transition-colors max-w-[230px] truncate ${
+            className={`px-3.5 py-1.5 rounded-full border text-xs transition-colors max-w-[215px] truncate ${
               showUpNextCountdown
                 ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/55 text-white font-medium'
                 : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
@@ -315,13 +315,13 @@ export function PlayerScreen({
             </AnimatePresence>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
-              className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+              className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
                 eqEnabled
                   ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
                   : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
@@ -329,9 +329,9 @@ export function PlayerScreen({
               aria-label="Abrir equalizador"
               title="Equalizador de áudio"
             >
-              <BarChart2 className="w-[18px] h-[18px]" />
+              <BarChart2 className="w-4 h-4" />
               {eqEnabled && (
-                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#5EE0B5]" />
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#5EE0B5]" />
               )}
             </motion.button>
             <motion.button
@@ -339,18 +339,18 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'lyrics', trackId: track.id })}
-              className="w-10 h-10 rounded-full bg-black/40 border border-white/[0.08] flex items-center justify-center text-white/85 hover:text-white hover:bg-black/55 transition-colors"
+              className="w-9 h-9 rounded-full bg-black/40 border border-white/[0.08] flex items-center justify-center text-white/85 hover:text-white hover:bg-black/55 transition-colors"
               aria-label="Abrir letra da música"
               title="Letra sincronizada"
             >
-              <AlignLeft className="w-[18px] h-[18px]" />
+              <AlignLeft className="w-4 h-4" />
             </motion.button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
-              className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+              className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
                 activeIslandMode === 'track-info'
                   ? 'bg-[#7C6CF6]/35 border-[#7C6CF6]/60 text-white'
                   : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
@@ -358,13 +358,13 @@ export function PlayerScreen({
               aria-label="Mais opções da faixa"
               title="Dados da música"
             >
-              <MoreHorizontal className="w-[18px] h-[18px]" />
+              <MoreHorizontal className="w-4 h-4" />
             </motion.button>
           </div>
         </header>
 
         {/* Album Artwork Slot — Long press (~0.42s) morphs bottom island into "Dados da música" */}
-        <div className="my-2 w-full aspect-square relative">
+        <div className="my-1.5 w-[90%] mx-auto aspect-square relative">
           <div
             role="button"
             tabIndex={0}
@@ -424,18 +424,18 @@ export function PlayerScreen({
                   : 'scale(0.96)',
               transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-            className={`w-full h-full block text-left focus:outline-none select-none rounded-[24px] ${
+            className={`w-full h-full block text-left focus:outline-none select-none rounded-[22px] ${
               isPressingCover ? 'ring-2 ring-[#7C6CF6]/70' : ''
             }`}
             aria-label="Segure na capa para abrir opções da música"
           >
-            <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
+            <div className="w-full h-full rounded-[22px] overflow-hidden shadow-2xl shadow-black/60">
               <CoverArt
                 src={track.coverUrl}
                 alt={track.title}
                 accentColor={track.accentColor}
                 sizeClass="w-full h-full"
-                roundedClass="rounded-[24px]"
+                roundedClass="rounded-[22px]"
               />
             </div>
           </div>
@@ -447,7 +447,7 @@ export function PlayerScreen({
             <button
               type="button"
               onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
-              className="text-[24px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
+              className="text-[20px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
               title="Abrir página da música"
             >
               {track.title}
@@ -455,7 +455,7 @@ export function PlayerScreen({
             <button
               type="button"
               onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
-              className="text-[13px] tracking-wide uppercase text-white/60 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
+              className="text-[11.5px] tracking-wide uppercase text-white/60 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
             >
               {track.artist} · {track.album}
             </button>
@@ -466,7 +466,7 @@ export function PlayerScreen({
             whileTap={{ scale: 0.85, rotate: -14 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
             onClick={() => onToggleIslandMode('timer')}
-            className={`h-11 min-w-11 px-2.5 rounded-full flex items-center justify-center shrink-0 backdrop-blur-sm transition-colors ${
+            className={`h-9 min-w-9 px-2 rounded-full flex items-center justify-center shrink-0 transition-colors ${
               sleepTimerBadge || activeIslandMode === 'timer'
                 ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
                 : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.11]'
@@ -475,15 +475,15 @@ export function PlayerScreen({
             title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
           >
             {sleepTimerBadge ? (
-              <span className="font-mono text-xs font-semibold">{sleepTimerBadge}</span>
+              <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
             ) : (
-              <Moon className="w-[18px] h-[18px]" fill="currentColor" />
+              <Moon className="w-4 h-4" fill="currentColor" />
             )}
           </motion.button>
         </div>
 
         {/* Bolder Scrubber & Monospace Timestamps */}
-        <div className="mt-2.5 space-y-2">
+        <div className="mt-1.5 space-y-1.5">
           <input
             type="range"
             min={0}
@@ -496,21 +496,21 @@ export function PlayerScreen({
             style={{
               background: `linear-gradient(to right, var(--scrubber-fill) ${progressPct}%, var(--scrubber-track) ${progressPct}%)`,
               borderRadius: '9999px',
-              height: '8px',
+              height: '6.5px',
             }}
           />
-          <div className="flex items-center justify-between font-mono text-xs text-white/55 tabular-nums">
+          <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
             <span>{formatDuration(currentTime)}</span>
             <span>{formatDuration(safeDuration)}</span>
           </div>
         </div>
 
         {/* Compact Interactive Tappable Info Pill with Bold Prefix */}
-        <div className="flex justify-center mt-1">
+        <div className="flex justify-center mt-0.5">
           <button
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            className="max-w-full px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.09] backdrop-blur-md border border-white/[0.06] active:scale-[0.98] transition-all"
+            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-all"
             title="Toque para alternar informações da faixa"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -520,7 +520,7 @@ export function PlayerScreen({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.15 }}
-                className="block font-mono text-[11.5px] text-white/70 tabular-nums truncate max-w-[290px]"
+                className="block font-mono text-[10.5px] text-white/70 tabular-nums truncate max-w-[270px]"
               >
                 {activeInfoSlide.label && (
                   <strong className="font-bold text-white/95 mr-1">
@@ -534,38 +534,38 @@ export function PlayerScreen({
         </div>
 
         {/* Subtle, Compact Diário Musical CTA */}
-        <div className="mt-1.5 flex justify-center">
+        <div className="mt-1 flex justify-center">
           <button
             type="button"
             onClick={openDiary}
-            className="w-fit max-w-[260px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] backdrop-blur-xs px-3.5 py-1.5 flex items-center gap-2 text-left transition-all active:scale-[0.98] opacity-85 hover:opacity-100"
+            className="w-fit max-w-[240px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-1 flex items-center gap-1.5 text-left transition-all active:scale-[0.98] opacity-85 hover:opacity-100"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#9B8EFF]/80 shrink-0" />
-            <span className="text-xs font-medium text-white/75 shrink-0">
+            <Pencil className="w-3 h-3 text-[#9B8EFF]/80 shrink-0" />
+            <span className="text-[11px] font-medium text-white/75 shrink-0">
               Diário Musical
             </span>
-            <span className="text-xs text-white/30 shrink-0">·</span>
-            <span className="text-[11px] text-white/45 truncate">
+            <span className="text-[11px] text-white/30 shrink-0">·</span>
+            <span className="text-[10.5px] text-white/45 truncate">
               O que te faz sentir?
             </span>
           </button>
         </div>
 
         {/* Primary Transport Row with tactile spring micro-interactions */}
-        <div className="mt-2 flex items-center justify-between px-1">
+        <div className="mt-1 flex items-center justify-between px-1">
           <motion.button
             type="button"
             whileTap={{ scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={() => onToggleIslandMode('queue')}
-            className={`w-11 h-11 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
               activeIslandMode === 'queue'
                 ? 'bg-[#7C6CF6]/28 text-[#A599FF] border border-[#7C6CF6]/50'
                 : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-white'
             }`}
             aria-label="Abrir fila de reprodução"
           >
-            <ListMusic className="w-5 h-5" />
+            <ListMusic className="w-4 h-4" />
           </motion.button>
 
           <motion.button
@@ -573,10 +573,10 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: -3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={onPrev}
-            className="p-2.5 text-[#36384E] hover:text-white transition-colors"
+            className="p-2 text-[#36384E] hover:text-white transition-colors"
             aria-label="Faixa anterior"
           >
-            <Rewind className="w-10 h-10" fill="currentColor" />
+            <Rewind className="w-8 h-8" fill="currentColor" />
           </motion.button>
 
           <motion.button
@@ -585,7 +585,7 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
             onClick={onTogglePlay}
-            className="w-16 h-16 flex items-center justify-center text-white"
+            className="w-14 h-14 flex items-center justify-center text-white"
             aria-label={isPlaying ? 'Pausar' : 'Tocar'}
           >
             <motion.span
@@ -596,9 +596,9 @@ export function PlayerScreen({
               className="inline-flex items-center justify-center"
             >
               {isPlaying ? (
-                <Pause className="w-13 h-13" fill="currentColor" />
+                <Pause className="w-11 h-11" fill="currentColor" />
               ) : (
-                <Play className="w-13 h-13 ml-1" fill="currentColor" />
+                <Play className="w-11 h-11 ml-1" fill="currentColor" />
               )}
             </motion.span>
           </motion.button>
@@ -608,10 +608,10 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: 3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={onNext}
-            className="p-2.5 text-[#36384E] hover:text-white transition-colors"
+            className="p-2 text-[#36384E] hover:text-white transition-colors"
             aria-label="Próxima faixa"
           >
-            <FastForward className="w-10 h-10" fill="currentColor" />
+            <FastForward className="w-8 h-8" fill="currentColor" />
           </motion.button>
 
           <motion.button
@@ -619,14 +619,14 @@ export function PlayerScreen({
             whileTap={{ scale: 0.85, rotate: 12 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
-            className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
               shuffle
                 ? 'bg-[#7C6CF6]/25 text-[#9C8FFF] border border-[#7C6CF6]/40'
                 : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12]'
             }`}
             aria-label="Ordem aleatória"
           >
-            <Shuffle className="w-5 h-5" />
+            <Shuffle className="w-4 h-4" />
           </motion.button>
         </div>
       </div>

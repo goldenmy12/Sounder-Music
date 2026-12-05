@@ -1,16 +1,20 @@
 const DB_NAME = 'sounder_music_audio_db_v1';
 const STORE_NAME = 'audio_files';
+const STATE_STORE_NAME = 'library_state';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function getAudioDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
+      const req = indexedDB.open(DB_NAME, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME);
+        }
+        if (!db.objectStoreNames.contains(STATE_STORE_NAME)) {
+          db.createObjectStore(STATE_STORE_NAME);
         }
       };
       req.onsuccess = () => {
@@ -40,6 +44,20 @@ export async function saveAudioBlob(trackId: string, blob: Blob): Promise<void> 
     });
   } catch {
     // Graceful fallback if IndexedDB is restricted
+  }
+}
+
+export async function loadAudioBlob(trackId: string): Promise<Blob | null> {
+  try {
+    const db = await getAudioDb();
+    return await new Promise<Blob | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(trackId);
+      req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
   }
 }
 
@@ -79,5 +97,33 @@ export async function deleteAudioBlob(trackId: string): Promise<void> {
     });
   } catch {
     // Ignore
+  }
+}
+
+export async function saveLibraryStateToDb<T>(state: T): Promise<void> {
+  try {
+    const db = await getAudioDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STATE_STORE_NAME, 'readwrite');
+      tx.objectStore(STATE_STORE_NAME).put(state, 'main');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function loadLibraryStateFromDb<T>(): Promise<T | null> {
+  try {
+    const db = await getAudioDb();
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(STATE_STORE_NAME, 'readonly');
+      const req = tx.objectStore(STATE_STORE_NAME).get('main');
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
   }
 }

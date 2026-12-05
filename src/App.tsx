@@ -2,7 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { computeFullStats } from './analytics/statsEngine';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
-import { deleteAudioBlob, loadAllAudioBlobs, saveAudioBlob } from './audio/libraryStore';
+import {
+  deleteAudioBlob,
+  loadAudioBlob,
+  loadLibraryStateFromDb,
+  saveAudioBlob,
+  saveLibraryStateToDb,
+} from './audio/libraryStore';
 import { parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
@@ -260,7 +266,11 @@ export default function App() {
     }
   }, [activeTheme]);
 
-  const [importingStatus, setImportingStatus] = useState<string | null>(null);
+  const [importingProgress, setImportingProgress] = useState<{
+    done: number;
+    total: number;
+    label: string;
+  } | null>(null);
 
   // Android Navigation Stack (shows Onboarding on fresh launch before first setup)
   const [navStack, setNavStack] = useState<AppScreen[]>(() =>
@@ -347,38 +357,67 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [sleepTimer.mode, isPlaying]);
 
-  // Hydrate persisted audio blobs from IndexedDB on mount
+  // Load persisted library state from IndexedDB on mount (handles 1000+ tracks without localStorage quota/freeze)
   useEffect(() => {
     let cancelled = false;
-    const createdUrls: string[] = [];
-
-    void loadAllAudioBlobs().then((blobMap) => {
-      if (cancelled || blobMap.size === 0) return;
-      setTracks((prev) =>
-        prev.map((track) => {
-          const blob = blobMap.get(track.id);
-          if (!blob) return track;
-          const url = URL.createObjectURL(blob);
-          createdUrls.push(url);
-          return { ...track, localObjectUrl: url };
-        })
-      );
+    void loadLibraryStateFromDb<SavedLibraryState>().then((dbState) => {
+      if (cancelled || !dbState) return;
+      if (dbState.tracks?.length && tracksRef.current.length === 0) {
+        setTracks(dbState.tracks);
+        if (!currentTrackRef.current && dbState.tracks[0]) {
+          setCurrentTrackId(dbState.tracks[0].id);
+        }
+      }
+      if (dbState.events?.length) setEvents((prev) => (prev.length === 0 ? dbState.events : prev));
+      if (dbState.diaryEntries?.length) {
+        setDiaryEntries((prev) => (prev.length === 0 ? dbState.diaryEntries : prev));
+      }
+      if (dbState.compatibilityList?.length) {
+        setCompatibilityList((prev) => (prev.length === 0 ? dbState.compatibilityList : prev));
+      }
+      if (dbState.playlists?.length) {
+        setPlaylists((prev) => (prev.length === 0 ? dbState.playlists! : prev));
+      }
+      if (dbState.profileBannerUrl) {
+        setProfileBannerUrl((prev) => prev ?? dbState.profileBannerUrl ?? null);
+      }
+      if (dbState.hasCompletedOnboarding) {
+        setHasCompletedOnboarding(true);
+        setNavStack((prev) =>
+          prev.length === 1 && prev[0].type === 'onboarding' ? [{ type: 'home' }] : prev
+        );
+      }
+      if (dbState.equalizer) setEqState(dbState.equalizer);
+      if (dbState.settings) setSettings(dbState.settings);
     });
-
     return () => {
       cancelled = true;
-      createdUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
 
-  // Keep soundEngine loaded with current track once its localObjectUrl is ready
+  // Lazily hydrate currentTrack's audio blob from IndexedDB when needed
   useEffect(() => {
-    if (!currentTrack || !currentTrack.localObjectUrl) return;
-    if (loadedTrackIdRef.current !== currentTrack.id) {
-      loadedTrackIdRef.current = currentTrack.id;
-      setDuration(currentTrack.durationSec);
-      soundEngine.loadTrack(currentTrack, false);
+    if (!currentTrack) return;
+    if (currentTrack.localObjectUrl) {
+      if (loadedTrackIdRef.current !== currentTrack.id) {
+        loadedTrackIdRef.current = currentTrack.id;
+        setDuration(currentTrack.durationSec);
+        soundEngine.loadTrack(currentTrack, false);
+      }
+      return;
     }
+
+    let cancelled = false;
+    void loadAudioBlob(currentTrack.id).then((blob) => {
+      if (cancelled || !blob) return;
+      const url = URL.createObjectURL(blob);
+      setTracks((prev) =>
+        prev.map((t) => (t.id === currentTrack.id ? { ...t, localObjectUrl: url } : t))
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [currentTrack]);
 
   const navigate = useCallback((screen: AppScreen) => {
@@ -439,29 +478,46 @@ export default function App() {
     setEvents((prev) => [newEvent, ...prev.slice(0, 999)]);
   }, []);
 
-  const handlePlayTrack = useCallback((track: Track, customQueue?: Track[]) => {
-    if (!track.localObjectUrl) return;
-    if (customQueue && customQueue.length > 0) {
-      setPlaybackQueueIds(customQueue.map((t) => t.id));
-      activeQueueRef.current = customQueue;
-    } else if (!activeQueueRef.current.some((t) => t.id === track.id)) {
-      setPlaybackQueueIds(null);
-    }
+  const playTrackWithLazyBlob = useCallback(async (track: Track) => {
     if (currentTrackRef.current?.id === track.id && loadedTrackIdRef.current === track.id) {
       soundEngine.toggle();
       return;
     }
+
+    let playable = track;
+    if (!playable.localObjectUrl) {
+      const blob = await loadAudioBlob(track.id);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      playable = { ...track, localObjectUrl: url };
+      setTracks((prev) =>
+        prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: url } : t))
+      );
+    }
+
     recordedPlaySessionRef.current = null;
-    loadedTrackIdRef.current = track.id;
-    setCurrentTrackId(track.id);
+    loadedTrackIdRef.current = playable.id;
+    setCurrentTrackId(playable.id);
     setCurrentTime(0);
-    setDuration(track.durationSec);
-    soundEngine.loadTrack(track, true);
+    setDuration(playable.durationSec);
+    soundEngine.loadTrack(playable, true);
   }, []);
 
+  const handlePlayTrack = useCallback(
+    (track: Track, customQueue?: Track[]) => {
+      if (customQueue && customQueue.length > 0) {
+        setPlaybackQueueIds(customQueue.map((t) => t.id));
+        activeQueueRef.current = customQueue;
+      } else if (!activeQueueRef.current.some((t) => t.id === track.id)) {
+        setPlaybackQueueIds(null);
+      }
+      void playTrackWithLazyBlob(track);
+    },
+    [playTrackWithLazyBlob]
+  );
+
   const handleNextTrack = useCallback(() => {
-    const source = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
-    const list = source.filter((t) => Boolean(t.localObjectUrl));
+    const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
     if (!list.length) return;
     const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
     let nextIdx = (idx + 1) % list.length;
@@ -470,33 +526,20 @@ export default function App() {
         nextIdx = Math.floor(Math.random() * list.length);
       } while (nextIdx === idx);
     }
-    const nextTrack = list[nextIdx];
-    recordedPlaySessionRef.current = null;
-    loadedTrackIdRef.current = nextTrack.id;
-    setCurrentTrackId(nextTrack.id);
-    setCurrentTime(0);
-    setDuration(nextTrack.durationSec);
-    soundEngine.loadTrack(nextTrack, true);
-  }, []);
+    void playTrackWithLazyBlob(list[nextIdx]);
+  }, [playTrackWithLazyBlob]);
 
   const handlePrevTrack = useCallback(() => {
     if (soundEngine.getCurrentTime() > 4) {
       soundEngine.seek(0);
       return;
     }
-    const source = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
-    const list = source.filter((t) => Boolean(t.localObjectUrl));
+    const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
     if (!list.length) return;
     const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
     const prevIdx = (idx - 1 + list.length) % list.length;
-    const prevTrack = list[prevIdx];
-    recordedPlaySessionRef.current = null;
-    loadedTrackIdRef.current = prevTrack.id;
-    setCurrentTrackId(prevTrack.id);
-    setCurrentTime(0);
-    setDuration(prevTrack.durationSec);
-    soundEngine.loadTrack(prevTrack, true);
-  }, []);
+    void playTrackWithLazyBlob(list[prevIdx]);
+  }, [playTrackWithLazyBlob]);
 
   // Subscribe to real audio playback events
   useEffect(() => {
@@ -559,27 +602,23 @@ export default function App() {
     soundEngine.setEqualizer(eqState);
   }, [eqState]);
 
-  // Persist user library, events, diary, playlists, banner, onboarding, equalizer, and settings (debounced for 60fps mobile fluidity)
+  // Persist user library in IndexedDB (handles 1000+ tracks without localStorage quota/freeze)
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try {
-        const serializableTracks = tracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
-        const payload: SavedLibraryState = {
-          tracks: serializableTracks,
-          events,
-          diaryEntries,
-          compatibilityList,
-          playlists,
-          profileBannerUrl,
-          hasCompletedOnboarding,
-          equalizer: eqState,
-          settings,
-        };
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      } catch {
-        // Ignore quota exceeded gracefully
-      }
-    }, 500);
+      const serializableTracks = tracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
+      const payload: SavedLibraryState = {
+        tracks: serializableTracks,
+        events,
+        diaryEntries,
+        compatibilityList,
+        playlists,
+        profileBannerUrl,
+        hasCompletedOnboarding,
+        equalizer: eqState,
+        settings,
+      };
+      void saveLibraryStateToDb(payload);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [
     tracks,
@@ -593,7 +632,7 @@ export default function App() {
     settings,
   ]);
 
-  // Real-time concurrent audio file & folder importer (streams tracks into UI as they are parsed)
+  // Real-time concurrent audio file & folder importer (scalable to 1000+ songs without freezing or stopping)
   const handleImportFiles = useCallback(async (fileList: FileList | File[]) => {
     const allFiles = Array.isArray(fileList) ? fileList : Array.from(fileList);
     const audioFiles = allFiles.filter(
@@ -618,9 +657,24 @@ export default function App() {
     );
 
     const total = audioFiles.length;
-    setImportingStatus(
-      `Importando em tempo real: 0/${total} ${total === 1 ? 'música' : 'músicas'}...`
-    );
+    setImportingProgress({
+      done: 0,
+      total,
+      label: `Escaneando 0/${total} ${total === 1 ? 'música' : 'músicas'}...`,
+    });
+
+    // Keep screen/CPU awake during large 1000+ song imports on Android
+    let wakeLockSentinel: { release?: () => Promise<void> } | null = null;
+    try {
+      const nav = navigator as unknown as {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+      };
+      if (nav.wakeLock) {
+        wakeLockSentinel = await nav.wakeLock.request('screen');
+      }
+    } catch {
+      // Ignore if WakeLock is unavailable or denied
+    }
 
     const nowIso = new Date().toISOString();
     const pendingBatch: Track[] = [];
@@ -649,76 +703,97 @@ export default function App() {
     };
 
     const scheduleFlush = () => {
-      if (pendingBatch.length >= 4) {
+      // Larger batches for 1000+ imports so computeFullStats doesn't thrash the main thread
+      const batchThreshold = total > 100 ? 24 : 5;
+      if (pendingBatch.length >= batchThreshold) {
         flushBatch();
       } else if (flushTimer === null) {
-        flushTimer = window.setTimeout(flushBatch, 110);
+        flushTimer = window.setTimeout(flushBatch, total > 100 ? 550 : 140);
       }
     };
 
-    const concurrency = Math.min(4, total);
-    let nextIndex = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        flushBatch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
-    const worker = async () => {
-      while (nextIndex < total) {
-        const i = nextIndex++;
-        const file = audioFiles[i];
-        try {
-          const baseKey = file.name.replace(/\.[^/.]+$/, '').toLowerCase().trim();
-          const sidecarLrc = lrcMap.get(baseKey);
-          const meta = await parseAudioFile(file, sidecarLrc);
-          const id = `trk-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
-          await saveAudioBlob(id, file);
-          const objectUrl = URL.createObjectURL(file);
+    try {
+      const concurrency = Math.min(3, total);
+      let nextIndex = 0;
 
-          const track: Track = {
-            id,
-            title: meta.title,
-            artist: meta.artist,
-            artistId: slugifyId('art', meta.artist),
-            album: meta.album,
-            albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
-            genre: meta.genre,
-            durationSec: meta.durationSec,
-            bpm: 100,
-            formatLabel: meta.formatLabel,
-            qualityLine: meta.qualityLine,
-            releaseYear: meta.year,
-            coverUrl: meta.coverDataUrl ?? '',
-            accentColor: pickAccentForString(`${meta.artist}-${meta.album}`),
-            plays: 0,
-            addedAtIso: nowIso,
-            liked: false,
-            audioProfile: estimateAudioProfileForGenre(meta.genre, meta.durationSec),
-            lyrics: meta.lyrics,
-            folderName: meta.folderName,
-            localObjectUrl: objectUrl,
-          };
+      const worker = async () => {
+        while (nextIndex < total) {
+          const i = nextIndex++;
+          const file = audioFiles[i];
+          try {
+            const baseKey = file.name.replace(/\.[^/.]+$/, '').toLowerCase().trim();
+            const sidecarLrc = lrcMap.get(baseKey);
+            const meta = await parseAudioFile(file, sidecarLrc);
+            const id = `trk-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+            await saveAudioBlob(id, file);
+            // Only create eager objectUrl for first 20 tracks; remaining tracks load lazily from IndexedDB
+            const objectUrl = i < 20 ? URL.createObjectURL(file) : undefined;
 
-          pendingBatch.push(track);
-          importedArtists.push(meta.artist);
-          scheduleFlush();
-        } catch {
-          // Skip unreadable audio file without interrupting batch
-        } finally {
-          completedCount++;
-          setImportingStatus(
-            `Importando em tempo real: ${completedCount}/${total} ${total === 1 ? 'música' : 'músicas'}...`
-          );
+            const track: Track = {
+              id,
+              title: meta.title,
+              artist: meta.artist,
+              artistId: slugifyId('art', meta.artist),
+              album: meta.album,
+              albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
+              genre: meta.genre,
+              durationSec: meta.durationSec,
+              bpm: 100,
+              formatLabel: meta.formatLabel,
+              qualityLine: meta.qualityLine,
+              releaseYear: meta.year,
+              coverUrl: meta.coverDataUrl ?? '',
+              accentColor: pickAccentForString(`${meta.artist}-${meta.album}`),
+              plays: 0,
+              addedAtIso: nowIso,
+              liked: false,
+              audioProfile: estimateAudioProfileForGenre(meta.genre, meta.durationSec),
+              lyrics: meta.lyrics,
+              folderName: meta.folderName,
+              localObjectUrl: objectUrl,
+            };
+
+            pendingBatch.push(track);
+            importedArtists.push(meta.artist);
+            scheduleFlush();
+          } catch {
+            // Skip unreadable audio file without interrupting batch
+          } finally {
+            completedCount++;
+            if (completedCount === total || completedCount % (total > 100 ? 4 : 1) === 0) {
+              setImportingProgress({
+                done: completedCount,
+                total,
+                label: `Escaneando ${completedCount}/${total} ${total === 1 ? 'música' : 'músicas'}...`,
+              });
+            }
+            // Yield to event loop so UI scrolling & playback remain responsive
+            await new Promise<void>((r) => window.setTimeout(r, 0));
+          }
         }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      flushBatch();
+
+      if (importedArtists.length > 0) {
+        setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
+        void prefetchArtistsMetadata(importedArtists);
       }
-    };
-
-    await Promise.all(Array.from({ length: concurrency }, () => worker()));
-    flushBatch();
-
-    if (importedArtists.length > 0) {
-      setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
-      // Prefetch artist portraits & biographies in background for offline use
-      void prefetchArtistsMetadata(importedArtists);
+    } finally {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (wakeLockSentinel?.release) {
+        void wakeLockSentinel.release().catch(() => undefined);
+      }
+      setImportingProgress(null);
     }
-
-    setImportingStatus(null);
   }, []);
 
   const handleUpdateTrackMeta = useCallback(
@@ -999,12 +1074,14 @@ export default function App() {
     // 2. Android WebView / MIUI does not support <input webkitdirectory>; use clean multi-select picker
     const isAndroid = /android/i.test(navigator.userAgent);
     if (isAndroid) {
-      setImportingStatus(
-        'Abra a pasta desejada, segure 1 música e toque em "Selecionar tudo" para importar a pasta.'
-      );
+      setImportingProgress({
+        done: 0,
+        total: 1,
+        label: 'Abra a pasta, segure 1 música e toque em "Selecionar tudo".',
+      });
       window.setTimeout(() => {
-        setImportingStatus((curr) =>
-          curr?.startsWith('Abra a pasta desejada') ? null : curr
+        setImportingProgress((curr) =>
+          curr?.label.startsWith('Abra a pasta') ? null : curr
         );
       }, 4500);
       fileInputRef.current?.click();
@@ -1084,20 +1161,6 @@ export default function App() {
         <AnimatePresence>
           {showLaunchSplash && (
             <AppSplashOverlay onFinish={() => setShowLaunchSplash(false)} />
-          )}
-        </AnimatePresence>
-
-        {/* Importing Toast */}
-        <AnimatePresence>
-          {importingStatus && (
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="absolute top-[max(1rem,env(safe-area-inset-top))] inset-x-4 z-50 bg-[#1B1B2E] border border-[#7C6CF6]/60 rounded-2xl px-4 py-2.5 text-center shadow-xl"
-            >
-              <p className="text-xs font-medium text-white">{importingStatus}</p>
-            </motion.div>
           )}
         </AnimatePresence>
 
@@ -1421,7 +1484,44 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Upper Mini-Player Row */}
+            {/* Attached Scanning / Importing Progress inside Bottom Island */}
+            <AnimatePresence initial={false}>
+              {importingProgress && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden border-b border-white/[0.06]"
+                >
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-[#141424]/70">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-[#7C6CF6] animate-pulse shrink-0" />
+                      <p className="text-[11px] font-medium text-white/90 truncate">
+                        {importingProgress.label}
+                      </p>
+                    </div>
+                    {importingProgress.total > 1 && (
+                      <span className="font-mono text-[10px] text-[#A599FF] tabular-nums shrink-0">
+                        {Math.round((importingProgress.done / Math.max(1, importingProgress.total)) * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-[2.5px] bg-[#222232]">
+                    <div
+                      className="h-full bg-[#7C6CF6] transition-all duration-200"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(4, (importingProgress.done / Math.max(1, importingProgress.total)) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Upper Mini-Player Row: Compact cover/title/buttons above full-width progress line */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div
@@ -1430,47 +1530,41 @@ export default function App() {
                   exit={{ opacity: 0, y: 10 }}
                   transition={{ duration: 0.18 }}
                 >
-                  <div className="px-4 pt-3.5 pb-3.5 flex items-center gap-3.5">
+                  <div className="px-3.5 py-2 flex items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => navigate({ type: 'player' })}
-                      className="flex items-center gap-3.5 min-w-0 flex-1 text-left group"
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
                     >
                       <CoverArt
                         src={currentTrack.coverUrl}
                         alt={currentTrack.title}
                         accentColor={currentTrack.accentColor}
-                        sizeClass="w-[52px] h-[52px]"
-                        roundedClass="rounded-[11px]"
+                        sizeClass="w-10 h-10"
+                        roundedClass="rounded-[9px]"
                         isPlaying={isPlaying}
                         showEqualizer={isPlaying}
                       />
                       <div className="min-w-0 flex-1 pr-1">
-                        <p className="text-[16px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
+                        <p className="text-[14px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
                           {currentTrack.title}
                         </p>
-                        <p className="text-[13px] text-[#8E8FA6] mt-0.5 truncate">
-                          {currentTrack.artist} - {currentTrack.album}
+                        <p className="text-[11.5px] text-[#8E8FA6] mt-0.5 truncate">
+                          {currentTrack.artist} · {currentTrack.album}
                         </p>
-                        <div className="w-full h-[6.5px] rounded-full bg-[#222232] mt-2.5 overflow-hidden">
-                          <div
-                            className="mini-player-bar h-full bg-white rounded-full transition-all duration-150"
-                            style={{ width: `${Math.max(4, progressPct)}%` }}
-                          />
-                        </div>
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.82 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className={`w-10 h-10 flex items-center justify-center transition-colors ${
+                        className={`w-8 h-8 flex items-center justify-center transition-colors ${
                           isPlaying
                             ? 'text-[#7C6CF6]'
-                            : 'text-[#232433] hover:text-[#6F7085]'
+                            : 'text-[#3A3B50] hover:text-[#6F7085]'
                         }`}
                         aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                       >
@@ -1479,7 +1573,7 @@ export default function App() {
                           initial={{ scale: 0.72, opacity: 0.5 }}
                           animate={{ scale: 1, opacity: 1 }}
                           transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                          className="inline-flex items-center justify-center"
+                          className="inline-flex items-center justify-center scale-[0.82]"
                         >
                           <ControlPlayIcon isPlaying={isPlaying} />
                         </motion.span>
@@ -1489,16 +1583,23 @@ export default function App() {
                         whileTap={{ scale: 0.82, x: 2 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-10 h-10 flex items-center justify-center text-[#232433] hover:text-[#6F7085] transition-colors"
+                        className="w-8 h-8 flex items-center justify-center text-[#3A3B50] hover:text-[#6F7085] transition-colors"
                         aria-label="Próxima música"
                       >
-                        <ControlNextIcon />
+                        <span className="inline-flex items-center justify-center scale-[0.82]">
+                          <ControlNextIcon />
+                        </span>
                       </motion.button>
                     </div>
                   </div>
 
-                  {/* Subtle inset divider between player and bottom icons */}
-                  <div className="mx-5 h-px bg-white/[0.08]" />
+                  {/* Full-width edge-to-edge time progress line */}
+                  <div className="w-full h-[3px] bg-[#222232] overflow-hidden">
+                    <div
+                      className="mini-player-bar h-full bg-white transition-all duration-150"
+                      style={{ width: `${Math.max(2, progressPct)}%` }}
+                    />
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
