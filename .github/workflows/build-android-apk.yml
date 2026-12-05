@@ -92,11 +92,25 @@ jobs:
           done
           npx cap sync android
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Compile native offline APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for attempt in 1 2 3; do
+            ./gradlew assembleDebug --no-daemon --max-workers=2 && break
+            echo "Gradle attempt $attempt failed, retrying in 15s..."
+            sleep 15
+          done
 
       - name: Rename and upload SounderMusic-offline.apk
         uses: actions/upload-artifact@v4
