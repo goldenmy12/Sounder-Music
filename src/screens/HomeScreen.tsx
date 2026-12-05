@@ -14,6 +14,7 @@ import {
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getPurpleShadeByIntensity } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
@@ -309,15 +310,10 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'profile', initialTab: 'Diário' })}
-            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform"
+            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#151524]"
             aria-label="Abrir perfil"
           >
-            <img
-              src={USER_PROFILE_DATA.avatarUrl}
-              alt={USER_PROFILE_DATA.name}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
+            <ProfileIllustration className="w-full h-full scale-150 translate-y-1" />
           </button>
           <button
             type="button"
@@ -501,146 +497,6 @@ export function HomeScreen({
               </button>
             </div>
           </section>
-
-          {/* PLAYLISTS PARA VOCÊ (Geradas proceduralmente com base no histórico e biblioteca) */}
-          {proceduralPlaylists.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                    PLAYLISTS PARA VOCÊ
-                  </h2>
-                  <p className="text-[11px] text-[#73748B] mt-0.5">
-                    Geradas automaticamente com seus hábitos
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRefreshProcedural}
-                  className="w-8 h-8 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
-                  aria-label="Gerar novas playlists sugeridas"
-                >
-                  <RotateCw
-                    className={`w-3.5 h-3.5 transition-transform duration-300 ${
-                      spinProc ? 'rotate-180 text-[#7C6CF6]' : ''
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
-                {proceduralPlaylists.map((pl) => {
-                  const savedPlaylistId = savedProcIds[pl.id];
-                  const isActiveCard =
-                    currentTrackId !== null &&
-                    pl.tracks.some((t) => t.id === currentTrackId);
-
-                  return (
-                    <div
-                      key={pl.id}
-                      className={`theme-keep-dark w-[254px] shrink-0 rounded-[22px] p-3.5 bg-gradient-to-br ${pl.gradientClass} border border-white/[0.07] flex flex-col justify-between gap-3`}
-                    >
-                      {/* Top Badge + Save button */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${pl.accentTextClass}`}
-                        >
-                          {pl.icon === 'clock' && <Clock className="w-3.5 h-3.5" />}
-                          {pl.icon === 'history' && <History className="w-3.5 h-3.5" />}
-                          {pl.icon === 'sparkles' && <Sparkles className="w-3.5 h-3.5" />}
-                          <span>{pl.badge}</span>
-                        </span>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (savedPlaylistId) {
-                              onNavigate({
-                                type: 'playlist-detail',
-                                playlistId: savedPlaylistId,
-                              });
-                              return;
-                            }
-                            const created = onCreatePlaylist(
-                              pl.title,
-                              pl.tracks.map((t) => t.id)
-                            );
-                            setSavedProcIds((prev) => ({ ...prev, [pl.id]: created.id }));
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-medium inline-flex items-center gap-1 transition-colors ${
-                            savedPlaylistId
-                              ? 'bg-[#5EE0B5]/20 text-[#5EE0B5]'
-                              : 'bg-black/35 text-white/85 hover:bg-black/55'
-                          }`}
-                        >
-                          {savedPlaylistId ? (
-                            <>
-                              <Check className="w-3 h-3" />
-                              <span>Ver salva</span>
-                            </>
-                          ) : (
-                            <span>Salvar</span>
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Collage + Title + Subtitle */}
-                      <div className="flex items-center gap-3">
-                        <PlaylistCollage
-                          tracks={pl.tracks}
-                          className="w-[62px] h-[62px] rounded-xl shrink-0 border border-white/10"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <h3 className="text-[14px] font-semibold text-white leading-snug line-clamp-1">
-                            {pl.title}
-                          </h3>
-                          <p className="text-[11px] text-white/70 leading-snug line-clamp-2 mt-0.5">
-                            {pl.subtitle}
-                          </p>
-                          <p className="text-[10px] font-mono text-white/50 mt-1 tabular-nums">
-                            {pl.tracks.length}{' '}
-                            {pl.tracks.length === 1 ? 'música' : 'músicas'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Track preview + Play CTA */}
-                      <div className="flex items-end justify-between gap-2 pt-0.5 border-t border-white/[0.06]">
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          {pl.tracks.slice(0, 2).map((t) => (
-                            <p
-                              key={t.id}
-                              className={`text-[11px] truncate ${
-                                t.id === currentTrackId
-                                  ? 'text-[#A99CFF] font-medium'
-                                  : 'text-white/60'
-                              }`}
-                            >
-                              {t.title}
-                            </p>
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => pl.tracks[0] && onPlayTrack(pl.tracks[0], pl.tracks)}
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold shrink-0 transition-colors active:scale-95 ${
-                            isActiveCard && isPlaying
-                              ? 'bg-white text-[#12121B]'
-                              : 'bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white'
-                          }`}
-                          aria-label={`Tocar ${pl.title}`}
-                        >
-                          <Play className="w-3 h-3" fill="currentColor" />
-                          <span>Tocar</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
 
           {/* ÚLTIMAS FAIXAS (Real Listening Events) */}
           <section className="space-y-3">

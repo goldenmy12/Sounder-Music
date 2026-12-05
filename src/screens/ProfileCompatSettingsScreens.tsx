@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
+import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { CompatibilityGauge, InsightCallout } from '../components/SounderCharts';
 import {
@@ -578,14 +579,18 @@ export function ProfileScreen({
         }}
       />
 
-      {/* Clean Rounded Profile Banner matching image_5b143fb2.png */}
+      {/* Clean Rounded Profile Banner with Illustration */}
       <div className="relative w-full h-[192px] rounded-[24px] overflow-hidden border border-white/[0.06] bg-[#14141E]">
-        <img
-          src={bannerUrl || USER_PROFILE_DATA.avatarUrl}
-          alt={USER_PROFILE_DATA.name}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center"
-        />
+        {bannerUrl ? (
+          <img
+            src={bannerUrl}
+            alt={USER_PROFILE_DATA.name}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center"
+          />
+        ) : (
+          <ProfileIllustration className="w-full h-full object-cover" />
+        )}
         <button
           type="button"
           onClick={() => bannerInputRef.current?.click()}
