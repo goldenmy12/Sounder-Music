@@ -1,0 +1,77 @@
+name: Build Offline Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Java 21 (for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install web dependencies & build offline bundle
+        run: |
+          npm install
+          npm run build
+
+      - name: Add Capacitor Android native wrapper
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap add android
+
+      - name: Configure Android permissions & Sounder launcher icons
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          node -e '
+            const fs = require("fs");
+            const file = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(file, "utf8");
+            const perms = [
+              "    <uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
+              "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
+              "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
+              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p.trim())) {
+                xml = xml.replace("<application", p + "\n    <application");
+              }
+            }
+            fs.writeFileSync(file, xml);
+          '
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"
+            cp public/pwa-maskable-512x512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            cp public/pwa-maskable-512x512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+          done
+          npx cap sync android
+
+      - name: Compile native offline APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename and upload SounderMusic-offline.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: SounderMusic-offline-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
