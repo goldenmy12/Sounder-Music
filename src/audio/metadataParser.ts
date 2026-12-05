@@ -761,7 +761,7 @@ async function getBlobFingerprint(blob: Blob): Promise<string> {
   return `${blob.size}:${blob.type}:${hex}`;
 }
 
-async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | undefined> {
+export async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | undefined> {
   try {
     const cacheKey = await getBlobFingerprint(blob);
     const cached = coverResizeCache.get(cacheKey);

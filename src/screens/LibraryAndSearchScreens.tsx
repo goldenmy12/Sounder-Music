@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   FolderUp,
+  ImagePlus,
   MoreHorizontal,
   Play,
   Plus,
@@ -14,6 +15,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import { formatDuration } from '../data/musicData';
 import type {
   AppScreen,
@@ -42,7 +44,15 @@ interface LibraryScreenProps {
   onTriggerImportFolder: () => void;
   onUpdateTrackMeta: (
     trackId: string,
-    patch: { title: string; artist: string; album: string; genre: string; releaseYear: number }
+    patch: {
+      title: string;
+      artist: string;
+      album: string;
+      genre: string;
+      releaseYear: number;
+      coverUrl?: string;
+      applyCoverToAlbum?: boolean;
+    }
   ) => void;
   onDeleteTrack: (trackId: string) => void;
   onCreatePlaylist: (name: string, trackIds: string[]) => UserPlaylist;
@@ -96,6 +106,9 @@ export function LibraryScreen({
   const [editAlbum, setEditAlbum] = useState('');
   const [editGenre, setEditGenre] = useState('');
   const [editYear, setEditYear] = useState('');
+  const [editCoverUrl, setEditCoverUrl] = useState<string>('');
+  const [applyCoverToAlbum, setApplyCoverToAlbum] = useState<boolean>(true);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   // Long-press on a track row to open metadata editor
   const trackLongPressTimerRef = useRef<number | null>(null);
@@ -117,6 +130,15 @@ export function LibraryScreen({
     setEditAlbum(t.album);
     setEditGenre(t.genre);
     setEditYear(String(t.releaseYear));
+    setEditCoverUrl(t.coverUrl);
+    setApplyCoverToAlbum(true);
+  };
+
+  const handleCoverPick = async (file: File) => {
+    const optimized = await optimizeCoverBlobToDataUrl(file);
+    if (optimized) {
+      setEditCoverUrl(optimized);
+    }
   };
 
   const saveEditor = () => {
@@ -128,6 +150,8 @@ export function LibraryScreen({
       album: editAlbum.trim() || 'Single',
       genre: editGenre.trim() || 'Alternativo',
       releaseYear: Number.isFinite(yr) && yr >= 1950 && yr <= 2030 ? yr : editingTrack.releaseYear,
+      coverUrl: editCoverUrl !== editingTrack.coverUrl ? editCoverUrl : undefined,
+      applyCoverToAlbum: editCoverUrl !== editingTrack.coverUrl && applyCoverToAlbum,
     });
     setEditingTrack(null);
   };
@@ -947,6 +971,48 @@ export function LibraryScreen({
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="flex items-center gap-3.5 bg-[#0B0B11] border border-white/10 rounded-2xl p-3">
+              <CoverArt
+                src={editCoverUrl}
+                alt={editTitle || editingTrack.title}
+                accentColor={editingTrack.accentColor}
+                sizeClass="w-14 h-14"
+                roundedClass="rounded-xl"
+              />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      void handleCoverPick(f);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 text-xs font-medium text-[#B9B0FF] hover:bg-[#7C6CF6]/30 inline-flex items-center gap-1.5"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>Adicionar / alterar capa</span>
+                </button>
+                <label className="flex items-center gap-2 text-[11px] text-[#8E8FA6] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={applyCoverToAlbum}
+                    onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
+                    className="rounded accent-[#7C6CF6]"
+                  />
+                  <span>Aplicar capa a todo o álbum</span>
+                </label>
+              </div>
             </div>
 
             <div className="space-y-3">
