@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUp, ChevronLeft, Play, Upload } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import {
+  AnimatedNumber,
   DecadeBarsChart,
   getPurpleShadeByIntensity,
   MusicalCoefficientChart,
@@ -14,6 +15,9 @@ import {
   TimelineBarChart,
 } from '../components/SounderCharts';
 import type { AppScreen, StatsSectionTab, Track } from '../types/music';
+
+const CARD_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
 
 interface StatsOverviewScreenProps {
   stats: FullListeningStats;
@@ -342,18 +346,24 @@ export function StatsOverviewScreen({
         {STATS_SECTION_TABS.map((tab) => {
           const active = activeTab === tab;
           return (
-            <button
+            <motion.button
               key={tab}
               type="button"
+              whileTap={{ scale: 0.93 }}
               onClick={() => scrollToSection(tab)}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'bg-[#7C6CF6] text-white shadow-[0_4px_14px_rgba(124,108,246,0.35)]'
-                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+              className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active ? 'text-white' : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
-            </button>
+              {active && (
+                <motion.span
+                  layoutId="statsTopActivePill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                />
+              )}
+              <span className="relative z-10">{tab}</span>
+            </motion.button>
           );
         })}
       </div>
@@ -380,12 +390,24 @@ export function StatsOverviewScreen({
 
       {/* Streak Counter + Day Strip */}
       <div ref={inicioRef} className="scroll-mt-5 space-y-7">
-        <section className="space-y-3">
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={CARD_VIEWPORT}
+          transition={{ duration: 0.45, ease: CARD_EASE }}
+          className="space-y-3"
+        >
           <div className="flex items-start gap-1">
             <span className="font-mono text-[56px] leading-none font-medium tracking-tight text-white tabular-nums">
-              {stats.streakDays}
+              <AnimatedNumber value={stats.streakDays} duration={0.75} />
             </span>
-            <ArrowUp className="w-6 h-6 text-[#7C6CF6] mt-1" strokeWidth={2.5} />
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.15, ease: CARD_EASE }}
+            >
+              <ArrowUp className="w-6 h-6 text-[#7C6CF6] mt-1" strokeWidth={2.5} />
+            </motion.div>
           </div>
           <p className="text-sm text-[#8E8FA6]">Dias ouvindo música sem parar</p>
 
@@ -399,9 +421,10 @@ export function StatsOverviewScreen({
                     : Math.min(1, (item.count - 1) / Math.max(1, maxDayPlays - 1));
                 const dayPurple = getPurpleShadeByIntensity(intensity);
                 return (
-                  <button
+                  <motion.button
                     key={item.dateKey}
                     type="button"
+                    whileTap={{ scale: 0.93 }}
                     onClick={() => setSelectedDateKey(item.dateKey)}
                     style={selected ? { backgroundColor: dayPurple } : undefined}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
@@ -414,82 +437,115 @@ export function StatsOverviewScreen({
                     }`}
                   >
                     {selected || item.isToday ? item.fullLabel : item.shortLabel}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
           )}
-        </section>
+        </motion.section>
 
-        {/* INFORMAÇÕES RÁPIDAS (compact label-to-value spacing) */}
+        {/* INFORMAÇÕES RÁPIDAS (compact label-to-value spacing with fluid reveal) */}
         <section className="space-y-2.5">
           <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
             INFORMAÇÕES RÁPIDAS
           </h2>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
+              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+            >
               <p className="text-xs text-[#7E7F96] leading-snug">Repetição por música</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                {stats.avgRepeatsPerTrack}
+                <AnimatedNumber value={stats.avgRepeatsPerTrack} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   /Vezes
                 </span>
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
+              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+            >
               <p className="text-xs text-[#7E7F96] leading-snug">Músicas que ouve por dia</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                {stats.avgPlaysPerActiveDay}
+                <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/dia</span>
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
+              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+            >
               <p className="text-xs text-[#7E7F96] leading-snug">Descobertas na semana</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                {stats.newTracksLast7d}
+                <AnimatedNumber value={stats.newTracksLast7d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   /Faixas
                 </span>
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1">
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
+              className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+            >
               <p className="text-xs text-[#7E7F96] leading-snug">Músicas novas no mês</p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                {stats.newTracksLast30d}
+                <AnimatedNumber value={stats.newTracksLast30d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/mês</span>
               </p>
-            </div>
+            </motion.div>
 
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-6 -right-6 w-20 h-20 rounded-full bg-[#7C6CF6]/30 blur-xl"
-              />
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
+              className="relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+            >
               <p className="relative text-xs text-[#A9A6CF]">Mood Musical</p>
-              <p className="relative text-lg font-semibold bg-gradient-to-r from-[#C4B8FF] via-[#8E7EFF] to-[#5EE0FF] bg-clip-text text-transparent truncate leading-snug">
+              <p className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.dominantMood}
               </p>
-            </div>
+            </motion.div>
 
-            <div className="relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-6 -right-6 w-20 h-20 rounded-full bg-[#E87564]/30 blur-xl"
-              />
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={CARD_VIEWPORT}
+              transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
+              className="relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+            >
               <p className="relative text-xs text-[#CFA5A0]">Era favorita</p>
-              <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFB385] via-[#E87564] to-[#F45D8B] bg-clip-text text-transparent truncate leading-snug">
+              <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.favoriteEra}
               </p>
-            </div>
+            </motion.div>
           </div>
 
           {/* Full-width "Você não vive sem" Highlight Card */}
-          <button
+          <motion.button
             type="button"
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={CARD_VIEWPORT}
+            transition={{ duration: 0.45, delay: 0.22, ease: CARD_EASE }}
+            whileTap={{ scale: 0.975 }}
             onClick={() =>
               stats.obsessedTrack ? onPlayTrack(stats.obsessedTrack) : onTriggerImport()
             }
@@ -515,7 +571,7 @@ export function StatsOverviewScreen({
                   : 'Toque para importar e ouvir sua primeira música'}
               </p>
             </div>
-          </button>
+          </motion.button>
         </section>
       </div>
 
@@ -562,33 +618,58 @@ export function StatsOverviewScreen({
 
       {/* RANKING (Músicas | Artistas | Álbum) */}
       <div ref={rankingRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
-        <section className="space-y-4">
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={CARD_VIEWPORT}
+          transition={{ duration: 0.5, ease: CARD_EASE }}
+          className="space-y-4"
+        >
           <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
             RANKING
           </h3>
 
           <div className="flex items-center gap-2">
-            {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setRankingTab(tab);
-                  setShowAllRanking(false);
-                }}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  rankingTab === tab
-                    ? 'bg-[#7C6CF6] text-white'
-                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
+            {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
+              const active = rankingTab === tab;
+              return (
+                <motion.button
+                  key={tab}
+                  type="button"
+                  whileTap={{ scale: 0.93 }}
+                  onClick={() => {
+                    setRankingTab(tab);
+                    setShowAllRanking(false);
+                  }}
+                  className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    active ? 'text-white' : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="rankingActivePill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                    />
+                  )}
+                  <span className="relative z-10">{tab}</span>
+                </motion.button>
+              );
+            })}
           </div>
 
-          {renderRankingSection()}
-        </section>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={rankingTab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: CARD_EASE }}
+            >
+              {renderRankingSection()}
+            </motion.div>
+          </AnimatePresence>
+        </motion.section>
       </div>
 
       {/* NUVEM DE ETIQUETAS */}

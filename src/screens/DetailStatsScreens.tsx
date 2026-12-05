@@ -26,6 +26,7 @@ import {
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
+  AnimatedNumber,
   MusicalRadarChart,
   PeakHourClockChart,
   TimelineBarChart,
@@ -145,28 +146,46 @@ function MetricTriplet({
 }) {
   return (
     <div className="grid grid-cols-3 gap-2.5">
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.96 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        viewport={{ once: true, amount: 0.25 }}
+        transition={{ duration: 0.42, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+      >
         <p className="font-mono text-lg font-semibold text-white tabular-nums">
-          {totalMinutes}
+          <AnimatedNumber value={totalMinutes} duration={0.7} />
           <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">min</span>
         </p>
         <p className="text-[11px] text-[#6F7085] mt-0.5">Tempo total</p>
-      </div>
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+      </motion.div>
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.96 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        viewport={{ once: true, amount: 0.25 }}
+        transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+      >
         <p className="text-base font-semibold text-[#5EE0B5] truncate">
           {formatRelativeTimePt(lastPlayedIso)}
         </p>
         <p className="text-[11px] text-[#6F7085] mt-1">Última repro.</p>
-      </div>
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+      </motion.div>
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.96 }}
+        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        viewport={{ once: true, amount: 0.25 }}
+        transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+      >
         <p className="font-mono text-lg font-semibold text-white tabular-nums">
-          {plays}
+          <AnimatedNumber value={plays} duration={0.7} />
           <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">
             /Vezes
           </span>
         </p>
         <p className="text-[11px] text-[#6F7085] mt-0.5">Repro total</p>
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -1065,7 +1084,7 @@ export function ArtistDetailScreen({
     const matchedAlbumIds = new Set<string>();
     allTracks.forEach((t) => {
       if (t.artistId === artist.id) return;
-      const hay = `${t.artist} ${t.title}`
+      const hay = `${t.artist} ${t.title} ${t.album}`
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
@@ -1245,9 +1264,8 @@ export function ArtistDetailScreen({
   } na sua biblioteca local, com predominância de ${artist.primaryGenre}.`;
   const displayBio = artistProfile?.biography || fallbackBio;
 
-  // Appearances list: local library collaborations first, then offline-cached discography appearances
-  const apiAppearances = artistProfile?.appearsIn ?? [];
-  const hasAppearances = localAppearanceAlbums.length > 0 || apiAppearances.length > 0;
+  // Appearances list: strictly albums present on the user's device
+  const hasAppearances = localAppearanceAlbums.length > 0;
 
   const rankingLeader = filteredRankingTracks[0];
   const rankingRest = filteredRankingTracks.slice(1, showAllRanking ? 10 : 5);
@@ -1685,7 +1703,7 @@ export function ArtistDetailScreen({
               </section>
             )}
 
-            {/* APARECE EM (Collaborations in library + offline-cached discography appearances) */}
+            {/* APARECE EM (Strictly albums present on the user's device) */}
             {hasAppearances && (
               <section className="space-y-3">
                 <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
@@ -1710,22 +1728,6 @@ export function ArtistDetailScreen({
                       </p>
                       <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
                     </button>
-                  ))}
-
-                  {apiAppearances.slice(0, Math.max(0, 4 - localAppearanceAlbums.length)).map((item) => (
-                    <div key={`${item.title}-${item.artist}`} className="text-left">
-                      <CoverArt
-                        src={item.coverUrl}
-                        alt={item.title}
-                        sizeClass="w-full aspect-square"
-                        roundedClass="rounded-2xl"
-                      />
-                      <p className="text-sm font-medium text-white truncate mt-2">{item.title}</p>
-                      <p className="text-xs text-[#7E7F96] truncate">
-                        {item.artist}
-                        {item.year ? ` · ${item.year}` : ''}
-                      </p>
-                    </div>
                   ))}
                 </div>
               </section>
