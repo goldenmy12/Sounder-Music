@@ -169,20 +169,41 @@ export function LibraryScreen({
     return copy;
   }, [tracks, activeGenre, sortMode]);
 
+  const sortedAlbums = useMemo(() => {
+    const genreAlbumIds = activeGenre
+      ? new Set(
+          tracks
+            .filter((t) => t.genre.toLowerCase() === activeGenre.toLowerCase())
+            .map((t) => t.albumId)
+        )
+      : null;
+    const filtered = genreAlbumIds ? albums.filter((a) => genreAlbumIds.has(a.id)) : albums;
+    const copy = [...filtered];
+    if (sortMode === 'A-Z') {
+      copy.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    } else {
+      copy.sort((a, b) => b.totalPlays - a.totalPlays || a.title.localeCompare(b.title, 'pt-BR'));
+    }
+    return copy;
+  }, [albums, tracks, activeGenre, sortMode]);
+
   const topArtists = useMemo(
     () => [...artists].sort((a, b) => b.totalPlays - a.totalPlays || b.trackIds.length - a.trackIds.length),
     [artists]
   );
 
   const sortedArtists = useMemo(() => {
-    const copy = [...artists];
+    const filtered = activeGenre
+      ? artists.filter((a) => a.primaryGenre.toLowerCase() === activeGenre.toLowerCase())
+      : artists;
+    const copy = [...filtered];
     if (sortMode === 'A-Z') {
       copy.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     } else {
-      copy.sort((a, b) => b.totalPlays - a.totalPlays);
+      copy.sort((a, b) => b.totalPlays - a.totalPlays || a.name.localeCompare(b.name, 'pt-BR'));
     }
     return copy;
-  }, [artists, sortMode]);
+  }, [artists, activeGenre, sortMode]);
 
   const sortedPlaylists = useMemo(() => {
     const copy = [...playlists];
@@ -411,10 +432,11 @@ export function LibraryScreen({
         <span className="text-xs text-[#7E7F96]">
           {tab === 'Músicas' &&
             `${sortedTracks.length} ${sortedTracks.length === 1 ? 'música' : 'músicas'}`}
-          {tab === 'Álbuns' && `${albums.length} ${albums.length === 1 ? 'álbum' : 'álbuns'}`}
+          {tab === 'Álbuns' &&
+            `${sortedAlbums.length} ${sortedAlbums.length === 1 ? 'álbum' : 'álbuns'}`}
           {tab === 'Artistas' &&
-            `${tracks.length} ${tracks.length === 1 ? 'música' : 'músicas'} · ${artists.length} ${
-              artists.length === 1 ? 'artista' : 'artistas'
+            `${tracks.length} ${tracks.length === 1 ? 'música' : 'músicas'} · ${sortedArtists.length} ${
+              sortedArtists.length === 1 ? 'artista' : 'artistas'
             }`}
           {tab === 'Playlist' &&
             `${playlists.length} ${playlists.length === 1 ? 'Playlist' : 'Playlists'}`}
@@ -553,7 +575,7 @@ export function LibraryScreen({
 
           {tab === 'Álbuns' && (
             <div className="grid grid-cols-2 gap-4">
-              {albums.map((album) => (
+              {sortedAlbums.map((album) => (
                 <button
                   key={album.id}
                   type="button"
