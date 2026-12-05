@@ -1221,6 +1221,14 @@ export function SettingsScreen({
           </button>
         </div>
       </section>
+
+      <footer className="pt-4 pb-2 text-center">
+        <p className="text-xs text-[#8E8FA6]">
+          Feito com <span className="text-[#E87564]">♥</span> por{' '}
+          <strong className="font-semibold text-white">Mauro Vemba</strong> em{' '}
+          <strong className="font-semibold text-[#A599FF]">Angola</strong>
+        </p>
+      </footer>
     </motion.div>
   );
 }
