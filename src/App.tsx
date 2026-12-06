@@ -32,6 +32,7 @@ import {
   pickAndScanFolderNative,
   prepareNativeAudioUrl,
   rescanSavedFolderNative,
+  saveTextFileNative,
   updateNativeMediaNotification,
   type NativeScannedTrack,
 } from './audio/nativeBridge';
@@ -1787,7 +1788,7 @@ export default function App() {
     setTracks((prev) => prev.map((t) => ({ ...t, plays: 0, lastPlayedIso: undefined })));
   }, []);
 
-  const handleExportStatsBackup = useCallback((): string => {
+  const handleExportStatsBackup = useCallback(async () => {
     const payload = createStatsBackupPayload({
       tracks: tracksRef.current,
       events,
@@ -1796,7 +1797,7 @@ export default function App() {
       playlists,
       settings: settingsRef.current,
     });
-    return triggerStatsBackupDownload(payload);
+    return await triggerStatsBackupDownload(payload);
   }, [events, diaryEntries, compatibilityList, playlists]);
 
   const handleImportStatsBackup = useCallback(
@@ -1997,7 +1998,12 @@ export default function App() {
         plays: t.plays,
       })),
     };
-    const blob = new Blob([JSON.stringify(profilePayload, null, 2)], {
+    const json = JSON.stringify(profilePayload, null, 2);
+    if (isNativeAndroidApp()) {
+      void saveTextFileNative('sounder-perfil-real.json', json, 'application/json');
+      return;
+    }
+    const blob = new Blob([json], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);

@@ -18,6 +18,11 @@ export interface NativeScannedTrack {
 interface SounderNativePluginApi {
   pickAndScanFolder: () => Promise<{ cancelled?: boolean; started?: boolean; treeUri?: string }>;
   rescanSavedFolder?: () => Promise<{ hasSavedFolder?: boolean; started?: boolean; treeUri?: string }>;
+  saveTextFile?: (opts: {
+    filename: string;
+    content: string;
+    mimeType?: string;
+  }) => Promise<{ saved?: boolean; cancelled?: boolean; filename?: string; uri?: string }>;
   minimizeApp?: () => Promise<void>;
   prepareAudioUrl: (opts: { uri: string; trackId: string }) => Promise<{ url: string }>;
   updateMediaNotification: (opts: {
@@ -90,6 +95,22 @@ export async function rescanSavedFolderNative(): Promise<{
   } catch {
     return null;
   }
+}
+
+export async function saveTextFileNative(
+  filename: string,
+  content: string,
+  mimeType = 'application/json'
+): Promise<{ saved: boolean; cancelled?: boolean; filename: string; uri?: string } | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.saveTextFile) return null;
+  const res = await plugin.saveTextFile({ filename, content, mimeType });
+  return {
+    saved: Boolean(res?.saved),
+    cancelled: Boolean(res?.cancelled),
+    filename: res?.filename || filename,
+    uri: res?.uri,
+  };
 }
 
 export function minimizeNativeApp(): void {
