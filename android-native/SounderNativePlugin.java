@@ -15,12 +15,16 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.AudioAttributes;
 import android.media.MediaMetadata;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.util.Base64;
 
@@ -39,6 +43,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -79,6 +84,14 @@ public class SounderNativePlugin extends Plugin {
     private OnBackPressedCallback backCallback;
     private String pendingSaveContent;
     private String pendingSaveFilename;
+
+    // Native MediaPlayer fallback for high-res/24-bit FLAC or codecs rejected by WebView <audio>
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private MediaPlayer nativePlayer;
+    private boolean nativePlayerPrepared = false;
+    private Runnable nativeProgressRunnable;
+    private float nativeVolume = 0.8f;
+    private long nativePlaySessionId = 0L;
 
     private static class ScannedDoc {
         Uri uri;
@@ -137,6 +150,7 @@ public class SounderNativePlugin extends Plugin {
             } catch (Exception ignored) {}
             mediaSession = null;
         }
+        releaseNativePlayer();
         scanExecutor.shutdownNow();
         playbackExecutor.shutdownNow();
     }
@@ -603,53 +617,353 @@ public class SounderNativePlugin extends Plugin {
         }
     }
 
+    private String resolveAudioExtension(String formatLabel, Uri uri) {
+        if (formatLabel != null) {
+            String clean = formatLabel.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+            if (clean.equals("flac") || clean.equals("mp3") || clean.equals("m4a") ||
+                clean.equals("ogg") || clean.equals("opus") || clean.equals("wav") ||
+                clean.equals("aac") || clean.equals("webm")) {
+                return clean;
+            }
+        }
+        try {
+            String mime = getContext().getContentResolver().getType(uri);
+            if (mime != null) {
+                String m = mime.toLowerCase(Locale.ROOT);
+                if (m.contains("flac")) return "flac";
+                if (m.contains("mpeg") || m.contains("mp3")) return "mp3";
+                if (m.contains("mp4") || m.contains("m4a") || m.contains("aac")) return "m4a";
+                if (m.contains("opus")) return "opus";
+                if (m.contains("ogg")) return "ogg";
+                if (m.contains("wav")) return "wav";
+                if (m.contains("webm")) return "webm";
+            }
+        } catch (Exception ignored) {}
+        String uriLower = uri.toString().toLowerCase(Locale.ROOT);
+        if (uriLower.contains(".flac")) return "flac";
+        if (uriLower.contains(".m4a")) return "m4a";
+        if (uriLower.contains(".ogg")) return "ogg";
+        if (uriLower.contains(".opus")) return "opus";
+        if (uriLower.contains(".wav")) return "wav";
+        if (uriLower.contains(".aac")) return "aac";
+        if (uriLower.contains(".webm")) return "webm";
+        return "mp3";
+    }
+
+    /**
+     * Copies stream into outFile, stripping non-standard leading ID3v2 tags from FLAC files
+     * so Chromium WebView's FLAC demuxer can decode them cleanly.
+     */
+    private void copyAudioStreamClean(InputStream rawIn, FileOutputStream fos, boolean isFlac) throws Exception {
+        BufferedInputStream bis = new BufferedInputStream(rawIn, 65536);
+        byte[] buf = new byte[65536];
+
+        if (isFlac) {
+            bis.mark(16);
+            byte[] hdr = new byte[10];
+            int readHdr = bis.read(hdr);
+            if (readHdr == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+                int tagSize = ((hdr[6] & 0x7F) << 21)
+                    | ((hdr[7] & 0x7F) << 14)
+                    | ((hdr[8] & 0x7F) << 7)
+                    | (hdr[9] & 0x7F);
+                int footer = (hdr[5] & 0x10) != 0 ? 10 : 0;
+                long toSkip = (long) tagSize + footer;
+                while (toSkip > 0) {
+                    long skipped = bis.skip(toSkip);
+                    if (skipped <= 0) {
+                        if (bis.read() == -1) break;
+                        toSkip--;
+                    } else {
+                        toSkip -= skipped;
+                    }
+                }
+                // Advance past any zero padding up to 'fLaC' magic header (max 4KB)
+                int scanned = 0;
+                int prev0 = -1, prev1 = -1, prev2 = -1;
+                boolean foundFlacMagic = false;
+                ByteArrayOutputStream probeBuf = new ByteArrayOutputStream();
+                while (scanned < 4096) {
+                    int b = bis.read();
+                    if (b == -1) break;
+                    probeBuf.write(b);
+                    scanned++;
+                    if (prev0 == 'f' && prev1 == 'L' && prev2 == 'a' && b == 'C') {
+                        fos.write(new byte[]{'f', 'L', 'a', 'C'});
+                        foundFlacMagic = true;
+                        break;
+                    }
+                    prev0 = prev1;
+                    prev1 = prev2;
+                    prev2 = b;
+                }
+                if (!foundFlacMagic) {
+                    fos.write(probeBuf.toByteArray());
+                }
+            } else {
+                bis.reset();
+            }
+        }
+
+        int n;
+        while ((n = bis.read(buf)) > 0) {
+            fos.write(buf, 0, n);
+        }
+    }
+
     @PluginMethod
     public void prepareAudioUrl(PluginCall call) {
         String uriStr = call.getString("uri");
         String trackId = call.getString("trackId", "current");
+        String formatLabel = call.getString("formatLabel", "");
         if (uriStr == null || uriStr.isEmpty()) {
             call.reject("Missing uri");
             return;
         }
         playbackExecutor.execute(() -> {
+            File tmpFile = null;
             try {
                 Uri uri = Uri.parse(uriStr);
+                String ext = resolveAudioExtension(formatLabel, uri);
                 File cacheDir = new File(getContext().getCacheDir(), "sounder_audio");
                 if (!cacheDir.exists()) cacheDir.mkdirs();
 
-                // Clean old cached files if more than 12 exist
+                String safeId = trackId.replaceAll("[^a-zA-Z0-9_-]", "_");
+                File outFile = new File(cacheDir, "trk_" + safeId + "." + ext);
+
+                // Clean old cached files if more than 10 exist (keep current track)
                 File[] existing = cacheDir.listFiles();
-                if (existing != null && existing.length > 12) {
+                if (existing != null && existing.length > 10) {
                     for (File f : existing) {
-                        if (!f.getName().contains(trackId)) {
+                        if (!f.getName().contains(safeId)) {
                             f.delete();
                         }
                     }
                 }
 
-                File outFile = new File(cacheDir, "trk_" + trackId.replaceAll("[^a-zA-Z0-9_-]", "_") + ".audio");
                 if (!outFile.exists() || outFile.length() == 0) {
+                    tmpFile = new File(cacheDir, "trk_" + safeId + "_" + System.nanoTime() + ".tmp");
                     try (InputStream is = getContext().getContentResolver().openInputStream(uri);
-                         FileOutputStream fos = new FileOutputStream(outFile)) {
+                         FileOutputStream fos = new FileOutputStream(tmpFile)) {
                         if (is == null) {
                             call.reject("Cannot open stream");
                             return;
                         }
-                        byte[] buf = new byte[16384];
-                        int n;
-                        while ((n = is.read(buf)) > 0) {
-                            fos.write(buf, 0, n);
-                        }
+                        copyAudioStreamClean(is, fos, "flac".equals(ext));
+                        fos.flush();
                     }
+                    if (outFile.exists()) outFile.delete();
+                    if (!tmpFile.renameTo(outFile)) {
+                        // Fallback if atomic rename fails across paths
+                        try (InputStream fis = new java.io.FileInputStream(tmpFile);
+                             FileOutputStream fos = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
+                        }
+                        tmpFile.delete();
+                    }
+                    tmpFile = null;
                 }
 
                 String localUrl = getBridge().getLocalUrl() + "/_capacitor_file_" + outFile.getAbsolutePath();
                 JSObject res = new JSObject();
                 res.put("url", localUrl);
+                res.put("ext", ext);
                 call.resolve(res);
             } catch (Exception e) {
+                if (tmpFile != null && tmpFile.exists()) {
+                    tmpFile.delete();
+                }
                 call.reject("Failed to prepare audio: " + e.getMessage());
             }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Native Android MediaPlayer fallback (direct content:// playback for
+    // 24-bit/high-res FLAC or any track WebView <audio> fails to decode)
+    // -------------------------------------------------------------------------
+    private void stopNativeProgressLoop() {
+        if (nativeProgressRunnable != null) {
+            mainHandler.removeCallbacks(nativeProgressRunnable);
+            nativeProgressRunnable = null;
+        }
+    }
+
+    private void startNativeProgressLoop(final long sessionId) {
+        stopNativeProgressLoop();
+        nativeProgressRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (sessionId != nativePlaySessionId || nativePlayer == null || !nativePlayerPrepared) {
+                    return;
+                }
+                try {
+                    boolean playing = nativePlayer.isPlaying();
+                    double curSec = Math.max(0, nativePlayer.getCurrentPosition() / 1000.0);
+                    double durSec = Math.max(0, nativePlayer.getDuration() / 1000.0);
+                    JSObject evt = new JSObject();
+                    evt.put("currentTime", curSec);
+                    evt.put("duration", durSec);
+                    evt.put("isPlaying", playing);
+                    notifyListeners("nativeAudioTime", evt);
+                    if (playing) {
+                        mainHandler.postDelayed(this, 250);
+                    }
+                } catch (Exception ignored) {}
+            }
+        };
+        mainHandler.post(nativeProgressRunnable);
+    }
+
+    private void releaseNativePlayer() {
+        nativePlaySessionId++;
+        stopNativeProgressLoop();
+        nativePlayerPrepared = false;
+        if (nativePlayer != null) {
+            try {
+                if (nativePlayer.isPlaying()) {
+                    nativePlayer.stop();
+                }
+            } catch (Exception ignored) {}
+            try {
+                nativePlayer.reset();
+            } catch (Exception ignored) {}
+            try {
+                nativePlayer.release();
+            } catch (Exception ignored) {}
+            nativePlayer = null;
+        }
+    }
+
+    @PluginMethod
+    public void nativeAudioPlay(PluginCall call) {
+        String uriStr = call.getString("uri");
+        double startSec = call.getDouble("startSec", 0.0);
+        double volume = call.getDouble("volume", 0.8);
+        if (uriStr == null || uriStr.isEmpty()) {
+            call.reject("Missing uri");
+            return;
+        }
+        nativeVolume = (float) Math.max(0.0, Math.min(1.0, volume));
+
+        mainHandler.post(() -> {
+            releaseNativePlayer();
+            final long sessionId = ++nativePlaySessionId;
+            try {
+                MediaPlayer mp = new MediaPlayer();
+                mp.setAudioAttributes(
+                    new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                );
+                mp.setVolume(nativeVolume, nativeVolume);
+                mp.setDataSource(getContext(), Uri.parse(uriStr));
+                mp.setOnPreparedListener(player -> {
+                    if (sessionId != nativePlaySessionId) {
+                        try { player.release(); } catch (Exception ignored) {}
+                        return;
+                    }
+                    nativePlayerPrepared = true;
+                    if (startSec > 0.2) {
+                        try {
+                            player.seekTo((int) (startSec * 1000.0));
+                        } catch (Exception ignored) {}
+                    }
+                    player.start();
+                    startNativeProgressLoop(sessionId);
+                });
+                mp.setOnCompletionListener(player -> {
+                    if (sessionId != nativePlaySessionId) return;
+                    stopNativeProgressLoop();
+                    notifyListeners("nativeAudioEnded", new JSObject());
+                });
+                mp.setOnErrorListener((player, what, extra) -> {
+                    if (sessionId != nativePlaySessionId) return true;
+                    stopNativeProgressLoop();
+                    JSObject err = new JSObject();
+                    err.put("what", what);
+                    err.put("extra", extra);
+                    notifyListeners("nativeAudioError", err);
+                    return true;
+                });
+                nativePlayer = mp;
+                mp.prepareAsync();
+                JSObject res = new JSObject();
+                res.put("started", true);
+                call.resolve(res);
+            } catch (Exception e) {
+                releaseNativePlayer();
+                call.reject("Native playback failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void nativeAudioPause(PluginCall call) {
+        mainHandler.post(() -> {
+            stopNativeProgressLoop();
+            if (nativePlayer != null && nativePlayerPrepared) {
+                try {
+                    if (nativePlayer.isPlaying()) nativePlayer.pause();
+                } catch (Exception ignored) {}
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void nativeAudioResume(PluginCall call) {
+        mainHandler.post(() -> {
+            if (nativePlayer != null && nativePlayerPrepared) {
+                try {
+                    if (!nativePlayer.isPlaying()) nativePlayer.start();
+                    startNativeProgressLoop(nativePlaySessionId);
+                } catch (Exception ignored) {}
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void nativeAudioSeek(PluginCall call) {
+        double sec = call.getDouble("sec", 0.0);
+        mainHandler.post(() -> {
+            if (nativePlayer != null && nativePlayerPrepared) {
+                try {
+                    nativePlayer.seekTo((int) Math.max(0, sec * 1000.0));
+                    JSObject evt = new JSObject();
+                    evt.put("currentTime", Math.max(0, sec));
+                    evt.put("duration", Math.max(0, nativePlayer.getDuration() / 1000.0));
+                    evt.put("isPlaying", nativePlayer.isPlaying());
+                    notifyListeners("nativeAudioTime", evt);
+                } catch (Exception ignored) {}
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void nativeAudioStop(PluginCall call) {
+        mainHandler.post(() -> {
+            releaseNativePlayer();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void nativeAudioSetVolume(PluginCall call) {
+        double volume = call.getDouble("volume", 0.8);
+        nativeVolume = (float) Math.max(0.0, Math.min(1.0, volume));
+        mainHandler.post(() -> {
+            if (nativePlayer != null) {
+                try {
+                    nativePlayer.setVolume(nativeVolume, nativeVolume);
+                } catch (Exception ignored) {}
+            }
+            call.resolve();
         });
     }
 

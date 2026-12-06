@@ -92,6 +92,32 @@ jobs:
           done
           npx cap sync android
 
+      - name: Configure persistent signing key & incremental versionCode
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          mkdir -p "$HOME/.android"
+          cp android-native/sounder-debug.keystore "$HOME/.android/debug.keystore"
+          cp android-native/sounder-debug.keystore android/app/sounder-debug.keystore
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const runNum = parseInt(process.env.RUN_NUM || "1", 10);
+            const versionCode = 100 + runNum;
+            const versionName = `1.0.${runNum}`;
+
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+            if (!gradle.includes("sounder-debug.keystore")) {
+              const signingBlock = `    signingConfigs {\n        debug {\n            storeFile file("sounder-debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {`;
+              gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
+            }
+            fs.writeFileSync(gradlePath, gradle);
+            console.log(`Configured persistent signing key & versionCode=${versionCode}, versionName=${versionName}`);
+          '
+
       - name: Cache Gradle packages
         uses: actions/cache@v4
         with:

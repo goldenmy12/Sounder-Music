@@ -1,4 +1,14 @@
 import type { EqualizerState, SynthRecipe, Track } from '../types/music';
+import {
+  addNativePluginListener,
+  isNativeAndroidApp,
+  nativeAudioPause,
+  nativeAudioPlay,
+  nativeAudioResume,
+  nativeAudioSeek,
+  nativeAudioSetVolume,
+  nativeAudioStop,
+} from './nativeBridge';
 
 const EQ_BAND_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
 
@@ -35,6 +45,12 @@ class SounderAudioEngine {
   // Local file HTMLAudioElement support
   private htmlAudio: HTMLAudioElement | null = null;
   private htmlSource: MediaElementAudioSourceNode | null = null;
+  private stallWatchdogTimer: number | null = null;
+  private htmlLoadToken = 0;
+
+  // Native Android MediaPlayer fallback state (for 24-bit FLAC / codecs unsupported by WebView <audio>)
+  private nativeFallbackActive = false;
+  private nativeListenersWired = false;
 
   private currentTrack: Track | null = null;
   private playing = false;
@@ -64,6 +80,65 @@ class SounderAudioEngine {
 
   private emit(event: EngineEvent): void {
     this.listeners[event].forEach((cb) => cb());
+  }
+
+  private ensureNativeListeners(): void {
+    if (this.nativeListenersWired || !isNativeAndroidApp()) return;
+    this.nativeListenersWired = true;
+
+    addNativePluginListener('nativeAudioTime', (data) => {
+      if (!this.nativeFallbackActive) return;
+      const t = Number(data.currentTime ?? 0);
+      const d = Number(data.duration ?? 0);
+      if (Number.isFinite(t) && t >= 0) {
+        this.currentTime = t;
+      }
+      if (Number.isFinite(d) && d > 0) {
+        this.duration = d;
+      }
+      this.emit('timeupdate');
+    });
+
+    addNativePluginListener('nativeAudioEnded', () => {
+      if (!this.nativeFallbackActive) return;
+      this.playing = false;
+      this.emit('playstate');
+      this.emit('ended');
+    });
+
+    addNativePluginListener('nativeAudioError', () => {
+      if (!this.nativeFallbackActive) return;
+      this.playing = false;
+      this.emit('playstate');
+    });
+  }
+
+  private clearStallWatchdog(): void {
+    if (this.stallWatchdogTimer !== null) {
+      window.clearTimeout(this.stallWatchdogTimer);
+      this.stallWatchdogTimer = null;
+    }
+  }
+
+  private activateNativeFallback(startSec: number): void {
+    const track = this.currentTrack;
+    if (!track?.nativeUri || !isNativeAndroidApp()) return;
+    if (this.nativeFallbackActive) return;
+
+    this.clearStallWatchdog();
+    this.teardownHtmlAudio();
+    this.ensureNativeListeners();
+    this.nativeFallbackActive = true;
+    this.playing = true;
+    this.emit('playstate');
+
+    void nativeAudioPlay(track.nativeUri, startSec, this.volume).then((started) => {
+      if (!started && this.currentTrack?.id === track.id && this.nativeFallbackActive) {
+        this.nativeFallbackActive = false;
+        this.playing = false;
+        this.emit('playstate');
+      }
+    });
   }
 
   private ensureContext(): AudioContext {
@@ -159,10 +234,13 @@ class SounderAudioEngine {
   }
 
   private teardownHtmlAudio(): void {
+    this.clearStallWatchdog();
     if (this.htmlAudio) {
       this.htmlAudio.pause();
       this.htmlAudio.onended = null;
       this.htmlAudio.ontimeupdate = null;
+      this.htmlAudio.onloadedmetadata = null;
+      this.htmlAudio.onerror = null;
     }
   }
 
@@ -181,7 +259,13 @@ class SounderAudioEngine {
     const wasSame = this.currentTrack?.id === track.id;
     this.stopSequencer();
     this.teardownHtmlAudio();
+    if (this.nativeFallbackActive) {
+      this.nativeFallbackActive = false;
+      nativeAudioStop();
+    }
 
+    this.htmlLoadToken++;
+    const loadToken = this.htmlLoadToken;
     this.currentTrack = track;
     this.duration = Math.max(1, track.durationSec);
     if (!wasSame) {
@@ -194,28 +278,54 @@ class SounderAudioEngine {
       if (!this.htmlAudio) {
         this.htmlAudio = new Audio();
         this.htmlAudio.crossOrigin = 'anonymous';
+        this.htmlAudio.preload = 'auto';
         this.htmlSource = ctx.createMediaElementSource(this.htmlAudio);
         this.htmlSource.connect(this.masterGain!);
       }
       this.htmlAudio.src = track.localObjectUrl;
-      this.htmlAudio.currentTime = this.currentTime;
+      this.htmlAudio.load();
+
+      const pendingStartSec = this.currentTime;
       this.htmlAudio.onloadedmetadata = () => {
-        if (this.htmlAudio && Number.isFinite(this.htmlAudio.duration) && this.htmlAudio.duration > 0) {
+        if (loadToken !== this.htmlLoadToken || !this.htmlAudio) return;
+        if (Number.isFinite(this.htmlAudio.duration) && this.htmlAudio.duration > 0) {
           this.duration = this.htmlAudio.duration;
-          this.emit('timeupdate');
         }
+        if (pendingStartSec > 0.2) {
+          try {
+            this.htmlAudio.currentTime = pendingStartSec;
+          } catch {
+            // Ignore seek before ready
+          }
+        }
+        this.emit('timeupdate');
       };
       this.htmlAudio.ontimeupdate = () => {
-        if (this.htmlAudio) {
-          this.currentTime = this.htmlAudio.currentTime;
-          this.emit('timeupdate');
+        if (loadToken !== this.htmlLoadToken || !this.htmlAudio || this.nativeFallbackActive) return;
+        this.currentTime = this.htmlAudio.currentTime;
+        if (this.currentTime >= 0.05) {
+          this.clearStallWatchdog();
+        }
+        this.emit('timeupdate');
+      };
+      this.htmlAudio.onerror = () => {
+        if (loadToken !== this.htmlLoadToken) return;
+        if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
+          this.activateNativeFallback(this.currentTime);
+        } else {
+          this.playing = false;
+          this.emit('playstate');
         }
       };
       this.htmlAudio.onended = () => {
+        if (loadToken !== this.htmlLoadToken || this.nativeFallbackActive) return;
         this.playing = false;
         this.emit('playstate');
         this.emit('ended');
       };
+    } else if (track.nativeUri && isNativeAndroidApp()) {
+      // Cache preparation skipped or failed (e.g. huge FLAC with low space): play directly via native MediaPlayer
+      this.ensureNativeListeners();
     }
 
     this.playing = false;
@@ -229,12 +339,63 @@ class SounderAudioEngine {
 
   public play(): void {
     if (!this.currentTrack) return;
+
+    // 1. Already running in native Android MediaPlayer fallback mode
+    if (this.nativeFallbackActive) {
+      this.playing = true;
+      nativeAudioResume();
+      this.emit('playstate');
+      return;
+    }
+
+    // 2. Native track without cached localObjectUrl -> play directly via Android MediaPlayer
+    if (!this.currentTrack.localObjectUrl && this.currentTrack.nativeUri && isNativeAndroidApp()) {
+      this.activateNativeFallback(this.currentTime);
+      return;
+    }
+
     const ctx = this.ensureContext();
 
     if (this.currentTrack.localObjectUrl && this.htmlAudio) {
-      void this.htmlAudio.play();
+      const loadToken = this.htmlLoadToken;
+      const startSec = this.currentTime;
+      const audio = this.htmlAudio;
       this.playing = true;
       this.emit('playstate');
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        void playPromise.catch(() => {
+          if (loadToken !== this.htmlLoadToken || this.nativeFallbackActive) return;
+          if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
+            this.activateNativeFallback(startSec);
+          } else {
+            this.playing = false;
+            this.emit('playstate');
+          }
+        });
+      }
+
+      // Watchdog: if Chromium WebView silently stalls at 0:00 on a 24-bit/high-res FLAC,
+      // seamlessly fall back to Android's native MediaPlayer directly from content:// URI.
+      if (this.currentTrack.nativeUri && isNativeAndroidApp()) {
+        this.clearStallWatchdog();
+        const baselineTime = audio.currentTime;
+        this.stallWatchdogTimer = window.setTimeout(() => {
+          this.stallWatchdogTimer = null;
+          if (
+            loadToken !== this.htmlLoadToken ||
+            !this.playing ||
+            this.nativeFallbackActive
+          ) {
+            return;
+          }
+          const advanced = audio.currentTime - baselineTime;
+          if (advanced < 0.05 && (audio.readyState < 3 || audio.paused || audio.currentTime < 0.05)) {
+            this.activateNativeFallback(startSec);
+          }
+        }, 2500);
+      }
       return;
     }
 
@@ -282,8 +443,11 @@ class SounderAudioEngine {
   public pause(): void {
     if (!this.playing) return;
     this.playing = false;
+    this.clearStallWatchdog();
     this.stopSequencer();
-    if (this.htmlAudio) {
+    if (this.nativeFallbackActive) {
+      nativeAudioPause();
+    } else if (this.htmlAudio) {
       this.htmlAudio.pause();
     }
     this.emit('playstate');
@@ -300,8 +464,14 @@ class SounderAudioEngine {
   public seek(seconds: number): void {
     const clamped = Math.max(0, Math.min(this.duration, seconds));
     this.currentTime = clamped;
-    if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
-      this.htmlAudio.currentTime = clamped;
+    if (this.nativeFallbackActive) {
+      nativeAudioSeek(clamped);
+    } else if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
+      try {
+        this.htmlAudio.currentTime = clamped;
+      } catch {
+        // Ignore seek while metadata is still loading
+      }
     } else if (this.currentTrack) {
       const sixteenthDur = 60 / this.currentTrack.bpm / 4;
       this.stepIndex = Math.floor(clamped / sixteenthDur) % 64;
@@ -313,6 +483,9 @@ class SounderAudioEngine {
     this.volume = Math.max(0, Math.min(1, value));
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+    }
+    if (this.nativeFallbackActive) {
+      nativeAudioSetVolume(this.volume);
     }
   }
 

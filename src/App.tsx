@@ -649,7 +649,11 @@ export default function App() {
   // Lazily hydrate currentTrack's audio URL from native Android URI or IndexedDB when needed
   useEffect(() => {
     if (!currentTrack) return;
-    if (currentTrack.localObjectUrl) {
+    const isStaleLegacyAudioUrl = Boolean(
+      currentTrack.nativeUri && currentTrack.localObjectUrl?.endsWith('.audio')
+    );
+
+    if (currentTrack.localObjectUrl && !isStaleLegacyAudioUrl) {
       if (loadedTrackIdRef.current !== currentTrack.id) {
         loadedTrackIdRef.current = currentTrack.id;
         setDuration(currentTrack.durationSec);
@@ -661,13 +665,23 @@ export default function App() {
     let cancelled = false;
     const resolveUrl = async () => {
       if (currentTrack.nativeUri) {
-        const nativeUrl = await prepareNativeAudioUrl(currentTrack.nativeUri, currentTrack.id);
-        if (!cancelled && nativeUrl) {
-          setTracks((prev) =>
-            prev.map((t) =>
-              t.id === currentTrack.id ? { ...t, localObjectUrl: nativeUrl } : t
-            )
-          );
+        const nativeUrl = await prepareNativeAudioUrl(
+          currentTrack.nativeUri,
+          currentTrack.id,
+          currentTrack.formatLabel
+        );
+        if (!cancelled) {
+          if (nativeUrl) {
+            setTracks((prev) =>
+              prev.map((t) =>
+                t.id === currentTrack.id ? { ...t, localObjectUrl: nativeUrl } : t
+              )
+            );
+          } else if (loadedTrackIdRef.current !== currentTrack.id) {
+            loadedTrackIdRef.current = currentTrack.id;
+            setDuration(currentTrack.durationSec);
+            soundEngine.loadTrack({ ...currentTrack, localObjectUrl: undefined }, false);
+          }
           return;
         }
       }
@@ -1111,21 +1125,29 @@ export default function App() {
       }
 
       let playable = track;
-      if (!playable.localObjectUrl) {
-        let resolvedUrl: string | null = null;
-        if (playable.nativeUri) {
-          resolvedUrl = await prepareNativeAudioUrl(playable.nativeUri, playable.id);
+      if (playable.nativeUri) {
+        // Always ensure cached file exists on disk with real extension (.flac/.mp3/etc.)
+        // (instant <1ms if already cached; re-creates cleanly if evicted; falls back to direct native MediaPlayer if null)
+        const resolvedUrl = await prepareNativeAudioUrl(
+          playable.nativeUri,
+          playable.id,
+          playable.formatLabel
+        );
+        if (resolvedUrl && resolvedUrl !== playable.localObjectUrl) {
+          playable = { ...track, localObjectUrl: resolvedUrl };
+          setTracks((prev) =>
+            prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: resolvedUrl } : t))
+          );
+        } else if (!resolvedUrl) {
+          playable = { ...track, localObjectUrl: undefined };
         }
-        if (!resolvedUrl) {
-          const blob = await loadAudioBlob(track.id);
-          if (blob) {
-            resolvedUrl = URL.createObjectURL(blob);
-          }
-        }
-        if (!resolvedUrl) return;
+      } else if (!playable.localObjectUrl) {
+        const blob = await loadAudioBlob(track.id);
+        if (!blob) return;
+        const resolvedUrl = URL.createObjectURL(blob);
         playable = { ...track, localObjectUrl: resolvedUrl };
         setTracks((prev) =>
-          prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: resolvedUrl! } : t))
+          prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: resolvedUrl } : t))
         );
       }
 
