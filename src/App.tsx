@@ -65,7 +65,7 @@ import { EqualizerScreen } from './screens/EqualizerScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
 import { OnboardingScreen } from './screens/OnboardingScreen';
-import { LyricsScreen, PlayerScreen } from './screens/PlayerAndLyricsScreens';
+import { PlayerScreen } from './screens/PlayerAndLyricsScreens';
 import { PlaylistDetailScreen } from './screens/PlaylistDetailScreen';
 import {
   CompatibilityResultScreen,
@@ -718,25 +718,11 @@ export default function App() {
     }
   }, []);
 
-  const navigate = useCallback(
-    (screen: AppScreen) => {
-      setPlayerIslandMode(null);
-      setContextMenuTrackId(null);
-      syncRootTabParams(screen);
-      setNavStack((prev) => {
-        const top = prev[prev.length - 1];
-        if (top.type === screen.type && JSON.stringify(top) === JSON.stringify(screen)) {
-          return prev;
-        }
-        const next = [...prev.slice(-12), screen];
-        if (next[0]?.type === 'search' && next.length > 1) {
-          searchSavedStackRef.current = next;
-        }
-        return next;
-      });
-    },
-    [syncRootTabParams]
-  );
+  const isSearchPreservableScreen = (type: AppScreen['type']): boolean =>
+    type === 'album-detail' ||
+    type === 'artist-detail' ||
+    type === 'track-stats' ||
+    type === 'playlist-detail';
 
   const navigateRootTab = useCallback(
     (screen: AppScreen) => {
@@ -746,23 +732,41 @@ export default function App() {
       const curStack = navStackRef.current;
       const cur = curStack[curStack.length - 1];
 
-      // Save Search tab's active detail stack before switching to another tab
-      if (curStack[0]?.type === 'search' && curStack.length > 1 && screen.type !== 'search') {
+      // Save Search tab's active detail stack ONLY if it ends on a valid Search detail screen (never Library/Player)
+      if (
+        curStack[0]?.type === 'search' &&
+        curStack.length > 1 &&
+        isSearchPreservableScreen(cur.type) &&
+        screen.type !== 'search'
+      ) {
         searchSavedStackRef.current = curStack;
         searchSavedDetailScrollRef.current = detailScrollRef.current?.scrollTop ?? 0;
       }
 
-      // Returning to Search tab: preserve whatever screen was last open inside Search
+      // Returning to Search tab: restore ONLY valid detail screens (album/artist/track/playlist)
       if (screen.type === 'search') {
-        if (curStack[0]?.type === 'search' && curStack.length > 1) {
-          // Stay on the currently open detail screen inside Search (only back exits it)
+        if (
+          curStack[0]?.type === 'search' &&
+          curStack.length > 1 &&
+          isSearchPreservableScreen(cur.type)
+        ) {
           return;
         }
-        if (searchSavedStackRef.current && searchSavedStackRef.current.length > 1) {
+        const savedSearchStack = searchSavedStackRef.current;
+        const savedTop = savedSearchStack?.[savedSearchStack.length - 1];
+        if (
+          savedSearchStack &&
+          savedSearchStack.length > 1 &&
+          savedSearchStack[0]?.type === 'search' &&
+          savedTop &&
+          isSearchPreservableScreen(savedTop.type)
+        ) {
           restoringSearchDetailRef.current = true;
-          setNavStack(searchSavedStackRef.current);
+          setNavStack(savedSearchStack);
           return;
         }
+        // Clear any stale/invalid saved stack and open Search root cleanly
+        searchSavedStackRef.current = null;
       }
 
       if (isRootTabType(screen.type) && cur.type === screen.type) {
@@ -774,14 +778,65 @@ export default function App() {
     [syncRootTabParams]
   );
 
+  const navigate = useCallback(
+    (screen: AppScreen) => {
+      setContextMenuTrackId(null);
+
+      // Route all lyrics requests seamlessly into the unified Player Island
+      if (screen.type === 'lyrics') {
+        const target = tracksRef.current.find((t) => t.id === screen.trackId);
+        if (target && target.id !== currentTrackRef.current?.id) {
+          setCurrentTrackId(target.id);
+        }
+        setNavStack((prev) => {
+          const top = prev[prev.length - 1];
+          if (top.type === 'player') return prev;
+          return [...prev.slice(-12), { type: 'player' }];
+        });
+        setPlayerIslandMode('lyrics');
+        return;
+      }
+
+      // Switching to a root tab (e.g. Library from Search genre card or Player swipe-down)
+      // must switch cleanly to that root tab instead of stacking Library on top of Search!
+      if (isRootTabType(screen.type)) {
+        navigateRootTab(screen);
+        return;
+      }
+
+      setPlayerIslandMode(null);
+      syncRootTabParams(screen);
+      setNavStack((prev) => {
+        const top = prev[prev.length - 1];
+        if (top.type === screen.type && JSON.stringify(top) === JSON.stringify(screen)) {
+          return prev;
+        }
+        const next = [...prev.slice(-12), screen];
+        if (
+          next[0]?.type === 'search' &&
+          next.length > 1 &&
+          isSearchPreservableScreen(screen.type)
+        ) {
+          searchSavedStackRef.current = next;
+        }
+        return next;
+      });
+    },
+    [navigateRootTab, syncRootTabParams]
+  );
+
   const goBack = useCallback(() => {
     setPlayerIslandMode(null);
     setContextMenuTrackId(null);
     setNavStack((prev) => {
       if (prev.length > 1) {
         const next = prev.slice(0, -1);
+        const nextTop = next[next.length - 1];
         if (next[0]?.type === 'search') {
-          searchSavedStackRef.current = next.length > 1 ? next : null;
+          searchSavedStackRef.current =
+            next.length > 1 && nextTop && isSearchPreservableScreen(nextTop.type)
+              ? next
+              : null;
         }
         return next;
       }
@@ -2320,7 +2375,6 @@ export default function App() {
                     onPrev={handlePrevTrack}
                     onSeek={(sec) => soundEngine.seek(sec)}
                     onToggleShuffle={() => setShuffle((s) => !s)}
-                    onSaveDiary={handleSaveDiary}
                     onNavigate={navigate}
                   />
                 )}
@@ -2335,23 +2389,6 @@ export default function App() {
                     onBack={goBack}
                   />
                 )}
-
-                {currentScreen.type === 'lyrics' && currentTrack && (() => {
-                  const lyricsTrack =
-                    tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack;
-                  return (
-                    <LyricsScreen
-                      key={`lyrics-${currentScreen.trackId}`}
-                      track={lyricsTrack}
-                      isFetchingLyrics={fetchingLyricsTrackId === lyricsTrack.id}
-                      onBack={goBack}
-                      onSeek={(sec) => soundEngine.seek(sec)}
-                      onNavigate={navigate}
-                      onSaveLyrics={handleSaveLyrics}
-                      onAutoFetchLyrics={handleAutoFetchLyrics}
-                    />
-                  );
-                })()}
 
                 {currentScreen.type === 'track-stats' && currentTrack && (
                   <TrackStatsScreen
@@ -2554,11 +2591,18 @@ export default function App() {
                     queue={activeQueue}
                     isPlaying={isPlaying}
                     inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
+                    isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
                     onSelectTrack={handlePlayTrack}
+                    onTogglePlay={() => soundEngine.toggle()}
+                    onSeek={(sec) => soundEngine.seek(sec)}
                     onToggleLike={handleToggleLike}
                     onTogglePlaylist={handleTogglePlaylistTrack}
                     onUpdateTrackMeta={handleUpdateTrackMeta}
+                    onSaveLyrics={handleSaveLyrics}
+                    onAutoFetchLyrics={handleAutoFetchLyrics}
+                    onSaveDiary={handleSaveDiary}
                     onDeleteTrack={handleDeleteTrack}
+                    onSwitchMode={setPlayerIslandMode}
                     onNavigate={navigate}
                     onClose={() => setPlayerIslandMode(null)}
                   />
