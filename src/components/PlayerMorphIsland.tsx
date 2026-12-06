@@ -45,8 +45,14 @@ import {
   type SleepTimerState,
 } from '../audio/sleepTimerStore';
 import { soundEngine } from '../audio/soundEngine';
+import {
+  fetchOnlineCoverAsDataUrl,
+  searchOnlineTrackMetadata,
+  type OnlineMetadataCandidate,
+} from '../audio/trackEnrichmentStore';
 import { formatDuration } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
+import { useI18n } from '../i18n/translations';
 import type { AppScreen, DiaryEntry, DiaryMood, LyricLine, Track } from '../types/music';
 import { CoverArt } from './CoverArt';
 
@@ -1393,6 +1399,7 @@ export function PlayerMorphIsland({
   onNavigate,
   onClose,
 }: PlayerMorphIslandProps) {
+  const { tr } = useI18n();
   const [tagViewOpen, setTagViewOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -1408,7 +1415,18 @@ export function PlayerMorphIsland({
   const [applyCoverToAlbum, setApplyCoverToAlbum] = useState(true);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
-  useBackHandler(tagViewOpen, () => setTagViewOpen(false));
+  // Interactive online metadata search state
+  const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
+  const [onlineQuery, setOnlineQuery] = useState('');
+  const [onlineLoading, setOnlineLoading] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<OnlineMetadataCandidate[]>([]);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [applyingCandidateId, setApplyingCandidateId] = useState<string | null>(null);
+
+  useBackHandler(tagViewOpen, () => {
+    setOnlineSearchOpen(false);
+    setTagViewOpen(false);
+  });
 
   const [queueExpanded, setQueueExpanded] = useState(false);
   const [queueWindow, setQueueWindow] = useState<{ start: number; end: number }>({
@@ -1418,6 +1436,9 @@ export function PlayerMorphIsland({
 
   useEffect(() => {
     setTagViewOpen(false);
+    setOnlineSearchOpen(false);
+    setOnlineResults([]);
+    setOnlineError(null);
     setConfirmDelete(false);
     setQueueExpanded(false);
     setTagTitle(track.title);
@@ -1453,6 +1474,65 @@ export function PlayerMorphIsland({
     const optimized = await optimizeCoverBlobToDataUrl(file);
     if (optimized) {
       setTagCoverUrl(optimized);
+    }
+  };
+
+  const handleSearchOnlineMetadata = async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (!q) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setOnlineError(tr('Sem conexão com a internet.', 'No internet connection.'));
+      return;
+    }
+    setOnlineLoading(true);
+    setOnlineError(null);
+    try {
+      const found = await searchOnlineTrackMetadata(q);
+      setOnlineResults(found);
+      if (found.length === 0) {
+        setOnlineError(
+          tr(
+            'Nenhum resultado encontrado. Tente ajustar o título ou artista.',
+            'No results found. Try refining the song title or artist.'
+          )
+        );
+      }
+    } catch {
+      setOnlineError(tr('Erro ao pesquisar metadados online.', 'Failed to search metadata online.'));
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  const handleApplyOnlineCandidate = async (cand: OnlineMetadataCandidate) => {
+    setApplyingCandidateId(cand.id);
+    try {
+      const fetchedCover = cand.coverFullUrl
+        ? await fetchOnlineCoverAsDataUrl(cand.coverFullUrl)
+        : undefined;
+      const nextCover = fetchedCover || tagCoverUrl;
+      const nextYear = cand.year >= 1900 && cand.year <= 2035 ? cand.year : track.releaseYear;
+      setTagTitle(cand.title);
+      setTagArtist(cand.artist);
+      setTagAlbum(cand.album);
+      setTagGenre(cand.genre);
+      setTagYear(nextYear >= 1900 ? String(nextYear) : '');
+      if (fetchedCover) setTagCoverUrl(fetchedCover);
+
+      onUpdateTrackMeta(track.id, {
+        title: cand.title || track.title,
+        artist: cand.artist || track.artist,
+        album: cand.album || track.album,
+        genre: cand.genre || track.genre,
+        releaseYear: nextYear,
+        coverUrl: fetchedCover ? nextCover : undefined,
+        applyCoverToAlbum: Boolean(fetchedCover) && applyCoverToAlbum,
+        applyMetadataToAlbum: applyCoverToAlbum,
+      });
+      setOnlineSearchOpen(false);
+      setTagViewOpen(false);
+    } finally {
+      setApplyingCandidateId(null);
     }
   };
 
@@ -1851,7 +1931,7 @@ export function PlayerMorphIsland({
             >
               <Pencil className="w-4 h-4 text-[#A599FF] shrink-0" />
               <span className="text-[14px] font-medium text-white/90 truncate">
-                Editar informações
+                {tr('Editar informações', 'Edit info')}
               </span>
             </button>
 
@@ -1876,13 +1956,13 @@ export function PlayerMorphIsland({
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span className="text-[14px] font-medium truncate">
-                {confirmDelete ? 'Confirmar?' : 'Excluir'}
+                {confirmDelete ? tr('Confirmar?', 'Confirm?') : tr('Excluir', 'Delete')}
               </span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="pt-3 pb-1 space-y-2.5 overflow-y-auto no-scrollbar">
+        <div className="pt-3 pb-1 space-y-2.5 overflow-y-auto no-scrollbar max-h-[68vh]">
           <input
             ref={coverInputRef}
             type="file"
@@ -1902,15 +1982,37 @@ export function PlayerMorphIsland({
               sizeClass="w-11 h-11"
               roundedClass="rounded-lg"
             />
-            <div className="min-w-0 flex-1 space-y-1">
-              <button
-                type="button"
-                onClick={() => coverInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1F1D3A] hover:bg-[#7C6CF6] text-[11px] font-medium text-[#C8C0FF] hover:text-white transition-colors"
-              >
-                <ImagePlus className="w-3 h-3" />
-                <span>Trocar capa (galeria)</span>
-              </button>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1F1D3A] hover:bg-[#7C6CF6] text-[11px] font-medium text-[#C8C0FF] hover:text-white transition-colors"
+                >
+                  <ImagePlus className="w-3 h-3" />
+                  <span>{tr('Capa (galeria)', 'Cover (gallery)')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextOpen = !onlineSearchOpen;
+                    setOnlineSearchOpen(nextOpen);
+                    if (nextOpen && onlineResults.length === 0) {
+                      const q = `${tagTitle || track.title} ${tagArtist || track.artist}`.trim();
+                      setOnlineQuery(q);
+                      void handleSearchOnlineMetadata(q);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                    onlineSearchOpen
+                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      : 'bg-[#132924] text-[#5EE0B5] hover:bg-[#1C3D33]'
+                  }`}
+                >
+                  <Search className="w-3 h-3" />
+                  <span>{tr('Pesquisar online', 'Search online')}</span>
+                </button>
+              </div>
               <label className="flex items-center gap-1.5 text-[10px] text-white/60 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1918,45 +2020,139 @@ export function PlayerMorphIsland({
                   onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
                   className="accent-[#7C6CF6] rounded"
                 />
-                <span>Aplicar metadados e capa a todo o álbum</span>
+                <span>
+                  {tr(
+                    'Aplicar metadados e capa a todo o álbum',
+                    'Apply metadata & cover to entire album'
+                  )}
+                </span>
               </label>
             </div>
           </div>
+
+          {/* Online Metadata Search Drawer */}
+          {onlineSearchOpen && (
+            <div className="rounded-2xl bg-[#161624] border border-[#7C6CF6]/35 p-2.5 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={onlineQuery}
+                  onChange={(e) => setOnlineQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleSearchOnlineMetadata(onlineQuery);
+                  }}
+                  placeholder={tr('Música, artista ou álbum...', 'Song, artist or album...')}
+                  className="flex-1 min-w-0 bg-white/[0.08] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={onlineLoading}
+                  onClick={() => void handleSearchOnlineMetadata(onlineQuery)}
+                  className="px-3 py-1.5 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-[11px] font-semibold text-white inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
+                >
+                  {onlineLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5" />
+                  )}
+                  <span>{tr('Buscar', 'Search')}</span>
+                </button>
+              </div>
+
+              {onlineError && (
+                <p className="text-[11px] text-[#FF9B8C] px-1">{onlineError}</p>
+              )}
+
+              {onlineLoading && (
+                <div className="py-3 flex items-center justify-center gap-2 text-xs text-[#9A9BB2]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C6CF6]" />
+                  <span>{tr('Buscando metadados online...', 'Searching metadata online...')}</span>
+                </div>
+              )}
+
+              {!onlineLoading && onlineResults.length > 0 && (
+                <div className="max-h-44 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                  {onlineResults.map((cand) => {
+                    const isApplying = applyingCandidateId === cand.id;
+                    return (
+                      <div
+                        key={cand.id}
+                        className="flex items-center gap-2.5 rounded-xl bg-white/[0.05] border border-white/[0.06] p-1.5"
+                      >
+                        <CoverArt
+                          src={cand.coverThumbUrl || ''}
+                          alt={cand.title}
+                          accentColor="#7C6CF6"
+                          sizeClass="w-10 h-10"
+                          roundedClass="rounded-lg"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-white truncate">
+                            {cand.title}
+                          </p>
+                          <p className="text-[10.5px] text-[#9A9BB2] truncate">
+                            {cand.artist} · {cand.album}
+                          </p>
+                          <p className="text-[9.5px] text-[#6F7085] truncate">
+                            {cand.genre}
+                            {cand.year >= 1900 ? ` · ${cand.year}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={applyingCandidateId !== null}
+                          onClick={() => void handleApplyOnlineCandidate(cand)}
+                          className="px-2.5 py-1.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-[10.5px] font-semibold text-white shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
+                        >
+                          {isApplying ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Check className="w-3 h-3" />
+                          )}
+                          <span>{tr('Aplicar', 'Apply')}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <input
               type="text"
               value={tagTitle}
               onChange={(e) => setTagTitle(e.target.value)}
-              placeholder="Título"
+              placeholder={tr('Título', 'Title')}
               className="col-span-2 bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
             />
             <input
               type="text"
               value={tagArtist}
               onChange={(e) => setTagArtist(e.target.value)}
-              placeholder="Artista"
+              placeholder={tr('Artista', 'Artist')}
               className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
             />
             <input
               type="text"
               value={tagAlbum}
               onChange={(e) => setTagAlbum(e.target.value)}
-              placeholder="Álbum"
+              placeholder={tr('Álbum', 'Album')}
               className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
             />
             <input
               type="text"
               value={tagGenre}
               onChange={(e) => setTagGenre(e.target.value)}
-              placeholder="Gênero"
+              placeholder={tr('Gênero', 'Genre')}
               className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
             />
             <input
               type="number"
               value={tagYear}
               onChange={(e) => setTagYear(e.target.value)}
-              placeholder="Ano"
+              placeholder={tr('Ano', 'Year')}
               className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-[#7C6CF6] focus:outline-none"
             />
           </div>
@@ -1966,17 +2162,20 @@ export function PlayerMorphIsland({
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setTagViewOpen(false)}
+              onClick={() => {
+                setOnlineSearchOpen(false);
+                setTagViewOpen(false);
+              }}
               className="px-3.5 py-2 rounded-full bg-white/[0.1] text-xs font-medium text-white/85 hover:text-white"
             >
-              Voltar
+              {tr('Voltar', 'Back')}
             </button>
             <button
               type="button"
               onClick={handleSaveInlineTags}
-              className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
+              className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white"
             >
-              Salvar informações
+              {tr('Salvar informações', 'Save info')}
             </button>
           </div>
         </div>

@@ -47,22 +47,6 @@ import { PlaylistCollage } from './PlaylistDetailScreen';
  * Keeps initial DOM node count small when mounting large libraries (e.g. 500–5,000 tracks)
  * and appends batches automatically as the user scrolls near the sentinel.
  */
-const ALPHA_INDEX_CHARS: string[] = [
-  '#',
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
-  'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
-];
-
-function getAlphaBucket(label: string): string {
-  const clean = (label || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toUpperCase();
-  const first = clean.charAt(0);
-  return first >= 'A' && first <= 'Z' ? first : '#';
-}
-
 function useProgressiveLimit(
   total: number,
   initialBatch: number,
@@ -92,14 +76,7 @@ function useProgressiveLimit(
     return () => observer.disconnect();
   }, [limit, total, step]);
 
-  const ensureLimit = useCallback(
-    (needed: number) => {
-      setLimit((prev) => (needed > prev ? Math.min(total, needed) : prev));
-    },
-    [total]
-  );
-
-  return { limit, sentinelRef, ensureLimit };
+  return { limit, sentinelRef };
 }
 
 interface LibraryTrackRowProps {
@@ -413,11 +390,7 @@ export function LibraryScreen({
   const sortedTracksRef = useRef(sortedTracks);
   sortedTracksRef.current = sortedTracks;
 
-  const {
-    limit: tracksRenderLimit,
-    sentinelRef: tracksSentinelRef,
-    ensureLimit: ensureTracksLimit,
-  } = useProgressiveLimit(
+  const { limit: tracksRenderLimit, sentinelRef: tracksSentinelRef } = useProgressiveLimit(
     sortedTracks.length,
     80,
     80,
@@ -671,181 +644,28 @@ export function LibraryScreen({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshDoneLabel, setRefreshDoneLabel] = useState<string | null>(null);
 
-  // Alphabetical A-Z Fast-Scroll Rail state & handlers
-  const alphaRailRef = useRef<HTMLDivElement | null>(null);
-  const isScrubbingAlphaRef = useRef(false);
-  const scrubHideTimerRef = useRef<number | null>(null);
-  const pendingAlphaJumpRef = useRef<string | null>(null);
-  const [activeScrubLetter, setActiveScrubLetter] = useState<string | null>(null);
-
-  const activeAlphaLabels = useMemo(() => {
-    if (tab === 'Músicas') return sortedTracks.map((t) => t.title);
-    if (tab === 'Álbuns') return sortedAlbums.map((a) => a.title);
-    if (tab === 'Artistas') return sortedArtists.map((a) => a.name);
-    return [];
-  }, [tab, sortedTracks, sortedAlbums, sortedArtists]);
-
-  const showAlphaRail =
-    (tab === 'Músicas' || tab === 'Álbuns' || tab === 'Artistas') &&
-    activeAlphaLabels.length >= 10;
-
-  const availableAlphaSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const label of activeAlphaLabels) {
-      set.add(getAlphaBucket(label));
-    }
-    return set;
-  }, [activeAlphaLabels]);
-
-  const jumpToAlphaLetter = useCallback(
-    (requestedLetter: string) => {
-      let targetLetter = requestedLetter;
-      if (!availableAlphaSet.has(targetLetter)) {
-        const reqIdx = ALPHA_INDEX_CHARS.indexOf(requestedLetter);
-        let bestDist = Infinity;
-        for (const avail of availableAlphaSet) {
-          const dist = Math.abs(ALPHA_INDEX_CHARS.indexOf(avail) - reqIdx);
-          if (dist < bestDist) {
-            bestDist = dist;
-            targetLetter = avail;
-          }
-        }
-      }
-
-      setActiveScrubLetter(targetLetter);
-
-      if (sortMode !== 'A-Z') {
-        pendingAlphaJumpRef.current = targetLetter;
-        setSortMode('A-Z');
-        return;
-      }
-
-      if (tab === 'Músicas') {
-        const targetIdx = sortedTracks.findIndex(
-          (t) => getAlphaBucket(t.title) === targetLetter
-        );
-        if (targetIdx >= 0 && targetIdx + 24 > tracksRenderLimit) {
-          ensureTracksLimit(targetIdx + 36);
-          pendingAlphaJumpRef.current = targetLetter;
-          return;
-        }
-      }
-
-      const root = rootRef.current;
-      const scroller = root?.parentElement;
-      const targetEl = root?.querySelector<HTMLElement>(
-        `[data-alpha-bucket="${targetLetter}"]`
-      );
-      if (targetEl && scroller) {
-        const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = targetEl.getBoundingClientRect();
-        const nextTop = scroller.scrollTop + (elRect.top - scrollerRect.top) - 18;
-        scroller.scrollTop = Math.max(0, nextTop);
-      }
-    },
-    [availableAlphaSet, sortMode, tab, sortedTracks, tracksRenderLimit, ensureTracksLimit]
-  );
-
-  useEffect(() => {
-    const letter = pendingAlphaJumpRef.current;
-    if (!letter || sortMode !== 'A-Z') return;
-    const raf = window.requestAnimationFrame(() => {
-      const root = rootRef.current;
-      const scroller = root?.parentElement;
-      const targetEl = root?.querySelector<HTMLElement>(
-        `[data-alpha-bucket="${letter}"]`
-      );
-      if (targetEl && scroller) {
-        pendingAlphaJumpRef.current = null;
-        const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = targetEl.getBoundingClientRect();
-        const nextTop = scroller.scrollTop + (elRect.top - scrollerRect.top) - 18;
-        scroller.scrollTop = Math.max(0, nextTop);
-      }
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [sortMode, tracksRenderLimit, tab, sortedTracks, sortedAlbums, sortedArtists]);
-
-  const scrubAlphaAtClientY = useCallback(
-    (clientY: number) => {
-      const rail = alphaRailRef.current;
-      if (!rail) return;
-      const rect = rail.getBoundingClientRect();
-      if (rect.height <= 0) return;
-      const ratio = Math.max(0, Math.min(0.9999, (clientY - rect.top) / rect.height));
-      const idx = Math.floor(ratio * ALPHA_INDEX_CHARS.length);
-      const letter = ALPHA_INDEX_CHARS[idx] ?? 'A';
-      jumpToAlphaLetter(letter);
-    },
-    [jumpToAlphaLetter]
-  );
-
-  const handleAlphaRailPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    isScrubbingAlphaRef.current = true;
-    if (scrubHideTimerRef.current !== null) {
-      window.clearTimeout(scrubHideTimerRef.current);
-      scrubHideTimerRef.current = null;
-    }
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-    scrubAlphaAtClientY(e.clientY);
-  };
-
-  const handleAlphaRailPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isScrubbingAlphaRef.current) return;
-    e.stopPropagation();
-    scrubAlphaAtClientY(e.clientY);
-  };
-
-  const handleAlphaRailPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isScrubbingAlphaRef.current) return;
-    e.stopPropagation();
-    isScrubbingAlphaRef.current = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-    scrubHideTimerRef.current = window.setTimeout(() => {
-      setActiveScrubLetter(null);
-      scrubHideTimerRef.current = null;
-    }, 450);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (scrubHideTimerRef.current !== null) {
-        window.clearTimeout(scrubHideTimerRef.current);
-      }
-    };
-  }, []);
-
   const triggerLibraryRefresh = useCallback(async () => {
     if (isRefreshing || !onRefreshLibrary) return;
     setIsRefreshing(true);
     setRefreshDoneLabel(null);
     try {
       await onRefreshLibrary();
-      setRefreshDoneLabel('Biblioteca atualizada');
+      setRefreshDoneLabel(tr('Biblioteca atualizada', 'Library refreshed'));
       window.setTimeout(() => setRefreshDoneLabel(null), 1800);
     } finally {
       setIsRefreshing(false);
     }
-  }, [isRefreshing, onRefreshLibrary]);
+  }, [isRefreshing, onRefreshLibrary, tr]);
 
   const handleTouchStartPtr = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (isRefreshing || !onRefreshLibrary || isScrubbingAlphaRef.current) return;
+    if (isRefreshing || !onRefreshLibrary) return;
     const scroller = rootRef.current?.parentElement;
     if (scroller && scroller.scrollTop > 2) return;
     pullStartYRef.current = e.touches[0]?.clientY ?? null;
   };
 
   const handleTouchMovePtr = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (pullStartYRef.current === null || isRefreshing || isScrubbingAlphaRef.current) return;
+    if (pullStartYRef.current === null || isRefreshing) return;
     const scroller = rootRef.current?.parentElement;
     if (scroller && scroller.scrollTop > 2) {
       pullStartYRef.current = null;
@@ -1126,74 +946,20 @@ export function LibraryScreen({
         </div>
       ) : (
         <div className="relative">
-          {/* Sticky A-Z Alphabetical Fast-Scroll Rail (stays pinned inside Library scroll container on mobile & desktop) */}
-          {showAlphaRail && (
-            <div className="sticky top-[15vh] z-30 h-0 overflow-visible flex justify-end pointer-events-none -mr-2.5">
-              <div className="relative flex items-center">
-                {/* Floating Letter Bubble Preview while scrubbing */}
-                {activeScrubLetter && (
-                  <div className="theme-keep-dark pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-[#7C6CF6] text-white font-mono text-xl font-bold shadow-xl shadow-[#7C6CF6]/35 flex items-center justify-center">
-                    {activeScrubLetter}
-                  </div>
-                )}
-
-                <div
-                  ref={alphaRailRef}
-                  onPointerDown={handleAlphaRailPointerDown}
-                  onPointerMove={handleAlphaRailPointerMove}
-                  onPointerUp={handleAlphaRailPointerUp}
-                  onPointerCancel={handleAlphaRailPointerUp}
-                  style={{ touchAction: 'none' }}
-                  aria-label={tr('Índice alfabético rápido', 'Fast alphabetical scroll')}
-                  className="pointer-events-auto select-none py-1.5 px-1 rounded-full bg-[#13131E]/90 backdrop-blur-md border border-white/[0.08] shadow-lg flex flex-col items-center justify-center gap-[1px]"
-                >
-                  {ALPHA_INDEX_CHARS.map((ch) => {
-                    const hasItems = availableAlphaSet.has(ch);
-                    const isActive = activeScrubLetter === ch;
-                    return (
-                      <span
-                        key={ch}
-                        className={`w-4 h-[13px] flex items-center justify-center text-[9px] font-mono font-semibold leading-none rounded-full transition-colors ${
-                          isActive
-                            ? 'bg-[#7C6CF6] theme-keep-dark text-white scale-110'
-                            : hasItems
-                              ? 'text-[#C6C7D8]'
-                              : 'text-[#5E6075] opacity-35'
-                        }`}
-                      >
-                        {ch}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
           {tab === 'Músicas' && (
-            <div className={`space-y-3 ${showAlphaRail ? 'pr-6' : ''}`}>
-              {sortedTracks.slice(0, tracksRenderLimit).map((track, idx) => {
-                const bucket = getAlphaBucket(track.title);
-                const isBucketHead =
-                  sortMode === 'A-Z' &&
-                  (idx === 0 || getAlphaBucket(sortedTracks[idx - 1].title) !== bucket);
-                return (
-                  <div
-                    key={track.id}
-                    data-alpha-bucket={isBucketHead ? bucket : undefined}
-                  >
-                    <LibraryTrackRow
-                      track={track}
-                      isCurrent={track.id === currentTrackId}
-                      isPlaying={isPlaying}
-                      onPlay={handlePlayLibraryTrack}
-                      onOpenStats={handleOpenTrackStats}
-                      onLongPress={handleOpenTrackOptions}
-                      onQueueNext={onQueueTrackNext}
-                    />
-                  </div>
-                );
-              })}
+            <div className="space-y-3">
+              {sortedTracks.slice(0, tracksRenderLimit).map((track) => (
+                <LibraryTrackRow
+                  key={track.id}
+                  track={track}
+                  isCurrent={track.id === currentTrackId}
+                  isPlaying={isPlaying}
+                  onPlay={handlePlayLibraryTrack}
+                  onOpenStats={handleOpenTrackStats}
+                  onLongPress={handleOpenTrackOptions}
+                  onQueueNext={onQueueTrackNext}
+                />
+              ))}
               {tracksRenderLimit < sortedTracks.length && (
                 <div ref={tracksSentinelRef} className="h-4" aria-hidden="true" />
               )}
@@ -1201,36 +967,29 @@ export function LibraryScreen({
           )}
 
           {tab === 'Álbuns' && (
-            <div className={`grid grid-cols-2 gap-4 ${showAlphaRail ? 'pr-6' : ''}`}>
-              {sortedAlbums.map((album, idx) => {
-                const bucket = getAlphaBucket(album.title);
-                const isBucketHead =
-                  sortMode === 'A-Z' &&
-                  (idx === 0 || getAlphaBucket(sortedAlbums[idx - 1].title) !== bucket);
-                return (
-                  <button
-                    key={album.id}
-                    type="button"
-                    data-alpha-bucket={isBucketHead ? bucket : undefined}
-                    onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                    className="grid-card-opt text-left group"
-                  >
-                    <CoverArt
-                      src={album.coverUrl}
-                      alt={album.title}
-                      sizeClass="w-full aspect-square"
-                      roundedClass="rounded-2xl"
-                    />
-                    <p className="text-sm font-semibold text-white truncate mt-2 group-hover:text-[#7C6CF6]">
-                      {album.title}
-                    </p>
-                    <p className="text-xs text-[#7E7F96] truncate">
-                      {album.artist}
-                      {album.year >= 1900 ? ` · ${album.year}` : ''}
-                    </p>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-2 gap-4">
+              {sortedAlbums.map((album) => (
+                <button
+                  key={album.id}
+                  type="button"
+                  onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
+                  className="grid-card-opt text-left group"
+                >
+                  <CoverArt
+                    src={album.coverUrl}
+                    alt={album.title}
+                    sizeClass="w-full aspect-square"
+                    roundedClass="rounded-2xl"
+                  />
+                  <p className="text-sm font-semibold text-white truncate mt-2 group-hover:text-[#7C6CF6]">
+                    {album.title}
+                  </p>
+                  <p className="text-xs text-[#7E7F96] truncate">
+                    {album.artist}
+                    {album.year >= 1900 ? ` · ${album.year}` : ''}
+                  </p>
+                </button>
+              ))}
             </div>
           )}
 
@@ -1241,7 +1000,7 @@ export function LibraryScreen({
               {topArtists.length > 0 && (
                 <section className="space-y-3.5">
                   <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-                    PRINCIPAIS ARTISTAS
+                    {tr('PRINCIPAIS ARTISTAS', 'TOP ARTISTS')}
                   </h2>
 
                   <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
@@ -1273,47 +1032,40 @@ export function LibraryScreen({
               )}
 
               {/* TODOS OS ARTISTAS 2-column circular grid with shuffle button */}
-              <section className={`space-y-4 ${showAlphaRail ? 'pr-6' : ''}`}>
+              <section className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-                    TODOS OS ARTISTAS
+                    {tr('TODOS OS ARTISTAS', 'ALL ARTISTS')}
                   </h2>
                   <button
                     type="button"
                     onClick={handleShuffleAllArtists}
                     className="w-8 h-8 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
-                    aria-label="Reproduzir artistas aleatoriamente"
+                    aria-label={tr('Reproduzir artistas aleatoriamente', 'Shuffle artists')}
                   >
                     <Shuffle className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-x-5 gap-y-6">
-                  {sortedArtists.map((artist, idx) => {
-                    const bucket = getAlphaBucket(artist.name);
-                    const isBucketHead =
-                      sortMode === 'A-Z' &&
-                      (idx === 0 || getAlphaBucket(sortedArtists[idx - 1].name) !== bucket);
-                    return (
-                      <button
-                        key={artist.id}
-                        type="button"
-                        data-alpha-bucket={isBucketHead ? bucket : undefined}
-                        onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                        className="grid-card-opt flex flex-col items-center group"
-                      >
-                        <ArtistPortrait
-                          artistName={artist.name}
-                          sizeClass="w-full aspect-square"
-                          roundedClass="rounded-full"
-                          className="group-hover:border-[#7C6CF6]/60 transition-colors"
-                        />
-                        <p className="mt-2.5 text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate max-w-full text-center transition-colors">
-                          {artist.name}
-                        </p>
-                      </button>
-                    );
-                  })}
+                  {sortedArtists.map((artist) => (
+                    <button
+                      key={artist.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
+                      className="grid-card-opt flex flex-col items-center group"
+                    >
+                      <ArtistPortrait
+                        artistName={artist.name}
+                        sizeClass="w-full aspect-square"
+                        roundedClass="rounded-full"
+                        className="group-hover:border-[#7C6CF6]/60 transition-colors"
+                      />
+                      <p className="mt-2.5 text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate max-w-full text-center transition-colors">
+                        {artist.name}
+                      </p>
+                    </button>
+                  ))}
                 </div>
               </section>
             </div>

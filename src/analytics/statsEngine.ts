@@ -5,6 +5,7 @@ import {
   splitGenreNames,
 } from '../audio/metadataParser';
 import { slugifyId, toLocalDateKey } from '../data/musicData';
+import type { AppLanguage } from '../i18n/translations';
 import type {
   AudioProfile,
   DerivedAlbum,
@@ -32,7 +33,7 @@ export interface TagCloudItem {
 
 export interface ImpressionLevel {
   score: number; // 0..100
-  label: 'Alta' | 'Média' | 'Baixa';
+  label: 'Alta' | 'Média' | 'Baixa' | 'High' | 'Medium' | 'Low';
   color: string;
 }
 
@@ -123,33 +124,37 @@ export interface FullListeningStats {
   impressionInsight: string;
 }
 
-const DECADE_BUCKETS: Array<{ key: string; label: string; min: number; max: number }> = [
-  { key: '60s', label: 'Anos 60', min: 1960, max: 1969 },
-  { key: '70s', label: 'Anos 70', min: 1970, max: 1979 },
-  { key: '80s', label: 'Anos 80', min: 1980, max: 1989 },
-  { key: '90s', label: 'Anos 90', min: 1990, max: 1999 },
-  { key: '2000s', label: 'Anos 2000', min: 2000, max: 2009 },
-  { key: '2010s', label: 'Anos 2010', min: 2010, max: 2019 },
-  { key: '2020s', label: 'Anos 2020', min: 2020, max: 2029 },
+const DECADE_BUCKETS: Array<{
+  key: string;
+  label: string;
+  labelEn: string;
+  min: number;
+  max: number;
+}> = [
+  { key: '60s', label: 'Anos 60', labelEn: '1960s', min: 1960, max: 1969 },
+  { key: '70s', label: 'Anos 70', labelEn: '1970s', min: 1970, max: 1979 },
+  { key: '80s', label: 'Anos 80', labelEn: '1980s', min: 1980, max: 1989 },
+  { key: '90s', label: 'Anos 90', labelEn: '1990s', min: 1990, max: 1999 },
+  { key: '2000s', label: 'Anos 2000', labelEn: '2000s', min: 2000, max: 2009 },
+  { key: '2010s', label: 'Anos 2010', labelEn: '2010s', min: 2010, max: 2019 },
+  { key: '2020s', label: 'Anos 2020', labelEn: '2020s', min: 2020, max: 2029 },
 ];
 
 const WEEKDAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const PT_MONTHS_SHORT = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
+  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+];
+const EN_MONTHS_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
-function buildRecordedDays(events: ListeningEvent[]): RecordedDayItem[] {
+function buildRecordedDays(
+  events: ListeningEvent[],
+  lang: AppLanguage = 'pt'
+): RecordedDayItem[] {
   if (events.length === 0) return [];
   const todayKey = toLocalDateKey(new Date());
   const countsByDate = new Map<string, number>();
@@ -157,10 +162,11 @@ function buildRecordedDays(events: ListeningEvent[]): RecordedDayItem[] {
   events.forEach((ev) => {
     const dt = new Date(ev.playedAtIso);
     const key = toLocalDateKey(dt);
-    // Never include future dates beyond today
     if (key > todayKey) return;
     countsByDate.set(key, (countsByDate.get(key) ?? 0) + 1);
   });
+
+  const months = lang === 'en' ? EN_MONTHS_SHORT : PT_MONTHS_SHORT;
 
   return Array.from(countsByDate.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
@@ -169,25 +175,30 @@ function buildRecordedDays(events: ListeningEvent[]): RecordedDayItem[] {
       const [yStr, mStr, dStr] = dateKey.split('-');
       const dayNum = String(Number(dStr));
       const monthIdx = Math.max(0, Math.min(11, Number(mStr) - 1));
-      const monthStr = PT_MONTHS_SHORT[monthIdx];
+      const monthStr = months[monthIdx];
       const isToday = dateKey === todayKey;
       const yearSuffix = Number(yStr) !== new Date().getFullYear() ? ` ${yStr}` : '';
       return {
         dateKey,
         shortLabel: dayNum,
-        fullLabel: isToday
-          ? `Hoje, ${dayNum} de ${monthStr}`
-          : `${dayNum} de ${monthStr}${yearSuffix}`,
+        fullLabel:
+          lang === 'en'
+            ? isToday
+              ? `Today, ${monthStr} ${dayNum}`
+              : `${monthStr} ${dayNum}${yearSuffix}`
+            : isToday
+              ? `Hoje, ${dayNum} de ${monthStr}`
+              : `${dayNum} de ${monthStr}${yearSuffix}`,
         isToday,
         count,
       };
     });
 }
 
-function toLevel(score: number, primaryColor: string): ImpressionLevel {
-  if (score >= 67) return { score, label: 'Alta', color: primaryColor };
-  if (score >= 34) return { score, label: 'Média', color: '#5EE0B5' };
-  return { score, label: 'Baixa', color: '#E87564' };
+function toLevel(score: number, primaryColor: string, lang: AppLanguage = 'pt'): ImpressionLevel {
+  if (score >= 67) return { score, label: lang === 'en' ? 'High' : 'Alta', color: primaryColor };
+  if (score >= 34) return { score, label: lang === 'en' ? 'Medium' : 'Média', color: '#5EE0B5' };
+  return { score, label: lang === 'en' ? 'Low' : 'Baixa', color: '#E87564' };
 }
 
 function computeStreakDays(events: ListeningEvent[]): number {
@@ -271,13 +282,15 @@ export function deriveAlbumsAndArtists(tracks: Track[]): {
 }
 
 export function buildTimelineForEvents(
-  events: ListeningEvent[]
+  events: ListeningEvent[],
+  lang: AppLanguage = 'pt'
 ): Record<TimelineFilter, Array<{ day: string; value: number }>> {
   const now = new Date();
   const todayKey = toLocalDateKey(now);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   const yesterdayKey = toLocalDateKey(yesterday);
+  const weekdays = lang === 'en' ? WEEKDAYS_EN : WEEKDAYS_PT;
 
   const countByWeekday = (subset: ListeningEvent[]) => {
     const counts = [0, 0, 0, 0, 0, 0, 0];
@@ -286,7 +299,7 @@ export function buildTimelineForEvents(
       const monIdx = jsDay === 0 ? 6 : jsDay - 1;
       counts[monIdx] += 1;
     });
-    return WEEKDAYS_PT.map((day, idx) => ({ day, value: counts[idx] }));
+    return weekdays.map((day, idx) => ({ day, value: counts[idx] }));
   };
 
   const todayEvents = events.filter((e) => toLocalDateKey(new Date(e.playedAtIso)) === todayKey);
@@ -376,8 +389,10 @@ export function filterEventsByStatsPeriod(
 export function computeFullStats(
   tracks: Track[],
   events: ListeningEvent[],
-  diaryEntries: DiaryEntry[]
+  diaryEntries: DiaryEntry[],
+  lang: AppLanguage = 'pt'
 ): FullListeningStats {
+  const isEn = lang === 'en';
   const { albums: derivedAlbums, artists: derivedArtists } = deriveAlbumsAndArtists(tracks);
   const totalPlays = events.length;
   const totalListenedMinutes = Math.round(
@@ -385,7 +400,7 @@ export function computeFullStats(
   );
   const streakDays = computeStreakDays(events);
   const { streakTrend, todayPlaysCount, previousDayPlaysCount } = computeStreakTrend(events);
-  const recordedDays = buildRecordedDays(events);
+  const recordedDays = buildRecordedDays(events, lang);
 
   const playedTrackIds = new Set(events.map((e) => e.trackId));
   const playedArtistNames = new Set<string>();
@@ -482,7 +497,7 @@ export function computeFullStats(
 
   const rawDecades = DECADE_BUCKETS.map((bucket) => ({
     decadeKey: bucket.key,
-    label: bucket.label,
+    label: isEn ? bucket.labelEn : bucket.label,
     count: decadeCounts.get(bucket.key) ?? 0,
   }));
   const maxDecadeCount = Math.max(...rawDecades.map((d) => d.count), 0);
@@ -493,22 +508,39 @@ export function computeFullStats(
   }));
   const topDecade = decadeBars.find((d) => d.isTop) ?? null;
   const activeDecadesCount = decadeBars.filter((d) => d.count > 0).length;
-  const favoriteEra = topDecade ? topDecade.label : 'Sem era';
+  const favoriteEra = topDecade ? topDecade.label : isEn ? 'No era' : 'Sem era';
 
   // Dominant Mood (uses diary entries if present, else inferred from peak hour + repeat depth)
-  let dominantMood = 'Aguardando';
+  const translateMood = (raw: string): string => {
+    if (!isEn) return raw;
+    const map: Record<string, string> = {
+      Nostálgico: 'Nostalgic',
+      Calmo: 'Calm',
+      Melancólico: 'Melancholic',
+      Energético: 'Energetic',
+      Noturno: 'Nocturnal',
+      Introspectivo: 'Introspective',
+      Explorador: 'Explorer',
+      Focado: 'Focused',
+      Aguardando: 'Waiting',
+    };
+    return map[raw] ?? raw;
+  };
+
+  let dominantMoodRaw = 'Aguardando';
   if (diaryEntries.length > 0) {
     const moodFreq = new Map<string, number>();
     diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
-    dominantMood = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
   } else if (totalPlays > 0) {
-    if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMood = 'Noturno';
-    else if (avgRepeatsPerTrack >= 2.5) dominantMood = 'Introspectivo';
-    else if (uniqueArtistsPlayed >= 4) dominantMood = 'Explorador';
-    else dominantMood = 'Focado';
+    if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMoodRaw = 'Noturno';
+    else if (avgRepeatsPerTrack >= 2.5) dominantMoodRaw = 'Introspectivo';
+    else if (uniqueArtistsPlayed >= 4) dominantMoodRaw = 'Explorador';
+    else dominantMoodRaw = 'Focado';
   }
+  const dominantMood = translateMood(dominantMoodRaw);
 
-  // Real Radar Musical (0..100 each axis)
+  // Real Radar Musical (0..100 each axis) — O(1) trackById lookups
   const repeatScore =
     totalPlays === 0
       ? 0
@@ -524,9 +556,9 @@ export function computeFullStats(
           100,
           Math.round(
             45 +
-              (diaryEntries.filter((d) => d.mood === 'Energético' || d.mood === 'Calmo').length *
-                12) +
-              (uniqueGenresCount * 6)
+              diaryEntries.filter((d) => d.mood === 'Energético' || d.mood === 'Calmo').length *
+                12 +
+              uniqueGenresCount * 6
           )
         );
   const energyScore =
@@ -536,7 +568,7 @@ export function computeFullStats(
           100,
           Math.round(
             events.reduce((sum, ev) => {
-              const t = tracks.find((tr) => tr.id === ev.trackId);
+              const t = trackById.get(ev.trackId);
               return sum + (t?.audioProfile.energia ?? 62);
             }, 0) / totalPlays
           )
@@ -548,7 +580,7 @@ export function computeFullStats(
           100,
           Math.round(
             events.reduce((sum, ev) => {
-              const t = tracks.find((tr) => tr.id === ev.trackId);
+              const t = trackById.get(ev.trackId);
               return sum + (t?.audioProfile.dancabilidade ?? 58);
             }, 0) / totalPlays
           )
@@ -565,16 +597,23 @@ export function computeFullStats(
   // Dynamic Radar Traits
   const radarTraits: string[] = [];
   if (totalPlays === 0) {
-    radarTraits.push('Sem dados ainda', 'Importe faixas');
+    radarTraits.push(
+      isEn ? 'No data yet' : 'Sem dados ainda',
+      isEn ? 'Import tracks' : 'Importe faixas'
+    );
   } else {
     radarTraits.push(dominantMood);
-    if (peakHour !== null && (peakHour >= 19 || peakHour <= 4)) radarTraits.push('Noturno');
-    else if (peakHour !== null && peakHour >= 6 && peakHour <= 11) radarTraits.push('Matinal');
-    else radarTraits.push('Vespertino');
+    if (peakHour !== null && (peakHour >= 19 || peakHour <= 4)) {
+      radarTraits.push(isEn ? 'Night owl' : 'Noturno');
+    } else if (peakHour !== null && peakHour >= 6 && peakHour <= 11) {
+      radarTraits.push(isEn ? 'Morning' : 'Matinal');
+    } else {
+      radarTraits.push(isEn ? 'Afternoon' : 'Vespertino');
+    }
 
-    if (repeatScore >= 65) radarTraits.push('Fiel ao loop');
-    else if (discoveryScore >= 70) radarTraits.push('Curioso');
-    else radarTraits.push('Consistente');
+    if (repeatScore >= 65) radarTraits.push(isEn ? 'Loop lover' : 'Fiel ao loop');
+    else if (discoveryScore >= 70) radarTraits.push(isEn ? 'Curious' : 'Curioso');
+    else radarTraits.push(isEn ? 'Consistent' : 'Consistente');
   }
 
   // Coeficiente Musical (real weighted score + 3 rings)
@@ -657,124 +696,178 @@ export function computeFullStats(
   };
 
   const impressionCards = {
-    consistencia: toLevel(consistenciaScore, '#7C6CF6'),
-    repeticao: toLevel(repeatScore, '#5EE0B5'),
-    descoberta: toLevel(discoveryScore, '#5EE0B5'),
-    foco: toLevel(focoScore, '#7C6CF6'),
+    consistencia: toLevel(consistenciaScore, '#7C6CF6', lang),
+    repeticao: toLevel(repeatScore, '#5EE0B5', lang),
+    descoberta: toLevel(discoveryScore, '#5EE0B5', lang),
+    foco: toLevel(focoScore, '#7C6CF6', lang),
   };
 
   // =========================================================================
-  // CREATIVE, DYNAMIC, CONTEXT-AWARE INSIGHTS GENERATOR
+  // CREATIVE, DYNAMIC, CONTEXT-AWARE INSIGHTS GENERATOR (PT / EN)
   // =========================================================================
 
   // 1. Radar Musical Insight
-  let radarInsight =
-    'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil ganha forma a cada música escutada.';
+  let radarInsight = isEn
+    ? 'Radar standing by: import your tracks and press play — your sonic profile takes shape with every song.'
+    : 'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil ganha forma a cada música escutada.';
   if (totalPlays > 0) {
     if (repeatScore >= 72 && discoveryScore < 45) {
-      radarInsight = `Retorno afetivo: você volta às mesmas faixas como quem relê um capítulo favorito${
-        obsessedTrack ? ` — "${obsessedTrack.title}" já virou ponto de retorno seguro.` : '.'
-      }`;
+      radarInsight = isEn
+        ? `Emotional return: you come back to favorite tracks like rereading a beloved chapter${
+            obsessedTrack ? ` — "${obsessedTrack.title}" has become your safe anchor.` : '.'
+          }`
+        : `Retorno afetivo: você volta às mesmas faixas como quem relê um capítulo favorito${
+            obsessedTrack ? ` — "${obsessedTrack.title}" já virou ponto de retorno seguro.` : '.'
+          }`;
     } else if (discoveryScore >= 75 && uniqueArtistsPlayed >= 3) {
-      radarInsight =
-        'Curiosidade à flor da pele: você quase não repete faixas e está sempre abrindo novos caminhos sonoros.';
+      radarInsight = isEn
+        ? 'Pure curiosity: you rarely repeat tracks and keep opening fresh sonic paths.'
+        : 'Curiosidade à flor da pele: você quase não repete faixas e está sempre abrindo novos caminhos sonoros.';
     } else if (repeatScore >= 50 && discoveryScore >= 50) {
-      radarInsight =
-        'Equilíbrio raro: você explora bastante, mas mantém uma identidade clara entre novidade e apego.';
+      radarInsight = isEn
+        ? 'Rare balance: you explore widely while maintaining a clear identity between novelty and comfort.'
+        : 'Equilíbrio raro: você explora bastante, mas mantém uma identidade clara entre novidade e apego.';
     } else if (energyScore >= 72) {
-      radarInsight =
-        'Seu radar pulsa alto: batidas intensas e clima acelerado dominam o centro da sua rotação.';
+      radarInsight = isEn
+        ? 'High-pulse radar: driving beats and upbeat energy dominate the center of your rotation.'
+        : 'Seu radar pulsa alto: batidas intensas e clima acelerado dominam o centro da sua rotação.';
     } else {
-      radarInsight =
-        'Escuta contemplativa e sem pressa: você prefere atmosfera densa a barulho passageiro.';
+      radarInsight = isEn
+        ? 'Unhurried, contemplative listening: you favor rich atmosphere over passing noise.'
+        : 'Escuta contemplativa e sem pressa: você prefere atmosfera densa a barulho passageiro.';
     }
   }
 
   // 2. Coeficiente Musical Insight
-  let coefficientInsight =
-    'Catálogo em repouso: os três anéis medem quanto da sua biblioteca já ganhou vida entre faixas, álbuns e artistas.';
+  let coefficientInsight = isEn
+    ? 'Catalog at rest: the three rings measure how much of your library has come alive across songs, albums, and artists.'
+    : 'Catálogo em repouso: os três anéis medem quanto da sua biblioteca já ganhou vida entre faixas, álbuns e artistas.';
   if (totalPlays > 0) {
     if (coefficientScore >= 80) {
-      coefficientInsight = `Imersão quase total: você já percorreu ${uniqueTracksPlayed} de ${tracks.length} faixas — quase nada fica encostado na estante.`;
+      coefficientInsight = isEn
+        ? `Near-total immersion: you’ve played ${uniqueTracksPlayed} of ${tracks.length} songs — almost nothing sits idle on the shelf.`
+        : `Imersão quase total: você já percorreu ${uniqueTracksPlayed} de ${tracks.length} faixas — quase nada fica encostado na estante.`;
     } else if (artistsRingPct >= tracksRingPct + 15) {
-      coefficientInsight = `Passeio amplo pelo catálogo: ${uniqueArtistsPlayed} ${
-        uniqueArtistsPlayed === 1 ? 'artista' : 'artistas'
-      } já passaram pelos seus fones, mas ainda há lados B esperando descoberta.`;
+      coefficientInsight = isEn
+        ? `Wide catalog tour: ${uniqueArtistsPlayed} ${
+            uniqueArtistsPlayed === 1 ? 'artist has' : 'artists have'
+          } passed through your headphones, with deep cuts still waiting.`
+        : `Passeio amplo pelo catálogo: ${uniqueArtistsPlayed} ${
+            uniqueArtistsPlayed === 1 ? 'artista' : 'artistas'
+          } já passaram pelos seus fones, mas ainda há lados B esperando descoberta.`;
     } else if (uniqueAlbumsPlayed <= 2 && totalPlays >= 4) {
-      coefficientInsight =
-        'Mergulho profundo: você se dedica a poucos discos de cada vez — sinal de quem saboreia um álbum inteiro antes de virar a página.';
+      coefficientInsight = isEn
+        ? 'Deep dive: you focus on a few records at a time — the sign of someone who savors full albums.'
+        : 'Mergulho profundo: você se dedica a poucos discos de cada vez — sinal de quem saboreia um álbum inteiro antes de virar a página.';
     } else {
-      coefficientInsight = `Aquecimento sonoro: com ${uniqueTracksPlayed} ${
-        uniqueTracksPlayed === 1 ? 'faixa' : 'faixas'
-      } e ${uniqueAlbumsPlayed} ${
-        uniqueAlbumsPlayed === 1 ? 'álbum' : 'álbuns'
-      } ativos, sua biblioteca está ganhando ritmo.`;
+      coefficientInsight = isEn
+        ? `Warming up: with ${uniqueTracksPlayed} ${
+            uniqueTracksPlayed === 1 ? 'track' : 'tracks'
+          } and ${uniqueAlbumsPlayed} ${
+            uniqueAlbumsPlayed === 1 ? 'album' : 'albums'
+          } active, your library is finding its groove.`
+        : `Aquecimento sonoro: com ${uniqueTracksPlayed} ${
+            uniqueTracksPlayed === 1 ? 'faixa' : 'faixas'
+          } e ${uniqueAlbumsPlayed} ${
+            uniqueAlbumsPlayed === 1 ? 'álbum' : 'álbuns'
+          } ativos, sua biblioteca está ganhando ritmo.`;
     }
   }
 
   // 3. Horário de Pico Insight
-  let peakHourInsight =
-    'Relógio polar pronto: assim que você ouvir algumas músicas, ele revela em que horas do dia sua trilha ganha força.';
+  let peakHourInsight = isEn
+    ? 'Polar clock ready: once you listen to a few songs, it reveals which hours of the day your soundtrack peaks.'
+    : 'Relógio polar pronto: assim que você ouvir algumas músicas, ele revela em que horas do dia sua trilha ganha força.';
   if (peakHour !== null) {
     const hFmt = `${String(peakHour).padStart(2, '0')}h`;
     if (peakHour >= 0 && peakHour <= 5) {
-      peakHourInsight = `Madrugada sonora: seu pico às ${hFmt} entrega sessões silenciosas quando o resto do mundo já desligou.`;
+      peakHourInsight = isEn
+        ? `Late-night soundtrack: peaking at ${hFmt} reveals quiet sessions while the rest of the world sleeps.`
+        : `Madrugada sonora: seu pico às ${hFmt} entrega sessões silenciosas quando o resto do mundo já desligou.`;
     } else if (peakHour >= 6 && peakHour <= 11) {
-      peakHourInsight = `Café e fones de ouvido: às ${hFmt} você já está calibrando o humor do dia com música.`;
+      peakHourInsight = isEn
+        ? `Coffee and headphones: by ${hFmt} you’re already tuning the mood of your day with music.`
+        : `Café e fones de ouvido: às ${hFmt} você já está calibrando o humor do dia com música.`;
     } else if (peakHour >= 12 && peakHour <= 17) {
-      peakHourInsight = `Ritmo de tarde produtiva: seu ápice às ${hFmt} transforma a metade do dia no seu palco principal.`;
+      peakHourInsight = isEn
+        ? `Productive afternoon flow: peaking at ${hFmt} turns midday into your main stage.`
+        : `Ritmo de tarde produtiva: seu ápice às ${hFmt} transforma a metade do dia no seu palco principal.`;
     } else {
-      peakHourInsight = `Ritual noturno confirmado: às ${hFmt} o volume sobe e sua escuta atinge o ponto mais intenso do dia.`;
+      peakHourInsight = isEn
+        ? `Night ritual confirmed: at ${hFmt} the volume rises and your listening hits its daily peak.`
+        : `Ritual noturno confirmado: às ${hFmt} o volume sobe e sua escuta atinge o ponto mais intenso do dia.`;
     }
   }
 
   // 4. Música por Década Insight
-  let decadeInsight =
-    'Linha do tempo musical: o ano das suas faixas importadas organiza sua viagem sonora década por década.';
+  let decadeInsight = isEn
+    ? 'Musical timeline: release years from your tracks map your sonic journey decade by decade.'
+    : 'Linha do tempo musical: o ano das suas faixas importadas organiza sua viagem sonora década por década.';
   if (topDecade) {
     if (activeDecadesCount >= 3) {
-      decadeInsight = `Viajante do tempo: sua estante atravessa ${activeDecadesCount} décadas, com coração batendo mais forte nos ${topDecade.label}.`;
+      decadeInsight = isEn
+        ? `Time traveler: your library spans ${activeDecadesCount} decades, with your heart beating strongest in the ${topDecade.label}.`
+        : `Viajante do tempo: sua estante atravessa ${activeDecadesCount} décadas, com coração batendo mais forte nos ${topDecade.label}.`;
     } else if (topDecade.decadeKey === '60s' || topDecade.decadeKey === '70s') {
-      decadeInsight = `Alma vintage: os ${topDecade.label} ditam a textura orgânica da sua biblioteca atual.`;
+      decadeInsight = isEn
+        ? `Vintage soul: the ${topDecade.label} shape the organic texture of your current library.`
+        : `Alma vintage: os ${topDecade.label} ditam a textura orgânica da sua biblioteca atual.`;
     } else if (topDecade.decadeKey === '80s') {
-      decadeInsight =
-        'Memória afetiva dos Anos 80: sintetizadores e guitarras com reverb comandam a sua rotação.';
+      decadeInsight = isEn
+        ? '1980s nostalgia: shimmering synths and reverb-drenched guitars lead your rotation.'
+        : 'Memória afetiva dos Anos 80: sintetizadores e guitarras com reverb comandam a sua rotação.';
     } else if (topDecade.decadeKey === '90s') {
-      decadeInsight =
-        'Nostalgia crua dos Anos 90: esta década mora de aluguel grátis nos seus fones em alta definição.';
+      decadeInsight = isEn
+        ? 'Raw 1990s nostalgia: this decade lives rent-free in your headphones in high definition.'
+        : 'Nostalgia crua dos Anos 90: esta década mora de aluguel grátis nos seus fones em alta definição.';
     } else if (topDecade.decadeKey === '2000s' || topDecade.decadeKey === '2010s') {
-      decadeInsight = `Clássicos recentes: os ${topDecade.label} formam a espinha dorsal do seu repertório com identidade própria.`;
+      decadeInsight = isEn
+        ? `Modern classics: the ${topDecade.label} form the backbone of your collection with unmistakable identity.`
+        : `Clássicos recentes: os ${topDecade.label} formam a espinha dorsal do seu repertório com identidade própria.`;
     } else {
-      decadeInsight =
-        'Sintonizado no agora: os Anos 2020 lideram suas reproduções com lançamentos frescos e produção contemporânea.';
+      decadeInsight = isEn
+        ? 'Tuned to the present: the 2020s lead your plays with fresh releases and modern production.'
+        : 'Sintonizado no agora: os Anos 2020 lideram suas reproduções com lançamentos frescos e produção contemporânea.';
     }
   }
 
   // 5. Impressão Musical Lead + Insight
-  let impressionLeadText =
-    'Ouça algumas faixas para revelar sua assinatura comportamental no radar.';
-  let impressionInsight =
-    'Assinatura comportamental: a Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
+  let impressionLeadText = isEn
+    ? 'Play a few tracks to uncover your behavioral listening signature.'
+    : 'Ouça algumas faixas para revelar sua assinatura comportamental no radar.';
+  let impressionInsight = isEn
+    ? 'Behavioral signature: Musical Impression blends consistency, focus, variety, and repeat rate into your unique listening profile.'
+    : 'Assinatura comportamental: a Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
 
   if (totalPlays > 0) {
-    if (
-      impressionCards.consistencia.label === 'Alta' &&
-      impressionCards.foco.label === 'Alta'
-    ) {
-      impressionLeadText = 'Consistência firme com foco quase cirúrgico.';
-      impressionInsight =
-        'Consistência firme com foco cirúrgico: quando uma música conquista espaço na sua semana, ela vira ritual diário.';
-    } else if (impressionCards.descoberta.label === 'Alta') {
-      impressionLeadText = 'Exploração aberta com sede constante por novas faixas.';
-      impressionInsight =
-        'Exploração aberta e sede por novidade: alta taxa de descoberta sem medo de mudar de clima no meio da sessão.';
-    } else if (impressionCards.repeticao.label === 'Alta') {
-      impressionLeadText = 'Apego sincero às faixas que definem o seu momento.';
-      impressionInsight =
-        'Apego sincero às faixas do momento: o botão de repetir trabalha dobrado para extrair cada detalhe de poucas músicas.';
+    if (consistenciaScore >= 67 && focoScore >= 67) {
+      impressionLeadText = isEn
+        ? 'Steady consistency with laser-sharp focus.'
+        : 'Consistência firme com foco quase cirúrgico.';
+      impressionInsight = isEn
+        ? 'Steady consistency with razor focus: once a song earns a spot in your week, it becomes a daily ritual.'
+        : 'Consistência firme com foco cirúrgico: quando uma música conquista espaço na sua semana, ela vira ritual diário.';
+    } else if (discoveryScore >= 67) {
+      impressionLeadText = isEn
+        ? 'Open exploration with a constant thirst for new tracks.'
+        : 'Exploração aberta com sede constante por novas faixas.';
+      impressionInsight = isEn
+        ? 'Open exploration and hunger for novelty: high discovery rate with no fear of shifting moods mid-session.'
+        : 'Exploração aberta e sede por novidade: alta taxa de descoberta sem medo de mudar de clima no meio da sessão.';
+    } else if (repeatScore >= 67) {
+      impressionLeadText = isEn
+        ? 'Deep attachment to the tracks defining your moment.'
+        : 'Apego sincero às faixas que definem o seu momento.';
+      impressionInsight = isEn
+        ? 'True devotion to your favorite tracks: the repeat button works overtime to savor every detail.'
+        : 'Apego sincero às faixas do momento: o botão de repetir trabalha dobrado para extrair cada detalhe de poucas músicas.';
     } else {
-      impressionLeadText = 'Exploras bastante, mas manténs uma identidade clara.';
-      impressionInsight = `Identidade em equilíbrio: consistência ${impressionCards.consistencia.label.toLowerCase()} e descoberta ${impressionCards.descoberta.label.toLowerCase()} caminhando juntas na sua escuta.`;
+      impressionLeadText = isEn
+        ? 'You explore freely while keeping a clear sonic identity.'
+        : 'Exploras bastante, mas manténs uma identidade clara.';
+      impressionInsight = isEn
+        ? `Balanced identity: ${impressionCards.consistencia.label.toLowerCase()} consistency and ${impressionCards.descoberta.label.toLowerCase()} discovery moving together.`
+        : `Identidade em equilíbrio: consistência ${impressionCards.consistencia.label.toLowerCase()} e descoberta ${impressionCards.descoberta.label.toLowerCase()} caminhando juntas na sua escuta.`;
     }
   }
 
@@ -811,7 +904,7 @@ export function computeFullStats(
     peakHour,
     avgTracksPerDay: avgPlaysPerActiveDay,
     peakHourInsight,
-    timelineByFilter: buildTimelineForEvents(events),
+    timelineByFilter: buildTimelineForEvents(events, lang),
     decadeBars,
     decadeInsight,
     topTracks,
@@ -835,7 +928,8 @@ export function computePeriodStats(
   allEvents: ListeningEvent[],
   diaryEntries: DiaryEntry[],
   allTimeStats: FullListeningStats,
-  period: StatsPeriodFilter
+  period: StatsPeriodFilter,
+  lang: AppLanguage = 'pt'
 ): { stats: FullListeningStats; scopedEvents: ListeningEvent[] } {
   if (period === 'Desde o início') {
     return { stats: allTimeStats, scopedEvents: allEvents };
@@ -852,7 +946,7 @@ export function computePeriodStats(
     plays: playsByTrack.get(t.id) ?? 0,
   }));
 
-  const computed = computeFullStats(scopedTracks, scopedEvents, diaryEntries);
+  const computed = computeFullStats(scopedTracks, scopedEvents, diaryEntries, lang);
   return {
     scopedEvents,
     stats: {

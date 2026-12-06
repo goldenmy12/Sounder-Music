@@ -632,13 +632,15 @@ export function StatsOverviewScreen({
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-[#7E7F96]">
-                    Você não vive sem
+                    {tr('Você não vive sem', "Can't live without")}
                     {isObsessedPlaying && (
-                      <span className="ml-1.5 text-[#7C6CF6] font-medium">· Tocando</span>
+                      <span className="ml-1.5 text-[#7C6CF6] font-medium">
+                        · {tr('Tocando', 'Playing')}
+                      </span>
                     )}
                   </p>
                   <p className="text-base font-semibold text-white group-hover:text-[#A497FF] transition-colors truncate mt-0.5">
-                    {obsessed ? obsessed.title : 'Nenhuma faixa reproduzida'}
+                    {obsessed ? obsessed.title : tr('Nenhuma faixa reproduzida', 'No tracks played yet')}
                   </p>
                   <p className="text-xs text-[#8E8FA6] truncate">
                     {obsessed
@@ -646,8 +648,11 @@ export function StatsOverviewScreen({
                           obsessed.plays === 1 ? 'play' : 'plays'
                         }`
                       : tracks.length > 0
-                        ? 'Toque para ouvir sua biblioteca'
-                        : 'Toque para importar e ouvir sua primeira música'}
+                        ? tr('Toque para ouvir sua biblioteca', 'Tap to play your library')
+                        : tr(
+                            'Toque para importar e ouvir sua primeira música',
+                            'Tap to import and play your first song'
+                          )}
                   </p>
                 </div>
 
