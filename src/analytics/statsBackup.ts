@@ -1,3 +1,4 @@
+import { isNativeAndroidApp, saveTextFileNative } from '../audio/nativeBridge';
 import type {
   AppSettings,
   CompatibilityRecord,
@@ -116,10 +117,33 @@ export function createStatsBackupPayload(input: {
   };
 }
 
-export function triggerStatsBackupDownload(payload: SounderStatsBackup): string {
+export interface StatsBackupExportResult {
+  saved: boolean;
+  cancelled?: boolean;
+  filename: string;
+}
+
+export async function triggerStatsBackupDownload(
+  payload: SounderStatsBackup
+): Promise<StatsBackupExportResult> {
   const datePart = new Date().toISOString().slice(0, 10);
   const filename = `sounder-stats-backup-${datePart}.json`;
   const json = JSON.stringify(payload, null, 2);
+
+  // On Android APK (Capacitor WebView), <a download="blob:..."> is ignored by WebView.
+  // Use native Android ACTION_CREATE_DOCUMENT SAF saver so the JSON file is written directly to storage.
+  if (isNativeAndroidApp()) {
+    const nativeRes = await saveTextFileNative(filename, json, 'application/json');
+    if (nativeRes) {
+      return {
+        saved: nativeRes.saved,
+        cancelled: nativeRes.cancelled,
+        filename: nativeRes.filename || filename,
+      };
+    }
+  }
+
+  // Browser / PWA fallback
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -130,7 +154,7 @@ export function triggerStatsBackupDownload(payload: SounderStatsBackup): string 
   anchor.click();
   document.body.removeChild(anchor);
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-  return filename;
+  return { saved: true, filename };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

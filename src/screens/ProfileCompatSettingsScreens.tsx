@@ -919,7 +919,7 @@ interface SettingsScreenProps {
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
   onEnrichMissingMetadata: () => void;
-  onExportStatsBackup: () => string;
+  onExportStatsBackup: () => Promise<{ saved: boolean; cancelled?: boolean; filename: string }>;
   onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
   onOpenOnboarding: () => void;
@@ -960,14 +960,22 @@ export function SettingsScreen({
 
   useBackHandler(Boolean(pendingRestore), () => setPendingRestore(null));
 
-  const handleExportClick = () => {
+  const handleExportClick = async () => {
     try {
-      const filename = onExportStatsBackup();
-      setBackupNotice({
-        kind: 'success',
-        message: `Backup exportado: ${filename}`,
-      });
-      window.setTimeout(() => setBackupNotice(null), 4000);
+      const res = await onExportStatsBackup();
+      if (res.cancelled) return;
+      if (res.saved) {
+        setBackupNotice({
+          kind: 'success',
+          message: `Backup salvo com sucesso: ${res.filename}`,
+        });
+        window.setTimeout(() => setBackupNotice(null), 4500);
+      } else {
+        setBackupNotice({
+          kind: 'error',
+          message: 'Não foi possível salvar o arquivo de backup.',
+        });
+      }
     } catch {
       setBackupNotice({
         kind: 'error',

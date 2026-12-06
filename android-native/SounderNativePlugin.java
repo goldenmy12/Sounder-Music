@@ -43,6 +43,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -75,6 +77,8 @@ public class SounderNativePlugin extends Plugin {
     private BroadcastReceiver mediaReceiver;
     private boolean receiverRegistered = false;
     private OnBackPressedCallback backCallback;
+    private String pendingSaveContent;
+    private String pendingSaveFilename;
 
     private static class ScannedDoc {
         Uri uri;
@@ -241,6 +245,68 @@ public class SounderNativePlugin extends Plugin {
             res.put("hasSavedFolder", false);
             call.resolve(res);
         }
+    }
+
+    @PluginMethod
+    public void saveTextFile(PluginCall call) {
+        String filename = call.getString("filename", "sounder-stats-backup.json");
+        String content = call.getString("content", "");
+        String mimeType = call.getString("mimeType", "application/json");
+        if (content == null || content.isEmpty()) {
+            call.reject("Empty file content");
+            return;
+        }
+        pendingSaveContent = content;
+        pendingSaveFilename = filename != null && !filename.isEmpty() ? filename : "sounder-stats-backup.json";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mimeType != null && !mimeType.isEmpty() ? mimeType : "application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, pendingSaveFilename);
+        startActivityForResult(call, intent, "onTextFileCreated");
+    }
+
+    @ActivityCallback
+    private void onTextFileCreated(PluginCall call, ActivityResult result) {
+        String contentToWrite = pendingSaveContent;
+        String fileLabel = pendingSaveFilename != null ? pendingSaveFilename : "sounder-stats-backup.json";
+        pendingSaveContent = null;
+        pendingSaveFilename = null;
+
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            JSObject res = new JSObject();
+            res.put("saved", false);
+            res.put("cancelled", true);
+            res.put("filename", fileLabel);
+            call.resolve(res);
+            return;
+        }
+
+        Uri targetUri = result.getData().getData();
+        if (contentToWrite == null) {
+            call.reject("Missing backup content");
+            return;
+        }
+
+        playbackExecutor.execute(() -> {
+            try (OutputStream os = getContext().getContentResolver().openOutputStream(targetUri, "wt")) {
+                if (os == null) {
+                    call.reject("Cannot open output stream for selected file");
+                    return;
+                }
+                os.write(contentToWrite.getBytes(StandardCharsets.UTF_8));
+                os.flush();
+                JSObject res = new JSObject();
+                res.put("saved", true);
+                res.put("cancelled", false);
+                res.put("filename", fileLabel);
+                res.put("uri", targetUri.toString());
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("Failed to write file: " + e.getMessage());
+            }
+        });
     }
 
     @PluginMethod
