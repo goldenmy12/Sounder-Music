@@ -118,7 +118,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={handleDismiss}
-          className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[95] bg-black/78 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 16 }}

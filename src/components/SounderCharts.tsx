@@ -160,7 +160,7 @@ function ChartExplainModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-[90] bg-black/72 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] bg-black/76 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -581,7 +581,8 @@ export function TimelineBarChart({
               transition={{ duration: 0.2, ease: STAT_EASE }}
               className="font-mono text-xs text-[#7C6CF6] tabular-nums"
             >
-              {selectedDay}: {data.find((d) => d.day === selectedDay)?.value ?? 0} reprod.
+              {selectedDay}: {data.find((d) => d.day === selectedDay)?.value ?? 0}{' '}
+              {tr('reprod.', 'plays')}
             </motion.span>
           )}
         </AnimatePresence>
@@ -590,7 +591,12 @@ export function TimelineBarChart({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
           const active = filter === tab;
-          const label = tab === 'Tudo' ? 'Desde o início' : tab;
+          const label =
+            tab === 'Hoje'
+              ? tr('Hoje', 'Today')
+              : tab === 'Ontem'
+                ? tr('Ontem', 'Yesterday')
+                : tr('Desde o início', 'All time');
           return (
             <motion.button
               key={tab}
@@ -848,9 +854,9 @@ export function MusicalCoefficientChart({
       {/* 3-Column Real Counts */}
       <div className="grid grid-cols-3 gap-3 text-center">
         {[
-          { label: 'Faixas', val: tracksCount },
-          { label: 'Artistas', val: artistsCount },
-          { label: 'Álbuns', val: albumsCount },
+          { label: tr('Faixas', 'Songs'), val: tracksCount },
+          { label: tr('Artistas', 'Artists'), val: artistsCount },
+          { label: tr('Álbuns', 'Albums'), val: albumsCount },
         ].map((item, idx) => (
           <motion.div
             key={item.label}
@@ -1107,6 +1113,12 @@ export function PeakHourClockChart({
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {PEAK_PERIOD_TABS.map((tab) => {
             const active = period === tab;
+            const tabLabel =
+              tab === 'Hoje'
+                ? tr('Hoje', 'Today')
+                : tab === 'Ontem'
+                  ? tr('Ontem', 'Yesterday')
+                  : tr('Desde o início', 'All time');
             return (
               <motion.button
                 key={tab}
@@ -1122,7 +1134,7 @@ export function PeakHourClockChart({
                     : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
                 }`}
               >
-                {tab}
+                {tabLabel}
               </motion.button>
             );
           })}
@@ -1814,12 +1826,17 @@ export function MusicalImpressionChart({
   leadText,
   insight,
 }: MusicalImpressionChartProps) {
+  const { tr } = useI18n();
+  const [explainOpen, setExplainOpen] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef, { once: true, amount: 0.08 });
+
   const axisList = [
-    { label: 'Consistência', value: axes.consistencia },
-    { label: 'Taxa de\ndescoberta', value: axes.taxaDescoberta },
-    { label: 'Variação', value: axes.variacao },
-    { label: 'Foco', value: axes.foco },
-    { label: 'Taxa de\nrepetição', value: axes.taxaRepeticao },
+    { label: tr('Consistência', 'Consistency'), value: axes.consistencia },
+    { label: tr('Taxa de\ndescoberta', 'Discovery\nrate'), value: axes.taxaDescoberta },
+    { label: tr('Variação', 'Variety'), value: axes.variacao },
+    { label: tr('Foco', 'Focus'), value: axes.foco },
+    { label: tr('Taxa de\nrepetição', 'Repeat\nrate'), value: axes.taxaRepeticao },
   ];
 
   const cx = 170;
@@ -1843,16 +1860,11 @@ export function MusicalImpressionChart({
     .join(' ');
 
   const cardRows = [
-    { title: 'Consistência', data: cards.consistencia },
-    { title: 'Taxa de repetição', data: cards.repeticao },
-    { title: 'Descoberta', data: cards.descoberta },
-    { title: 'Foco', data: cards.foco },
+    { title: tr('Consistência', 'Consistency'), data: cards.consistencia },
+    { title: tr('Taxa de repetição', 'Repeat rate'), data: cards.repeticao },
+    { title: tr('Descoberta', 'Discovery'), data: cards.descoberta },
+    { title: tr('Foco', 'Focus'), data: cards.foco },
   ];
-
-  const { tr } = useI18n();
-  const [explainOpen, setExplainOpen] = useState(false);
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const inView = useInView(sectionRef, { once: true, amount: 0.08 });
 
   return (
     <motion.section
@@ -2236,14 +2248,14 @@ export function AlbumDonutChart({
                       <AnimatedNumber value={total} duration={0.8} />
                     </span>
                     <span className="text-[10px] font-medium uppercase tracking-widest text-[#7E7F96] mt-1.5">
-                      {total === 1 ? 'reprodução' : 'reproduções'}
+                      {total === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
                     </span>
                     {topArc && total > 0 && (
                       <span
                         className="mt-1.5 px-2 py-0.5 rounded-full bg-white/[0.06] font-mono text-[10px] font-medium tabular-nums"
                         style={{ color: topArc.resolvedColor }}
                       >
-                        Líder · {topArc.pct}%
+                        {tr('Líder', 'Top')} · {topArc.pct}%
                       </span>
                     )}
                   </motion.div>

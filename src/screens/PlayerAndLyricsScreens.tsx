@@ -174,6 +174,108 @@ const RemainingSlideText = memo(function RemainingSlideText({
   );
 });
 
+interface CoverAmbientPalette {
+  top: string;
+  mid: string;
+}
+
+const coverPaletteCache = new Map<string, CoverAmbientPalette>();
+
+function sampleCoverZoneRgb(
+  data: Uint8ClampedArray,
+  width: number,
+  yStart: number,
+  yEnd: number
+): string | null {
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let weightSum = 0;
+
+  for (let y = yStart; y < yEnd; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const a = data[idx + 3];
+      if (a < 40) continue;
+
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const sat = max === 0 ? 0 : (max - min) / max;
+      const lum = (r + g + b) / (3 * 255);
+      // Prefer vibrant mid-bright pixels over pure black/white margins
+      const lumWeight = lum > 0.08 && lum < 0.92 ? 1.2 : 0.35;
+      const w = (0.35 + sat * 1.8) * lumWeight;
+
+      rSum += r * w;
+      gSum += g * w;
+      bSum += b * w;
+      weightSum += w;
+    }
+  }
+
+  if (weightSum <= 0) return null;
+  const r = Math.min(255, Math.round(rSum / weightSum));
+  const g = Math.min(255, Math.round(gSum / weightSum));
+  const b = Math.min(255, Math.round(bSum / weightSum));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function useCoverAmbientPalette(coverUrl: string, fallbackAccent: string): CoverAmbientPalette {
+  const [palette, setPalette] = useState<CoverAmbientPalette>(() => {
+    if (coverUrl && coverPaletteCache.has(coverUrl)) {
+      return coverPaletteCache.get(coverUrl)!;
+    }
+    return { top: fallbackAccent, mid: fallbackAccent };
+  });
+
+  useEffect(() => {
+    if (!coverUrl) {
+      setPalette({ top: fallbackAccent, mid: fallbackAccent });
+      return;
+    }
+    const cached = coverPaletteCache.get(coverUrl);
+    if (cached) {
+      setPalette(cached);
+      return;
+    }
+    setPalette({ top: fallbackAccent, mid: fallbackAccent });
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const size = 10;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const top = sampleCoverZoneRgb(data, size, 0, 5) ?? fallbackAccent;
+        const mid = sampleCoverZoneRgb(data, size, 5, 10) ?? top;
+        const next: CoverAmbientPalette = { top, mid };
+        if (coverPaletteCache.size > 200) coverPaletteCache.clear();
+        coverPaletteCache.set(coverUrl, next);
+        setPalette(next);
+      } catch {
+        // CORS-tainted external image fallback to track.accentColor
+      }
+    };
+    img.src = coverUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [coverUrl, fallbackAccent]);
+
+  return palette;
+}
+
 export function PlayerScreen({
   track,
   queue,
@@ -456,6 +558,8 @@ export function PlayerScreen({
     }
   };
 
+  const ambientPalette = useCoverAmbientPalette(track.coverUrl, track.accentColor);
+
   return (
     <div
       ref={playerRootRef}
@@ -466,28 +570,24 @@ export function PlayerScreen({
       style={{ touchAction: activeIslandMode !== null ? 'auto' : 'none' }}
       className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
     >
-      {/* Ultra-smooth ambient color gradient backdrop (zero recognizable cover shapes) */}
+      {/* Poweramp-inspired dual-zone smooth ambient gradient (0ms blur, zero cover edges) */}
       <div
         className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{ contain: 'strict' }}
         aria-hidden="true"
       >
-        {/* Layered smooth radial color aura derived from track accent */}
         <div
-          className="absolute -top-24 inset-x-[-20%] h-[68%] opacity-[0.42] transition-opacity duration-500"
+          className="absolute -top-24 inset-x-[-24%] h-[58%] opacity-[0.62]"
           style={{
-            background: `radial-gradient(ellipse 85% 65% at 50% 18%, ${track.accentColor} 0%, ${track.accentColor}66 36%, transparent 76%)`,
+            background: `radial-gradient(ellipse 95% 75% at 50% 10%, ${ambientPalette.top} 0%, transparent 78%)`,
           }}
         />
-        {track.coverUrl && (
-          <img
-            key={track.coverUrl}
-            src={track.coverUrl}
-            alt=""
-            decoding="async"
-            className="absolute -top-20 inset-x-[-18%] w-[136%] h-[64%] object-cover scale-150 blur-[82px] saturate-150 opacity-[0.22] transform-gpu"
-          />
-        )}
+        <div
+          className="absolute top-[22%] inset-x-[-22%] h-[56%] opacity-[0.42]"
+          style={{
+            background: `radial-gradient(ellipse 92% 70% at 50% 42%, ${ambientPalette.mid} 0%, transparent 76%)`,
+          }}
+        />
         {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed clean bottom */}
         <div
           className="player-ambient-scrim absolute inset-0"

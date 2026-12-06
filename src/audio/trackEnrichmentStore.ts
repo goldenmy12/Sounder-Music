@@ -563,3 +563,150 @@ export async function enrichTracksBatch(
 
   return { done, updated };
 }
+
+export interface OnlineMetadataCandidate {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  year: number;
+  coverThumbUrl?: string;
+  coverFullUrl?: string;
+  source: 'itunes' | 'musicbrainz';
+}
+
+/**
+ * Interactive online metadata search for the manual Tag Editor.
+ * Queries iTunes Search API first (fast, CORS-friendly, high-res 600x600 artwork + genre + year),
+ * with MusicBrainz as a secondary fallback.
+ */
+export async function searchOnlineTrackMetadata(
+  query: string
+): Promise<OnlineMetadataCandidate[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const results: OnlineMetadataCandidate[] = [];
+
+  // 1. iTunes Search API (fast, rich album art + exact genre/year)
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&media=music&entity=song&limit=10`,
+      { signal: ctrl.signal }
+    );
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        results?: Array<{
+          trackId?: number;
+          trackName?: string;
+          artistName?: string;
+          collectionName?: string;
+          primaryGenreName?: string;
+          releaseDate?: string;
+          artworkUrl100?: string;
+        }>;
+      };
+      for (const item of json.results ?? []) {
+        if (!item.trackName || !item.artistName) continue;
+        const yr = item.releaseDate ? Number(item.releaseDate.slice(0, 4)) : 0;
+        const thumb = item.artworkUrl100 || '';
+        const full = thumb ? thumb.replace(/100x100bb/i, '600x600bb') : undefined;
+        results.push({
+          id: `it-${item.trackId ?? results.length}`,
+          title: item.trackName.trim(),
+          artist: item.artistName.trim(),
+          album: (item.collectionName || 'Single').trim(),
+          genre: (item.primaryGenreName || 'Alternativo').trim(),
+          year: Number.isFinite(yr) && yr >= 1900 && yr <= 2035 ? yr : 0,
+          coverThumbUrl: thumb || undefined,
+          coverFullUrl: full,
+          source: 'itunes',
+        });
+      }
+    }
+  } catch {
+    // Fall through to MusicBrainz fallback
+  }
+
+  if (results.length > 0) return results;
+
+  // 2. MusicBrainz fallback
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch(
+      `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(clean)}&fmt=json&limit=8`,
+      {
+        signal: ctrl.signal,
+        headers: { Accept: 'application/json' },
+      }
+    );
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        recordings?: Array<{
+          id?: string;
+          title?: string;
+          'first-release-date'?: string;
+          'artist-credit'?: Array<{ name?: string; joinphrase?: string }>;
+          releases?: Array<{ id?: string; title?: string; date?: string }>;
+          tags?: Array<{ name?: string; count?: number }>;
+        }>;
+      };
+      for (const rec of json.recordings ?? []) {
+        if (!rec.title) continue;
+        const artistName =
+          (rec['artist-credit'] ?? [])
+            .map((a) => `${a.name ?? ''}${a.joinphrase ?? ''}`)
+            .join('')
+            .trim() || 'Artista desconhecido';
+        const rel = rec.releases?.[0];
+        const dateStr = rec['first-release-date'] || rel?.date || '';
+        const yr = dateStr ? Number(dateStr.slice(0, 4)) : 0;
+        const topTag = [...(rec.tags ?? [])].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0]?.name;
+        const coverUrl = rel?.id
+          ? `https://coverartarchive.org/release/${rel.id}/front-500`
+          : undefined;
+        results.push({
+          id: `mb-${rec.id ?? results.length}`,
+          title: rec.title.trim(),
+          artist: artistName,
+          album: (rel?.title || 'Single').trim(),
+          genre: topTag ? topTag.trim() : 'Alternativo',
+          year: Number.isFinite(yr) && yr >= 1900 && yr <= 2035 ? yr : 0,
+          coverThumbUrl: coverUrl,
+          coverFullUrl: coverUrl,
+          source: 'musicbrainz',
+        });
+      }
+    }
+  } catch {
+    // Offline or network blocked
+  }
+
+  return results;
+}
+
+/**
+ * Downloads an online artwork URL and compresses it into a persistent offline Data URL.
+ */
+export async function fetchOnlineCoverAsDataUrl(url: string): Promise<string | undefined> {
+  if (!url) return undefined;
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(url, { signal: ctrl.signal });
+    window.clearTimeout(timer);
+    if (!res.ok) return undefined;
+    const blob = await res.blob();
+    if (!blob || blob.size < 256) return undefined;
+    return await optimizeCoverBlobToDataUrl(blob);
+  } catch {
+    return undefined;
+  }
+}
+

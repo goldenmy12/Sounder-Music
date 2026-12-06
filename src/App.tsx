@@ -62,6 +62,7 @@ import {
 } from './audio/tagOverridesStore';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
+import { FastScrollbar } from './components/FastScrollbar';
 import { MiniPlayerSwipeCard } from './components/MiniPlayerSwipeCard';
 import {
   PlayerMorphIsland,
@@ -406,19 +407,31 @@ export default function App() {
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(
     () => saved?.hasCompletedOnboarding ?? (saved?.tracks?.length ?? 0) > 0
   );
-  const [settings, setSettings] = useState<AppSettings>(() => ({
-    foldersCount: saved?.settings?.foldersCount ?? 0,
-    autoUpdate: saved?.settings?.autoUpdate ?? true,
-    fadeSeconds: normalizeFadeSeconds(saved?.settings?.fadeSeconds),
-    gaplessPlayback: saved?.settings?.gaplessPlayback ?? true,
-    autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
-    replayGain: saved?.settings?.replayGain ?? true,
-    theme: saved?.settings?.theme ?? 'dark',
-    language: saved?.settings?.language ?? 'pt',
-    playCountThresholdPct: saved?.settings?.playCountThresholdPct ?? 90,
-    ignoredFolders: saved?.settings?.ignoredFolders ?? [],
-    minTrackDurationSec: saved?.settings?.minTrackDurationSec ?? 0,
-  }));
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    let persistedLang: 'pt' | 'en' | undefined;
+    let persistedTheme: 'dark' | 'light' | undefined;
+    try {
+      const l = window.localStorage.getItem('sounder_pref_language');
+      if (l === 'pt' || l === 'en') persistedLang = l;
+      const t = window.localStorage.getItem('sounder_pref_theme');
+      if (t === 'dark' || t === 'light') persistedTheme = t;
+    } catch {
+      // ignore
+    }
+    return {
+      foldersCount: saved?.settings?.foldersCount ?? 0,
+      autoUpdate: saved?.settings?.autoUpdate ?? true,
+      fadeSeconds: normalizeFadeSeconds(saved?.settings?.fadeSeconds),
+      gaplessPlayback: saved?.settings?.gaplessPlayback ?? true,
+      autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
+      replayGain: saved?.settings?.replayGain ?? true,
+      theme: persistedTheme ?? saved?.settings?.theme ?? 'dark',
+      language: persistedLang ?? saved?.settings?.language ?? 'pt',
+      playCountThresholdPct: saved?.settings?.playCountThresholdPct ?? 90,
+      ignoredFolders: saved?.settings?.ignoredFolders ?? [],
+      minTrackDurationSec: saved?.settings?.minTrackDurationSec ?? 0,
+    };
+  });
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
   const [eqState, setEqState] = useState<EqualizerState>(
@@ -434,6 +447,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
     document.documentElement.lang = activeLanguage === 'en' ? 'en' : 'pt-BR';
+    try {
+      window.localStorage.setItem('sounder_pref_theme', activeTheme);
+      window.localStorage.setItem('sounder_pref_language', activeLanguage);
+    } catch {
+      // ignore
+    }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', activeTheme === 'light' ? '#F4F5FA' : '#0A0A0E');
@@ -492,6 +511,7 @@ export default function App() {
   // Independent scroll containers & saved scroll positions for each keep-alive root tab + detail overlay
   const viewportSwipeRef = useRef<HTMLDivElement | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
+  const libraryFastScrollRef = useRef<HTMLDivElement | null>(null);
   const tabScrollRefs = useRef<Record<RootTabKey, HTMLDivElement | null>>({
     home: null,
     library: null,
@@ -653,21 +673,27 @@ export default function App() {
 
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
-    computeFullStats(visibleTracks, events, diaryEntries)
+    computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
   );
   const isFirstStatsEffectRef = useRef(true);
+  const prevLangRef = useRef(activeLanguage);
   useEffect(() => {
     if (isFirstStatsEffectRef.current) {
       isFirstStatsEffectRef.current = false;
       return;
     }
+    if (prevLangRef.current !== activeLanguage) {
+      prevLangRef.current = activeLanguage;
+      setStats(computeFullStats(visibleTracks, events, diaryEntries, activeLanguage));
+      return;
+    }
     return scheduleIdleWork(() => {
-      const nextStats = computeFullStats(visibleTracks, events, diaryEntries);
+      const nextStats = computeFullStats(visibleTracks, events, diaryEntries, activeLanguage);
       startTransition(() => {
         setStats(nextStats);
       });
     }, 600);
-  }, [visibleTracks, events, diaryEntries]);
+  }, [visibleTracks, events, diaryEntries, activeLanguage]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
@@ -752,7 +778,16 @@ export default function App() {
           ignoredFolders: dbState.settings.ignoredFolders ?? prev.ignoredFolders ?? [],
           minTrackDurationSec:
             dbState.settings.minTrackDurationSec ?? prev.minTrackDurationSec ?? 0,
-          language: dbState.settings.language ?? prev.language ?? 'pt',
+          language:
+            (() => {
+              try {
+                const l = window.localStorage.getItem('sounder_pref_language');
+                if (l === 'pt' || l === 'en') return l;
+              } catch {
+                // ignore
+              }
+              return dbState.settings.language ?? prev.language ?? 'pt';
+            })(),
         }));
       }
     });
@@ -2785,40 +2820,47 @@ export default function App() {
 
           {/* Keep-Alive Root Tab 2: LIBRARY */}
           {(visitedRootTabs.library || currentScreen.type === 'library') && (
-            <div
-              ref={(el) => {
-                tabScrollRefs.current.library = el;
-              }}
-              onScroll={(e) => {
-                if (currentScreenRef.current.type === 'library') {
-                  tabScrollPositions.current.library = e.currentTarget.scrollTop;
-                }
-              }}
-              className={getRootTabClass('library')}
-            >
-              <MemoLibraryScreen
-                tracks={visibleTracks}
-                albums={stats.derivedAlbums}
-                artists={stats.derivedArtists}
-                playlists={playlists}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                initialTab={libraryTabReq.initialTab}
-                genreFilter={libraryTabReq.genreFilter}
-                navRequestId={libraryTabReq.id}
-                onBack={goBack}
-                onNavigate={navigate}
-                onPlayTrack={handlePlayTrack}
-                onQueueTrackNext={handleQueueTrackNext}
-                onOpenTrackMenu={handleOpenTrackMenu}
-                onRefreshLibrary={handleRefreshLibrary}
-                onTriggerImportFiles={triggerImportFiles}
-                onTriggerImportFolder={triggerImportFolder}
-                onUpdateTrackMeta={handleUpdateTrackMeta}
-                onDeleteTrack={handleDeleteTrack}
-                onCreatePlaylist={handleCreatePlaylist}
+            <>
+              <div
+                ref={(el) => {
+                  tabScrollRefs.current.library = el;
+                  libraryFastScrollRef.current = el;
+                }}
+                onScroll={(e) => {
+                  if (currentScreenRef.current.type === 'library') {
+                    tabScrollPositions.current.library = e.currentTarget.scrollTop;
+                  }
+                }}
+                className={getRootTabClass('library')}
+              >
+                <MemoLibraryScreen
+                  tracks={visibleTracks}
+                  albums={stats.derivedAlbums}
+                  artists={stats.derivedArtists}
+                  playlists={playlists}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  initialTab={libraryTabReq.initialTab}
+                  genreFilter={libraryTabReq.genreFilter}
+                  navRequestId={libraryTabReq.id}
+                  onBack={goBack}
+                  onNavigate={navigate}
+                  onPlayTrack={handlePlayTrack}
+                  onQueueTrackNext={handleQueueTrackNext}
+                  onOpenTrackMenu={handleOpenTrackMenu}
+                  onRefreshLibrary={handleRefreshLibrary}
+                  onTriggerImportFiles={triggerImportFiles}
+                  onTriggerImportFolder={triggerImportFolder}
+                  onUpdateTrackMeta={handleUpdateTrackMeta}
+                  onDeleteTrack={handleDeleteTrack}
+                  onCreatePlaylist={handleCreatePlaylist}
+                />
+              </div>
+              <FastScrollbar
+                scrollElRef={libraryFastScrollRef}
+                active={currentScreen.type === 'library'}
               />
-            </div>
+            </>
           )}
 
           {/* Keep-Alive Root Tab 3: STATS OVERVIEW */}
