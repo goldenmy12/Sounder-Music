@@ -71,7 +71,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const cssW = Math.max(1, wrap.clientWidth);
-      const cssH = 26;
+      const cssH = 34;
       const targetW = Math.round(cssW * dpr);
       const targetH = Math.round(cssH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -117,11 +117,11 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       ctx.clearRect(0, 0, cssW, cssH);
 
       const midY = cssH / 2;
-      const padX = 8;
+      const padX = 9;
       const usableW = Math.max(1, cssW - padX * 2);
       const thumbX = padX + usableW * ratio;
-      const gap = 5 + thumbMorphRef.current * 2.5;
-      const lineW = 3.4;
+      const gap = 6 + thumbMorphRef.current * 2.5;
+      const lineW = 6.2;
 
       // 1. Inactive track portion (right of thumb)
       const inactiveStart = Math.min(cssW - padX, thumbX + gap);
@@ -144,18 +144,18 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        const ampPx = waveAmpRef.current * 3.2;
+        const ampPx = waveAmpRef.current * 2.8;
         if (ampPx <= 0.06) {
           ctx.moveTo(padX, midY);
           ctx.lineTo(activeEnd, midY);
         } else {
-          const waveLen = 34;
+          const waveLen = 36;
           const freq = (Math.PI * 2) / waveLen;
           const step = 2.5;
           const span = activeEnd - padX;
           for (let dx = 0; dx <= span; dx += step) {
             // Smoothly taper wave amplitude near start & thumb so endpoints join cleanly
-            const edgeTaper = Math.min(1, dx / 10, (span - dx) / 10);
+            const edgeTaper = Math.min(1, dx / 12, (span - dx) / 12);
             const y = midY + Math.sin(dx * freq - phaseRef.current) * ampPx * edgeTaper;
             if (dx === 0) ctx.moveTo(padX + dx, y);
             else ctx.lineTo(padX + dx, y);
@@ -165,10 +165,10 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         ctx.stroke();
       }
 
-      // 3. Morphing thumb: crisp circle at rest -> sleek vertical pill while scrubbing
+      // 3. Morphing thumb: bold 14px circle at rest -> sleek vertical pill while scrubbing
       const m = thumbMorphRef.current;
-      const thumbW = 9 - m * 4.5; // 9px -> 4.5px
-      const thumbH = 9 + m * 12; // 9px -> 21px
+      const thumbW = 14 - m * 8; // 14px -> 6px
+      const thumbH = 14 + m * 11; // 14px -> 25px
       const radius = thumbW / 2;
       const tx = thumbX - thumbW / 2;
       const ty = midY - thumbH / 2;
@@ -270,9 +270,9 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         onPointerCancel={() => {
           isDraggingRef.current = false;
         }}
-        className="relative h-[26px] w-full flex items-center cursor-pointer touch-none select-none"
+        className="relative h-[34px] w-full flex items-center cursor-pointer touch-none select-none"
       >
-        <canvas ref={canvasRef} className="w-full h-[26px] block" />
+        <canvas ref={canvasRef} className="w-full h-[34px] block" />
       </div>
       <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
         <span ref={elapsedRef}>0:00</span>

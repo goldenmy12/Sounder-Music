@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronLeft, Loader2, Pause, Play, Share2, Upload } from 'lucide-react';
-import { shareStatsCard, type ShareCardKind } from '../analytics/shareCardGenerator';
+import { ChevronLeft, Pause, Play, Upload } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import {
@@ -16,6 +15,7 @@ import {
   TimelineBarChart,
 } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
+import { useI18n } from '../i18n/translations';
 import type {
   AppScreen,
   DiaryEntry,
@@ -65,32 +65,10 @@ export function StatsOverviewScreen({
   onPlayTrack,
   onTriggerImport,
 }: StatsOverviewScreenProps) {
+  const { tr } = useI18n();
   const [activeTab, setActiveTab] = useState<StatsSectionTab>(initialTab);
   const [rankingTab, setRankingTab] = useState<'Músicas' | 'Artistas' | 'Álbum'>('Músicas');
   const [showAllRanking, setShowAllRanking] = useState(false);
-  const [sharingCard, setSharingCard] = useState<ShareCardKind | null>(null);
-  const [shareToast, setShareToast] = useState<string | null>(null);
-
-  const handleShareCard = async (kind: ShareCardKind) => {
-    if (sharingCard) return;
-    setSharingCard(kind);
-    try {
-      const res = await shareStatsCard(kind, stats, rankingTab);
-      if (res.shared) {
-        setShareToast(
-          res.method === 'download'
-            ? `Card 9:16 salvo: ${res.filename}`
-            : 'Card 9:16 pronto para compartilhar!'
-        );
-        window.setTimeout(() => setShareToast(null), 3200);
-      }
-    } catch {
-      setShareToast('Não foi possível gerar o card de compartilhamento.');
-      window.setTimeout(() => setShareToast(null), 3200);
-    } finally {
-      setSharingCard(null);
-    }
-  };
 
   const inicioRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLDivElement | null>(null);
@@ -361,11 +339,13 @@ export function StatsOverviewScreen({
             type="button"
             onClick={onBack}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Voltar"
+            aria-label={tr('Voltar', 'Back')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <h1 className="text-2xl font-medium tracking-tight text-white">Seu Stats</h1>
+          <h1 className="text-2xl font-medium tracking-tight text-white">
+            {tr('Seu Stats', 'Your Stats')}
+          </h1>
         </div>
 
         <button
@@ -373,7 +353,7 @@ export function StatsOverviewScreen({
           onClick={() => onNavigate({ type: 'compatibility' })}
           className="px-3.5 py-1.5 rounded-full bg-[#151522] border border-white/[0.06] text-[11px] font-medium text-[#9A9BB2] hover:text-white transition-colors whitespace-nowrap shrink-0"
         >
-          Compatibilidade
+          {tr('Compatibilidade', 'Compatibility')}
         </button>
       </header>
 
@@ -381,6 +361,15 @@ export function StatsOverviewScreen({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {STATS_SECTION_TABS.map((tab) => {
           const active = activeTab === tab;
+          const tabLabels: Record<StatsSectionTab, string> = {
+            Início: tr('Início', 'Overview'),
+            Radar: 'Radar',
+            Coeficiente: tr('Coeficiente', 'Coefficient'),
+            'Horário de Pico': tr('Horário de Pico', 'Peak Hour'),
+            Década: tr('Década', 'Decade'),
+            Ranking: 'Ranking',
+            Impressão: tr('Impressão', 'Impression'),
+          };
           return (
             <button
               key={tab}
@@ -392,7 +381,7 @@ export function StatsOverviewScreen({
                   : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
+              {tabLabels[tab]}
             </button>
           );
         })}
@@ -402,9 +391,14 @@ export function StatsOverviewScreen({
       {tracks.length === 0 && (
         <div className="bg-[#13131F] border border-[#7C6CF6]/40 rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-white">Suas estatísticas reais começam aqui</p>
+            <p className="text-sm font-semibold text-white">
+              {tr('Suas estatísticas reais começam aqui', 'Your real stats start here')}
+            </p>
             <p className="text-xs text-[#8E8FA6] mt-0.5 leading-relaxed">
-              Importe seus arquivos MP3, FLAC ou WAV e dê play para preencher todos os gráficos ao vivo.
+              {tr(
+                'Importe seus arquivos MP3, FLAC ou WAV e dê play para preencher todos os gráficos ao vivo.',
+                'Import your MP3, FLAC, or WAV files and press play to populate every chart live.'
+              )}
             </p>
           </div>
           <button
@@ -413,19 +407,13 @@ export function StatsOverviewScreen({
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>Importar</span>
+            <span>{tr('Importar', 'Import')}</span>
           </button>
         </div>
       )}
 
       {/* Streak Counter + Day Strip */}
       <div ref={inicioRef} className="scroll-mt-5 space-y-7">
-        {shareToast && (
-          <div className="px-3.5 py-2.5 rounded-2xl bg-[#18172D] border border-[#7C6CF6]/35 text-xs text-[#D7D0FF] flex items-center justify-between gap-2">
-            <span>{shareToast}</span>
-          </div>
-        )}
-
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -433,30 +421,16 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.45, ease: CARD_EASE }}
           className="space-y-3"
         >
-          <div className="flex items-start justify-between gap-3">
-            <StreakDaysDisplay
-              days={stats.streakDays}
-              trend={stats.streakTrend}
-              todayPlays={stats.todayPlaysCount}
-              previousPlays={stats.previousDayPlaysCount}
-              animatedCount
-            />
-            <button
-              type="button"
-              disabled={sharingCard !== null}
-              onClick={() => void handleShareCard('streak')}
-              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-[11px] font-medium text-[#B8B9D0] hover:text-white hover:border-[#5EE0B5]/45 transition-colors shrink-0 disabled:opacity-60"
-              aria-label="Compartilhar card 9:16 do Streak"
-            >
-              {sharingCard === 'streak' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5EE0B5]" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5 text-[#5EE0B5]" />
-              )}
-              <span>Compartilhar</span>
-            </button>
-          </div>
-          <p className="text-sm text-[#8E8FA6]">Dias ouvindo música sem parar</p>
+          <StreakDaysDisplay
+            days={stats.streakDays}
+            trend={stats.streakTrend}
+            todayPlays={stats.todayPlaysCount}
+            previousPlays={stats.previousDayPlaysCount}
+            animatedCount
+          />
+          <p className="text-sm text-[#8E8FA6]">
+            {tr('Dias ouvindo música sem parar', 'Days listening to music nonstop')}
+          </p>
 
           {recordedDays.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
@@ -494,7 +468,7 @@ export function StatsOverviewScreen({
         {/* INFORMAÇÕES RÁPIDAS (compact label-to-value spacing with fluid reveal) */}
         <section className="space-y-2.5">
           <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-            INFORMAÇÕES RÁPIDAS
+            {tr('INFORMAÇÕES RÁPIDAS', 'QUICK INSIGHTS')}
           </h2>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -505,11 +479,13 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
               className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Repetição por música</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+                {tr('Repetição por música', 'Repeats per song')}
+              </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgRepeatsPerTrack} decimals={1} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
-                  /Vezes
+                  {tr('/Vezes', '/Times')}
                 </span>
               </p>
             </motion.div>
@@ -521,10 +497,14 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
               className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Músicas por dia</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+                {tr('Músicas por dia', 'Songs per day')}
+              </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/dia</span>
+                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                  {tr('/dia', '/day')}
+                </span>
               </p>
             </motion.div>
 
@@ -535,11 +515,13 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
               className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Descobertas na semana</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+                {tr('Descobertas na semana', 'Weekly discoveries')}
+              </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast7d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
-                  /Faixas
+                  {tr('/Faixas', '/Tracks')}
                 </span>
               </p>
             </motion.div>
@@ -551,10 +533,14 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
               className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">Músicas novas no mês</p>
+              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+                {tr('Músicas novas no mês', 'New songs this month')}
+              </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast30d} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">/mês</span>
+                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                  {tr('/mês', '/mo')}
+                </span>
               </p>
             </motion.div>
 
@@ -565,23 +551,9 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
               className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="relative text-xs text-[#A9A6CF] truncate">Mood Musical</p>
-                <button
-                  type="button"
-                  disabled={sharingCard !== null}
-                  onClick={() => void handleShareCard('mood')}
-                  className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-[#7C6CF6]/40 text-[#D1C7FF] flex items-center justify-center shrink-0 transition-colors disabled:opacity-60"
-                  aria-label="Compartilhar card 9:16 do Mood Musical"
-                  title="Compartilhar Card 9:16"
-                >
-                  {sharingCard === 'mood' ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Share2 className="w-3 h-3" />
-                  )}
-                </button>
-              </div>
+              <p className="relative text-xs text-[#A9A6CF] truncate">
+                {tr('Mood Musical', 'Musical Mood')}
+              </p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.dominantMood}
               </p>
@@ -594,23 +566,9 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
               className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="relative text-xs text-[#CFA5A0] truncate">Era favorita</p>
-                <button
-                  type="button"
-                  disabled={sharingCard !== null}
-                  onClick={() => void handleShareCard('era')}
-                  className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-[#E87564]/40 text-[#FFC28A] flex items-center justify-center shrink-0 transition-colors disabled:opacity-60"
-                  aria-label="Compartilhar card 9:16 da Era Favorita"
-                  title="Compartilhar Card 9:16"
-                >
-                  {sharingCard === 'era' ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Share2 className="w-3 h-3" />
-                  )}
-                </button>
-              </div>
+              <p className="relative text-xs text-[#CFA5A0] truncate">
+                {tr('Era favorita', 'Favorite Era')}
+              </p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.favoriteEra}
               </p>
@@ -774,29 +732,19 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.5, ease: CARD_EASE }}
           className="space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-              RANKING
-            </h3>
-            <button
-              type="button"
-              disabled={sharingCard !== null}
-              onClick={() => void handleShareCard('ranking')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-[11px] font-medium text-[#B8B9D0] hover:text-white hover:border-[#7C6CF6]/50 transition-colors shrink-0 disabled:opacity-60"
-              aria-label={`Compartilhar card 9:16 de Top ${rankingTab}`}
-            >
-              {sharingCard === 'ranking' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C6CF6]" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5 text-[#7C6CF6]" />
-              )}
-              <span>Compartilhar Card</span>
-            </button>
-          </div>
+          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+            RANKING
+          </h3>
 
           <div className="flex items-center gap-2">
             {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
               const active = rankingTab === tab;
+              const label =
+                tab === 'Músicas'
+                  ? tr('Músicas', 'Songs')
+                  : tab === 'Artistas'
+                    ? tr('Artistas', 'Artists')
+                    : tr('Álbum', 'Albums');
               return (
                 <button
                   key={tab}
@@ -811,7 +759,7 @@ export function StatsOverviewScreen({
                       : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
                   }`}
                 >
-                  {tab}
+                  {label}
                 </button>
               );
             })}

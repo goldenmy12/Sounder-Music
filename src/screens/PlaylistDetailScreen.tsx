@@ -24,6 +24,7 @@ import {
 import { formatDuration, formatRelativeTimePt, toLocalDateKey } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useListLongPress } from '../hooks/useLongPress';
+import { useI18n } from '../i18n/translations';
 import type {
   AppScreen,
   AudioProfile,
@@ -787,3 +788,194 @@ export function PlaylistDetailScreen({
     </motion.div>
   );
 }
+
+interface SmartPlaylistDetailScreenProps {
+  title: string;
+  subtitle: string;
+  tracks: Track[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  onBack: () => void;
+  onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onOpenTrackMenu?: (track: Track) => void;
+  onSaveAsPlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
+  onNavigate?: (screen: AppScreen) => void;
+}
+
+export function SmartPlaylistDetailScreen({
+  title,
+  subtitle,
+  tracks,
+  currentTrackId,
+  isPlaying,
+  onBack,
+  onPlayTrack,
+  onOpenTrackMenu,
+  onSaveAsPlaylist,
+  onNavigate,
+}: SmartPlaylistDetailScreenProps) {
+  const { tr } = useI18n();
+  const [savedNotice, setSavedNotice] = useState(false);
+  const trackLongPress = useListLongPress(onOpenTrackMenu);
+
+  const totalSec = useMemo(
+    () => tracks.reduce((sum, t) => sum + t.durationSec, 0),
+    [tracks]
+  );
+
+  const handleSave = () => {
+    if (!onSaveAsPlaylist || tracks.length === 0) return;
+    const created = onSaveAsPlaylist(
+      title,
+      tracks.map((t) => t.id)
+    );
+    setSavedNotice(true);
+    window.setTimeout(() => {
+      setSavedNotice(false);
+      onNavigate?.({ type: 'playlist-detail', playlistId: created.id });
+    }, 600);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="px-4 pt-5 pb-40 space-y-6"
+    >
+      <header className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2.5 text-white hover:text-[#9688FF] transition-colors"
+        >
+          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+            <ChevronLeft className="w-4 h-4" />
+          </span>
+          <span className="text-lg font-medium">{tr('Voltar', 'Back')}</span>
+        </button>
+
+        {onSaveAsPlaylist && tracks.length > 0 && (
+          <button
+            type="button"
+            onClick={handleSave}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-xs font-medium text-[#C8C0FF] hover:text-white transition-colors"
+          >
+            {savedNotice ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                <span>{tr('Salva!', 'Saved!')}</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
+                <span>{tr('Salvar playlist', 'Save playlist')}</span>
+              </>
+            )}
+          </button>
+        )}
+      </header>
+
+      <div className="flex items-start gap-4">
+        <div className="w-[132px] h-[132px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
+          <PlaylistCollage tracks={tracks} className="w-full h-full" />
+        </div>
+
+        <div className="min-w-0 flex-1 flex flex-col justify-between min-h-[132px] py-0.5">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#7C6CF6]">
+              {tr('Ouça Agora', 'Listen Now')}
+            </p>
+            <h1 className="text-xl font-semibold text-white tracking-tight truncate mt-0.5">
+              {title}
+            </h1>
+            <p className="text-xs text-[#8E8FA6] mt-0.5 line-clamp-2">{subtitle}</p>
+            <p className="font-mono text-[11px] text-[#7E7F96] mt-1.5 tabular-nums">
+              {tracks.length} {tracks.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
+              {formatDuration(totalSec)}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => tracks[0] && onPlayTrack(tracks[0], tracks)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              <span>{tr('Tocar tudo', 'Play all')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (tracks.length === 0) return;
+                const shuffled = [...tracks].sort(() => Math.random() - 0.5);
+                onPlayTrack(shuffled[0], shuffled);
+              }}
+              className="w-9 h-9 rounded-full bg-[#171724] border border-white/[0.06] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+              aria-label={tr('Aleatório', 'Shuffle')}
+            >
+              <Shuffle className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <section className="space-y-2.5">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+          {tr('MÚSICAS NA LISTA', 'TRACKS IN LIST')}
+        </h2>
+
+        {tracks.length === 0 ? (
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
+            <p className="text-xs text-[#8E8FA6]">
+              {tr('Nenhuma música disponível nesta lista.', 'No tracks available in this list.')}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {tracks.map((trk, idx) => {
+              const isCurrent = trk.id === currentTrackId;
+              return (
+                <div
+                  key={trk.id}
+                  {...trackLongPress.bindRow(trk, () => onPlayTrack(trk, tracks))}
+                  className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
+                >
+                  <span className="font-mono text-xs text-[#6F7085] tabular-nums w-5 text-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <CoverArt
+                    src={trk.coverUrl}
+                    alt={trk.title}
+                    accentColor={trk.accentColor}
+                    sizeClass="w-11 h-11"
+                    roundedClass="rounded-lg"
+                    isPlaying={isCurrent && isPlaying}
+                    showEqualizer={isCurrent && isPlaying}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-sm font-semibold truncate ${
+                        isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                      }`}
+                    >
+                      {trk.title}
+                    </p>
+                    <p className="text-xs text-[#7E7F96] truncate">
+                      {trk.artist} · {trk.album}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
+                    {formatDuration(trk.durationSec)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </motion.div>
+  );
+}
+

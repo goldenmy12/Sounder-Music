@@ -1,3 +1,4 @@
+import { slugifyId } from '../data/musicData';
 import type { LyricLine } from '../types/music';
 
 export interface ParsedAudioMetadata {
@@ -288,26 +289,130 @@ function extractTrackNumberFromTag(raw: string): number | undefined {
   return Number.isFinite(num) && num > 0 && num < 999 ? num : undefined;
 }
 
+const CANONICAL_GENRE_ACRONYMS: Record<string, string> = {
+  'r&b': 'R&B',
+  'rnb': 'R&B',
+  'mpb': 'MPB',
+  'edm': 'EDM',
+  'idm': 'IDM',
+  'ost': 'OST',
+  'dnb': 'DnB',
+  'k-pop': 'K-Pop',
+  'j-pop': 'J-Pop',
+  'c-pop': 'C-Pop',
+  'lo-fi': 'Lo-Fi',
+  'lofi': 'Lo-Fi',
+  'hip-hop': 'Hip-Hop',
+  'hip hop': 'Hip-Hop',
+  'trip-hop': 'Trip-Hop',
+  'post-rock': 'Post-Rock',
+  'post-punk': 'Post-Punk',
+  'synth-pop': 'Synth-Pop',
+  'dream-pop': 'Dream-Pop',
+  'alt-rock': 'Alt-Rock',
+  'nu-metal': 'Nu-Metal',
+  'nu-jazz': 'Nu-Jazz',
+};
+
+/**
+ * Case-insensitive grouping key for genres (e.g. "Post-Rock", "Post-rock", "post rock"
+ * all share the same key so tiny capitalization/spacing differences never split a genre).
+ */
+export function getGenreGroupKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Normalizes a genre string into consistent Title Case while preserving well-known
+ * musical acronyms & hyphenated styles (Post-Rock, Hip-Hop, R&B, MPB, Lo-Fi, etc.).
+ */
+export function normalizeGenreLabel(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  const lower = cleaned.toLowerCase();
+  if (CANONICAL_GENRE_ACRONYMS[lower]) {
+    return CANONICAL_GENRE_ACRONYMS[lower];
+  }
+  const hyphenized = lower.replace(/\s*-\s*/g, '-');
+  if (CANONICAL_GENRE_ACRONYMS[hyphenized]) {
+    return CANONICAL_GENRE_ACRONYMS[hyphenized];
+  }
+  // Title-case each word separated by spaces, hyphens, or slashes
+  return cleaned
+    .toLowerCase()
+    .replace(/(^|[\s\-/])([a-zà-öø-ÿ])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`)
+    .slice(0, 32);
+}
+
+/**
+ * Splits a multi-genre metadata tag separated by `/`, `;`, `,`, `|`, `\` or NUL
+ * (e.g. "Pop/Rock", "Indie; Post-Rock", "Hip-Hop, Rap") into deduplicated,
+ * case-normalized individual genre labels (preserving compound names like "R&B").
+ */
+export function splitGenreNames(raw: string): string[] {
+  const input = (raw || '').trim();
+  if (!input) return [];
+
+  const tokens = input
+    .split(/[;/,|\\\0]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const token of tokens) {
+    let resolved = token;
+    const parenMatch = token.match(/^\((\d+)\)(.*)$/);
+    if (parenMatch) {
+      const rest = parenMatch[2].trim();
+      if (rest && !/^\(\d+\)$/.test(rest)) {
+        resolved = rest;
+      } else {
+        resolved = ID3V1_GENRES[Number(parenMatch[1])] ?? '';
+      }
+    } else if (/^\d{1,3}$/.test(token)) {
+      resolved = ID3V1_GENRES[Number(token)] ?? '';
+    }
+
+    const lower = resolved.trim().toLowerCase();
+    if (!lower || lower === 'unknown' || lower === 'other' || lower === 'none' || lower === 'genre') {
+      continue;
+    }
+
+    const label = normalizeGenreLabel(resolved);
+    const key = getGenreGroupKey(label);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(label);
+  }
+
+  return result;
+}
+
+/**
+ * Checks whether a track's genre string contains a given normalized genre key
+ * (supports multi-genre strings like "Pop/Rock" matching both "pop" and "rock").
+ */
+export function trackHasGenreKey(rawGenre: string | undefined, targetGenreKey: string): boolean {
+  if (!targetGenreKey) return false;
+  const genres = splitGenreNames(rawGenre || '');
+  if (genres.length === 0) {
+    return getGenreGroupKey(rawGenre || '') === targetGenreKey;
+  }
+  return genres.some((g) => getGenreGroupKey(g) === targetGenreKey);
+}
+
 export function cleanGenreString(raw: string): string {
-  const firstToken = raw
-    .split(/[;,\0]/)[0]
-    ?.trim();
-  if (!firstToken) return '';
-  const parenMatch = firstToken.match(/^\((\d+)\)(.*)$/);
-  if (parenMatch) {
-    const rest = parenMatch[2].trim();
-    if (rest && !/^\(\d+\)$/.test(rest)) return rest.slice(0, 32);
-    const code = Number(parenMatch[1]);
-    return ID3V1_GENRES[code] ?? '';
-  }
-  if (/^\d{1,3}$/.test(firstToken)) {
-    return ID3V1_GENRES[Number(firstToken)] ?? '';
-  }
-  const lower = firstToken.toLowerCase();
-  if (lower === 'unknown' || lower === 'other' || lower === 'none' || lower === 'genre') {
-    return '';
-  }
-  return firstToken.slice(0, 32);
+  const parts = splitGenreNames(raw);
+  if (parts.length === 0) return '';
+  return parts.join(' / ').slice(0, 64);
 }
 
 function detectImageMime(bytes: Uint8Array, hintedMime?: string): string {
@@ -1136,3 +1241,204 @@ export async function parseAudioFile(
     lyrics,
   };
 }
+
+/* ============================================================================
+ * MULTI-ARTIST SPLITTING & COLLABORATION DETECTION
+ * ============================================================================ */
+
+const PRESERVED_ARTIST_ENTITIES: string[] = [
+  'Tyler, The Creator',
+  'Earth, Wind & Fire',
+  'Crosby, Stills, Nash & Young',
+  'Crosby, Stills & Nash',
+  'Emerson, Lake & Palmer',
+  'Peter, Paul & Mary',
+  'Simon & Garfunkel',
+  'AC/DC',
+  'Florence + The Machine',
+  'Florence & The Machine',
+  'Mumford & Sons',
+  'Hall & Oates',
+  'Daryl Hall & John Oates',
+  'Kool & The Gang',
+  'Sly & The Family Stone',
+  'Bob Marley & The Wailers',
+  'Tom Petty & The Heartbreakers',
+  'Nick Cave & The Bad Seeds',
+  'Prince & The Revolution',
+  'Huey Lewis & The News',
+  'Siouxsie & The Banshees',
+  'Echo & The Bunnymen',
+  'Marina & The Diamonds',
+  'Gladys Knight & The Pips',
+  'The Mamas & The Papas',
+  'Brooks & Dunn',
+  'Dan + Shay',
+  'Above & Beyond',
+  'Chase & Status',
+  'Belle & Sebastian',
+  'Tegan & Sara',
+  'Ike & Tina Turner',
+  'Sonny & Cher',
+  'Captain & Tennille',
+  'Ashford & Simpson',
+  'Chitãozinho & Xororó',
+  'Zezé Di Camargo & Luciano',
+  'Jorge & Mateus',
+  'Henrique & Juliano',
+  'Bruno & Marrone',
+  'Matheus & Kauan',
+  'Sandy & Junior',
+  'Maiara & Maraisa',
+  'Simone & Simaria',
+  'Zé Neto & Cristiano',
+  'Victor & Leo',
+  'Israel & Rodolffo',
+  'Fernando & Sorocaba',
+  'Marcos & Belutti',
+  'João Bosco & Vinícius',
+  'Guilherme & Benuto',
+  'Hugo & Guilherme',
+  'Diego & Victor Hugo',
+  'Rionegro & Solimões',
+  'Milionário & José Rico',
+  'Leandro & Leonardo',
+  'Tonico & Tinoco',
+  'César Menotti & Fabiano',
+  'Edson & Hudson',
+  'Gian & Giovani',
+  'Gino & Geno',
+  'Claudinho & Buchecha',
+  'Pepê & Neném',
+  'Anavitória',
+];
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeArtistDedupKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Splits a raw artist credit string into individual artists while preserving
+ * well-known bands/duos containing "&", "+", ",", or "/" (e.g. "Tyler, The Creator",
+ * "Jorge & Mateus", "Bob Marley & The Wailers", "AC/DC").
+ */
+export function splitArtistNames(rawArtist: string): string[] {
+  const input = (rawArtist || '').replace(/\s+/g, ' ').trim();
+  if (!input) return ['Artista desconhecido'];
+
+  // Step 1: Temporarily mask known multi-word bands/duos so they are not broken apart
+  const placeholders = new Map<string, string>();
+  let working = input;
+
+  for (let i = 0; i < PRESERVED_ARTIST_ENTITIES.length; i++) {
+    const entity = PRESERVED_ARTIST_ENTITIES[i];
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(entity)}(?![\\p{L}\\p{N}])`, 'giu');
+    working = working.replace(re, (match) => {
+      const token = `__SOUNDER_BAND_${i}_${placeholders.size}__`;
+      placeholders.set(token, match.trim());
+      return token;
+    });
+  }
+
+  // Also protect generic band patterns like "X & The Y" / "X + The Y" / "X & Os Y"
+  working = working.replace(
+    /([\p{L}\p{N}][\p{L}\p{N}.'\-\s]{1,30}?)\s+[&+]\s+((?:The|Os|As|Les|Los|Las)\s+[\p{L}\p{N}][\p{L}\p{N}.'\-\s]{1,30})/giu,
+    (match) => {
+      const token = `__SOUNDER_BAND_THE_${placeholders.size}__`;
+      placeholders.set(token, match.trim());
+      return token;
+    }
+  );
+
+  // Step 2: Unwrap parenthesized/bracketed feature clauses like "(feat. SZA)" -> "; SZA"
+  working = working.replace(
+    /[([](?:\s*)(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|com)\s+([^\])]+)[)\]]/giu,
+    '; $1'
+  );
+
+  // Step 3: Split on explicit collaboration keywords & separators
+  const rawParts = working
+    .split(
+      /\s+(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|vs\.?|versus)\s+|[,;]+|\s*\/\s*|\s+&\s+|\s+\+\s+|\s+[x×]\s+/iu
+    )
+    .map((part) => {
+      let restored = part.trim();
+      placeholders.forEach((orig, token) => {
+        if (restored.includes(token)) {
+          restored = restored.replaceAll(token, orig);
+        }
+      });
+      return restored
+        .replace(/^[(\[\-–—\s]+/, '')
+        .replace(/[)\]\-–—\s]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    })
+    .filter((part) => part.length > 0 && part !== '&' && part !== '+' && part !== '/');
+
+  // Step 4: Deduplicate case-insensitively while preserving order
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const name of rawParts) {
+    const key = normalizeArtistDedupKey(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(name);
+  }
+
+  return unique.length > 0 ? unique : [input];
+}
+
+/**
+ * Extracts all artists participating on a track from BOTH `track.artist`
+ * AND any featured credits embedded inside `track.title` (e.g. "Song (feat. Artist B)").
+ */
+export function extractTrackArtists(rawArtist: string, trackTitle?: string): string[] {
+  const base = splitArtistNames(rawArtist);
+  if (!trackTitle) return base;
+
+  const extraMatches: string[] = [];
+  const featRegex =
+    /(?:[([](?:\s*)|\s+)(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o)\s+([^)\]\n]+)(?:[)\]]|$)/giu;
+  let m: RegExpExecArray | null;
+  while ((m = featRegex.exec(trackTitle)) !== null) {
+    const captured = m[1]?.trim();
+    if (captured) extraMatches.push(captured);
+  }
+
+  if (extraMatches.length === 0) return base;
+
+  const seen = new Set(base.map(normalizeArtistDedupKey));
+  const combined = [...base];
+  for (const chunk of extraMatches) {
+    for (const guest of splitArtistNames(chunk)) {
+      const key = normalizeArtistDedupKey(guest);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(guest);
+    }
+  }
+  return combined;
+}
+
+/**
+ * Checks whether a track belongs to (or features) a given artistId.
+ */
+export function trackBelongsToArtist(
+  track: { artist: string; artistId?: string; title?: string },
+  artistId: string
+): boolean {
+  if (track.artistId && track.artistId === artistId) return true;
+  const names = extractTrackArtists(track.artist, track.title);
+  return names.some((name) => slugifyId('art', name) === artistId);
+}
+

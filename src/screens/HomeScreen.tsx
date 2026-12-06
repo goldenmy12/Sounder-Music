@@ -11,6 +11,7 @@ import {
   resolveDailyMix,
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
+import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -18,6 +19,7 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getPurpleShadeByIntensity } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt } from '../data/musicData';
+import { useI18n } from '../i18n/translations';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
 
 interface HomeScreenProps {
@@ -54,6 +56,7 @@ export function HomeScreen({
   onTriggerImportFiles,
   onTriggerImportFolder,
 }: HomeScreenProps) {
+  const { tr } = useI18n();
   const recordedDays = stats.recordedDays;
   const maxDayPlays = useMemo(
     () => Math.max(...recordedDays.map((d) => d.count), 1),
@@ -92,7 +95,12 @@ export function HomeScreen({
     const now = Date.now();
     if (now < dailyMix.nextRefreshAtMs) {
       const remainingText = formatMixRemainingTime(dailyMix.nextRefreshAtMs - now);
-      setMixLockHint(`Mix fixo por 24h · atualiza em ${remainingText}`);
+      setMixLockHint(
+        tr(
+          `Mix fixo por 24h · atualiza em ${remainingText}`,
+          `Locked for 24h · refreshes in ${remainingText}`
+        )
+      );
       window.setTimeout(() => setMixLockHint(null), 2600);
       return;
     }
@@ -103,26 +111,32 @@ export function HomeScreen({
   };
 
   const statCells = [
-    { value: tracks.length, label: 'Músicas', tab: 'Músicas' as const },
-    { value: stats.derivedAlbums.length, label: 'Álbuns', tab: 'Álbuns' as const },
-    { value: stats.derivedArtists.length, label: 'Artistas', tab: 'Artistas' as const },
-    { value: stats.uniqueGenresCount, label: 'Gêneros', tab: 'Gêneros' as const },
+    { value: tracks.length, label: tr('Músicas', 'Songs'), tab: 'Músicas' as const },
+    { value: stats.derivedAlbums.length, label: tr('Álbuns', 'Albums'), tab: 'Álbuns' as const },
+    { value: stats.derivedArtists.length, label: tr('Artistas', 'Artists'), tab: 'Artistas' as const },
+    { value: stats.uniqueGenresCount, label: tr('Gêneros', 'Genres'), tab: 'Gêneros' as const },
   ];
 
-  // Top 3 genres from real imported tracks for "OUÇA AGORA"
+  // Top 3 genres from real imported tracks for "OUÇA AGORA" (multi-genre & case-insensitive grouping)
   const topGenreCards = useMemo(() => {
     const topGenres = stats.tagCloud.slice(0, 3);
     if (topGenres.length === 0) return [];
-    const byGenre = new Map<string, Track[]>();
+    const byGenreKey = new Map<string, Track[]>();
     for (const tag of topGenres) {
-      byGenre.set(tag.genre, []);
+      byGenreKey.set(getGenreGroupKey(tag.genre), []);
     }
     for (const t of tracks) {
-      const bucket = byGenre.get(t.genre);
-      if (bucket) bucket.push(t);
+      const genres = splitGenreNames(t.genre || '');
+      const keys = genres.length > 0 ? genres.map(getGenreGroupKey) : [getGenreGroupKey(t.genre || '')];
+      for (const key of keys) {
+        const bucket = byGenreKey.get(key);
+        if (bucket && !bucket.some((x) => x.id === t.id)) {
+          bucket.push(t);
+        }
+      }
     }
     return topGenres.map((tag) => {
-      const genreTracks = byGenre.get(tag.genre) ?? [];
+      const genreTracks = byGenreKey.get(getGenreGroupKey(tag.genre)) ?? [];
       return {
         genre: tag.genre,
         genreTracks,
@@ -270,14 +284,26 @@ export function HomeScreen({
           {/* MIX DIÁRIO (Real metrics with silent 24h persistence lock) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
-                  MIX DIÁRIO
+              <button
+                type="button"
+                onClick={() =>
+                  dailyMixTracks.length > 0 &&
+                  onNavigate({
+                    type: 'smart-playlist',
+                    title: tr('Mix Diário', 'Daily Mix'),
+                    subtitle: dailyMix.reason,
+                    trackIds: dailyMixTracks.map((t) => t.id),
+                  })
+                }
+                className="min-w-0 text-left group"
+              >
+                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] group-hover:text-[#A599FF] uppercase transition-colors">
+                  {tr('MIX DIÁRIO', 'DAILY MIX')}
                 </h2>
                 <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
                   {mixLockHint ?? dailyMix.reason}
                 </p>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={handleRefreshMix}
@@ -504,48 +530,83 @@ export function HomeScreen({
             </section>
           )}
 
-          {/* OUÇA AGORA (Top real genres) */}
+          {/* OUÇA AGORA (Top real genres — opens as interactive playlist) */}
           {topGenreCards.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  OUÇA AGORA
+                  {tr('OUÇA AGORA', 'LISTEN NOW')}
                 </h2>
                 <button
                   type="button"
                   onClick={onTriggerImportFiles}
                   className="px-3 py-1 rounded-full bg-[#171722] text-[11px] text-[#7C6CF6] hover:text-white transition-colors"
                 >
-                  + Importar mais
+                  {tr('+ Importar mais', '+ Import more')}
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 {topGenreCards.map((card, idx) => (
-                  <button
+                  <div
                     key={card.genre}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() =>
-                      card.matchTrack &&
-                      onPlayTrack(
-                        card.matchTrack,
-                        card.genreTracks.length > 0 ? card.genreTracks : undefined
-                      )
+                      onNavigate({
+                        type: 'smart-playlist',
+                        title: card.genre,
+                        subtitle: tr(
+                          `Seleção automática de ${card.genre} da sua biblioteca`,
+                          `Automatic ${card.genre} selection from your library`
+                        ),
+                        trackIds: card.genreTracks.map((t) => t.id),
+                        accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
+                      })
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onNavigate({
+                          type: 'smart-playlist',
+                          title: card.genre,
+                          subtitle: tr(
+                            `Seleção automática de ${card.genre} da sua biblioteca`,
+                            `Automatic ${card.genre} selection from your library`
+                          ),
+                          trackIds: card.genreTracks.map((t) => t.id),
+                          accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
+                        });
+                      }
+                    }}
                     className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
                       GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
-                    } active:scale-[0.98] transition-transform`}
+                    } active:scale-[0.98] transition-transform cursor-pointer`}
                   >
                     <div>
                       <p className="text-sm font-semibold text-white truncate">{card.genre}</p>
                       <p className="text-[10px] text-white/75 mt-0.5">
-                        {card.count} {card.count === 1 ? 'música' : 'músicas'}
+                        {card.count}{' '}
+                        {card.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')}
                       </p>
                     </div>
-                    <div className="self-end w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-white">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (card.matchTrack) {
+                          onPlayTrack(
+                            card.matchTrack,
+                            card.genreTracks.length > 0 ? card.genreTracks : undefined
+                          );
+                        }
+                      }}
+                      className="self-end w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors"
+                      aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
+                    >
                       <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 ))}
               </div>
             </section>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { animate, AnimatePresence, motion, useInView } from 'motion/react';
 import { Info, X } from 'lucide-react';
 import type {
@@ -7,10 +8,250 @@ import type {
   TagCloudItem,
 } from '../analytics/statsEngine';
 import { toLocalDateKey } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { useI18n } from '../i18n/translations';
 import type { AudioProfile, ListeningEvent, TimelineFilter } from '../types/music';
 
 const STAT_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const STAT_VIEWPORT = { once: true, amount: 0.22 } as const;
+
+type ChartExplainKey =
+  | 'timeline'
+  | 'coefficient'
+  | 'peakHour'
+  | 'radar'
+  | 'decade'
+  | 'tagCloud'
+  | 'impression'
+  | 'distribution';
+
+interface ChartExplainCopy {
+  titlePt: string;
+  titleEn: string;
+  meaningPt: string;
+  meaningEn: string;
+  howPt: string;
+  howEn: string;
+}
+
+const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
+  timeline: {
+    titlePt: 'Linha do Tempo',
+    titleEn: 'Timeline',
+    meaningPt:
+      'Mostra o ritmo de reproduções ao longo dos dias da semana, ajudando a identificar seus dias mais musicais.',
+    meaningEn:
+      'Shows your playback volume across the days of the week so you can spot your most musical days.',
+    howPt:
+      'Cada barra soma as reproduções reais registradas em cada dia (Dom a Sáb). Alterne entre Hoje, Ontem, Semana, Mês e Tudo ou toque em uma barra para ver o total exato.',
+    howEn:
+      'Each bar counts real plays logged per weekday (Sun–Sat). Switch between Today, Yesterday, Week, Month, and All Time, or tap any bar for exact counts.',
+  },
+  coefficient: {
+    titlePt: 'Coeficiente Musical',
+    titleEn: 'Musical Coefficient',
+    meaningPt:
+      'Resume a amplitude da sua escuta em um índice de 0 a 100, medindo o quanto da sua biblioteca você realmente explora.',
+    meaningEn:
+      'Summarizes your listening breadth from 0 to 100, measuring how much of your library you actively explore.',
+    howPt:
+      'Os 3 anéis concêntricos representam a proporção de faixas (coral), álbuns (verde) e artistas (roxo) únicos ouvidos frente ao total da sua biblioteca. Quanto mais completos os anéis, maior o coeficiente.',
+    howEn:
+      'The 3 concentric rings track unique songs (coral), albums (teal), and artists (purple) played relative to your library size. Fuller rings produce a higher score.',
+  },
+  peakHour: {
+    titlePt: 'Horário de Pico',
+    titleEn: 'Peak Hour',
+    meaningPt:
+      'Revela em quais horas do dia (00h–23h) você mais escuta música e qual é o seu turno dominante.',
+    meaningEn:
+      'Reveals which hours of the day (00h–23h) you listen the most and your dominant listening window.',
+    howPt:
+      'Cada raio no relógio 24h cresce conforme o volume de plays naquela hora e muda de cor do roxo (calmo) ao coral/vermelho (pico). Toque em qualquer hora para inspecionar os detalhes.',
+    howEn:
+      'Each spoke on the 24-hour clock grows with play volume and shifts from purple (calm) to coral/red (peak). Tap any hour to inspect exact counts.',
+  },
+  radar: {
+    titlePt: 'Radar Musical',
+    titleEn: 'Musical Radar',
+    meaningPt:
+      'Mapeia a assinatura sonora do que você ouve em cinco dimensões: Repetição, Humor, Energia, Dançabilidade e Descoberta.',
+    meaningEn:
+      'Maps the sonic signature of your listening across five dimensions: Repeat, Mood, Energy, Danceability, and Discovery.',
+    howPt:
+      'Cada faixa possui um perfil sonoro estimado a partir do gênero e das suas interações. O polígono pondera essas 5 notas pelo número real de vezes que você ouviu cada faixa.',
+    howEn:
+      'Every track carries an estimated audio profile derived from its genre and your listening habits. The polygon weights all 5 axes by your real play counts.',
+  },
+  decade: {
+    titlePt: 'Música por Década',
+    titleEn: 'Music by Decade',
+    meaningPt:
+      'Mostra quais décadas musicais dominam suas sessões — dos clássicos aos lançamentos recentes.',
+    meaningEn:
+      'Shows which musical decades dominate your listening sessions — from classics to modern releases.',
+    howPt:
+      'Agrupa as faixas reproduzidas pelo ano de lançamento nos metadados (ex: 80s, 90s, 2000s, 2010s, 2020s) e calcula a participação de cada época. Toque em uma barra para ver o total de registros.',
+    howEn:
+      'Groups played tracks by release year metadata (e.g., 80s, 90s, 2000s, 2010s, 2020s) and plots each era’s share. Tap any bar to view exact play records.',
+  },
+  tagCloud: {
+    titlePt: 'Nuvem de Etiquetas',
+    titleEn: 'Genre Cloud',
+    meaningPt:
+      'Destaca visualmente os gêneros musicais mais presentes na sua biblioteca e nas suas escutas.',
+    meaningEn:
+      'Visually highlights the music genres most prominent across your library and listening history.',
+    howPt:
+      'Gêneros equivalentes (independente de maiúsculas/minúsculas) são unificados automaticamente. O tamanho e o destaque da palavra crescem com a frequência; toque em qualquer gênero para filtrar sua biblioteca.',
+    howEn:
+      'Equivalent genres (case-insensitive) are merged automatically. Larger, brighter labels reflect higher listening frequency; tap any genre to filter your library.',
+  },
+  impression: {
+    titlePt: 'Impressão Musical',
+    titleEn: 'Musical Impression',
+    meaningPt:
+      'Traduz seus hábitos de escuta em 4 traços de personalidade musical: Obsessão, Diversidade, Ritmo e Exploração.',
+    meaningEn:
+      'Translates your listening habits into 4 personality traits: Obsession, Diversity, Rhythm, and Exploration.',
+    howPt:
+      'Compara sua taxa de repetição por faixa, variedade de artistas/gêneros, frequência diária e descoberta de músicas novas nos últimos dias para gerar o gráfico e os cartões de nível.',
+    howEn:
+      'Compares your repeat rate per song, artist/genre variety, daily cadence, and recent track discoveries to build the radar shape and trait level cards.',
+  },
+  distribution: {
+    titlePt: 'Distribuição de Escuta',
+    titleEn: 'Listening Distribution',
+    meaningPt:
+      'Mostra como suas reproduções se dividem proporcionalmente entre as faixas mais ouvidas deste álbum ou artista.',
+    meaningEn:
+      'Shows how your plays are proportionally split among the most-played tracks of this album or artist.',
+    howPt:
+      'Cada segmento do anel corresponde à fatia percentual de plays de uma faixa ou grupo. Toque em qualquer fatia ou linha abaixo para isolar a porcentagem exata e o número estimado de plays.',
+    howEn:
+      'Each arc represents the percentage share of plays for a track or group. Tap any arc or row below to inspect its exact share and play count.',
+  },
+};
+
+function ChartExplainModal({
+  open,
+  chartKey,
+  customTitle,
+  onClose,
+}: {
+  open: boolean;
+  chartKey: ChartExplainKey;
+  customTitle?: string;
+  onClose: () => void;
+}) {
+  const { tr } = useI18n();
+  useBackHandler(open, onClose);
+  const copy = CHART_EXPLANATIONS[chartKey];
+  const heading = customTitle || tr(copy.titlePt, copy.titleEn);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[90] bg-black/72 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={{ duration: 0.2, ease: STAT_EASE }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[360px] rounded-3xl bg-[#141422] border border-white/[0.1] p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/40 flex items-center justify-center text-[#A89DFF] shrink-0">
+                  <Info className="w-4 h-4" />
+                </span>
+                <h4 className="text-base font-semibold text-white truncate">{heading}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#9A9BB2] hover:text-white shrink-0"
+                aria-label={tr('Fechar explicação', 'Close explanation')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-[#1A1A2B] border border-white/[0.06] p-3.5 space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A89DFF]">
+                  {tr('O que significa', 'What it means')}
+                </p>
+                <p className="text-xs text-[#D8D9E8] leading-relaxed">
+                  {tr(copy.meaningPt, copy.meaningEn)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-[#1A1A2B] border border-white/[0.06] p-3.5 space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5EE0B5]">
+                  {tr('Como funciona', 'How it works')}
+                </p>
+                <p className="text-xs text-[#D8D9E8] leading-relaxed">
+                  {tr(copy.howPt, copy.howEn)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-white text-xs font-semibold transition-colors"
+            >
+              {tr('Entendi', 'Got it')}
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
+
+function ChartExplainTitle({
+  title,
+  chartKey,
+  onOpen,
+}: {
+  title: string;
+  chartKey: ChartExplainKey;
+  onOpen: () => void;
+}) {
+  const { tr } = useI18n();
+  const copy = CHART_EXPLANATIONS[chartKey];
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="inline-flex items-center gap-1.5 text-left group focus:outline-none"
+      aria-label={tr(
+        `Explicar gráfico ${copy.titlePt}`,
+        `Explain ${copy.titleEn} chart`
+      )}
+    >
+      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2] group-hover:text-white transition-colors">
+        {title}
+      </h3>
+      <span className="w-4 h-4 rounded-full bg-white/[0.06] group-hover:bg-[#7C6CF6]/25 flex items-center justify-center text-[#7E7F96] group-hover:text-[#B7A9FF] transition-colors shrink-0">
+        <Info className="w-2.5 h-2.5" />
+      </span>
+    </button>
+  );
+}
 
 export function AnimatedNumber({
   value,
@@ -284,8 +525,10 @@ export function TimelineBarChart({
   timelineByFilter,
   externalFilter,
 }: TimelineBarChartProps) {
+  const { tr } = useI18n();
   const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Tudo');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [explainOpen, setExplainOpen] = useState(false);
 
   useEffect(() => {
     if (externalFilter) {
@@ -318,9 +561,16 @@ export function TimelineBarChart({
       className="space-y-4"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-          LINHA DO TEMPO
-        </h3>
+        <ChartExplainTitle
+          title={tr('LINHA DO TEMPO', 'TIMELINE')}
+          chartKey="timeline"
+          onOpen={() => setExplainOpen(true)}
+        />
+        <ChartExplainModal
+          open={explainOpen}
+          chartKey="timeline"
+          onClose={() => setExplainOpen(false)}
+        />
         <AnimatePresence mode="wait">
           {selectedDay && (
             <motion.span
@@ -475,6 +725,8 @@ export function MusicalCoefficientChart({
   rings,
   insight,
 }: MusicalCoefficientChartProps) {
+  const { tr } = useI18n();
+  const [explainOpen, setExplainOpen] = useState(false);
   const cx = 120;
   const cy = 120;
 
@@ -498,11 +750,21 @@ export function MusicalCoefficientChart({
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-5"
     >
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        COEFICIENTE MUSICAL
-      </h3>
+      <ChartExplainTitle
+        title={tr('COEFICIENTE MUSICAL', 'MUSICAL COEFFICIENT')}
+        chartKey="coefficient"
+        onOpen={() => setExplainOpen(true)}
+      />
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="coefficient"
+        onClose={() => setExplainOpen(false)}
+      />
 
-      <div className="flex justify-center">
+      <div
+        className="flex justify-center cursor-pointer"
+        onClick={() => setExplainOpen(true)}
+      >
         <div className="relative w-full aspect-square flex items-center justify-center">
           <svg viewBox="12 12 216 216" className="w-full h-full">
             {ringDefs.map((ring, idx) => {
@@ -636,8 +898,10 @@ export function PeakHourClockChart({
   subjectName,
   externalPeriod,
 }: PeakHourClockChartProps) {
+  const { tr } = useI18n();
   const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Desde o início');
   const [activeHour, setActiveHour] = useState<number | null>(null);
+  const [explainOpen, setExplainOpen] = useState(false);
   const gradScope = useId().replace(/:/g, '');
 
   useEffect(() => {
@@ -821,15 +1085,22 @@ export function PeakHourClockChart({
       className="space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-          HORÁRIO DE PICO
-        </h3>
+        <ChartExplainTitle
+          title={tr('HORÁRIO DE PICO', 'PEAK HOUR')}
+          chartKey="peakHour"
+          onOpen={() => setExplainOpen(true)}
+        />
         <span className="text-[11px] text-[#6F7085]">
           {activeHour !== null
             ? `${String(activeHour).padStart(2, '0')}h – ${String((activeHour + 1) % 24).padStart(2, '0')}h`
-            : 'Toque em uma hora'}
+            : tr('Toque em uma hora', 'Tap an hour')}
         </span>
       </div>
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="peakHour"
+        onClose={() => setExplainOpen(false)}
+      />
 
       {/* Period Filters: Hoje | Ontem | Desde o início */}
       {events && (
@@ -1162,12 +1433,14 @@ interface MusicalRadarChartProps {
 }
 
 export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChartProps) {
+  const { tr } = useI18n();
+  const [explainOpen, setExplainOpen] = useState(false);
   const axes: Array<{ label: string; value: number }> = [
-    { label: 'Repetição', value: profile.repeticao },
-    { label: 'Humor', value: profile.humor },
-    { label: 'Energia', value: profile.energia },
-    { label: 'Dançabilidade', value: profile.dancabilidade },
-    { label: 'Descoberta', value: profile.descoberta },
+    { label: tr('Repetição', 'Repeat'), value: profile.repeticao },
+    { label: tr('Humor', 'Mood'), value: profile.humor },
+    { label: tr('Energia', 'Energy'), value: profile.energia },
+    { label: tr('Dançabilidade', 'Danceability'), value: profile.dancabilidade },
+    { label: tr('Descoberta', 'Discovery'), value: profile.descoberta },
   ];
 
   const cx = 170;
@@ -1199,11 +1472,21 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        RADAR MUSICAL
-      </h3>
+      <ChartExplainTitle
+        title={tr('RADAR MUSICAL', 'MUSICAL RADAR')}
+        chartKey="radar"
+        onOpen={() => setExplainOpen(true)}
+      />
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="radar"
+        onClose={() => setExplainOpen(false)}
+      />
 
-      <div className="flex justify-center">
+      <div
+        className="flex justify-center cursor-pointer"
+        onClick={() => setExplainOpen(true)}
+      >
         <svg viewBox="0 0 340 268" className="w-full h-auto">
           {levels.map((lvl) => {
             const pts = axes
@@ -1339,7 +1622,9 @@ interface DecadeBarsChartProps {
 }
 
 export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
+  const { tr } = useI18n();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.08 });
 
@@ -1353,9 +1638,16 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
       className="space-y-4"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-          MÚSICA POR DÉCADA
-        </h3>
+        <ChartExplainTitle
+          title={tr('MÚSICA POR DÉCADA', 'MUSIC BY DECADE')}
+          chartKey="decade"
+          onOpen={() => setExplainOpen(true)}
+        />
+        <ChartExplainModal
+          open={explainOpen}
+          chartKey="decade"
+          onClose={() => setExplainOpen(false)}
+        />
         <AnimatePresence mode="wait">
           {selectedKey && (
             <motion.span
@@ -1437,6 +1729,8 @@ interface TagCloudChartProps {
 }
 
 export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
+  const { tr } = useI18n();
+  const [explainOpen, setExplainOpen] = useState(false);
   const tierClasses: Record<TagCloudItem['tier'], string> = {
     primary: 'text-[28px] sm:text-[32px] font-medium text-[#56CEB2] leading-[1.05]',
     secondary: 'text-[19px] sm:text-[21px] font-normal text-[#F2F3F8] leading-[1.15]',
@@ -1452,9 +1746,16 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        NUVEM DE ETIQUETAS
-      </h3>
+      <ChartExplainTitle
+        title={tr('NUVEM DE ETIQUETAS', 'GENRE CLOUD')}
+        chartKey="tagCloud"
+        onOpen={() => setExplainOpen(true)}
+      />
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="tagCloud"
+        onClose={() => setExplainOpen(false)}
+      />
 
       {tags.length === 0 ? (
         <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-6 text-center">
@@ -1548,6 +1849,8 @@ export function MusicalImpressionChart({
     { title: 'Foco', data: cards.foco },
   ];
 
+  const { tr } = useI18n();
+  const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.08 });
 
@@ -1560,11 +1863,21 @@ export function MusicalImpressionChart({
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        IMPRESSÃO MUSICAL
-      </h3>
+      <ChartExplainTitle
+        title={tr('IMPRESSÃO MUSICAL', 'MUSICAL IMPRESSION')}
+        chartKey="impression"
+        onOpen={() => setExplainOpen(true)}
+      />
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="impression"
+        onClose={() => setExplainOpen(false)}
+      />
 
-      <div className="flex justify-center">
+      <div
+        className="flex justify-center cursor-pointer"
+        onClick={() => setExplainOpen(true)}
+      >
         <svg viewBox="0 0 340 272" className="w-full h-auto">
           {/* Concentric circular webs matching image_42c53e8b.png */}
           {[0.48, 1].map((lvl) => (
@@ -1715,18 +2028,17 @@ interface AlbumDonutChartProps {
   subtitle?: string;
 }
 
-const DIAL_TICK_ANGLES = Array.from({ length: 24 }, (_, i) => i * 15);
-
 export function AlbumDonutChart({
   total,
   segments,
   title = 'DISTRIBUIÇÃO DE ESCUTA',
   subtitle,
 }: AlbumDonutChartProps) {
+  const { tr } = useI18n();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.08 });
-  const chartId = useId().replace(/:/g, '');
 
   const cx = 130;
   const cy = 130;
@@ -1779,9 +2091,11 @@ export function AlbumDonutChart({
       {/* Header with meaningful title + interactive status pill */}
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-            {title}
-          </h3>
+          <ChartExplainTitle
+            title={title}
+            chartKey="distribution"
+            onOpen={() => setExplainOpen(true)}
+          />
           {subtitle && (
             <p className="text-[11px] text-[#6F7085] mt-0.5 truncate">{subtitle}</p>
           )}
@@ -1796,89 +2110,34 @@ export function AlbumDonutChart({
             onClick={() => setSelectedIdx(null)}
             className="px-2.5 py-1 rounded-full bg-[#171722] border border-white/[0.07] text-[10.5px] font-medium text-[#A497FF] hover:text-white shrink-0"
           >
-            Ver total
+            {tr('Ver total', 'Show total')}
           </motion.button>
         ) : (
           arcs.length > 0 && (
             <span className="text-[10.5px] text-[#6F7085] shrink-0">
-              Toque nas fatias
+              {tr('Toque nas fatias', 'Tap slices')}
             </span>
           )
         )}
       </div>
 
-      {/* Clean Borderless Visualization matching other Stats charts */}
+      <ChartExplainModal
+        open={explainOpen}
+        chartKey="distribution"
+        customTitle={title}
+        onClose={() => setExplainOpen(false)}
+      />
+
+      {/* Clean Borderless Ring Visualization coherent with MusicalCoefficientChart & PeakHourClockChart */}
       <div className="space-y-5">
         <div className="flex justify-center">
-          <div className="relative w-full max-w-[308px] aspect-square flex items-center justify-center">
-            {/* Soft contextual center aura that shifts color on slice selection (radial-gradient avoids GPU blur filter) */}
-            <motion.div
-              aria-hidden="true"
-              animate={{
-                opacity: total > 0 ? (activeArc ? 0.22 : 0.12) : 0,
-              }}
-              transition={{ duration: 0.35 }}
-              className="pointer-events-none absolute w-48 h-48 rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${
-                  activeArc?.resolvedColor ?? topArc?.resolvedColor ?? '#7C6CF6'
-                } 0%, transparent 70%)`,
-              }}
-            />
-
+          <div className="relative w-full max-w-[290px] aspect-square flex items-center justify-center">
             <svg
               viewBox="12 12 236 236"
               className="w-full h-full -rotate-90 overflow-visible select-none"
               role="img"
               aria-label={title}
             >
-              <defs>
-                {arcs.map((arc) => (
-                  <linearGradient
-                    key={`grad-${arc.idx}`}
-                    id={`donut-seg-${chartId}-${arc.idx}`}
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="100%"
-                  >
-                    <stop offset="0%" stopColor={arc.resolvedColor} stopOpacity="1" />
-                    <stop offset="100%" stopColor={arc.resolvedColor} stopOpacity="0.72" />
-                  </linearGradient>
-                ))}
-              </defs>
-
-              {/* Outer delicate architectural guide hairline */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={108}
-                fill="none"
-                stroke="var(--chart-grid)"
-                strokeWidth="0.9"
-                strokeDasharray="2 5"
-              />
-
-              {/* Inner precision radial dial ticks */}
-              {DIAL_TICK_ANGLES.map((deg) => {
-                const rad = (deg * Math.PI) / 180;
-                const isMajor = deg % 90 === 0;
-                const r1 = isMajor ? 68 : 70;
-                const r2 = 74;
-                return (
-                  <line
-                    key={deg}
-                    x1={cx + r1 * Math.cos(rad)}
-                    y1={cy + r1 * Math.sin(rad)}
-                    x2={cx + r2 * Math.cos(rad)}
-                    y2={cy + r2 * Math.sin(rad)}
-                    stroke="var(--chart-grid)"
-                    strokeWidth={isMajor ? '1.6' : '1'}
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-
               {/* Base ring well */}
               <circle
                 cx={cx}
@@ -1889,7 +2148,7 @@ export function AlbumDonutChart({
                 strokeWidth="22"
               />
 
-              {/* Interactive proportional arcs */}
+              {/* Interactive proportional arcs (flat crisp stroke matching other Sounder charts) */}
               {total > 0 &&
                 arcs.map((arc) => {
                   const isSelected = selectedIdx === arc.idx;
@@ -1901,7 +2160,7 @@ export function AlbumDonutChart({
                       cy={cy}
                       r={radius}
                       fill="none"
-                      stroke={`url(#donut-seg-${chartId}-${arc.idx})`}
+                      stroke={arc.resolvedColor}
                       strokeLinecap="round"
                       strokeDashoffset={-arc.offset}
                       initial={{
@@ -1914,7 +2173,7 @@ export function AlbumDonutChart({
                           ? `${arc.dashLength} ${circumference}`
                           : `0 ${circumference}`,
                         opacity: inView ? (isDimmed ? 0.28 : 1) : 0,
-                        strokeWidth: isSelected ? 28 : 22,
+                        strokeWidth: isSelected ? 27 : 22,
                       }}
                       transition={{
                         strokeDasharray: {
