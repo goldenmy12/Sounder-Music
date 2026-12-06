@@ -9,6 +9,7 @@ export interface NativeScannedTrack {
   album?: string;
   genre?: string;
   year?: number;
+  trackNumber?: number;
   durationSec?: number;
   coverDataUrl?: string;
   lrcText?: string;
@@ -16,7 +17,34 @@ export interface NativeScannedTrack {
 
 interface SounderNativePluginApi {
   pickAndScanFolder: () => Promise<{ cancelled?: boolean; started?: boolean; treeUri?: string }>;
-  prepareAudioUrl: (opts: { uri: string; trackId: string }) => Promise<{ url: string }>;
+  rescanSavedFolder?: () => Promise<{ hasSavedFolder?: boolean; started?: boolean; treeUri?: string }>;
+  saveTextFile?: (opts: {
+    filename: string;
+    content: string;
+    mimeType?: string;
+  }) => Promise<{ saved?: boolean; cancelled?: boolean; filename?: string; uri?: string }>;
+  shareImage?: (opts: {
+    dataUrl: string;
+    filename: string;
+    title?: string;
+    text?: string;
+  }) => Promise<{ shared?: boolean }>;
+  minimizeApp?: () => Promise<void>;
+  prepareAudioUrl: (opts: {
+    uri: string;
+    trackId: string;
+    formatLabel?: string;
+  }) => Promise<{ url: string; ext?: string }>;
+  nativeAudioPlay?: (opts: {
+    uri: string;
+    startSec?: number;
+    volume?: number;
+  }) => Promise<{ started?: boolean }>;
+  nativeAudioPause?: () => Promise<void>;
+  nativeAudioResume?: () => Promise<void>;
+  nativeAudioSeek?: (opts: { sec: number }) => Promise<void>;
+  nativeAudioStop?: () => Promise<void>;
+  nativeAudioSetVolume?: (opts: { volume: number }) => Promise<void>;
   updateMediaNotification: (opts: {
     title: string;
     artist: string;
@@ -30,18 +58,37 @@ interface SounderNativePluginApi {
   ) => Promise<{ remove: () => Promise<void> }> | { remove: () => void };
 }
 
-function getSounderNativePlugin(): SounderNativePluginApi | null {
+interface CapacitorAppPluginApi {
+  minimizeApp?: () => Promise<void>;
+  exitApp?: () => Promise<void>;
+  addListener: (
+    eventName: string,
+    cb: (data: Record<string, unknown>) => void
+  ) => Promise<{ remove: () => Promise<void> }> | { remove: () => void };
+}
+
+function getCapacitorPlugins(): {
+  SounderNative?: SounderNativePluginApi;
+  App?: CapacitorAppPluginApi;
+} | null {
   if (typeof window === 'undefined') return null;
   const cap = (
     window as unknown as {
       Capacitor?: {
         isNativePlatform?: () => boolean;
-        Plugins?: { SounderNative?: SounderNativePluginApi };
+        Plugins?: {
+          SounderNative?: SounderNativePluginApi;
+          App?: CapacitorAppPluginApi;
+        };
       };
     }
   ).Capacitor;
   if (!cap?.isNativePlatform?.()) return null;
-  return cap.Plugins?.SounderNative ?? null;
+  return cap.Plugins ?? null;
+}
+
+function getSounderNativePlugin(): SounderNativePluginApi | null {
+  return getCapacitorPlugins()?.SounderNative ?? null;
 }
 
 export function isNativeAndroidApp(): boolean {
@@ -57,15 +104,125 @@ export async function pickAndScanFolderNative(): Promise<{
   return await plugin.pickAndScanFolder();
 }
 
-export async function prepareNativeAudioUrl(uri: string, trackId: string): Promise<string | null> {
+export async function rescanSavedFolderNative(): Promise<{
+  hasSavedFolder?: boolean;
+  started?: boolean;
+} | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.rescanSavedFolder) return null;
+  try {
+    return await plugin.rescanSavedFolder();
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTextFileNative(
+  filename: string,
+  content: string,
+  mimeType = 'application/json'
+): Promise<{ saved: boolean; cancelled?: boolean; filename: string; uri?: string } | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.saveTextFile) return null;
+  const res = await plugin.saveTextFile({ filename, content, mimeType });
+  return {
+    saved: Boolean(res?.saved),
+    cancelled: Boolean(res?.cancelled),
+    filename: res?.filename || filename,
+    uri: res?.uri,
+  };
+}
+
+export async function shareImageNative(opts: {
+  dataUrl: string;
+  filename: string;
+  title?: string;
+  text?: string;
+}): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.shareImage) return false;
+  try {
+    const res = await plugin.shareImage(opts);
+    return Boolean(res?.shared);
+  } catch {
+    return false;
+  }
+}
+
+export function minimizeNativeApp(): void {
+  const plugins = getCapacitorPlugins();
+  if (!plugins) return;
+  if (plugins.SounderNative?.minimizeApp) {
+    void plugins.SounderNative.minimizeApp().catch(() => undefined);
+    return;
+  }
+  if (plugins.App?.minimizeApp) {
+    void plugins.App.minimizeApp().catch(() => undefined);
+    return;
+  }
+  if (plugins.App?.exitApp) {
+    void plugins.App.exitApp().catch(() => undefined);
+  }
+}
+
+export async function prepareNativeAudioUrl(
+  uri: string,
+  trackId: string,
+  formatLabel?: string
+): Promise<string | null> {
   const plugin = getSounderNativePlugin();
   if (!plugin) return null;
   try {
-    const res = await plugin.prepareAudioUrl({ uri, trackId });
+    const res = await plugin.prepareAudioUrl({ uri, trackId, formatLabel });
     return res?.url ?? null;
   } catch {
     return null;
   }
+}
+
+export async function nativeAudioPlay(
+  uri: string,
+  startSec = 0,
+  volume = 0.8
+): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioPlay) return false;
+  try {
+    const res = await plugin.nativeAudioPlay({ uri, startSec, volume });
+    return Boolean(res?.started);
+  } catch {
+    return false;
+  }
+}
+
+export function nativeAudioPause(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioPause) return;
+  void plugin.nativeAudioPause().catch(() => undefined);
+}
+
+export function nativeAudioResume(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioResume) return;
+  void plugin.nativeAudioResume().catch(() => undefined);
+}
+
+export function nativeAudioSeek(sec: number): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioSeek) return;
+  void plugin.nativeAudioSeek({ sec }).catch(() => undefined);
+}
+
+export function nativeAudioStop(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioStop) return;
+  void plugin.nativeAudioStop().catch(() => undefined);
+}
+
+export function nativeAudioSetVolume(volume: number): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioSetVolume) return;
+  void plugin.nativeAudioSetVolume({ volume }).catch(() => undefined);
 }
 
 export function updateNativeMediaNotification(opts: {
@@ -108,5 +265,53 @@ export function addNativePluginListener(
     if (handle) {
       void handle.remove();
     }
+  };
+}
+
+/**
+ * Intercepts Android hardware/gesture back button via Capacitor App plugin
+ * and/or SounderNativePlugin OnBackPressedCallback with debounce deduplication.
+ */
+export function addNativeBackButtonListener(cb: () => void): () => void {
+  const plugins = getCapacitorPlugins();
+  if (!plugins) return () => undefined;
+
+  let lastFiredAt = 0;
+  const invokeDeduped = () => {
+    const now = Date.now();
+    if (now - lastFiredAt < 120) return;
+    lastFiredAt = now;
+    cb();
+  };
+
+  const cleanups: Array<() => void> = [];
+
+  if (plugins.SounderNative) {
+    cleanups.push(addNativePluginListener('hardwareBack', invokeDeduped));
+  }
+
+  if (plugins.App?.addListener) {
+    let handle: { remove: () => void | Promise<void> } | null = null;
+    let removed = false;
+    const maybePromise = plugins.App.addListener('backButton', invokeDeduped);
+    if (maybePromise && typeof (maybePromise as Promise<unknown>).then === 'function') {
+      void (maybePromise as Promise<{ remove: () => Promise<void> }>).then((h) => {
+        if (removed) {
+          void h.remove();
+        } else {
+          handle = h;
+        }
+      });
+    } else if (maybePromise) {
+      handle = maybePromise as { remove: () => void };
+    }
+    cleanups.push(() => {
+      removed = true;
+      if (handle) void handle.remove();
+    });
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
   };
 }

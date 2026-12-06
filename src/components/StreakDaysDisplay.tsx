@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { motion } from 'motion/react';
+import { memo, useId } from 'react';
+import type { StreakTrend } from '../analytics/statsEngine';
 import { AnimatedNumber } from './SounderCharts';
 
 export type StreakHeatTier = 0 | 5 | 10 | 15 | 20 | 30;
@@ -15,24 +15,52 @@ export function getStreakHeatTier(days: number): StreakHeatTier {
 
 interface StreakDaysDisplayProps {
   days: number;
+  trend?: StreakTrend;
+  todayPlays?: number;
+  previousPlays?: number;
   animatedCount?: boolean;
 }
 
-export function StreakDaysDisplay({ days, animatedCount = true }: StreakDaysDisplayProps) {
+export const StreakDaysDisplay = memo(function StreakDaysDisplay({
+  days,
+  trend = 'same',
+  todayPlays,
+  previousPlays,
+  animatedCount = true,
+}: StreakDaysDisplayProps) {
   const tier = getStreakHeatTier(days);
   const isHeated = tier >= 5;
   const gradId = useId().replace(/:/g, '');
 
+  const trendTitle =
+    todayPlays !== undefined && previousPlays !== undefined
+      ? trend === 'up'
+        ? `Mais músicas hoje (${todayPlays}) que antes (${previousPlays})`
+        : trend === 'down'
+          ? `Menos músicas hoje (${todayPlays}) que antes (${previousPlays})`
+          : `Mesma quantidade de músicas (${todayPlays} vs ${previousPlays})`
+      : trend === 'up'
+        ? 'Mais músicas que no dia anterior'
+        : trend === 'down'
+          ? 'Menos músicas que no dia anterior'
+          : 'Mesma quantidade do dia anterior';
+
+  const iconStroke =
+    trend === 'up'
+      ? isHeated
+        ? `url(#streak-arrow-${gradId})`
+        : '#5EE0B5'
+      : trend === 'down'
+        ? '#E87564'
+        : '#9A9BB2';
+
   return (
     <div className={`streak-tier-${tier} relative inline-flex items-start gap-1.5`}>
-      {/* Restrained breathing ambient glow behind number + icon (only active from day 5+) */}
+      {/* Lightweight static radial ambient aura (zero blur filter, zero continuous repaint) */}
       {isHeated && (
-        <motion.span
+        <span
           aria-hidden="true"
-          initial={{ opacity: 0.25, scale: 0.94 }}
-          animate={{ opacity: [0.28, 0.52, 0.28], scale: [0.96, 1.04, 0.96] }}
-          transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
-          className="streak-glow-aura pointer-events-none absolute -inset-x-3 -inset-y-1.5 rounded-full blur-xl"
+          className="streak-glow-aura pointer-events-none absolute -inset-x-5 -inset-y-3 rounded-full opacity-90"
         />
       )}
 
@@ -40,32 +68,18 @@ export function StreakDaysDisplay({ days, animatedCount = true }: StreakDaysDisp
       <span
         className={`relative font-mono text-[56px] leading-none font-medium tracking-tight tabular-nums ${
           isHeated
-            ? 'streak-number-heated animate-gradient-text'
+            ? 'streak-number-heated'
             : 'text-white group-hover:text-[#A497FF] transition-colors'
         }`}
       >
         {animatedCount ? <AnimatedNumber value={days} duration={0.75} /> : days}
       </span>
 
-      {/* Matching Gradient Upward Arrow Icon with subtle motion */}
-      <motion.span
-        initial={{ opacity: 0, y: 6 }}
-        animate={
-          isHeated
-            ? { opacity: 1, y: [0, -2, 0] }
-            : { opacity: 1, y: 0 }
-        }
-        transition={
-          isHeated
-            ? {
-                opacity: { duration: 0.4 },
-                y: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
-              }
-            : { duration: 0.45, delay: 0.12 }
-        }
-        className={`relative mt-1 inline-flex items-center justify-center ${
-          isHeated ? 'streak-icon-heated' : ''
-        }`}
+      {/* Dynamic Daily Comparison Indicator: ↑ (more), — (same), ↓ (less) */}
+      <span
+        className="relative mt-1 inline-flex items-center justify-center"
+        title={trendTitle}
+        aria-label={trendTitle}
       >
         <svg
           width="24"
@@ -83,29 +97,39 @@ export function StreakDaysDisplay({ days, animatedCount = true }: StreakDaysDisp
               x2="100%"
               y2="0%"
             >
-              <stop offset="0%" style={{ stopColor: 'var(--streak-c1)' }}>
-                {isHeated && (
-                  <animate
-                    attributeName="stop-opacity"
-                    values="0.9;1;0.9"
-                    dur="4s"
-                    repeatCount="indefinite"
-                  />
-                )}
-              </stop>
+              <stop offset="0%" style={{ stopColor: 'var(--streak-c1)' }} />
               <stop offset="52%" style={{ stopColor: 'var(--streak-c2)' }} />
               <stop offset="100%" style={{ stopColor: 'var(--streak-c3)' }} />
             </linearGradient>
           </defs>
-          <path
-            d="M12 19V5M5 12l7-7 7 7"
-            stroke={isHeated ? `url(#streak-arrow-${gradId})` : '#7C6CF6'}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          {trend === 'up' && (
+            <path
+              d="M12 19V5M5 12l7-7 7 7"
+              stroke={iconStroke}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {trend === 'same' && (
+            <path
+              d="M5 12h14"
+              stroke={iconStroke}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+          )}
+          {trend === 'down' && (
+            <path
+              d="M12 5v14M19 12l-7 7-7-7"
+              stroke={iconStroke}
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
         </svg>
-      </motion.span>
+      </span>
     </div>
   );
-}
+});

@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { animate, AnimatePresence, motion, useInView } from 'motion/react';
-import { Info } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import type {
   DecadeBarItem,
   ImpressionLevel,
   TagCloudItem,
 } from '../analytics/statsEngine';
-import type { AudioProfile, TimelineFilter } from '../types/music';
+import { toLocalDateKey } from '../data/musicData';
+import type { AudioProfile, ListeningEvent, TimelineFilter } from '../types/music';
 
 const STAT_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const STAT_VIEWPORT = { once: true, amount: 0.22 } as const;
@@ -25,28 +26,31 @@ export function AnimatedNumber({
   const spanRef = useRef<HTMLSpanElement | null>(null);
   const inView = useInView(spanRef, { once: true, amount: 0.3 });
   const prevValueRef = useRef(0);
-  const [display, setDisplay] = useState(0);
+
+  const formatNum = (n: number) =>
+    decimals > 0
+      ? n.toFixed(decimals)
+      : padZero > 0
+        ? String(Math.round(n)).padStart(padZero, '0')
+        : String(Math.round(n));
 
   useEffect(() => {
     if (!inView) return;
+    const el = spanRef.current;
+    if (!el) return;
     const from = prevValueRef.current;
     const controls = animate(from, value, {
       duration,
       ease: STAT_EASE,
-      onUpdate: (latest) => setDisplay(latest),
+      onUpdate: (latest) => {
+        el.textContent = formatNum(latest);
+      },
     });
     prevValueRef.current = value;
     return () => controls.stop();
-  }, [inView, value, duration]);
+  }, [inView, value, duration, decimals, padZero]);
 
-  const formatted =
-    decimals > 0
-      ? display.toFixed(decimals)
-      : padZero > 0
-        ? String(Math.round(display)).padStart(padZero, '0')
-        : String(Math.round(display));
-
-  return <span ref={spanRef}>{formatted}</span>;
+  return <span ref={spanRef}>{formatNum(0)}</span>;
 }
 
 function clamp01(value: number): number {
@@ -112,62 +116,183 @@ function getPeakThermalColor(heat: number): string {
   return 'rgb(229, 53, 59)';
 }
 
-function formatInsightText(text: string) {
+type InsightTone =
+  | 'curiosity'
+  | 'energy'
+  | 'night'
+  | 'morning'
+  | 'afternoon'
+  | 'nostalgia'
+  | 'focus'
+  | 'modern';
+
+function resolveMomentTone(phrase: string): InsightTone {
+  const norm = phrase
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  if (/(curiosidade|descoberta|explorac|passeio|novidade|viajante)/.test(norm)) {
+    return 'curiosity';
+  }
+  if (/(pulsa|energi|aquecimento|intens|batida|acelerad|viciante)/.test(norm)) {
+    return 'energy';
+  }
+  if (/(madrugada|noturn|noite|silencios)/.test(norm)) {
+    return 'night';
+  }
+  if (/(cafe|matinal|manha)/.test(norm)) {
+    return 'morning';
+  }
+  if (/(tarde|produtiv|vespertin)/.test(norm)) {
+    return 'afternoon';
+  }
+  if (/(apego|retorno|contemplativ|nostalgi|vintage|memoria|mergulho|afetiv|classicos)/.test(norm)) {
+    return 'nostalgia';
+  }
+  if (/(sintonizado|agora|contemporan|modern|2020|linha do tempo|relogio)/.test(norm)) {
+    return 'modern';
+  }
+  return 'focus';
+}
+
+function formatInsightBody(body: string, keyPrefix: string) {
   const tokenRegex =
-    /("[^"]+"|\b\d+(?:[.,]\d+)?(?:%|x|h\b|min\b)?|\b(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)\b)/gi;
-  const parts = text.split(tokenRegex);
+    /("[^"]+"|\bAnos\s+(?:60|70|80|90|2000|2010|2020)\b|\b(?:Nostálgico|Noturno|Introspectivo|Explorador|Energético|Calmo|Focado|Matinal|Vespertino|Melancólico)\b|\b\d+(?:[.,]\d+)?(?:%|x|h\b|min\b)?|\b(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)\b)/gi;
+  const parts = body.split(tokenRegex);
   return parts.map((part, idx) => {
     if (!part) return null;
     if (part.startsWith('"') && part.endsWith('"')) {
       return (
-        <strong key={idx} className="font-semibold text-[#C4BCFF]">
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-[#C4BCFF]">
+          {part}
+        </strong>
+      );
+    }
+    if (/^Anos\s+/i.test(part)) {
+      return (
+        <strong key={`${keyPrefix}-${idx}`} className="font-bold insight-tone-modern">
+          {part}
+        </strong>
+      );
+    }
+    if (
+      /^(?:Nostálgico|Noturno|Introspectivo|Explorador|Energético|Calmo|Focado|Matinal|Vespertino|Melancólico)$/i.test(
+        part
+      )
+    ) {
+      const inlineTone = resolveMomentTone(part);
+      return (
+        <strong key={`${keyPrefix}-${idx}`} className={`font-bold insight-tone-${inlineTone}`}>
           {part}
         </strong>
       );
     }
     if (/^\d/.test(part)) {
       return (
-        <strong key={idx} className="font-semibold text-white">
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-white">
           {part}
         </strong>
       );
     }
     if (/^(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)$/i.test(part)) {
       return (
-        <strong key={idx} className="font-semibold text-[#A497FF]">
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-[#A497FF]">
           {part}
         </strong>
       );
     }
-    return <span key={idx}>{part}</span>;
+    return <span key={`${keyPrefix}-${idx}`}>{part}</span>;
   });
 }
 
+function splitInsightLead(text: string): {
+  lead: string | null;
+  rest: string;
+  tone: InsightTone | null;
+} {
+  const colonIdx = text.indexOf(':');
+  if (colonIdx > 2 && colonIdx <= 60) {
+    const lead = text.slice(0, colonIdx + 1);
+    const rest = text.slice(colonIdx + 1);
+    return { lead, rest, tone: resolveMomentTone(lead) };
+  }
+  const dashIdx = text.indexOf(' — ');
+  if (dashIdx > 3 && dashIdx <= 54) {
+    const lead = text.slice(0, dashIdx);
+    const rest = text.slice(dashIdx);
+    return { lead, rest, tone: resolveMomentTone(lead) };
+  }
+  return { lead: null, rest: text, tone: null };
+}
+
 export function InsightCallout({ text }: { text: string }) {
+  const { lead, rest, tone } = splitInsightLead(text);
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 12, scale: 0.985 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
-      transition={{ duration: 0.45, delay: 0.14, ease: STAT_EASE }}
-      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-start gap-3"
+      transition={{ duration: 0.42, delay: 0.08, ease: STAT_EASE }}
+      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
     >
-      <Info className="w-4 h-4 text-[#7C6CF6] shrink-0 mt-0.5" />
-      <p className="text-xs leading-relaxed text-[#A6A7BD]">{formatInsightText(text)}</p>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={text}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -5 }}
+          transition={{ duration: 0.24, ease: STAT_EASE }}
+          className="flex items-start gap-3 will-change-transform"
+        >
+          <motion.span
+            initial={{ scale: 0.82, opacity: 0.6 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.28, ease: STAT_EASE }}
+            className="shrink-0 mt-0.5 inline-flex"
+          >
+            <Info
+              className={`w-4 h-4 ${tone ? `insight-tone-${tone}` : 'text-[#7C6CF6]'}`}
+            />
+          </motion.span>
+          <p className="text-xs leading-relaxed text-[#A6A7BD]">
+            {lead && tone ? (
+              <>
+                <strong className={`font-bold insight-tone-${tone}`}>{lead}</strong>
+                {formatInsightBody(rest, 'body')}
+              </>
+            ) : (
+              formatInsightBody(text, 'full')
+            )}
+          </p>
+        </motion.div>
+      </AnimatePresence>
     </motion.div>
   );
 }
 
 /* ============================================================================
- * 1. TIMELINE BAR CHART (Seg..Dom with Hoje / Ontem / Tudo)
+ * 1. TIMELINE BAR CHART (Seg..Dom with Hoje / Ontem / Desde o início)
  * ============================================================================ */
 interface TimelineBarChartProps {
   timelineByFilter: Record<TimelineFilter, Array<{ day: string; value: number }>>;
+  externalFilter?: TimelineFilter;
 }
 
-export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
-  const [filter, setFilter] = useState<TimelineFilter>('Hoje');
+export function TimelineBarChart({
+  timelineByFilter,
+  externalFilter,
+}: TimelineBarChartProps) {
+  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Tudo');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (externalFilter) {
+      setFilter(externalFilter);
+      setSelectedDay(null);
+    }
+  }, [externalFilter]);
 
   const data = timelineByFilter[filter];
   const rawMax = Math.max(...data.map((d) => d.value), 0);
@@ -212,9 +337,10 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
           const active = filter === tab;
+          const label = tab === 'Tudo' ? 'Desde o início' : tab;
           return (
             <motion.button
               key={tab}
@@ -226,11 +352,11 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
               }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#7C6CF6] text-white'
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
                   : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
+              {label}
             </motion.button>
           );
         })}
@@ -281,18 +407,21 @@ export function TimelineBarChart({ timelineByFilter }: TimelineBarChartProps) {
                     aria-label={`${item.day}: ${item.value} reproduções`}
                   >
                     <motion.div
-                      initial={{ height: '0%', opacity: 0.35 }}
+                      initial={{ scaleY: 0, opacity: 0.35 }}
                       animate={{
-                        height: inView ? `${heightPct}%` : '0%',
+                        scaleY: inView ? 1 : 0,
                         opacity: inView ? 1 : 0.35,
-                        backgroundColor: barFill,
                       }}
                       transition={{
                         duration: 0.52,
                         delay: idx * 0.04,
                         ease: STAT_EASE,
                       }}
-                      className={`w-full max-w-[34px] rounded-t-xl rounded-b-sm origin-bottom ${
+                      style={{
+                        height: `${heightPct}%`,
+                        backgroundColor: barFill,
+                      }}
+                      className={`w-full max-w-[34px] rounded-t-xl rounded-b-sm origin-bottom will-change-transform ${
                         isSelected
                           ? 'ring-2 ring-[#A99CFF]/80 brightness-110'
                           : 'group-hover:brightness-110'
@@ -482,13 +611,20 @@ export function MusicalCoefficientChart({
 }
 
 /* ============================================================================
- * 3. HORÁRIO DE PICO (24h Circular Polar Clock)
+ * 3. HORÁRIO DE PICO (24h Circular Polar Clock with Period Filters & Hour Inspector)
  * ============================================================================ */
+export type PeakHourPeriod = 'Hoje' | 'Ontem' | 'Desde o início';
+
+const PEAK_PERIOD_TABS: PeakHourPeriod[] = ['Hoje', 'Ontem', 'Desde o início'];
+
 interface PeakHourClockChartProps {
   hourlyValues: number[];
   peakHour: number | null;
   avgPerDay: number;
   insight: string;
+  events?: ListeningEvent[];
+  subjectName?: string;
+  externalPeriod?: PeakHourPeriod;
 }
 
 export function PeakHourClockChart({
@@ -496,14 +632,167 @@ export function PeakHourClockChart({
   peakHour,
   avgPerDay,
   insight,
+  events,
+  subjectName,
+  externalPeriod,
 }: PeakHourClockChartProps) {
+  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Desde o início');
   const [activeHour, setActiveHour] = useState<number | null>(null);
+  const gradScope = useId().replace(/:/g, '');
+
+  useEffect(() => {
+    if (externalPeriod) {
+      setPeriod(externalPeriod);
+      setActiveHour(null);
+    }
+  }, [externalPeriod]);
+
+  const computed = useMemo(() => {
+    if (!events) {
+      const total = hourlyValues.reduce((sum, n) => sum + n, 0);
+      return {
+        hourlyCounts: hourlyValues,
+        peakHour,
+        avgMetric: avgPerDay,
+        avgLabel: 'Você ouve em média',
+        insightText: insight,
+        totalPlays: total,
+        eventsByHour: null as ListeningEvent[][] | null,
+      };
+    }
+
+    const now = new Date();
+    const todayKey = toLocalDateKey(now);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterday);
+
+    const filteredEvents =
+      period === 'Desde o início'
+        ? events
+        : events.filter((ev) => {
+            const key = toLocalDateKey(new Date(ev.playedAtIso));
+            return period === 'Hoje' ? key === todayKey : key === yesterdayKey;
+          });
+
+    const buckets: ListeningEvent[][] = Array.from({ length: 24 }, () => []);
+    const counts = new Array<number>(24).fill(0);
+    const activeDates = new Set<string>();
+
+    filteredEvents.forEach((ev) => {
+      const dt = new Date(ev.playedAtIso);
+      const h = dt.getHours();
+      if (h >= 0 && h < 24) {
+        counts[h] += 1;
+        buckets[h].push(ev);
+      }
+      activeDates.add(toLocalDateKey(dt));
+    });
+
+    const maxCount = Math.max(...counts);
+    const localPeak = maxCount > 0 ? counts.indexOf(maxCount) : null;
+    const totalPlays = filteredEvents.length;
+
+    const avgMetric =
+      period === 'Desde o início'
+        ? totalPlays > 0
+          ? Math.max(1, Math.round(totalPlays / Math.max(1, activeDates.size)))
+          : 0
+        : totalPlays;
+
+    const avgLabel =
+      period === 'Hoje'
+        ? 'Plays hoje'
+        : period === 'Ontem'
+          ? 'Plays ontem'
+          : 'Você ouve em média';
+
+    let periodInsight = insight;
+    if (period !== 'Desde o início') {
+      const periodWord = period === 'Hoje' ? 'hoje' : 'ontem';
+      const target = subjectName ? ` de ${subjectName}` : '';
+      if (localPeak === null) {
+        periodInsight = `Sem registros ${periodWord}: nenhuma reprodução${target} foi contabilizada nesse período.`;
+      } else {
+        const hFmt = `${String(localPeak).padStart(2, '0')}h`;
+        const peakPlays = counts[localPeak];
+        const playWord = peakPlays === 1 ? 'reprodução' : 'reproduções';
+        if (localPeak >= 0 && localPeak <= 5) {
+          periodInsight = `Madrugada sonora: ${periodWord}, seu pico às ${hFmt} somou ${peakPlays} ${playWord}${target}.`;
+        } else if (localPeak >= 6 && localPeak <= 11) {
+          periodInsight = `Café e fones de ouvido: ${periodWord}, o auge às ${hFmt} registrou ${peakPlays} ${playWord}${target}.`;
+        } else if (localPeak >= 12 && localPeak <= 17) {
+          periodInsight = `Ritmo de tarde produtiva: ${periodWord}, às ${hFmt} você atingiu ${peakPlays} ${playWord}${target}.`;
+        } else {
+          periodInsight = `Ritual noturno confirmado: ${periodWord}, o pico às ${hFmt} concentrou ${peakPlays} ${playWord}${target}.`;
+        }
+      }
+    }
+
+    return {
+      hourlyCounts: counts,
+      peakHour: localPeak,
+      avgMetric,
+      avgLabel,
+      insightText: periodInsight,
+      totalPlays,
+      eventsByHour: buckets,
+    };
+  }, [events, period, hourlyValues, peakHour, avgPerDay, insight, subjectName]);
+
+  const effectiveHourly = computed.hourlyCounts;
+  const maxVal = Math.max(...effectiveHourly, 0);
+
+  const activeHoursList = useMemo(() => {
+    const hours: Array<{ hour: number; count: number }> = [];
+    effectiveHourly.forEach((count, hour) => {
+      if (count > 0) hours.push({ hour, count });
+    });
+    return hours;
+  }, [effectiveHourly]);
+
+  const selectedHourDetails = useMemo(() => {
+    if (activeHour === null) return null;
+    const count = effectiveHourly[activeHour] ?? 0;
+    const sharePct =
+      computed.totalPlays > 0 ? Math.round((count / computed.totalPlays) * 100) : 0;
+    const hourEvents = computed.eventsByHour?.[activeHour] ?? [];
+    const totalMinutes = Math.round(
+      hourEvents.reduce((sum, ev) => sum + (ev.durationSec || 0), 0) / 60
+    );
+
+    const trackMap = new Map<
+      string,
+      { title: string; artist: string; count: number }
+    >();
+    hourEvents.forEach((ev) => {
+      const key = `${ev.trackId}::${ev.title}`;
+      const existing = trackMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        trackMap.set(key, { title: ev.title, artist: ev.artist, count: 1 });
+      }
+    });
+    const topTracks = Array.from(trackMap.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+
+    return {
+      hour: activeHour,
+      nextHour: (activeHour + 1) % 24,
+      count,
+      sharePct,
+      totalMinutes,
+      uniqueTracks: trackMap.size,
+      topTracks,
+    };
+  }, [activeHour, effectiveHourly, computed.totalPlays, computed.eventsByHour]);
 
   const cx = 130;
   const cy = 130;
   const rInner = 46;
   const rOuterBg = 114;
-  const maxVal = Math.max(...hourlyValues, 0);
 
   const createWedgePath = (index: number, innerR: number, outerR: number): string => {
     const startAngle = ((index * 15 - 90) * Math.PI) / 180;
@@ -519,9 +808,9 @@ export function PeakHourClockChart({
     return `M ${x1} ${y1} L ${x2} ${y2} A ${outerR} ${outerR} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${innerR} ${innerR} 0 0 0 ${x1} ${y1} Z`;
   };
 
-  const displayHour = activeHour !== null ? activeHour : peakHour;
+  const displayHour = activeHour !== null ? activeHour : computed.peakHour;
   const displayCount =
-    activeHour !== null ? hourlyValues[activeHour] ?? 0 : avgPerDay;
+    activeHour !== null ? effectiveHourly[activeHour] ?? 0 : computed.avgMetric;
 
   return (
     <motion.section
@@ -529,13 +818,47 @@ export function PeakHourClockChart({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.5, ease: STAT_EASE }}
-      className="space-y-5"
+      className="space-y-4"
     >
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        HORÁRIO DE PICO
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+          HORÁRIO DE PICO
+        </h3>
+        <span className="text-[11px] text-[#6F7085]">
+          {activeHour !== null
+            ? `${String(activeHour).padStart(2, '0')}h – ${String((activeHour + 1) % 24).padStart(2, '0')}h`
+            : 'Toque em uma hora'}
+        </span>
+      </div>
 
-      <div className="flex justify-center">
+      {/* Period Filters: Hoje | Ontem | Desde o início */}
+      {events && (
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          {PEAK_PERIOD_TABS.map((tab) => {
+            const active = period === tab;
+            return (
+              <motion.button
+                key={tab}
+                type="button"
+                whileTap={{ scale: 0.93 }}
+                onClick={() => {
+                  setPeriod(tab);
+                  setActiveHour(null);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                }`}
+              >
+                {tab}
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="flex justify-center pt-1">
         <svg
           viewBox="12 12 236 236"
           className="w-full aspect-square overflow-visible select-none"
@@ -544,7 +867,7 @@ export function PeakHourClockChart({
         >
           <defs>
             {maxVal > 0 &&
-              hourlyValues.map((val, hourIdx) => {
+              effectiveHourly.map((val, hourIdx) => {
                 if (val <= 0) return null;
                 const midAngle = (((hourIdx + 0.5) * 15 - 90) * Math.PI) / 180;
                 const norm = val / maxVal;
@@ -562,7 +885,7 @@ export function PeakHourClockChart({
                 return (
                   <linearGradient
                     key={`peak-grad-${hourIdx}`}
-                    id={`peakSliceGrad-${hourIdx}`}
+                    id={`peakSliceGrad-${gradScope}-${hourIdx}`}
                     gradientUnits="userSpaceOnUse"
                     x1={x1}
                     y1={y1}
@@ -577,39 +900,44 @@ export function PeakHourClockChart({
               })}
           </defs>
 
-          {hourlyValues.map((_, hourIdx) => (
-            <path
-              key={`bg-${hourIdx}`}
-              d={createWedgePath(hourIdx, rInner, rOuterBg)}
-              fill="var(--chart-wedge-bg)"
-              stroke="var(--chart-stroke)"
-              strokeWidth="1.2"
-              className="cursor-pointer transition-opacity hover:opacity-90"
-              onClick={() => setActiveHour(activeHour === hourIdx ? null : hourIdx)}
-            />
-          ))}
+          {effectiveHourly.map((val, hourIdx) => {
+            const isSelectedEmpty = activeHour === hourIdx && val === 0;
+            return (
+              <path
+                key={`bg-${hourIdx}`}
+                d={createWedgePath(hourIdx, rInner, rOuterBg)}
+                fill="var(--chart-wedge-bg)"
+                stroke={isSelectedEmpty ? '#7C6CF6' : 'var(--chart-stroke)'}
+                strokeWidth={isSelectedEmpty ? '1.8' : '1.2'}
+                className="cursor-pointer transition-opacity hover:opacity-90"
+                onClick={() => setActiveHour(activeHour === hourIdx ? null : hourIdx)}
+              />
+            );
+          })}
 
           {maxVal > 0 &&
-            hourlyValues.map((val, hourIdx) => {
+            effectiveHourly.map((val, hourIdx) => {
               if (val <= 0) return null;
               const norm = val / maxVal;
               const outerR = rInner + Math.max(16, norm * (rOuterBg - rInner));
               const isSelected = activeHour === hourIdx;
               return (
                 <motion.path
-                  key={`val-${hourIdx}`}
+                  key={`val-${period}-${hourIdx}`}
                   initial={{ opacity: 0, scale: 0.48 }}
-                  whileInView={{ opacity: isSelected ? 1 : 0.94, scale: isSelected ? 1.03 : 1 }}
-                  viewport={STAT_VIEWPORT}
+                  animate={{
+                    opacity: activeHour !== null && !isSelected ? 0.45 : isSelected ? 1 : 0.94,
+                    scale: isSelected ? 1.03 : 1,
+                  }}
                   transition={{
-                    duration: 0.56,
-                    delay: 0.04 + hourIdx * 0.018,
+                    duration: 0.4,
+                    delay: 0.02 + hourIdx * 0.012,
                     ease: STAT_EASE,
                   }}
                   d={createWedgePath(hourIdx, rInner, outerR)}
-                  fill={`url(#peakSliceGrad-${hourIdx})`}
+                  fill={`url(#peakSliceGrad-${gradScope}-${hourIdx})`}
                   stroke={isSelected ? 'var(--chart-selected-stroke)' : 'var(--chart-stroke)'}
-                  strokeWidth={isSelected ? '1.6' : '1.2'}
+                  strokeWidth={isSelected ? '1.8' : '1.2'}
                   style={{ transformOrigin: `${cx}px ${cy}px` }}
                   className="cursor-pointer"
                   onClick={() => setActiveHour(activeHour === hourIdx ? null : hourIdx)}
@@ -625,7 +953,7 @@ export function PeakHourClockChart({
             y={cy - 28}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-[#9A9BB2] font-mono text-[11px]"
+            className="fill-[#9A9BB2] font-mono text-[11px] pointer-events-none"
           >
             00
           </text>
@@ -634,7 +962,7 @@ export function PeakHourClockChart({
             y={cy + 1}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-[#9A9BB2] font-mono text-[11px]"
+            className="fill-[#9A9BB2] font-mono text-[11px] pointer-events-none"
           >
             06
           </text>
@@ -643,7 +971,7 @@ export function PeakHourClockChart({
             y={cy + 31}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-[#9A9BB2] font-mono text-[11px]"
+            className="fill-[#9A9BB2] font-mono text-[11px] pointer-events-none"
           >
             12
           </text>
@@ -652,19 +980,42 @@ export function PeakHourClockChart({
             y={cy + 1}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-[#9A9BB2] font-mono text-[11px]"
+            className="fill-[#9A9BB2] font-mono text-[11px] pointer-events-none"
           >
             18
           </text>
         </svg>
       </div>
 
+      {/* Quick-pick chips for active hours in the selected period */}
+      {activeHoursList.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {activeHoursList.map(({ hour, count }) => {
+            const selected = activeHour === hour;
+            return (
+              <button
+                key={hour}
+                type="button"
+                onClick={() => setActiveHour(selected ? null : hour)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 border ${
+                  selected
+                    ? 'bg-[#7C6CF6] border-[#7C6CF6] theme-keep-dark text-white font-semibold'
+                    : 'bg-[#151520] border-white/[0.06] text-[#9A9BB2] hover:text-white'
+                }`}
+              >
+                {String(hour).padStart(2, '0')}h · {count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-4 text-center pt-1">
         <div>
           <p className="font-mono text-3xl font-medium text-white tabular-nums">
             {displayHour !== null ? (
               <>
-                <AnimatedNumber value={displayHour} padZero={2} duration={0.55} />
+                <AnimatedNumber value={displayHour} padZero={2} duration={0.45} />
                 <span className="text-xl font-normal text-[#C6C7D6]">h</span>
               </>
             ) : (
@@ -677,15 +1028,126 @@ export function PeakHourClockChart({
         </div>
         <div>
           <p className="font-mono text-3xl font-medium text-white tabular-nums">
-            <AnimatedNumber value={displayCount} duration={0.55} />
+            <AnimatedNumber value={displayCount} duration={0.45} />
           </p>
           <p className="text-xs text-[#7E7F96] mt-1">
-            {activeHour !== null ? 'Plays nessa hora' : 'Você ouve em média'}
+            {activeHour !== null ? 'Plays nessa hora' : computed.avgLabel}
           </p>
         </div>
       </div>
 
-      <InsightCallout text={insight} />
+      {/* Selected Hour Detailed Inspector Card */}
+      <AnimatePresence mode="wait">
+        {selectedHourDetails && (
+          <motion.div
+            key={`inspect-${period}-${selectedHourDetails.hour}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: STAT_EASE }}
+            className="bg-[#12121B] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono text-xs font-semibold text-[#A599FF] tabular-nums">
+                  {String(selectedHourDetails.hour).padStart(2, '0')}h –{' '}
+                  {String(selectedHourDetails.nextHour).padStart(2, '0')}h
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#1C1B33] text-[10px] font-mono text-[#5EE0B5] tabular-nums">
+                  {selectedHourDetails.sharePct}% do período
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveHour((selectedHourDetails.hour + 23) % 24)}
+                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
+                  aria-label="Hora anterior"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveHour((selectedHourDetails.hour + 1) % 24)}
+                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
+                  aria-label="Próxima hora"
+                >
+                  ›
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveHour(null)}
+                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white flex items-center justify-center ml-0.5"
+                  aria-label="Fechar inspeção da hora"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            {selectedHourDetails.count === 0 ? (
+              <p className="text-xs text-[#7E7F96]">
+                Nenhuma reprodução registrada entre{' '}
+                {String(selectedHourDetails.hour).padStart(2, '0')}h e{' '}
+                {String(selectedHourDetails.nextHour).padStart(2, '0')}h ({period.toLowerCase()}).
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                    <p className="font-mono text-sm font-semibold text-white tabular-nums">
+                      {selectedHourDetails.count}
+                    </p>
+                    <p className="text-[10px] text-[#7E7F96]">
+                      {selectedHourDetails.count === 1 ? 'Play' : 'Plays'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                    <p className="font-mono text-sm font-semibold text-white tabular-nums">
+                      {selectedHourDetails.totalMinutes} min
+                    </p>
+                    <p className="text-[10px] text-[#7E7F96]">Ouvidos</p>
+                  </div>
+                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                    <p className="font-mono text-sm font-semibold text-white tabular-nums">
+                      {selectedHourDetails.uniqueTracks}
+                    </p>
+                    <p className="text-[10px] text-[#7E7F96]">
+                      {selectedHourDetails.uniqueTracks === 1 ? 'Faixa' : 'Faixas'}
+                    </p>
+                  </div>
+                </div>
+
+                {selectedHourDetails.topTracks.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-white/[0.05]">
+                    <p className="text-[10px] uppercase tracking-wider text-[#7E7F96]">
+                      Mais ouvidas nessa hora
+                    </p>
+                    {selectedHourDetails.topTracks.map((item, idx) => (
+                      <div
+                        key={`${item.title}-${idx}`}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <p className="truncate text-[#E2E3F0]">
+                          <span className="font-mono text-[#7E7F96] mr-1.5">#{idx + 1}</span>
+                          <span className="font-medium text-white">{item.title}</span>
+                          <span className="text-[#7E7F96]"> · {item.artist}</span>
+                        </p>
+                        <span className="font-mono text-[11px] text-[#5EE0B5] shrink-0 tabular-nums">
+                          {item.count}x
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <InsightCallout text={computed.insightText} />
     </motion.section>
   );
 }
@@ -939,9 +1401,9 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
               <div className="col-span-9 h-4 rounded-md bg-[#1A1B26] overflow-hidden">
                 {item.pct > 0 && (
                   <motion.div
-                    initial={{ width: '0%', opacity: 0.4 }}
+                    initial={{ scaleX: 0, opacity: 0.4 }}
                     animate={{
-                      width: inView ? targetWidth : '0%',
+                      scaleX: inView ? 1 : 0,
                       opacity: inView ? 1 : 0.4,
                     }}
                     transition={{
@@ -949,10 +1411,10 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
                       delay: 0.04 + idx * 0.05,
                       ease: STAT_EASE,
                     }}
-                    className={`h-full rounded-md ${
+                    className={`h-full rounded-md origin-left will-change-transform ${
                       isSelected ? 'brightness-110' : 'group-hover:brightness-110'
                     }`}
-                    style={{ backgroundColor: barColor }}
+                    style={{ width: targetWidth, backgroundColor: barColor }}
                   />
                 )}
               </div>
@@ -1223,11 +1685,11 @@ export function MusicalImpressionChart({
               <p className="text-xs text-[#9A9BB2]">{card.title}</p>
               <div className="h-2.5 w-full rounded-full bg-[#1E1F2E] overflow-hidden">
                 <motion.div
-                  initial={{ width: '0%' }}
-                  animate={{ width: inView ? barWidth : '0%' }}
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: inView ? 1 : 0 }}
                   transition={{ duration: 0.68, delay: 0.14 + idx * 0.07, ease: STAT_EASE }}
-                  className="h-full rounded-full"
-                  style={{ backgroundColor: barColor }}
+                  className="h-full rounded-full origin-left will-change-transform"
+                  style={{ width: barWidth, backgroundColor: barColor }}
                 />
               </div>
               <p className="text-xs font-medium" style={{ color: barColor }}>
@@ -1349,15 +1811,19 @@ export function AlbumDonutChart({
       <div className="space-y-5">
         <div className="flex justify-center">
           <div className="relative w-full max-w-[308px] aspect-square flex items-center justify-center">
-            {/* Soft contextual center aura that shifts color on slice selection */}
+            {/* Soft contextual center aura that shifts color on slice selection (radial-gradient avoids GPU blur filter) */}
             <motion.div
               aria-hidden="true"
               animate={{
-                opacity: total > 0 ? (activeArc ? 0.16 : 0.09) : 0,
-                backgroundColor: activeArc?.resolvedColor ?? topArc?.resolvedColor ?? '#7C6CF6',
+                opacity: total > 0 ? (activeArc ? 0.22 : 0.12) : 0,
               }}
               transition={{ duration: 0.35 }}
-              className="pointer-events-none absolute w-36 h-36 rounded-full blur-2xl"
+              className="pointer-events-none absolute w-48 h-48 rounded-full"
+              style={{
+                background: `radial-gradient(circle, ${
+                  activeArc?.resolvedColor ?? topArc?.resolvedColor ?? '#7C6CF6'
+                } 0%, transparent 70%)`,
+              }}
             />
 
             <svg
@@ -1580,15 +2046,18 @@ export function AlbumDonutChart({
                   {/* Mini proportional bar */}
                   <div className="h-1.5 w-full rounded-full bg-[#1B1C29] overflow-hidden">
                     <motion.div
-                      initial={{ width: '0%' }}
-                      animate={{ width: inView ? `${Math.max(5, arc.pct)}%` : '0%' }}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: inView ? 1 : 0 }}
                       transition={{
                         duration: 0.65,
                         delay: 0.1 + arc.idx * 0.06,
                         ease: STAT_EASE,
                       }}
-                      className="h-full rounded-full"
-                      style={{ backgroundColor: arc.resolvedColor }}
+                      className="h-full rounded-full origin-left will-change-transform"
+                      style={{
+                        width: `${Math.max(5, arc.pct)}%`,
+                        backgroundColor: arc.resolvedColor,
+                      }}
                     />
                   </div>
                 </motion.button>

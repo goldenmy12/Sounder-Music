@@ -281,7 +281,7 @@ export function OnboardingScreen({
                 <button
                   type="button"
                   onClick={() => setStep((s) => s + 1)}
-                  className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8A7CF8] text-white text-sm font-medium shadow-[0_8px_24px_rgba(124,108,246,0.35)] active:scale-95 transition-all"
+                  className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8A7CF8] text-white text-sm font-medium shadow-[0_8px_24px_rgba(124,108,246,0.35)] active:scale-95 transition-colors"
                 >
                   <span>Continuar</span>
                   <ChevronRight className="w-4 h-4" />
@@ -292,9 +292,9 @@ export function OnboardingScreen({
               <div className="pt-2 flex justify-center">
                 <div className="w-28 h-[5px] rounded-full bg-[#1C1D2B] overflow-hidden">
                   <motion.div
-                    className="h-full rounded-full bg-[#7C6CF6]"
+                    className="w-full h-full origin-left rounded-full bg-[#7C6CF6] will-change-transform"
                     initial={false}
-                    animate={{ width: `${(step / 3) * 100}%` }}
+                    animate={{ scaleX: step / 3 }}
                     transition={{ duration: 0.3 }}
                   />
                 </div>

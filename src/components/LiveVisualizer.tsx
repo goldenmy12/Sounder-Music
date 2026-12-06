@@ -33,17 +33,24 @@ export function LiveVisualizer({
     let rafId = 0;
     let phase = 0;
 
-    const render = () => {
+    const syncCanvasSize = () => {
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       const targetW = Math.max(1, Math.floor(rect.width * dpr));
       const targetH = Math.max(1, Math.floor(rect.height * dpr));
-
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
+    };
 
+    syncCanvasSize();
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCanvasSize) : null;
+    ro?.observe(canvas);
+
+    const drawFrame = () => {
+      const dpr = window.devicePixelRatio || 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const hasLiveSignal = soundEngine.getFrequencyData(freqData);
@@ -54,17 +61,24 @@ export function LiveVisualizer({
       const maxBarHeight = canvas.height * 0.88;
       const minBarHeight = Math.max(3 * dpr, canvas.height * 0.08);
 
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      if (isPlaying) {
+        grad.addColorStop(0, accentColor);
+        grad.addColorStop(1, `${accentColor}40`);
+      } else {
+        grad.addColorStop(0, 'rgba(255,255,255,0.28)');
+        grad.addColorStop(1, 'rgba(255,255,255,0.06)');
+      }
+      ctx.fillStyle = grad;
+
       for (let i = 0; i < barCount; i++) {
         let targetNorm = 0.08;
         if (hasLiveSignal && isPlaying) {
-          // Focus on the musical frequency range (bins 1..52)
           const binIndex = Math.min(freqData.length - 1, Math.floor(1 + (i / barCount) * 52));
           const raw = freqData[binIndex] / 255;
-          // Slight center-weighted musical contour
           const contour = 0.72 + 0.28 * Math.sin((i / (barCount - 1)) * Math.PI);
           targetNorm = Math.max(0.08, Math.pow(raw, 1.12) * contour);
         } else {
-          // Calm ambient studio baseline when paused
           const wave = Math.sin(phase + i * 0.24) * 0.5 + 0.5;
           targetNorm = 0.08 + wave * 0.07;
         }
@@ -78,26 +92,26 @@ export function LiveVisualizer({
         const y = canvas.height - barH;
         const radius = Math.min(barWidth / 2, 3 * dpr);
 
-        const grad = ctx.createLinearGradient(x, y, x, canvas.height);
-        if (isPlaying) {
-          grad.addColorStop(0, accentColor);
-          grad.addColorStop(1, `${accentColor}40`);
-        } else {
-          grad.addColorStop(0, 'rgba(255,255,255,0.28)');
-          grad.addColorStop(1, 'rgba(255,255,255,0.06)');
-        }
-
-        ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
         ctx.fill();
       }
+    };
 
+    const render = () => {
+      drawFrame();
       rafId = window.requestAnimationFrame(render);
     };
 
-    rafId = window.requestAnimationFrame(render);
-    return () => window.cancelAnimationFrame(rafId);
+    drawFrame();
+    if (isPlaying) {
+      rafId = window.requestAnimationFrame(render);
+    }
+
+    return () => {
+      ro?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [isPlaying, accentColor, barCount]);
 
   return (

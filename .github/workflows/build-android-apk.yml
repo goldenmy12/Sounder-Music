@@ -31,7 +31,7 @@ jobs:
 
       - name: Add Capacitor Android native wrapper
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app
           npx cap add android
 
       - name: Configure Android permissions, edge-to-edge & Sounder launcher icons
@@ -53,7 +53,34 @@ jobs:
                 xml = xml.replace("<application", p + "\n    <application");
               }
             }
+            if (!xml.includes("SounderWidgetProvider")) {
+              const widgetReceiver = `        <receiver
+            android:name=".SounderWidgetProvider"
+            android:exported="true"
+            android:label="Sounder Music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sounder.music.WIDGET_PREV" />
+                <action android:name="com.sounder.music.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.sounder.music.WIDGET_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sounder_widget_info" />
+        </receiver>
+    </application>`;
+              xml = xml.replace("</application>", widgetReceiver);
+            }
             fs.writeFileSync(file, xml);
+
+            const filePathsXml = "android/app/src/main/res/xml/file_paths.xml";
+            if (fs.existsSync(filePathsXml)) {
+              let fp = fs.readFileSync(filePathsXml, "utf8");
+              if (!fp.includes("sounder_cache")) {
+                fp = fp.replace("</paths>", "    <cache-path name=\"sounder_cache\" path=\".\" />\n</paths>");
+                fs.writeFileSync(filePathsXml, fp);
+              }
+            }
 
             const stylesFile = "android/app/src/main/res/values/styles.xml";
             if (fs.existsSync(stylesFile)) {
@@ -84,6 +111,8 @@ jobs:
             }
           '
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
+          cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
+          cp -r android-native/res/. android/app/src/main/res/
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
             cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"
@@ -91,6 +120,32 @@ jobs:
             cp public/pwa-maskable-512x512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
           done
           npx cap sync android
+
+      - name: Configure persistent signing key & incremental versionCode
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          mkdir -p "$HOME/.android"
+          cp android-native/sounder-debug.keystore "$HOME/.android/debug.keystore"
+          cp android-native/sounder-debug.keystore android/app/sounder-debug.keystore
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const runNum = parseInt(process.env.RUN_NUM || "1", 10);
+            const versionCode = 100 + runNum;
+            const versionName = `1.0.${runNum}`;
+
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+            if (!gradle.includes("sounder-debug.keystore")) {
+              const signingBlock = `    signingConfigs {\n        debug {\n            storeFile file("sounder-debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {`;
+              gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
+            }
+            fs.writeFileSync(gradlePath, gradle);
+            console.log(`Configured persistent signing key & versionCode=${versionCode}, versionName=${versionName}`);
+          '
 
       - name: Cache Gradle packages
         uses: actions/cache@v4

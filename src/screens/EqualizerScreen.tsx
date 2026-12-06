@@ -312,9 +312,9 @@ export function EqualizerScreen({
                   {/* Visual Track */}
                   <div className="w-2 h-full rounded-full bg-[#1C1D2B] relative overflow-hidden pointer-events-none">
                     <div
-                      className="absolute inset-x-0 bottom-0 rounded-full transition-all duration-100"
+                      className="absolute inset-0 origin-bottom rounded-full transition-transform duration-100 will-change-transform"
                       style={{
-                        height: `${fillPct}%`,
+                        transform: `scale3d(1, ${fillPct / 100}, 1)`,
                         background: eqState.enabled
                           ? 'linear-gradient(180deg, #9F92FF 0%, #7C6CF6 60%, #4E3ED4 100%)'
                           : '#3B3C50',
@@ -325,9 +325,9 @@ export function EqualizerScreen({
                   <div className="absolute inset-x-2 top-1/2 h-px bg-white/15 pointer-events-none" />
                   {/* Glowing Thumb indicator */}
                   <div
-                    className="absolute w-4.5 h-4.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.6)] border-2 border-[#7C6CF6] pointer-events-none transition-all duration-75"
+                    className="absolute bottom-0 -mb-[9px] w-4.5 h-4.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.6)] border-2 border-[#7C6CF6] pointer-events-none transition-transform duration-75 will-change-transform"
                     style={{
-                      bottom: `calc(${fillPct}% - 9px)`,
+                      transform: `translate3d(0, ${-((fillPct / 100) * 164)}px, 0)`,
                       opacity: eqState.enabled ? 1 : 0.45,
                     }}
                   />

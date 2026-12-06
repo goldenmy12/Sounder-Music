@@ -1,22 +1,28 @@
-import { useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownWideNarrow,
   Check,
   ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Folder,
   FolderUp,
   ImagePlus,
   MoreHorizontal,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Shuffle,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { parseM3uAndMatchTracks } from '../audio/m3uPlaylist';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import { formatDuration } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { useListLongPress } from '../hooks/useLongPress';
 import type {
   AppScreen,
   DerivedAlbum,
@@ -26,7 +32,170 @@ import type {
 } from '../types/music';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
+
+/**
+ * Progressive list windowing via IntersectionObserver.
+ * Keeps initial DOM node count small when mounting large libraries (e.g. 500–5,000 tracks)
+ * and appends batches automatically as the user scrolls near the sentinel.
+ */
+function useProgressiveLimit(
+  total: number,
+  initialBatch: number,
+  step: number,
+  resetKey: string
+) {
+  const [limit, setLimit] = useState(initialBatch);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setLimit(initialBatch);
+  }, [resetKey, initialBatch]);
+
+  useEffect(() => {
+    if (limit >= total) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setLimit((prev) => Math.min(total, prev + step));
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [limit, total, step]);
+
+  return { limit, sentinelRef };
+}
+
+interface LibraryTrackRowProps {
+  track: Track;
+  isCurrent: boolean;
+  isPlaying: boolean;
+  onPlay: (track: Track) => void;
+  onOpenStats: (trackId: string) => void;
+  onLongPress: (track: Track) => void;
+  onQueueNext?: (track: Track) => void;
+}
+
+const LibraryTrackRow = memo(function LibraryTrackRow({
+  track,
+  isCurrent,
+  isPlaying,
+  onPlay,
+  onOpenStats,
+  onLongPress,
+  onQueueNext,
+}: LibraryTrackRowProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  return (
+    <SwipeToQueueRow onQueueNext={onQueueNext ? () => onQueueNext(track) : undefined}>
+      <div
+        onPointerDown={(e) => {
+          longPressTriggeredRef.current = false;
+          cancelLongPress();
+          longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+          longPressTimerRef.current = window.setTimeout(() => {
+            longPressTimerRef.current = null;
+            longPressTriggeredRef.current = true;
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              navigator.vibrate(18);
+            }
+            onLongPress(track);
+          }, 430);
+        }}
+        onPointerMove={(e) => {
+          if (!longPressOriginRef.current) return;
+          const dx = Math.abs(e.clientX - longPressOriginRef.current.x);
+          const dy = Math.abs(e.clientY - longPressOriginRef.current.y);
+          if (dx > 10 || dy > 10) {
+            cancelLongPress();
+          }
+        }}
+        onPointerUp={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          cancelLongPress();
+          onLongPress(track);
+        }}
+        onClick={() => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          onPlay(track);
+        }}
+        className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
+      >
+        <CoverArt
+          src={track.coverUrl}
+          alt={track.title}
+          accentColor={track.accentColor}
+          sizeClass="w-13 h-13"
+          roundedClass="rounded-xl"
+          isPlaying={isCurrent && isPlaying}
+          showEqualizer={isCurrent && isPlaying}
+        />
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (longPressTriggeredRef.current) {
+                longPressTriggeredRef.current = false;
+                return;
+              }
+              onOpenStats(track.id);
+            }}
+            className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
+              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+            }`}
+          >
+            {track.title}
+          </button>
+          <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
+            {track.artist} · {track.album}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
+            {formatDuration(track.durationSec)} | {track.formatLabel}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onLongPress(track);
+            }}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+            aria-label={`Opções de ${track.title}`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </SwipeToQueueRow>
+  );
+});
 
 interface LibraryScreenProps {
   tracks: Track[];
@@ -35,11 +204,15 @@ interface LibraryScreenProps {
   playlists: UserPlaylist[];
   currentTrackId: string | null;
   isPlaying: boolean;
-  initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros';
+  initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';
   genreFilter?: string;
+  navRequestId?: number;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onQueueTrackNext?: (track: Track) => void;
+  onOpenTrackMenu?: (track: Track) => void;
+  onRefreshLibrary?: () => Promise<void> | void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
   onUpdateTrackMeta: (
@@ -77,27 +250,84 @@ export function LibraryScreen({
   isPlaying,
   initialTab = 'Músicas',
   genreFilter,
+  navRequestId = 0,
   onBack,
   onNavigate,
   onPlayTrack,
+  onQueueTrackNext,
+  onOpenTrackMenu,
+  onRefreshLibrary,
   onTriggerImportFiles,
   onTriggerImportFolder,
   onUpdateTrackMeta,
   onDeleteTrack,
   onCreatePlaylist,
 }: LibraryScreenProps) {
-  const [tab, setTab] = useState<'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros'>(
+  const [tab, setTab] = useState<'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros'>(
     initialTab
   );
+  const [selectedFolderName, setSelectedFolderName] = useState<string | null>(null);
   const [activeGenre, setActiveGenre] = useState<string | null>(genreFilter ?? null);
   const [sortMode, setSortMode] = useState<'A-Z' | 'Plays'>('A-Z');
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedPersonalizedIds, setSavedPersonalizedIds] = useState<Record<string, boolean>>({});
 
+  // Sync deep-link tab & genre filter when LibraryScreen is kept mounted in keep-alive
+  const lastNavRequestIdRef = useRef(navRequestId);
+  useEffect(() => {
+    if (navRequestId !== lastNavRequestIdRef.current) {
+      lastNavRequestIdRef.current = navRequestId;
+      if (initialTab) setTab(initialTab);
+      setActiveGenre(genreFilter ?? null);
+    }
+  }, [navRequestId, initialTab, genreFilter]);
+
   // Create Playlist Modal
   const [createPlOpen, setCreatePlOpen] = useState(false);
   const [newPlName, setNewPlName] = useState('');
   const [newPlTrackIds, setNewPlTrackIds] = useState<string[]>([]);
+  const newPlTrackIdSet = useMemo(() => new Set(newPlTrackIds), [newPlTrackIds]);
+
+  // .m3u Playlist Import
+  const m3uInputRef = useRef<HTMLInputElement | null>(null);
+  const [m3uNotice, setM3uNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  const handleImportM3uFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const result = parseM3uAndMatchTracks(text, file.name, tracks);
+      if (result.totalEntries === 0) {
+        setM3uNotice({
+          kind: 'error',
+          text: 'Arquivo .m3u vazio ou sem faixas reconhecidas.',
+        });
+        window.setTimeout(() => setM3uNotice(null), 4500);
+        return;
+      }
+      if (result.matchedCount === 0) {
+        setM3uNotice({
+          kind: 'error',
+          text: `Nenhuma das ${result.totalEntries} faixas do arquivo "${file.name}" foi encontrada na sua biblioteca atual.`,
+        });
+        window.setTimeout(() => setM3uNotice(null), 5000);
+        return;
+      }
+      onCreatePlaylist(result.playlistName, result.matchedTrackIds);
+      setM3uNotice({
+        kind: 'success',
+        text: `Playlist "${result.playlistName}" importada: ${result.matchedCount}/${result.totalEntries} faixas associadas.`,
+      });
+      window.setTimeout(() => setM3uNotice(null), 5000);
+    } catch {
+      setM3uNotice({
+        kind: 'error',
+        text: 'Não foi possível ler o arquivo .m3u selecionado.',
+      });
+      window.setTimeout(() => setM3uNotice(null), 4500);
+    }
+  };
 
   // Quick metadata editor modal
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
@@ -110,29 +340,16 @@ export function LibraryScreen({
   const [applyCoverToAlbum, setApplyCoverToAlbum] = useState<boolean>(true);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Long-press on a track row to open metadata editor
-  const trackLongPressTimerRef = useRef<number | null>(null);
-  const trackLongPressTriggeredRef = useRef(false);
-  const trackLongPressOriginRef = useRef<{ x: number; y: number } | null>(null);
-
-  const cancelTrackLongPress = () => {
-    if (trackLongPressTimerRef.current !== null) {
-      window.clearTimeout(trackLongPressTimerRef.current);
-      trackLongPressTimerRef.current = null;
-    }
-    trackLongPressOriginRef.current = null;
-  };
-
-  const openEditor = (t: Track) => {
+  const openEditor = useCallback((t: Track) => {
     setEditingTrack(t);
     setEditTitle(t.title);
     setEditArtist(t.artist);
     setEditAlbum(t.album);
     setEditGenre(t.genre);
-    setEditYear(String(t.releaseYear));
+    setEditYear(t.releaseYear >= 1900 ? String(t.releaseYear) : '');
     setEditCoverUrl(t.coverUrl);
     setApplyCoverToAlbum(true);
-  };
+  }, []);
 
   const handleCoverPick = async (file: File) => {
     const optimized = await optimizeCoverBlobToDataUrl(file);
@@ -149,7 +366,7 @@ export function LibraryScreen({
       artist: editArtist.trim() || 'Artista desconhecido',
       album: editAlbum.trim() || 'Single',
       genre: editGenre.trim() || 'Alternativo',
-      releaseYear: Number.isFinite(yr) && yr >= 1950 && yr <= 2030 ? yr : editingTrack.releaseYear,
+      releaseYear: Number.isFinite(yr) && yr >= 1900 && yr <= 2035 ? yr : editingTrack.releaseYear,
       coverUrl: editCoverUrl !== editingTrack.coverUrl ? editCoverUrl : undefined,
       applyCoverToAlbum: editCoverUrl !== editingTrack.coverUrl && applyCoverToAlbum,
     });
@@ -157,6 +374,7 @@ export function LibraryScreen({
   };
 
   const sortedTracks = useMemo(() => {
+    if (tab !== 'Músicas') return [];
     const filtered = activeGenre
       ? tracks.filter((t) => t.genre.toLowerCase() === activeGenre.toLowerCase())
       : tracks;
@@ -167,9 +385,34 @@ export function LibraryScreen({
       copy.sort((a, b) => b.plays - a.plays);
     }
     return copy;
-  }, [tracks, activeGenre, sortMode]);
+  }, [tab, tracks, activeGenre, sortMode]);
+
+  const sortedTracksRef = useRef(sortedTracks);
+  sortedTracksRef.current = sortedTracks;
+
+  const { limit: tracksRenderLimit, sentinelRef: tracksSentinelRef } = useProgressiveLimit(
+    sortedTracks.length,
+    80,
+    80,
+    `${tab}|${activeGenre ?? ''}|${sortMode}`
+  );
+
+  const handlePlayLibraryTrack = useCallback(
+    (track: Track) => {
+      onPlayTrack(track, sortedTracksRef.current);
+    },
+    [onPlayTrack]
+  );
+
+  const handleOpenTrackStats = useCallback(
+    (trackId: string) => {
+      onNavigate({ type: 'track-stats', trackId });
+    },
+    [onNavigate]
+  );
 
   const sortedAlbums = useMemo(() => {
+    if (tab !== 'Álbuns') return [];
     const genreAlbumIds = activeGenre
       ? new Set(
           tracks
@@ -185,14 +428,17 @@ export function LibraryScreen({
       copy.sort((a, b) => b.totalPlays - a.totalPlays || a.title.localeCompare(b.title, 'pt-BR'));
     }
     return copy;
-  }, [albums, tracks, activeGenre, sortMode]);
+  }, [tab, albums, tracks, activeGenre, sortMode]);
 
-  const topArtists = useMemo(
-    () => [...artists].sort((a, b) => b.totalPlays - a.totalPlays || b.trackIds.length - a.trackIds.length),
-    [artists]
-  );
+  const topArtists = useMemo(() => {
+    if (tab !== 'Artistas') return [];
+    return [...artists].sort(
+      (a, b) => b.totalPlays - a.totalPlays || b.trackIds.length - a.trackIds.length
+    );
+  }, [tab, artists]);
 
   const sortedArtists = useMemo(() => {
+    if (tab !== 'Artistas') return [];
     const filtered = activeGenre
       ? artists.filter((a) => a.primaryGenre.toLowerCase() === activeGenre.toLowerCase())
       : artists;
@@ -203,9 +449,10 @@ export function LibraryScreen({
       copy.sort((a, b) => b.totalPlays - a.totalPlays || a.name.localeCompare(b.name, 'pt-BR'));
     }
     return copy;
-  }, [artists, activeGenre, sortMode]);
+  }, [tab, artists, activeGenre, sortMode]);
 
   const sortedPlaylists = useMemo(() => {
+    if (tab !== 'Playlist') return [];
     const copy = [...playlists];
     if (sortMode === 'A-Z') {
       copy.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -213,11 +460,11 @@ export function LibraryScreen({
       copy.sort((a, b) => b.trackIds.length - a.trackIds.length);
     }
     return copy;
-  }, [playlists, sortMode]);
+  }, [tab, playlists, sortMode]);
 
-  // Dynamic personalized playlists computed from the user's real imported tracks
+  // Dynamic personalized playlists computed lazily only when Playlist sub-tab is active
   const personalizedPlaylists = useMemo(() => {
-    if (tracks.length === 0) return [];
+    if (tab !== 'Playlist' || tracks.length === 0) return [];
     const weekday = WEEKDAY_NAMES_PT[new Date().getDay()] ?? 'segunda';
     const byPlays = [...tracks].sort((a, b) => b.plays - a.plays);
     const byRecent = [...tracks].sort((a, b) => b.addedAtIso.localeCompare(a.addedAtIso));
@@ -239,7 +486,7 @@ export function LibraryScreen({
         gradient: 'from-[#DF5D6E] via-[#7A3F93] to-[#231C7A]',
       },
     ];
-  }, [tracks]);
+  }, [tab, tracks]);
 
   const handleSavePersonalized = (pers: { id: string; title: string; tracks: Track[] }) => {
     if (savedPersonalizedIds[pers.id]) return;
@@ -267,6 +514,7 @@ export function LibraryScreen({
   };
 
   const genreCards = useMemo(() => {
+    if (tab !== 'Gêneros') return [];
     const map = new Map<string, Track[]>();
     tracks.forEach((t) => {
       const label = (t.genre || 'Alternativo').trim();
@@ -293,20 +541,181 @@ export function LibraryScreen({
       list.sort((a, b) => b.count - a.count || b.totalPlays - a.totalPlays);
     }
     return list;
-  }, [tracks, sortMode]);
+  }, [tab, tracks, sortMode]);
 
-  const tabs: Array<'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros'> = [
+  const folderGroups = useMemo(() => {
+    if (tab !== 'Pastas') return [];
+    const map = new Map<string, Track[]>();
+    tracks.forEach((t) => {
+      const folder = (t.folderName || 'Biblioteca Local').trim() || 'Biblioteca Local';
+      const bucket = map.get(folder) ?? [];
+      bucket.push(t);
+      map.set(folder, bucket);
+    });
+    const list = Array.from(map.entries()).map(([folder, folderTracks]) => {
+      const sorted = [...folderTracks].sort((a, b) => {
+        const albumCmp = a.album.localeCompare(b.album, 'pt-BR');
+        if (albumCmp !== 0) return albumCmp;
+        const nA = a.trackNumber ?? 9999;
+        const nB = b.trackNumber ?? 9999;
+        if (nA !== nB) return nA - nB;
+        return a.title.localeCompare(b.title, 'pt-BR');
+      });
+      const rep = sorted.find((t) => Boolean(t.coverUrl)) ?? sorted[0];
+      const totalSec = sorted.reduce((acc, t) => acc + t.durationSec, 0);
+      const totalPlays = sorted.reduce((acc, t) => acc + t.plays, 0);
+      return {
+        folder,
+        tracks: sorted,
+        count: sorted.length,
+        totalSec,
+        totalPlays,
+        coverUrl: rep?.coverUrl ?? '',
+        accentColor: rep?.accentColor ?? '#7C6CF6',
+      };
+    });
+    if (sortMode === 'A-Z') {
+      list.sort((a, b) => a.folder.localeCompare(b.folder, 'pt-BR'));
+    } else {
+      list.sort((a, b) => b.count - a.count || b.totalPlays - a.totalPlays);
+    }
+    return list;
+  }, [tab, tracks, sortMode]);
+
+  const activeFolderGroup = useMemo(
+    () =>
+      selectedFolderName
+        ? folderGroups.find((f) => f.folder === selectedFolderName) ?? null
+        : null,
+    [folderGroups, selectedFolderName]
+  );
+
+  const tabs: Array<'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros'> = [
     'Músicas',
     'Álbuns',
     'Artistas',
+    'Pastas',
     'Playlist',
     'Gêneros',
   ];
 
-  const trackById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const trackById = useMemo(
+    () => (tab === 'Playlist' ? new Map(tracks.map((t) => [t.id, t])) : new Map<string, Track>()),
+    [tab, tracks]
+  );
+
+  useBackHandler(menuOpen, () => setMenuOpen(false));
+  useBackHandler(createPlOpen, () => setCreatePlOpen(false));
+  useBackHandler(editingTrack !== null, () => setEditingTrack(null));
+  useBackHandler(
+    tab === 'Pastas' && selectedFolderName !== null,
+    () => setSelectedFolderName(null)
+  );
+
+  const handleOpenTrackOptions = useCallback(
+    (track: Track) => {
+      if (onOpenTrackMenu) {
+        onOpenTrackMenu(track);
+      } else {
+        openEditor(track);
+      }
+    },
+    [onOpenTrackMenu, openEditor]
+  );
+
+  // Pull-to-refresh at top of Library scroll container (100% GPU translate3d indicator)
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pullStartYRef = useRef<number | null>(null);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshDoneLabel, setRefreshDoneLabel] = useState<string | null>(null);
+
+  const triggerLibraryRefresh = useCallback(async () => {
+    if (isRefreshing || !onRefreshLibrary) return;
+    setIsRefreshing(true);
+    setRefreshDoneLabel(null);
+    try {
+      await onRefreshLibrary();
+      setRefreshDoneLabel('Biblioteca atualizada');
+      window.setTimeout(() => setRefreshDoneLabel(null), 1800);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, onRefreshLibrary]);
+
+  const handleTouchStartPtr = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isRefreshing || !onRefreshLibrary) return;
+    const scroller = rootRef.current?.parentElement;
+    if (scroller && scroller.scrollTop > 2) return;
+    pullStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchMovePtr = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (pullStartYRef.current === null || isRefreshing) return;
+    const scroller = rootRef.current?.parentElement;
+    if (scroller && scroller.scrollTop > 2) {
+      pullStartYRef.current = null;
+      if (pullDistance !== 0) setPullDistance(0);
+      return;
+    }
+    const currentY = e.touches[0]?.clientY ?? pullStartYRef.current;
+    const dy = currentY - pullStartYRef.current;
+    if (dy > 8) {
+      const damped = Math.min(84, (dy - 8) * 0.48);
+      setPullDistance(damped);
+    } else if (pullDistance !== 0) {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEndPtr = () => {
+    if (pullStartYRef.current === null) return;
+    pullStartYRef.current = null;
+    if (pullDistance >= 54) {
+      setPullDistance(0);
+      void triggerLibraryRefresh();
+    } else {
+      setPullDistance(0);
+    }
+  };
 
   return (
-    <div className="px-4 pt-5 pb-40 space-y-5">
+    <div
+      ref={rootRef}
+      onTouchStart={handleTouchStartPtr}
+      onTouchMove={handleTouchMovePtr}
+      onTouchEnd={handleTouchEndPtr}
+      onTouchCancel={handleTouchEndPtr}
+      className="px-4 pt-5 pb-40 space-y-5 relative"
+    >
+      {/* Pull-to-refresh Indicator */}
+      {(pullDistance > 4 || isRefreshing || refreshDoneLabel) && (
+        <div
+          className="flex items-center justify-center gap-2 text-xs text-[#A599FF] overflow-hidden will-change-transform transition-transform duration-150"
+          style={{
+            transform: `translate3d(0, ${isRefreshing || refreshDoneLabel ? 0 : Math.min(12, pullDistance * 0.18)}px, 0)`,
+          }}
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+            style={
+              !isRefreshing
+                ? { transform: `rotate(${Math.round(pullDistance * 3.2)}deg)` }
+                : undefined
+            }
+          />
+          <span className="font-medium">
+            {isRefreshing
+              ? 'Re-escaneando biblioteca...'
+              : refreshDoneLabel
+                ? refreshDoneLabel
+                : pullDistance >= 54
+                  ? 'Solte para atualizar'
+                  : 'Puxe para atualizar'}
+          </span>
+        </div>
+      )}
+
       {/* Top Bar */}
       <header className="flex items-center justify-between relative">
         <div className="flex items-center gap-3">
@@ -354,7 +763,28 @@ export function LibraryScreen({
           </button>
 
           {menuOpen && (
+            <div
+              className="fixed inset-0 z-20"
+              onClick={() => setMenuOpen(false)}
+              aria-hidden="true"
+            />
+          )}
+
+          {menuOpen && (
             <div className="absolute right-0 top-11 w-52 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
+              {onRefreshLibrary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void triggerLibraryRefresh();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                  <span>Atualizar / re-escanear</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -399,7 +829,10 @@ export function LibraryScreen({
           <button
             key={item}
             type="button"
-            onClick={() => setTab(item)}
+            onClick={() => {
+              setTab(item);
+              if (item !== 'Pastas') setSelectedFolderName(null);
+            }}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               tab === item
                 ? 'bg-[#7C6CF6] text-white'
@@ -438,13 +871,17 @@ export function LibraryScreen({
             `${tracks.length} ${tracks.length === 1 ? 'música' : 'músicas'} · ${sortedArtists.length} ${
               sortedArtists.length === 1 ? 'artista' : 'artistas'
             }`}
+          {tab === 'Pastas' &&
+            (activeFolderGroup
+              ? `${activeFolderGroup.count} ${activeFolderGroup.count === 1 ? 'música' : 'músicas'} nesta pasta`
+              : `${folderGroups.length} ${folderGroups.length === 1 ? 'pasta' : 'pastas'}`)}
           {tab === 'Playlist' &&
             `${playlists.length} ${playlists.length === 1 ? 'Playlist' : 'Playlists'}`}
           {tab === 'Gêneros' &&
             `${genreCards.length} ${genreCards.length === 1 ? 'gênero' : 'gêneros'}`}
         </span>
 
-        {tracks.length > 0 && (
+        {tracks.length > 0 && !(tab === 'Pastas' && activeFolderGroup) && (
           <button
             type="button"
             onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
@@ -454,7 +891,7 @@ export function LibraryScreen({
             <span>
               {sortMode === 'A-Z'
                 ? 'A-Z'
-                : tab === 'Playlist' || tab === 'Gêneros'
+                : tab === 'Playlist' || tab === 'Gêneros' || tab === 'Pastas'
                   ? 'Mais faixas'
                   : 'Mais ouvidos'}
             </span>
@@ -492,84 +929,21 @@ export function LibraryScreen({
         <>
           {tab === 'Músicas' && (
             <div className="space-y-3">
-              {sortedTracks.map((track) => {
-                const isCurrent = track.id === currentTrackId;
-                return (
-                  <div
-                    key={track.id}
-                    onPointerDown={(e) => {
-                      trackLongPressTriggeredRef.current = false;
-                      trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
-                      cancelTrackLongPress();
-                      trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
-                      trackLongPressTimerRef.current = window.setTimeout(() => {
-                        trackLongPressTimerRef.current = null;
-                        trackLongPressTriggeredRef.current = true;
-                        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                          navigator.vibrate(18);
-                        }
-                        openEditor(track);
-                      }, 480);
-                    }}
-                    onPointerMove={(e) => {
-                      if (!trackLongPressOriginRef.current) return;
-                      const dx = Math.abs(e.clientX - trackLongPressOriginRef.current.x);
-                      const dy = Math.abs(e.clientY - trackLongPressOriginRef.current.y);
-                      if (dx > 10 || dy > 10) {
-                        cancelTrackLongPress();
-                      }
-                    }}
-                    onPointerUp={cancelTrackLongPress}
-                    onPointerCancel={cancelTrackLongPress}
-                    onContextMenu={(e) => e.preventDefault()}
-                    onClick={() => {
-                      if (trackLongPressTriggeredRef.current) {
-                        trackLongPressTriggeredRef.current = false;
-                        return;
-                      }
-                      onPlayTrack(track, sortedTracks);
-                    }}
-                    className="flex items-center gap-3.5 py-1.5 cursor-pointer group select-none"
-                  >
-                    <CoverArt
-                      src={track.coverUrl}
-                      alt={track.title}
-                      accentColor={track.accentColor}
-                      sizeClass="w-13 h-13"
-                      roundedClass="rounded-xl"
-                      isPlaying={isCurrent && isPlaying}
-                      showEqualizer={isCurrent && isPlaying}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (trackLongPressTriggeredRef.current) {
-                            trackLongPressTriggeredRef.current = false;
-                            return;
-                          }
-                          onNavigate({ type: 'track-stats', trackId: track.id });
-                        }}
-                        className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
-                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                        }`}
-                      >
-                        {track.title}
-                      </button>
-                      <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
-                        {track.artist} · {track.album}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center shrink-0">
-                      <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
-                        {formatDuration(track.durationSec)} | {track.formatLabel}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+              {sortedTracks.slice(0, tracksRenderLimit).map((track) => (
+                <LibraryTrackRow
+                  key={track.id}
+                  track={track}
+                  isCurrent={track.id === currentTrackId}
+                  isPlaying={isPlaying}
+                  onPlay={handlePlayLibraryTrack}
+                  onOpenStats={handleOpenTrackStats}
+                  onLongPress={handleOpenTrackOptions}
+                  onQueueNext={onQueueTrackNext}
+                />
+              ))}
+              {tracksRenderLimit < sortedTracks.length && (
+                <div ref={tracksSentinelRef} className="h-4" aria-hidden="true" />
+              )}
             </div>
           )}
 
@@ -580,7 +954,7 @@ export function LibraryScreen({
                   key={album.id}
                   type="button"
                   onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                  className="text-left group"
+                  className="grid-card-opt text-left group"
                 >
                   <CoverArt
                     src={album.coverUrl}
@@ -592,7 +966,8 @@ export function LibraryScreen({
                     {album.title}
                   </p>
                   <p className="text-xs text-[#7E7F96] truncate">
-                    {album.artist} · {album.year}
+                    {album.artist}
+                    {album.year >= 1900 ? ` · ${album.year}` : ''}
                   </p>
                 </button>
               ))}
@@ -646,7 +1021,7 @@ export function LibraryScreen({
                   <button
                     type="button"
                     onClick={handleShuffleAllArtists}
-                    className="w-8 h-8 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-all"
+                    className="w-8 h-8 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
                     aria-label="Reproduzir artistas aleatoriamente"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -659,7 +1034,7 @@ export function LibraryScreen({
                       key={artist.id}
                       type="button"
                       onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                      className="flex flex-col items-center group"
+                      className="grid-card-opt flex flex-col items-center group"
                     >
                       <ArtistPortrait
                         artistName={artist.name}
@@ -729,7 +1104,7 @@ export function LibraryScreen({
                             onClick={() =>
                               pers.tracks[0] && onPlayTrack(pers.tracks[0], pers.tracks)
                             }
-                            className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-xs flex items-center justify-center text-white active:scale-95 transition-all"
+                            className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-white/24 hover:bg-white/32 flex items-center justify-center text-white active:scale-95 transition-colors"
                             aria-label={`Tocar ${pers.title}`}
                           >
                             <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -743,33 +1118,85 @@ export function LibraryScreen({
 
               {/* SUAS PLAYLISTS */}
               <section className="space-y-3.5">
-                <div className="flex items-center justify-between">
+                <input
+                  ref={m3uInputRef}
+                  type="file"
+                  accept=".m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportM3uFile(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
                     SUAS PLAYLISTS
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setCreatePlOpen(true)}
-                    className="text-xs text-[#7C6CF6] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Criar</span>
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => m3uInputRef.current?.click()}
+                      className="text-xs text-[#5EE0B5] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                    >
+                      <FileUp className="w-3.5 h-3.5" />
+                      <span>Importar .m3u</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreatePlOpen(true)}
+                      className="text-xs text-[#7C6CF6] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Criar</span>
+                    </button>
+                  </div>
                 </div>
+
+                {m3uNotice && (
+                  <div
+                    className={`px-3.5 py-2.5 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
+                      m3uNotice.kind === 'success'
+                        ? 'bg-[#152925] border-[#5EE0B5]/30 text-[#7FF0CA]'
+                        : 'bg-[#2C1A1E] border-[#E87564]/35 text-[#FF9B8D]'
+                    }`}
+                  >
+                    <span>{m3uNotice.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setM3uNotice(null)}
+                      className="opacity-75 hover:opacity-100 shrink-0"
+                      aria-label="Fechar aviso"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
                 {sortedPlaylists.length === 0 ? (
                   <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
                     <p className="text-sm font-medium text-white">Nenhuma playlist criada ainda</p>
                     <p className="text-xs text-[#8E8FA6] leading-relaxed">
-                      Salve uma playlist personalizada acima ou crie sua própria coleção de faixas.
+                      Salve uma playlist personalizada acima, crie uma nova ou importe um arquivo .m3u.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setCreatePlOpen(true)}
-                      className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
-                    >
-                      Criar playlist
-                    </button>
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setCreatePlOpen(true)}
+                        className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                      >
+                        Criar playlist
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => m3uInputRef.current?.click()}
+                        className="px-4 py-2 rounded-full bg-[#192824] border border-[#5EE0B5]/30 text-[#5EE0B5] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <FileUp className="w-3.5 h-3.5" />
+                        <span>Importar .m3u</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-3.5">
@@ -783,7 +1210,7 @@ export function LibraryScreen({
                           onClick={() =>
                             onNavigate({ type: 'playlist-detail', playlistId: pl.id })
                           }
-                          className="rounded-[20px] bg-[#12131B] border border-white/[0.05] overflow-hidden cursor-pointer group hover:border-[#7C6CF6]/40 transition-colors"
+                          className="grid-card-opt rounded-[20px] bg-[#12131B] border border-white/[0.05] overflow-hidden cursor-pointer group hover:border-[#7C6CF6]/40 transition-colors"
                         >
                           <div className="relative">
                             <PlaylistCollage
@@ -796,7 +1223,7 @@ export function LibraryScreen({
                                 e.stopPropagation();
                                 if (plTracks[0]) onPlayTrack(plTracks[0]);
                               }}
-                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full bg-[#7C6CF6] hover:bg-[#8D7FF8] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(124,108,246,0.45)] active:scale-95 transition-all z-10"
+                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full bg-[#7C6CF6] hover:bg-[#8D7FF8] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(124,108,246,0.45)] active:scale-95 transition-colors z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
                               <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -833,7 +1260,7 @@ export function LibraryScreen({
                     setActiveGenre(item.genre);
                     setTab('Músicas');
                   }}
-                  className="bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer group transition-colors"
+                  className="genre-card-opt bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer group transition-colors"
                 >
                   <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
                     <div>
@@ -869,13 +1296,148 @@ export function LibraryScreen({
               ))}
             </div>
           )}
+
+          {/* PASTAS TAB — Directory browsing & folder playback */}
+          {tab === 'Pastas' && (
+            <div className="space-y-3">
+              {!activeFolderGroup ? (
+                folderGroups.map((group) => {
+                  const totalMins = Math.max(1, Math.round(group.totalSec / 60));
+                  return (
+                    <div
+                      key={group.folder}
+                      onClick={() => setSelectedFolderName(group.folder)}
+                      className="bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-2xl p-3 flex items-center gap-3.5 cursor-pointer group transition-colors"
+                    >
+                      <div className="relative shrink-0">
+                        {group.coverUrl ? (
+                          <CoverArt
+                            src={group.coverUrl}
+                            alt={group.folder}
+                            accentColor={group.accentColor}
+                            sizeClass="w-13 h-13"
+                            roundedClass="rounded-xl"
+                          />
+                        ) : (
+                          <div className="w-13 h-13 rounded-xl bg-[#1B1A30] border border-[#7C6CF6]/30 flex items-center justify-center text-[#A599FF]">
+                            <Folder className="w-6 h-6" />
+                          </div>
+                        )}
+                        <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#13131E] border border-white/10 flex items-center justify-center text-[#5EE0B5]">
+                          <Folder className="w-2.5 h-2.5" />
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate transition-colors">
+                          {group.folder}
+                        </p>
+                        <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
+                          {group.count} {group.count === 1 ? 'música' : 'músicas'} · {totalMins} min
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (group.tracks[0]) onPlayTrack(group.tracks[0], group.tracks);
+                          }}
+                          className="w-9 h-9 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors active:scale-90"
+                          aria-label={`Tocar pasta ${group.folder}`}
+                        >
+                          <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                        </button>
+                        <ChevronRight className="w-4 h-4 text-[#6F7085]" />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="space-y-4">
+                  {/* Folder Header Card */}
+                  <div className="bg-[#12131B] border border-white/[0.06] rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderName(null)}
+                        className="w-9 h-9 rounded-full bg-[#1A1A26] border border-white/[0.07] flex items-center justify-center text-white/85 hover:text-white shrink-0"
+                        aria-label="Voltar para pastas"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-[#5EE0B5] font-semibold">
+                          <Folder className="w-3 h-3 shrink-0" />
+                          <span>Pasta</span>
+                        </div>
+                        <h3 className="text-base font-semibold text-white truncate">
+                          {activeFolderGroup.folder}
+                        </h3>
+                        <p className="text-xs text-[#8E8FA6]">
+                          {activeFolderGroup.count}{' '}
+                          {activeFolderGroup.count === 1 ? 'faixa' : 'faixas'} ·{' '}
+                          {Math.max(1, Math.round(activeFolderGroup.totalSec / 60))} min
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeFolderGroup.tracks[0]) {
+                            onPlayTrack(activeFolderGroup.tracks[0], activeFolderGroup.tracks);
+                          }
+                        }}
+                        className="py-2.5 px-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <Play className="w-3.5 h-3.5" fill="currentColor" />
+                        <span>Tocar tudo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shuffled = [...activeFolderGroup.tracks].sort(
+                            () => Math.random() - 0.5
+                          );
+                          if (shuffled[0]) onPlayTrack(shuffled[0], shuffled);
+                        }}
+                        className="py-2.5 px-3 rounded-full bg-[#1C1C2A] hover:bg-[#252538] border border-white/[0.06] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
+                      >
+                        <Shuffle className="w-3.5 h-3.5 text-[#A599FF]" />
+                        <span>Aleatório</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Tracks inside selected folder */}
+                  <div className="space-y-3">
+                    {activeFolderGroup.tracks.map((track) => (
+                      <LibraryTrackRow
+                        key={track.id}
+                        track={track}
+                        isCurrent={track.id === currentTrackId}
+                        isPlaying={isPlaying}
+                        onPlay={(t) => onPlayTrack(t, activeFolderGroup.tracks)}
+                        onOpenStats={handleOpenTrackStats}
+                        onLongPress={handleOpenTrackOptions}
+                        onQueueNext={onQueueTrackNext}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
       {/* Create Playlist Modal */}
       {createPlOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
           onClick={() => setCreatePlOpen(false)}
         >
           <div
@@ -913,7 +1475,7 @@ export function LibraryScreen({
                 </span>
                 <div className="overflow-y-auto no-scrollbar space-y-2 max-h-[240px]">
                   {tracks.map((trk) => {
-                    const checked = newPlTrackIds.includes(trk.id);
+                    const checked = newPlTrackIdSet.has(trk.id);
                     return (
                       <button
                         key={trk.id}
@@ -923,7 +1485,7 @@ export function LibraryScreen({
                             checked ? prev.filter((id) => id !== trk.id) : [...prev, trk.id]
                           )
                         }
-                        className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors ${
+                        className={`track-row-opt w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors ${
                           checked
                             ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
                             : 'bg-[#0D0D15] border-white/[0.04]'
@@ -971,7 +1533,7 @@ export function LibraryScreen({
       {/* Tag Editor Modal */}
       {editingTrack && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
           onClick={() => setEditingTrack(null)}
         >
           <div
@@ -1118,9 +1680,11 @@ interface SearchScreenProps {
   currentTrackId: string | null;
   isPlaying: boolean;
   initialQuery?: string;
+  navRequestId?: number;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track) => void;
+  onOpenTrackMenu?: (track: Track) => void;
   onTriggerImportFiles: () => void;
 }
 
@@ -1130,55 +1694,103 @@ export function SearchScreen({
   currentTrackId,
   isPlaying,
   initialQuery = '',
+  navRequestId = 0,
   onBack,
   onNavigate,
   onPlayTrack,
+  onOpenTrackMenu,
   onTriggerImportFiles,
 }: SearchScreenProps) {
   const [query, setQuery] = useState(initialQuery);
   const [scope, setScope] = useState<'Tudo' | 'Músicas' | 'Artistas' | 'Álbuns' | 'Gêneros'>('Tudo');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const trackLongPress = useListLongPress(onOpenTrackMenu);
 
-  const q = query.trim().toLowerCase();
+  // Defer expensive list filtering so tapping the input & typing never blocks keyboard opening
+  const deferredQuery = useDeferredValue(query);
+
+  const lastNavRequestIdRef = useRef(navRequestId);
+  useEffect(() => {
+    if (navRequestId !== lastNavRequestIdRef.current) {
+      lastNavRequestIdRef.current = navRequestId;
+      if (initialQuery) setQuery(initialQuery);
+    }
+  }, [navRequestId, initialQuery]);
+
+  // Pre-compute lowercase search keys once when library changes (not on every keystroke)
+  const indexedTracks = useMemo(
+    () =>
+      tracks.map((t) => ({
+        track: t,
+        hay: `${t.title}\0${t.artist}\0${t.album}\0${t.genre}`.toLowerCase(),
+        artistLower: t.artist.toLowerCase(),
+        genreLower: t.genre.toLowerCase(),
+      })),
+    [tracks]
+  );
+
+  const indexedAlbums = useMemo(
+    () =>
+      albums.map((a) => ({
+        album: a,
+        hay: `${a.title}\0${a.artist}`.toLowerCase(),
+      })),
+    [albums]
+  );
+
+  const q = deferredQuery.trim().toLowerCase();
 
   const matchingTracks = useMemo(() => {
+    if (scope !== 'Tudo' && scope !== 'Músicas') return [];
     if (!q) return tracks;
-    return tracks.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q) ||
-        t.album.toLowerCase().includes(q) ||
-        t.genre.toLowerCase().includes(q)
-    );
-  }, [tracks, q]);
+    const out: Track[] = [];
+    for (let i = 0; i < indexedTracks.length; i++) {
+      if (indexedTracks[i].hay.includes(q)) {
+        out.push(indexedTracks[i].track);
+      }
+    }
+    return out;
+  }, [scope, tracks, indexedTracks, q]);
 
   const matchingAlbums = useMemo(() => {
+    if (scope !== 'Tudo' && scope !== 'Álbuns') return [];
     if (!q) return albums;
-    return albums.filter(
-      (a) => a.title.toLowerCase().includes(q) || a.artist.toLowerCase().includes(q)
-    );
-  }, [albums, q]);
+    const out: DerivedAlbum[] = [];
+    for (let i = 0; i < indexedAlbums.length; i++) {
+      if (indexedAlbums[i].hay.includes(q)) {
+        out.push(indexedAlbums[i].album);
+      }
+    }
+    return out;
+  }, [scope, albums, indexedAlbums, q]);
 
   const matchingArtists = useMemo(() => {
+    if (scope !== 'Tudo' && scope !== 'Artistas') return [];
     const map = new Map<string, { id: string; name: string; count: number }>();
-    tracks.forEach((t) => {
-      if (q && !t.artist.toLowerCase().includes(q)) return;
+    for (let i = 0; i < indexedTracks.length; i++) {
+      const entry = indexedTracks[i];
+      if (q && !entry.artistLower.includes(q)) continue;
+      const t = entry.track;
       const existing = map.get(t.artistId);
       if (existing) existing.count += 1;
       else map.set(t.artistId, { id: t.artistId, name: t.artist, count: 1 });
-    });
+    }
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [tracks, q]);
+  }, [scope, indexedTracks, q]);
 
   const matchingGenres = useMemo(() => {
+    if (scope !== 'Tudo' && scope !== 'Gêneros') return [];
     const map = new Map<string, number>();
-    tracks.forEach((t) => {
-      if (q && !t.genre.toLowerCase().includes(q)) return;
-      map.set(t.genre, (map.get(t.genre) ?? 0) + 1);
-    });
+    for (let i = 0; i < indexedTracks.length; i++) {
+      const entry = indexedTracks[i];
+      if (q && !entry.genreLower.includes(q)) continue;
+      const g = entry.track.genre;
+      map.set(g, (map.get(g) ?? 0) + 1);
+    }
     return Array.from(map.entries())
       .map(([genre, count]) => ({ genre, count }))
       .sort((a, b) => b.count - a.count);
-  }, [tracks, q]);
+  }, [scope, indexedTracks, q]);
 
   const totalCount =
     scope === 'Músicas'
@@ -1190,6 +1802,13 @@ export function SearchScreen({
           : scope === 'Gêneros'
             ? matchingGenres.length
             : matchingTracks.length + matchingAlbums.length + matchingArtists.length;
+
+  const { limit: searchTracksLimit, sentinelRef: searchTracksSentinelRef } = useProgressiveLimit(
+    matchingTracks.length,
+    60,
+    60,
+    `${scope}|${q}`
+  );
 
   return (
     <div className="px-4 pt-5 pb-40 space-y-5">
@@ -1215,10 +1834,20 @@ export function SearchScreen({
         </button>
       </header>
 
-      <div className="relative flex items-center">
+      <div
+        className="relative flex items-center"
+        onClick={() => searchInputRef.current?.focus()}
+      >
         <Search className="w-4 h-4 text-[#8E8FA6] absolute left-4 pointer-events-none" />
         <input
-          type="text"
+          ref={searchInputRef}
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar músicas, artistas, álbuns ou gêneros..."
@@ -1227,7 +1856,11 @@ export function SearchScreen({
         {query && (
           <button
             type="button"
-            onClick={() => setQuery('')}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQuery('');
+              searchInputRef.current?.focus();
+            }}
             className="w-6 h-6 rounded-full bg-[#242434] flex items-center justify-center text-[#9A9BB2] hover:text-white absolute right-3"
             aria-label="Limpar busca"
           >
@@ -1289,7 +1922,7 @@ export function SearchScreen({
                     key={art.id}
                     type="button"
                     onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
-                    className="w-full flex items-center gap-3 text-left group"
+                    className="track-row-opt w-full flex items-center gap-3 text-left group"
                   >
                     <ArtistPortrait
                       artistName={art.name}
@@ -1328,7 +1961,7 @@ export function SearchScreen({
                     key={alb.id}
                     type="button"
                     onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                    className="w-full flex items-center gap-3 text-left group"
+                    className="track-row-opt w-full flex items-center gap-3 text-left group"
                   >
                     <CoverArt
                       src={alb.coverUrl}
@@ -1343,7 +1976,7 @@ export function SearchScreen({
                       <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
                     </div>
                     <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
-                      {alb.year} | álbum
+                      {alb.year >= 1900 ? `${alb.year} | álbum` : 'álbum'}
                     </span>
                   </button>
                 ))}
@@ -1380,14 +2013,13 @@ export function SearchScreen({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {matchingTracks.map((track) => {
+                  {matchingTracks.slice(0, searchTracksLimit).map((track) => {
                     const isCurrent = track.id === currentTrackId;
                     return (
-                      <button
+                      <div
                         key={track.id}
-                        type="button"
-                        onClick={() => onPlayTrack(track)}
-                        className="track-row-opt w-full flex items-center gap-3 text-left group"
+                        {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
+                        className="track-row-opt w-full flex items-center gap-3 text-left group cursor-pointer select-none"
                       >
                         <CoverArt
                           src={track.coverUrl}
@@ -1410,12 +2042,30 @@ export function SearchScreen({
                             {track.artist} · {track.album}
                           </p>
                         </div>
-                        <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
-                          {formatDuration(track.durationSec)} | {track.formatLabel}
-                        </span>
-                      </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums">
+                            {formatDuration(track.durationSec)} | {track.formatLabel}
+                          </span>
+                          {onOpenTrackMenu && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenTrackMenu(track);
+                              }}
+                              className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+                              aria-label={`Opções de ${track.title}`}
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
+                  {searchTracksLimit < matchingTracks.length && (
+                    <div ref={searchTracksSentinelRef} className="h-4" aria-hidden="true" />
+                  )}
                 </div>
               )}
             </section>

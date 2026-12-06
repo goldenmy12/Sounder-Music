@@ -1,13 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   Bluetooth,
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
+  EyeOff,
   FastForward,
+  FileUp,
+  Filter,
   Folder,
   FolderUp,
   Moon,
@@ -16,6 +21,7 @@ import {
   QrCode,
   RefreshCw,
   Reply,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Sun,
@@ -23,6 +29,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  validateStatsBackupJson,
+  type SounderStatsBackup,
+  type StatsBackupPreview,
+} from '../analytics/statsBackup';
+import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -34,6 +46,7 @@ import {
   toLocalDateKey,
   USER_PROFILE_DATA,
 } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
 import type {
   AppScreen,
   AppSettings,
@@ -403,7 +416,18 @@ export function ProfileScreen({
   const [diaryMood, setDiaryMood] = useState<DiaryMood>('Nostálgico');
   const [diaryTrackId, setDiaryTrackId] = useState<string>(() => tracks[0]?.id ?? '');
 
-  const handleBannerChange = (file: File) => {
+  useBackHandler(composerOpen, () => setComposerOpen(false));
+
+  const handleBannerChange = async (file: File) => {
+    try {
+      const optimized = await optimizeCoverBlobToDataUrl(file);
+      if (optimized) {
+        onUpdateBannerUrl(optimized);
+        return;
+      }
+    } catch {
+      // Fallback to FileReader below
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -583,6 +607,7 @@ export function ProfileScreen({
       <div className="relative w-full h-[192px] rounded-[24px] overflow-hidden border border-white/[0.06] bg-[#14141E]">
         {bannerUrl ? (
           <img
+            key={bannerUrl.slice(0, 64)}
             src={bannerUrl}
             alt={USER_PROFILE_DATA.name}
             referrerPolicy="no-referrer"
@@ -594,7 +619,7 @@ export function ProfileScreen({
         <button
           type="button"
           onClick={() => bannerInputRef.current?.click()}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/55 backdrop-blur-xs border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-all"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/65 border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-colors"
           aria-label="Alterar imagem de capa do perfil"
           title="Alterar imagem do perfil"
         >
@@ -625,7 +650,7 @@ export function ProfileScreen({
             <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
               <p className="text-sm font-medium text-white">Nenhuma reprodução registrada</p>
               <p className="text-xs text-[#8E8FA6]">
-                Reproduza suas músicas importadas por pelo menos 5 segundos para registrar aqui.
+                Reproduza suas músicas até atingir a porcentagem configurada nas Definições (padrão 90%) para registrar aqui.
               </p>
             </div>
           ) : (
@@ -765,7 +790,7 @@ export function ProfileScreen({
 
           {composerOpen && (
             <div
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
               onClick={() => setComposerOpen(false)}
             >
               <div
@@ -878,14 +903,44 @@ export function ProfileScreen({
 /* ============================================================================
  * 4. SETTINGS SCREEN (Real Library Import + Stats Reset)
  * ============================================================================ */
+const BLACKLIST_FOLDER_PRESETS = [
+  'WhatsApp Audio',
+  'Recordings',
+  'Notifications',
+  'Ringtones',
+  'Alarms',
+  'Voice Recorder',
+];
+
+const SHORT_AUDIO_OPTIONS = [
+  { label: 'Desativado', sec: 0 },
+  { label: '< 15s', sec: 15 },
+  { label: '< 30s', sec: 30 },
+  { label: '< 60s', sec: 60 },
+];
+
 interface SettingsScreenProps {
   settings: AppSettings;
   songCount: number;
+  availableFolders: Array<{ name: string; count: number }>;
+  hiddenByFilterCount: number;
   playsCount: number;
+  diaryCount: number;
+  incompleteMetaCount: number;
+  metadataScanStatus: {
+    running: boolean;
+    done: number;
+    total: number;
+    updated: number;
+    finishedMessage?: string;
+  };
   onBack: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
+  onEnrichMissingMetadata: () => void;
+  onExportStatsBackup: () => Promise<{ saved: boolean; cancelled?: boolean; filename: string }>;
+  onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
   onOpenOnboarding: () => void;
 }
@@ -893,17 +948,144 @@ interface SettingsScreenProps {
 export function SettingsScreen({
   settings,
   songCount,
+  availableFolders,
+  hiddenByFilterCount,
   playsCount,
+  diaryCount,
+  incompleteMetaCount,
+  metadataScanStatus,
   onBack,
   onUpdateSettings,
   onTriggerImportFiles,
   onTriggerImportFolder,
+  onEnrichMissingMetadata,
+  onExportStatsBackup,
+  onImportStatsBackup,
   onClearStats,
   onOpenOnboarding,
 }: SettingsScreenProps) {
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+  const [showBlacklistManager, setShowBlacklistManager] = useState(false);
+  const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
+
+  const ignoredFolders = settings.ignoredFolders ?? [];
+  const minTrackDurationSec = settings.minTrackDurationSec ?? 0;
+
+  const isFolderIgnored = (name: string) => {
+    const norm = name.trim().toLowerCase();
+    return ignoredFolders.some((f) => f.trim().toLowerCase() === norm);
+  };
+
+  const toggleIgnoredFolder = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    const exists = ignoredFolders.some((f) => f.trim().toLowerCase() === norm);
+    const next = exists
+      ? ignoredFolders.filter((f) => f.trim().toLowerCase() !== norm)
+      : [...ignoredFolders, clean];
+    onUpdateSettings({ ignoredFolders: next });
+  };
+
+  const handleAddCustomIgnoredFolder = () => {
+    const clean = customIgnoredFolder.trim();
+    if (!clean) return;
+    if (!isFolderIgnored(clean)) {
+      onUpdateSettings({ ignoredFolders: [...ignoredFolders, clean] });
+    }
+    setCustomIgnoredFolder('');
+  };
+
+  const customOnlyIgnoredFolders = useMemo(() => {
+    const known = new Set<string>([
+      ...BLACKLIST_FOLDER_PRESETS.map((p) => p.toLowerCase()),
+      ...availableFolders.map((f) => f.name.toLowerCase()),
+    ]);
+    return ignoredFolders.filter((f) => !known.has(f.trim().toLowerCase()));
+  }, [ignoredFolders, availableFolders]);
+
+  // Backup & Restore state
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{
+    filename: string;
+    backup: SounderStatsBackup;
+    preview: StatsBackupPreview;
+  } | null>(null);
+
+  useBackHandler(Boolean(pendingRestore), () => setPendingRestore(null));
+
+  const handleExportClick = async () => {
+    try {
+      const res = await onExportStatsBackup();
+      if (res.cancelled) return;
+      if (res.saved) {
+        setBackupNotice({
+          kind: 'success',
+          message: `Backup salvo com sucesso: ${res.filename}`,
+        });
+        window.setTimeout(() => setBackupNotice(null), 4500);
+      } else {
+        setBackupNotice({
+          kind: 'error',
+          message: 'Não foi possível salvar o arquivo de backup.',
+        });
+      }
+    } catch {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Não foi possível gerar o arquivo de backup.',
+      });
+    }
+  };
+
+  const handleBackupFileSelected = async (file: File) => {
+    setBackupNotice(null);
+    if (file.size > 25 * 1024 * 1024) {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Arquivo muito grande (máximo 25 MB). Selecione um backup JSON válido.',
+      });
+      return;
+    }
+    try {
+      const rawText = await file.text();
+      const result = validateStatsBackupJson(rawText);
+      if (!result.ok) {
+        setBackupNotice({ kind: 'error', message: result.error });
+        return;
+      }
+      setPendingRestore({
+        filename: file.name,
+        backup: result.backup,
+        preview: result.preview,
+      });
+    } catch {
+      setBackupNotice({
+        kind: 'error',
+        message: 'Erro ao ler o arquivo selecionado. Verifique as permissões e tente novamente.',
+      });
+    }
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingRestore) return;
+    onImportStatsBackup(pendingRestore.backup);
+    const restoredPlays = pendingRestore.preview.totalEvents;
+    setPendingRestore(null);
+    setBackupNotice({
+      kind: 'success',
+      message: `Backup aplicado com sucesso (${restoredPlays} ${
+        restoredPlays === 1 ? 'reprodução restaurada' : 'reproduções restauradas'
+      }).`,
+    });
+    window.setTimeout(() => setBackupNotice(null), 4500);
+  };
 
   const handleRefreshLibrary = () => {
     setScanning(true);
@@ -913,11 +1095,6 @@ export function SettingsScreen({
       setScanDone(true);
       window.setTimeout(() => setScanDone(false), 2000);
     }, 650);
-  };
-
-  const cycleFade = () => {
-    const next = settings.fadeSeconds === 0 ? 3 : settings.fadeSeconds === 3 ? 6 : 0;
-    onUpdateSettings({ fadeSeconds: next });
   };
 
   return (
@@ -973,25 +1150,19 @@ export function SettingsScreen({
             ).map(({ id, label, Icon }) => {
               const active = (settings.theme ?? 'dark') === id;
               return (
-                <motion.button
+                <button
                   key={id}
                   type="button"
-                  whileTap={{ scale: 0.96 }}
                   onClick={() => onUpdateSettings({ theme: id })}
-                  className={`relative py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                    active ? 'theme-keep-dark text-white' : 'text-[#8E8FA6] hover:text-white'
+                  className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    active
+                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      : 'text-[#8E8FA6] hover:text-white'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="settingsThemeActivePill"
-                      transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#7C6CF6]"
-                    />
-                  )}
-                  <Icon className="w-3.5 h-3.5 relative z-10" />
-                  <span className="relative z-10">{label}</span>
-                </motion.button>
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
               );
             })}
           </div>
@@ -1070,6 +1241,252 @@ export function SettingsScreen({
             <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
           </button>
 
+          <button
+            type="button"
+            disabled={metadataScanStatus.running}
+            onClick={onEnrichMissingMetadata}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors disabled:opacity-75"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                {metadataScanStatus.running ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  {metadataScanStatus.running
+                    ? `Buscando capas e metadados (${metadataScanStatus.done}/${metadataScanStatus.total})...`
+                    : 'Buscar capas e metadados online'}
+                </p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  {metadataScanStatus.running
+                    ? `${metadataScanStatus.updated} atualizadas · salvando em cache offline`
+                    : metadataScanStatus.finishedMessage
+                      ? metadataScanStatus.finishedMessage
+                      : incompleteMetaCount > 0
+                        ? `${incompleteMetaCount} ${
+                            incompleteMetaCount === 1 ? 'faixa' : 'faixas'
+                          } sem capa, ano ou gênero completo (MusicBrainz / Cover Art)`
+                        : 'Todas as faixas com capa e metadados preenchidos'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          {/* Filtro / Lista Negra de Pastas & Áudios Curtos */}
+          <div className="py-4 space-y-3.5">
+            <button
+              type="button"
+              onClick={() => setShowBlacklistManager((v) => !v)}
+              className="w-full flex items-center justify-between gap-3 text-left"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#271C36] text-[#B7A9FF] flex items-center justify-center shrink-0">
+                  <Filter className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">
+                    Lista negra de pastas e áudios curtos
+                  </p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {ignoredFolders.length === 0 && minTrackDurationSec === 0
+                      ? 'Oculte WhatsApp Audio, gravações ou faixas muito curtas'
+                      : [
+                          ignoredFolders.length > 0
+                            ? `${ignoredFolders.length} ${
+                                ignoredFolders.length === 1 ? 'pasta oculta' : 'pastas ocultas'
+                              }`
+                            : null,
+                          minTrackDurationSec > 0 ? `ignorar < ${minTrackDurationSec}s` : null,
+                          hiddenByFilterCount > 0
+                            ? `${hiddenByFilterCount} ${
+                                hiddenByFilterCount === 1 ? 'faixa filtrada' : 'faixas filtradas'
+                              }`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight
+                className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform duration-200 ${
+                  showBlacklistManager ? 'rotate-90 text-[#A99BFF]' : ''
+                }`}
+              />
+            </button>
+
+            {showBlacklistManager && (
+              <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-4">
+                {/* 1. Filtro de duração mínima */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-white">Ignorar áudios curtos</p>
+                    <span className="text-[11px] text-[#7E7F96]">
+                      {minTrackDurationSec > 0 ? `Mínimo ${minTrackDurationSec}s` : 'Desativado'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SHORT_AUDIO_OPTIONS.map((opt) => {
+                      const active = minTrackDurationSec === opt.sec;
+                      return (
+                        <button
+                          key={opt.sec}
+                          type="button"
+                          onClick={() => onUpdateSettings({ minTrackDurationSec: opt.sec })}
+                          className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                              : 'bg-[#191926] text-[#9A9BB2] hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Presets comuns de lista negra */}
+                <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                  <p className="text-xs font-medium text-white">
+                    Pastas comuns para ignorar (Lista Negra)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BLACKLIST_FOLDER_PRESETS.map((preset) => {
+                      const ignored = isFolderIgnored(preset);
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => toggleIgnoredFolder(preset)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors ${
+                            ignored
+                              ? 'bg-[#2C1A24] border-[#E87564]/45 text-[#FF9B8D]'
+                              : 'bg-[#171723] border-white/[0.06] text-[#9A9BB2] hover:text-white'
+                          }`}
+                        >
+                          {ignored && <EyeOff className="w-3 h-3 shrink-0" />}
+                          <span>{preset}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Pastas detectadas na biblioteca */}
+                {availableFolders.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-white">Pastas da sua biblioteca</p>
+                      <span className="text-[11px] text-[#7E7F96]">
+                        {availableFolders.length}{' '}
+                        {availableFolders.length === 1 ? 'pasta' : 'pastas'}
+                      </span>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                      {availableFolders.map((folder) => {
+                        const ignored = isFolderIgnored(folder.name);
+                        return (
+                          <div
+                            key={folder.name}
+                            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[#171723] border border-white/[0.04]"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <Folder
+                                className={`w-4 h-4 shrink-0 ${
+                                  ignored ? 'text-[#E87564]' : 'text-[#8F80FF]'
+                                }`}
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-medium truncate ${
+                                    ignored ? 'text-[#8E8FA6] line-through' : 'text-white'
+                                  }`}
+                                >
+                                  {folder.name}
+                                </p>
+                                <p className="text-[10px] text-[#6F7085]">
+                                  {folder.count} {folder.count === 1 ? 'faixa' : 'faixas'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleIgnoredFolder(folder.name)}
+                              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                                ignored
+                                  ? 'bg-[#2C1A24] text-[#FF9B8D] border border-[#E87564]/35'
+                                  : 'bg-[#1D2B27] text-[#5EE0B5] border border-[#5EE0B5]/25'
+                              }`}
+                            >
+                              {ignored ? 'Oculta' : 'Incluída'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Adicionar pasta personalizada */}
+                <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                  <p className="text-xs font-medium text-white">Ignorar pasta por nome</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={customIgnoredFolder}
+                      onChange={(e) => setCustomIgnoredFolder(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomIgnoredFolder();
+                        }
+                      }}
+                      placeholder="Ex: Telegram Audio, Podcasts..."
+                      className="flex-1 min-w-0 bg-[#171723] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-[#5F6075] outline-none focus:border-[#7C6CF6]/60"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomIgnoredFolder}
+                      disabled={!customIgnoredFolder.trim()}
+                      className="w-9 h-9 rounded-xl bg-[#7C6CF6] theme-keep-dark text-white flex items-center justify-center shrink-0 disabled:opacity-40"
+                      aria-label="Adicionar pasta à lista negra"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {customOnlyIgnoredFolders.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {customOnlyIgnoredFolders.map((name) => (
+                        <span
+                          key={name}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#2C1A24] border border-[#E87564]/40 text-[11px] text-[#FF9B8D]"
+                        >
+                          <EyeOff className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[160px]">{name}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleIgnoredFolder(name)}
+                            className="hover:text-white"
+                            aria-label={`Remover ${name} da lista negra`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
@@ -1115,34 +1532,166 @@ export function SettingsScreen({
                 <FastForward className="w-4 h-4" fill="currentColor" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Reprodução contínua</p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
-                  Gapless ativo · {songCount} {songCount === 1 ? 'faixa' : 'faixas'} indexadas
+                <p className="text-sm font-medium text-white">Reprodução sem pausas (Gapless)</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  {(settings.gaplessPlayback ?? true)
+                    ? `Pré-carregamento ativo · ${songCount} ${songCount === 1 ? 'faixa' : 'faixas'}`
+                    : 'Desativado · pequena pausa natural entre faixas'}
                 </p>
               </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.gaplessPlayback ?? true}
+              onClick={() =>
+                onUpdateSettings({ gaplessPlayback: !(settings.gaplessPlayback ?? true) })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                (settings.gaplessPlayback ?? true) ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar reprodução sem pausas (Gapless)"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  (settings.gaplessPlayback ?? true) ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                  <Sliders className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">Crossfade entre faixas</p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {settings.fadeSeconds === 0
+                      ? 'Desativado (usa Gapless quando ativo)'
+                      : `Mistura suave de ${settings.fadeSeconds}s entre músicas`}
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xs font-semibold text-[#A598FF] tabular-nums shrink-0">
+                {settings.fadeSeconds === 0 ? 'OFF' : `${settings.fadeSeconds}s`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap pl-[54px]">
+              {([0, 2, 4, 6, 8] as const).map((sec) => {
+                const active = settings.fadeSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => onUpdateSettings({ fadeSeconds: sec })}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    }`}
+                  >
+                    {sec === 0 ? 'Desativado' : `${sec}s`}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={cycleFade}
-            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
-          >
+          <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
-                <Sliders className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-xl bg-[#162338] text-[#6AA9FF] flex items-center justify-center shrink-0">
+                <Bluetooth className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Fade in / Fade out</p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
-                  {settings.fadeSeconds === 0
-                    ? 'Desativado'
-                    : `Transição suave de ${settings.fadeSeconds}s`}
+                <p className="text-sm font-medium text-white">
+                  Tocar ao conectar Bluetooth / fone
+                </p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Retoma ao conectar fone ou Bluetooth (pausa automática ao desconectar sempre ativa)
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
-          </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.autoPlayOnBluetoothConnect)}
+              onClick={() =>
+                onUpdateSettings({
+                  autoPlayOnBluetoothConnect: !settings.autoPlayOnBluetoothConnect,
+                })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                settings.autoPlayOnBluetoothConnect ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar tocar automaticamente ao conectar Bluetooth ou fone"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.autoPlayOnBluetoothConnect ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#152925] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                  <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">Contabilizar reprodução</p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    Conta nas estatísticas ao atingir {settings.playCountThresholdPct ?? 90}% da música
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-sm font-semibold text-[#5EE0B5] tabular-nums shrink-0">
+                {settings.playCountThresholdPct ?? 90}%
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap pl-[54px]">
+              {[50, 70, 80, 90, 95].map((pct) => {
+                const active = (settings.playCountThresholdPct ?? 90) === pct;
+                return (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => onUpdateSettings({ playCountThresholdPct: pct })}
+                    className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pl-[54px] pr-1">
+              <input
+                type="range"
+                min={30}
+                max={100}
+                step={5}
+                value={settings.playCountThresholdPct ?? 90}
+                onChange={(e) =>
+                  onUpdateSettings({ playCountThresholdPct: Number(e.target.value) })
+                }
+                aria-label="Porcentagem mínima para contabilizar reprodução"
+                className="w-full accent-[#7C6CF6] h-1.5 bg-[#222234] rounded-full cursor-pointer"
+              />
+            </div>
+          </div>
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -1195,6 +1744,91 @@ export function SettingsScreen({
           </button>
 
           <PWAInstallButton variant="settings" />
+        </div>
+      </section>
+
+      {/* BACKUP E RESTAURAÇÃO DE ESTATÍSTICAS */}
+      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+          ESTATÍSTICAS E BACKUP
+        </h2>
+
+        <input
+          ref={backupFileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void handleBackupFileSelected(file);
+            e.target.value = '';
+          }}
+        />
+
+        {backupNotice && (
+          <div
+            role="status"
+            className={`rounded-2xl px-3.5 py-3 border flex items-start gap-2.5 text-xs leading-relaxed ${
+              backupNotice.kind === 'success'
+                ? 'bg-[#122620] border-[#5EE0B5]/35 text-[#A7F3D0]'
+                : 'bg-[#2B161B] border-[#E87564]/40 text-[#FCA5A5]'
+            }`}
+          >
+            {backupNotice.kind === 'success' ? (
+              <ShieldCheck className="w-4 h-4 text-[#5EE0B5] shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-[#E87564] shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1">{backupNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setBackupNotice(null)}
+              className="opacity-70 hover:opacity-100 shrink-0"
+              aria-label="Fechar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        <div className="divide-y divide-white/[0.05]">
+          <button
+            type="button"
+            onClick={handleExportClick}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                <Download className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Exportar backup das estatísticas</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Salva histórico ({playsCount} plays), diário ({diaryCount}) e preferências em JSON
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                <FileUp className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">Importar e restaurar backup</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Valida o arquivo .json antes de substituir seus dados atuais
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          </button>
 
           <button
             type="button"
@@ -1229,6 +1863,101 @@ export function SettingsScreen({
           <strong className="font-semibold text-[#A599FF]">Angola</strong>
         </p>
       </footer>
+
+      {/* Validated Backup Restore Confirmation Modal */}
+      {pendingRestore && (
+        <div
+          onClick={() => setPendingRestore(null)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] bg-[#14141F] border border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-white">Backup validado</h3>
+                  <p className="text-[11px] text-[#7E7F96] truncate">{pendingRestore.filename}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalEvents}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Reproduções</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalDiaryEntries}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Notas no Diário</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalTracksWithStats}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Faixas com dados</p>
+              </div>
+              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+                <p className="font-mono text-base font-semibold text-white tabular-nums">
+                  {pendingRestore.preview.totalPlaylists}
+                </p>
+                <p className="text-[11px] text-[#7E7F96]">Playlists</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#9A9BB2] leading-relaxed">
+              Exportado em{' '}
+              <strong className="text-white font-medium">
+                {new Date(pendingRestore.preview.exportedAtIso).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </strong>
+              . Ao aplicar, suas estatísticas e histórico atuais serão substituídos pelos dados
+              deste backup. Suas músicas locais serão mantidas.
+            </p>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#B8B9CC] transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white transition-colors"
+              >
+                Aplicar backup
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 }

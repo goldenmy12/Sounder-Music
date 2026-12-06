@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   Copy,
+  Heart,
   ImagePlus,
   MoreHorizontal,
   Play,
@@ -17,10 +18,12 @@ import {
 import { buildTimelineForEvents } from '../analytics/statsEngine';
 import {
   computeMissingAlbumTracks,
+  getCachedAlbumTracklistSync,
   resolveAlbumTracklistOfflineFirst,
   type CachedAlbumTracklist,
 } from '../audio/albumMetadataStore';
 import {
+  getCachedArtistProfileSync,
   resolveArtistProfileOfflineFirst,
   type CachedArtistProfile,
 } from '../audio/artistMetadataStore';
@@ -34,6 +37,8 @@ import {
   TimelineBarChart,
 } from '../components/SounderCharts';
 import { formatDuration, formatRelativeTimePt, toLocalDateKey } from '../data/musicData';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { useListLongPress } from '../hooks/useLongPress';
 import type {
   AppScreen,
   AudioProfile,
@@ -225,7 +230,7 @@ function TopThreeStrip({
                 sizeClass="w-full aspect-square"
                 roundedClass="rounded-xl"
               />
-              <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/60 backdrop-blur-xs px-1.5 py-0.5 rounded-md">
+              <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/75 px-1.5 py-0.5 rounded-md">
                 #{idx + 1}
               </span>
             </button>
@@ -235,7 +240,7 @@ function TopThreeStrip({
                 onClick={() => (onOpenTrack ? onOpenTrack(t) : onPlayTrack(t))}
                 className="min-w-0 text-left flex-1"
               >
-                <p className="text-[11px] font-semibold text-white uppercase truncate hover:text-[#7C6CF6] transition-colors">
+                <p className="text-[11px] font-semibold text-white truncate hover:text-[#7C6CF6] transition-colors">
                   {t.title}
                 </p>
                 <p className="text-[10px] text-[#7E7F96] truncate">{t.artist}</p>
@@ -272,6 +277,8 @@ export function TrackStatsScreen({
   onNavigate,
 }: TrackStatsScreenProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useBackHandler(menuOpen, () => setMenuOpen(false));
 
   const trackEvents = useMemo(
     () => events.filter((e) => e.trackId === track.id),
@@ -331,6 +338,14 @@ export function TrackStatsScreen({
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
+
+          {menuOpen && (
+            <div
+              className="fixed inset-0 z-20"
+              onClick={() => setMenuOpen(false)}
+              aria-hidden="true"
+            />
+          )}
 
           <AnimatePresence>
             {menuOpen && (
@@ -415,7 +430,7 @@ export function TrackStatsScreen({
 
           <div className="font-mono text-[10.5px] text-[#7E7F96] leading-[1.45] pt-1.5 tabular-nums">
             <p>{formatDuration(track.durationSec)} min</p>
-            <p>Ano: {track.releaseYear}</p>
+            <p>Ano: {track.releaseYear >= 1900 ? track.releaseYear : '—'}</p>
             <p className="uppercase line-clamp-2">{track.qualityLine}</p>
           </div>
 
@@ -449,6 +464,8 @@ export function TrackStatsScreen({
           peakHour={peakClock.peakHour}
           avgPerDay={peakClock.avgPerDay}
           insight={peakClock.insight}
+          events={trackEvents}
+          subjectName={track.title}
         />
       </div>
 
@@ -484,12 +501,22 @@ interface AlbumDetailScreenProps {
   currentTrackId: string | null;
   isPlaying: boolean;
   onBack: () => void;
-  onPlayTrack: (track: Track) => void;
+  onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onOpenTrackMenu?: (track: Track) => void;
   onNavigate: (screen: AppScreen) => void;
   onUpdateAlbumCover?: (albumId: string, coverUrl: string) => void;
 }
 
 const DONUT_COLORS = ['#7C6CF6', '#5EE0B5', '#E87564', '#5B8DEF'];
+
+function sortAlbumTracksInOrder(tracks: Track[]): Track[] {
+  return [...tracks].sort((a, b) => {
+    const aNum = a.trackNumber && a.trackNumber > 0 ? a.trackNumber : Number.MAX_SAFE_INTEGER;
+    const bNum = b.trackNumber && b.trackNumber > 0 ? b.trackNumber : Number.MAX_SAFE_INTEGER;
+    if (aNum !== bNum) return aNum - bNum;
+    return 0;
+  });
+}
 
 export function AlbumDetailScreen({
   albumId,
@@ -500,24 +527,64 @@ export function AlbumDetailScreen({
   isPlaying,
   onBack,
   onPlayTrack,
+  onOpenTrackMenu,
   onNavigate,
   onUpdateAlbumCover,
 }: AlbumDetailScreenProps) {
+  const album = albums.find((a) => a.id === albumId) ?? albums[0];
+
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [artistAvatarUrl, setArtistAvatarUrl] = useState<string | null>(null);
+  const [showAllMissing, setShowAllMissing] = useState(false);
+
+  useBackHandler(menuOpen, () => setMenuOpen(false));
+  const trackLongPress = useListLongPress(onOpenTrackMenu);
+  const [artistAvatarUrl, setArtistAvatarUrl] = useState<string | null>(() =>
+    album ? (getCachedArtistProfileSync(album.artist)?.photoDataUrl ?? null) : null
+  );
   const [artistAvatarFailed, setArtistAvatarFailed] = useState(false);
   const [cachedAlbumTracklist, setCachedAlbumTracklist] = useState<CachedAlbumTracklist | null>(
-    null
+    () => (album ? (getCachedAlbumTracklistSync(album.artist, album.title) ?? null) : null)
   );
   const [refreshingAlbumMeta, setRefreshingAlbumMeta] = useState(false);
   const albumCoverInputRef = useRef<HTMLInputElement | null>(null);
 
-  const album = albums.find((a) => a.id === albumId) ?? albums[0];
   const displayTracks = useMemo(
-    () => (album ? allTracks.filter((t) => t.albumId === album.id) : []),
+    () => (album ? sortAlbumTracksInOrder(allTracks.filter((t) => t.albumId === album.id)) : []),
     [album, allTracks]
   );
+
+  // Continuous artist queue: current album tracks in order -> next albums by the same artist in order
+  const artistContinuousQueue = useMemo(() => {
+    if (!album) return displayTracks;
+    const otherArtistAlbums = albums
+      .filter((a) => a.id !== album.id && a.artistId === album.artistId)
+      .sort((a, b) => {
+        const ay = a.year >= 1900 ? a.year : 9999;
+        const by = b.year >= 1900 ? b.year : 9999;
+        if (ay !== by) return ay - by;
+        return a.title.localeCompare(b.title, 'pt-BR');
+      });
+
+    if (otherArtistAlbums.length === 0) return displayTracks;
+
+    const byAlbumId = new Map<string, Track[]>();
+    for (const t of allTracks) {
+      if (t.artistId !== album.artistId || t.albumId === album.id) continue;
+      const bucket = byAlbumId.get(t.albumId);
+      if (bucket) bucket.push(t);
+      else byAlbumId.set(t.albumId, [t]);
+    }
+
+    const queue: Track[] = [...displayTracks];
+    for (const nextAlb of otherArtistAlbums) {
+      const nextTracks = byAlbumId.get(nextAlb.id);
+      if (nextTracks && nextTracks.length > 0) {
+        queue.push(...sortAlbumTracksInOrder(nextTracks));
+      }
+    }
+    return queue;
+  }, [album, albums, allTracks, displayTracks]);
 
   const albumEvents = useMemo(() => {
     const idSet = new Set(displayTracks.map((t) => t.id));
@@ -530,21 +597,28 @@ export function AlbumDetailScreen({
   useEffect(() => {
     if (!album) return;
     let cancelled = false;
-    setArtistAvatarUrl(null);
+    setShowAllMissing(false);
+    const syncArtist = getCachedArtistProfileSync(album.artist);
+    const syncTracklist = getCachedAlbumTracklistSync(album.artist, album.title);
+    setArtistAvatarUrl(syncArtist?.photoDataUrl ?? null);
     setArtistAvatarFailed(false);
-    setCachedAlbumTracklist(null);
+    setCachedAlbumTracklist(syncTracklist ?? null);
 
-    resolveArtistProfileOfflineFirst(album.artist, [album.title], false).then((profile) => {
-      if (!cancelled && profile?.photoDataUrl) {
-        setArtistAvatarUrl(profile.photoDataUrl);
-      }
-    });
+    if (!syncArtist?.photoDataUrl) {
+      resolveArtistProfileOfflineFirst(album.artist, [album.title], false).then((profile) => {
+        if (!cancelled && profile?.photoDataUrl) {
+          setArtistAvatarUrl(profile.photoDataUrl);
+        }
+      });
+    }
 
-    resolveAlbumTracklistOfflineFirst(album.artist, album.title, false).then((tracklist) => {
-      if (!cancelled && tracklist) {
-        setCachedAlbumTracklist(tracklist);
-      }
-    });
+    if (!syncTracklist) {
+      resolveAlbumTracklistOfflineFirst(album.artist, album.title, false).then((tracklist) => {
+        if (!cancelled && tracklist) {
+          setCachedAlbumTracklist(tracklist);
+        }
+      });
+    }
 
     return () => {
       cancelled = true;
@@ -602,14 +676,10 @@ export function AlbumDetailScreen({
   const totalMinutes = Math.round(albumEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60);
   const lastPlayedIso = albumEvents[0]?.playedAtIso;
 
-  // Prefer other albums by the same artist first, then other albums in library
-  const sameArtistOtherAlbums = albums.filter(
+  // Strictly show only other albums by this same artist
+  const relatedAlbums = albums.filter(
     (a) => a.id !== album.id && a.artistId === album.artistId
   );
-  const otherLibraryAlbums = albums.filter(
-    (a) => a.id !== album.id && a.artistId !== album.artistId
-  );
-  const relatedAlbums = [...sameArtistOtherAlbums, ...otherLibraryAlbums].slice(0, 4);
 
   const albumDonutColors = ['#E87564', '#5EE0B5', '#7C6CF6', '#5B8DEF'];
   const donutSegments = [...displayTracks]
@@ -717,6 +787,14 @@ export function AlbumDetailScreen({
             <MoreHorizontal className="w-4 h-4" />
           </button>
 
+          {menuOpen && (
+            <div
+              className="fixed inset-0 z-20"
+              onClick={() => setMenuOpen(false)}
+              aria-hidden="true"
+            />
+          )}
+
           <AnimatePresence>
             {menuOpen && (
               <motion.div
@@ -808,6 +886,8 @@ export function AlbumDetailScreen({
             <img
               src={artistAvatarUrl}
               alt={album.artist}
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setArtistAvatarFailed(true)}
               className="w-full h-full object-cover object-top"
@@ -821,19 +901,21 @@ export function AlbumDetailScreen({
       {/* Album Title + Subtitle + Play / Shuffle */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-white uppercase tracking-tight truncate">
+          <h1 className="text-xl font-semibold text-white tracking-tight truncate">
             {album.title}
           </h1>
           <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
             {displayTracks.length} {displayTracks.length === 1 ? 'Música' : 'Músicas'} |{' '}
-            {formatDuration(totalSec)} min | Ano: {album.year}
+            {formatDuration(totalSec)} min | Ano: {album.year >= 1900 ? album.year : '—'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => displayTracks[0] && onPlayTrack(displayTracks[0])}
+            onClick={() =>
+              displayTracks[0] && onPlayTrack(displayTracks[0], artistContinuousQueue)
+            }
             className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
             aria-label="Tocar álbum"
           >
@@ -843,7 +925,7 @@ export function AlbumDetailScreen({
             type="button"
             onClick={() => {
               const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
-              if (rand) onPlayTrack(rand);
+              if (rand) onPlayTrack(rand, artistContinuousQueue);
             }}
             className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#232336] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
             aria-label="Tocar álbum aleatoriamente"
@@ -863,7 +945,7 @@ export function AlbumDetailScreen({
       {/* Top 3 Most Listened Tracks in Album */}
       <TopThreeStrip
         tracks={displayTracks}
-        onPlayTrack={onPlayTrack}
+        onPlayTrack={(t) => onPlayTrack(t, artistContinuousQueue)}
         onOpenTrack={(t) => onNavigate({ type: 'track-stats', trackId: t.id })}
       />
 
@@ -896,15 +978,17 @@ export function AlbumDetailScreen({
           statsBlock
         ) : (
           <div className="space-y-7">
-            {/* Numbered Tracklist */}
+            {/* Numbered Tracklist (plays continuously across all albums by this artist) */}
             <div className="space-y-3">
               {displayTracks.map((track, idx) => {
                 const isCurrent = track.id === currentTrackId;
                 return (
                   <div
                     key={track.id}
-                    onClick={() => onPlayTrack(track)}
-                    className="flex items-center gap-3 py-1 cursor-pointer group"
+                    {...trackLongPress.bindRow(track, () =>
+                      onPlayTrack(track, artistContinuousQueue)
+                    )}
+                    className="track-row-opt flex items-center gap-3 py-1 cursor-pointer group select-none"
                   >
                     <span className="font-mono text-xs text-[#7E7F96] tabular-nums w-4 text-center shrink-0">
                       {idx + 1}
@@ -919,7 +1003,7 @@ export function AlbumDetailScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-sm font-semibold uppercase truncate ${
+                        className={`text-sm font-semibold truncate ${
                           isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                         }`}
                       >
@@ -927,18 +1011,33 @@ export function AlbumDetailScreen({
                       </p>
                       <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
                     </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
-                      <p className="text-xs text-white">{track.plays}</p>
-                      <p className="text-[10px] text-[#6F7085]">
-                        {formatDuration(track.durationSec)} | {track.formatLabel}
-                      </p>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="text-right font-mono tabular-nums">
+                        <p className="text-xs text-white">{track.plays}</p>
+                        <p className="text-[10px] text-[#6F7085]">
+                          {formatDuration(track.durationSec)} | {track.formatLabel}
+                        </p>
+                      </div>
+                      {onOpenTrackMenu && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenTrackMenu(track);
+                          }}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+                          aria-label={`Opções de ${track.title}`}
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            {/* MÚSICAS QUE FALTAM (Offline-cached official album tracklist diff) */}
+            {/* MÚSICAS QUE FALTAM (Original compact pill design + 3-track preview, bottom fade-out & Mostrar mais) */}
             {cachedAlbumTracklist && (
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -953,19 +1052,41 @@ export function AlbumDetailScreen({
                 </div>
 
                 {missingTracks.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {missingTracks.map((item) => (
-                      <span
-                        key={`${item.trackNumber}-${item.title}`}
-                        className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[10px] leading-tight text-[#A2A4B8] max-w-full"
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(showAllMissing ? missingTracks : missingTracks.slice(0, 3)).map((item) => (
+                          <span
+                            key={`${item.trackNumber}-${item.title}`}
+                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[10px] leading-tight text-[#A2A4B8] max-w-full"
+                          >
+                            <span className="uppercase font-medium text-[#D0D2E2] truncate">
+                              {item.title}
+                            </span>
+                            <span className="text-[#6F7085] mx-1 shrink-0">-</span>
+                            <span className="text-[#85879E] truncate">{item.artist}</span>
+                          </span>
+                        ))}
+                      </div>
+                      {!showAllMissing && missingTracks.length > 3 && (
+                        <div
+                          aria-hidden="true"
+                          className="missing-tracks-fade pointer-events-none absolute inset-x-0 bottom-0 h-8"
+                        />
+                      )}
+                    </div>
+
+                    {missingTracks.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMissing((v) => !v)}
+                        className="px-3.5 py-1.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.06] text-[11px] font-medium text-[#A599FF] hover:text-white transition-colors"
                       >
-                        <span className="uppercase font-medium text-[#D0D2E2] truncate">
-                          {item.title}
-                        </span>
-                        <span className="text-[#6F7085] mx-1 shrink-0">-</span>
-                        <span className="text-[#85879E] truncate">{item.artist}</span>
-                      </span>
-                    ))}
+                        {showAllMissing
+                          ? 'Mostrar menos'
+                          : `Mostrar mais (+${missingTracks.length - 3})`}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#121D1B] border border-[#5EE0B5]/25 text-[10px] text-[#5EE0B5]">
@@ -976,11 +1097,11 @@ export function AlbumDetailScreen({
               </section>
             )}
 
-            {/* ALBUM (Other albums by artist / library) */}
+            {/* ALBUM (Other albums strictly by the same artist) */}
             {relatedAlbums.length > 0 && (
               <section className="space-y-3">
                 <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ALBUM
+                  OUTROS ÁLBUNS DE {album.artist}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
                   {relatedAlbums.map((rel) => (
@@ -988,7 +1109,7 @@ export function AlbumDetailScreen({
                       key={rel.id}
                       type="button"
                       onClick={() => onNavigate({ type: 'album-detail', albumId: rel.id })}
-                      className="text-left group"
+                      className="grid-card-opt text-left group"
                     >
                       <CoverArt
                         src={rel.coverUrl}
@@ -1027,7 +1148,8 @@ interface ArtistDetailScreenProps {
   currentTrackId: string | null;
   isPlaying: boolean;
   onBack: () => void;
-  onPlayTrack: (track: Track) => void;
+  onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onOpenTrackMenu?: (track: Track) => void;
   onNavigate: (screen: AppScreen) => void;
 }
 
@@ -1082,8 +1204,11 @@ export function ArtistDetailScreen({
   isPlaying,
   onBack,
   onPlayTrack,
+  onOpenTrackMenu,
   onNavigate,
 }: ArtistDetailScreenProps) {
+  const artist = artists.find((a) => a.id === artistId) ?? artists[0];
+
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
   const [showAllTracks, setShowAllTracks] = useState(false);
   const [rankingFilter, setRankingFilter] = useState<TimelineFilter>('Tudo');
@@ -1091,17 +1216,24 @@ export function ArtistDetailScreen({
   const [bioExpanded, setBioExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  useBackHandler(menuOpen, () => setMenuOpen(false));
+  useBackHandler(compareOpen, () => setCompareOpen(false));
+  const trackLongPress = useListLongPress(onOpenTrackMenu);
   const [copiedCode, setCopiedCode] = useState(false);
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [friendCompare, setFriendCompare] = useState<ArtistComparePayload | null>(null);
   const [friendCodeError, setFriendCodeError] = useState(false);
 
-  const [artistProfile, setArtistProfile] = useState<CachedArtistProfile | null>(null);
-  const [loadingArtistPhoto, setLoadingArtistPhoto] = useState<boolean>(true);
+  const [artistProfile, setArtistProfile] = useState<CachedArtistProfile | null>(() =>
+    artist ? (getCachedArtistProfileSync(artist.name) ?? null) : null
+  );
+  const [loadingArtistPhoto, setLoadingArtistPhoto] = useState<boolean>(() =>
+    artist ? !getCachedArtistProfileSync(artist.name) : false
+  );
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
   const [refreshingMeta, setRefreshingMeta] = useState(false);
 
-  const artist = artists.find((a) => a.id === artistId) ?? artists[0];
   const displayTracks = useMemo(
     () => (artist ? allTracks.filter((t) => t.artistId === artist.id) : []),
     [artist, allTracks]
@@ -1139,10 +1271,15 @@ export function ArtistDetailScreen({
   useEffect(() => {
     if (!artist) return;
     let cancelled = false;
-    setArtistProfile(null);
+    const syncCached = getCachedArtistProfileSync(artist.name);
+    setArtistProfile(syncCached ?? null);
     setHeroImgFailed(false);
-    setLoadingArtistPhoto(true);
+    setLoadingArtistPhoto(!syncCached);
     setBioExpanded(false);
+
+    if (syncCached && (syncCached.photoDataUrl || syncCached.biography)) {
+      return;
+    }
 
     const existingTitles = artistAlbums.map((a) => a.title);
     resolveArtistProfileOfflineFirst(artist.name, existingTitles, false)
@@ -1231,7 +1368,13 @@ export function ArtistDetailScreen({
     );
   }
 
-  const rankedTracks = [...displayTracks].sort((a, b) => b.plays - a.plays);
+  // Liked (heart) tracks always appear first on Artist page, then by plays
+  const rankedTracks = [...displayTracks].sort(
+    (a, b) =>
+      (b.liked ? 1 : 0) - (a.liked ? 1 : 0) ||
+      b.plays - a.plays ||
+      a.title.localeCompare(b.title, 'pt-BR')
+  );
   const totalPlays = displayTracks.reduce((sum, t) => sum + t.plays, 0);
   const totalMinutes = Math.round(artistEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60);
   const lastPlayedIso = artistEvents[0]?.playedAtIso;
@@ -1366,7 +1509,7 @@ export function ArtistDetailScreen({
         <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
           RANKING
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => (
             <button
               key={tab}
@@ -1375,13 +1518,13 @@ export function ArtistDetailScreen({
                 setRankingFilter(tab);
                 setShowAllRanking(false);
               }}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 rankingFilter === tab
-                  ? 'bg-[#7C6CF6] text-white'
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
                   : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab}
+              {tab === 'Tudo' ? 'Desde o início' : tab}
             </button>
           ))}
         </div>
@@ -1475,6 +1618,8 @@ export function ArtistDetailScreen({
           peakHour={peakClock.peakHour}
           avgPerDay={peakClock.avgPerDay}
           insight={peakClock.insight}
+          events={artistEvents}
+          subjectName={artist.name}
         />
       </div>
     </motion.div>
@@ -1509,6 +1654,14 @@ export function ArtistDetailScreen({
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
+
+          {menuOpen && (
+            <div
+              className="fixed inset-0 z-20"
+              onClick={() => setMenuOpen(false)}
+              aria-hidden="true"
+            />
+          )}
 
           <AnimatePresence>
             {menuOpen && (
@@ -1551,6 +1704,7 @@ export function ArtistDetailScreen({
           <img
             src={heroPhotoSrc}
             alt={artist.name}
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setHeroImgFailed(true)}
             className="w-full h-full object-cover object-top transition-opacity duration-300"
@@ -1601,7 +1755,7 @@ export function ArtistDetailScreen({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => rankedTracks[0] && onPlayTrack(rankedTracks[0])}
+            onClick={() => rankedTracks[0] && onPlayTrack(rankedTracks[0], rankedTracks)}
             className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
             aria-label={`Tocar ${artist.name}`}
           >
@@ -1610,8 +1764,8 @@ export function ArtistDetailScreen({
           <button
             type="button"
             onClick={() => {
-              const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
-              if (rand) onPlayTrack(rand);
+              const rand = rankedTracks[Math.floor(Math.random() * rankedTracks.length)];
+              if (rand) onPlayTrack(rand, rankedTracks);
             }}
             className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#252538] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
             aria-label="Aleatório"
@@ -1676,8 +1830,8 @@ export function ArtistDetailScreen({
                 return (
                   <div
                     key={track.id}
-                    onClick={() => onPlayTrack(track)}
-                    className="flex items-center gap-3 cursor-pointer group"
+                    {...trackLongPress.bindRow(track, () => onPlayTrack(track, rankedTracks))}
+                    className="track-row-opt flex items-center gap-3 cursor-pointer group select-none"
                   >
                     <CoverArt
                       src={track.coverUrl}
@@ -1688,20 +1842,44 @@ export function ArtistDetailScreen({
                       isPlaying={isCurrent && isPlaying}
                     />
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-semibold uppercase truncate ${
-                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                        }`}
-                      >
-                        {track.title}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p
+                          className={`text-sm font-semibold truncate ${
+                            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                          }`}
+                        >
+                          {track.title}
+                        </p>
+                        {track.liked && (
+                          <Heart
+                            className="w-3 h-3 text-[#E87564] shrink-0"
+                            fill="currentColor"
+                            aria-label="Favorita"
+                          />
+                        )}
+                      </div>
                       <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
                     </div>
-                    <div className="text-right font-mono tabular-nums shrink-0">
-                      <p className="text-xs text-white">{track.plays}</p>
-                      <p className="text-[10px] text-[#6F7085]">
-                        {formatDuration(track.durationSec)} | {track.formatLabel}
-                      </p>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="text-right font-mono tabular-nums">
+                        <p className="text-xs text-white">{track.plays}</p>
+                        <p className="text-[10px] text-[#6F7085]">
+                          {formatDuration(track.durationSec)} | {track.formatLabel}
+                        </p>
+                      </div>
+                      {onOpenTrackMenu && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenTrackMenu(track);
+                          }}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+                          aria-label={`Opções de ${track.title}`}
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1730,7 +1908,7 @@ export function ArtistDetailScreen({
                       key={alb.id}
                       type="button"
                       onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                      className="text-left group"
+                      className="grid-card-opt text-left group"
                     >
                       <CoverArt
                         src={alb.coverUrl}
@@ -1760,7 +1938,7 @@ export function ArtistDetailScreen({
                       key={alb.id}
                       type="button"
                       onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                      className="text-left group"
+                      className="grid-card-opt text-left group"
                     >
                       <CoverArt
                         src={alb.coverUrl}
@@ -1814,7 +1992,7 @@ export function ArtistDetailScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end justify-center"
+            className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center"
             onClick={() => setCompareOpen(false)}
           >
             <motion.div
@@ -1926,16 +2104,15 @@ export function ArtistDetailScreen({
                       Amigo ({friendCompare.plays})
                     </span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-[#222234] overflow-hidden flex">
+                  <div className="h-2.5 w-full rounded-full bg-[#5EE0B5] overflow-hidden">
                     <div
-                      className="h-full bg-[#7C6CF6] transition-all"
+                      className="w-full h-full bg-[#7C6CF6] origin-left will-change-transform transition-transform duration-300"
                       style={{
-                        width: `${Math.round(
-                          (totalPlays / Math.max(1, totalPlays + friendCompare.plays)) * 100
-                        )}%`,
+                        transform: `scale3d(${
+                          totalPlays / Math.max(1, totalPlays + friendCompare.plays)
+                        }, 1, 1)`,
                       }}
                     />
-                    <div className="h-full flex-1 bg-[#5EE0B5]" />
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
                     <div className="bg-black/25 rounded-xl p-2.5">
