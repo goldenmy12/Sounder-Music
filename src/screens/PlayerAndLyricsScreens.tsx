@@ -19,6 +19,7 @@ import { formatDuration, toLocalDateKey } from '../data/musicData';
 import type { AppScreen, ListeningEvent, Track } from '../types/music';
 import { CoverArt } from '../components/CoverArt';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
+import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
 
 interface PlayerScreenProps {
   track: Track;
@@ -136,124 +137,6 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
   );
 });
 
-/** Zero-re-render GPU-accelerated scrubber & live elapsed timer via ref + rAF */
-const PlayerScrubber = memo(function PlayerScrubber({
-  trackId,
-  duration,
-  isPlaying,
-  onSeek,
-}: {
-  trackId: string;
-  duration: number;
-  isPlaying: boolean;
-  onSeek: (sec: number) => void;
-}) {
-  const safeDuration = Math.max(1, duration);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const fillRef = useRef<HTMLDivElement | null>(null);
-  const elapsedRef = useRef<HTMLSpanElement | null>(null);
-  const isDraggingRef = useRef(false);
-  const lastFormattedSecRef = useRef<number>(-1);
-
-  const applyTimeToDom = (t: number, dur: number) => {
-    const safeDur = Math.max(1, dur);
-    const clamped = Math.min(safeDur, Math.max(0, t));
-    const ratio = clamped / safeDur;
-    if (fillRef.current) {
-      fillRef.current.style.transform = `scale3d(${ratio}, 1, 1)`;
-    }
-    if (inputRef.current && !isDraggingRef.current) {
-      inputRef.current.value = String(clamped);
-    }
-    const wholeSec = Math.floor(clamped);
-    if (elapsedRef.current && lastFormattedSecRef.current !== wholeSec) {
-      lastFormattedSecRef.current = wholeSec;
-      elapsedRef.current.textContent = formatDuration(wholeSec);
-    }
-  };
-
-  useEffect(() => {
-    lastFormattedSecRef.current = -1;
-    let rafId = 0;
-
-    const syncNow = () => {
-      if (isDraggingRef.current) return;
-      const t = soundEngine.getCurrentTime();
-      const dur = Math.max(1, soundEngine.getDuration() || safeDuration);
-      applyTimeToDom(t, dur);
-    };
-
-    syncNow();
-    const unsubTime = soundEngine.subscribe('timeupdate', syncNow);
-
-    if (isPlaying) {
-      const tick = () => {
-        syncNow();
-        rafId = window.requestAnimationFrame(tick);
-      };
-      rafId = window.requestAnimationFrame(tick);
-    }
-
-    return () => {
-      unsubTime();
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [trackId, safeDuration, isPlaying]);
-
-  return (
-    <div className="mt-1.5 space-y-1.5">
-      <div className="relative h-5 flex items-center">
-        {/* Visual Track + GPU-composited scale3d Fill */}
-        <div
-          className="absolute inset-x-0 h-[6.5px] rounded-full overflow-hidden pointer-events-none"
-          style={{ backgroundColor: 'var(--scrubber-track)' }}
-        >
-          <div
-            ref={fillRef}
-            className="w-full h-full origin-left rounded-full will-change-transform"
-            style={{
-              backgroundColor: 'var(--scrubber-fill)',
-              transform: 'scale3d(0, 1, 1)',
-            }}
-          />
-        </div>
-        <input
-          ref={inputRef}
-          type="range"
-          min={0}
-          max={safeDuration}
-          step={0.5}
-          defaultValue={0}
-          onPointerDown={() => {
-            isDraggingRef.current = true;
-          }}
-          onPointerUp={() => {
-            isDraggingRef.current = false;
-          }}
-          onPointerCancel={() => {
-            isDraggingRef.current = false;
-          }}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            applyTimeToDom(val, safeDuration);
-            onSeek(val);
-          }}
-          aria-label="Progresso da música"
-          className="sounder-scrubber relative z-10 w-full"
-          style={{
-            background: 'transparent',
-            height: '6.5px',
-          }}
-        />
-      </div>
-      <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
-        <span ref={elapsedRef}>0:00</span>
-        <span>{formatDuration(safeDuration)}</span>
-      </div>
-    </div>
-  );
-});
-
 /** Isolated 1Hz remaining time readout — only mounted when the "Restam" slide is active */
 const RemainingSlideText = memo(function RemainingSlideText({
   duration,
@@ -303,14 +186,16 @@ export function PlayerScreen({
   onNavigate,
 }: PlayerScreenProps) {
   const [infoModeIdx, setInfoModeIdx] = useState(0);
+  const [coverDir, setCoverDir] = useState<1 | -1>(1);
 
-  // Swipe-down to Músicas page gesture state
-  const [dragOffsetY, setDragOffsetY] = useState(0);
+  // Zero-re-render swipe-down to Músicas page gesture (direct DOM translate3d + opacity, inspired by PixelPlayerOSS FullPlayerVisualState)
+  const playerRootRef = useRef<HTMLDivElement | null>(null);
   const dragOffsetYRef = useRef(0);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number | null>(null);
 
-  // Long-press on album artwork to open track options
+  // Long-press & live horizontal tanh drag on album artwork
+  const coverDragRef = useRef<HTMLDivElement | null>(null);
   const albumLongPressTimerRef = useRef<number | null>(null);
   const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [isPressingCover, setIsPressingCover] = useState(false);
@@ -394,7 +279,42 @@ export function PlayerScreen({
 
   const activeInfoSlide = infoSlides[infoModeIdx % infoSlides.length];
 
-  // Swipe-down gesture handlers (works reliably on Android touch & mouse)
+  const triggerNext = () => {
+    setCoverDir(1);
+    onNext();
+  };
+
+  const triggerPrev = () => {
+    setCoverDir(-1);
+    onPrev();
+  };
+
+  const applyRootDrag = (offsetY: number, animate: boolean) => {
+    const el = playerRootRef.current;
+    if (!el) return;
+    el.style.transition = animate
+      ? 'transform 260ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 200ms ease-out'
+      : 'none';
+    el.style.transform = `translate3d(0px, ${offsetY}px, 0px)`;
+    el.style.opacity = offsetY > 0 ? String(Math.max(0.68, 1 - offsetY / 360)) : '1';
+  };
+
+  const applyCoverDrag = (dx: number, animate: boolean) => {
+    const el = coverDragRef.current;
+    if (!el) return;
+    el.style.transition = animate
+      ? 'transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1)'
+      : 'none';
+    if (dx === 0) {
+      el.style.transform = 'translate3d(0px, 0px, 0px)';
+      return;
+    }
+    const travel = 90;
+    const visualX = travel * Math.tanh(dx / travel);
+    el.style.transform = `translate3d(${visualX}px, 0px, 0px)`;
+  };
+
+  // Swipe-down gesture handlers (0 React re-renders during drag)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (activeIslandMode !== null) return;
     const target = e.target as HTMLElement;
@@ -408,45 +328,37 @@ export function PlayerScreen({
     if (dragStartYRef.current === null || dragStartXRef.current === null) return;
     const dy = e.clientY - dragStartYRef.current;
     const dx = Math.abs(e.clientX - dragStartXRef.current);
-    if (dy > 10 && dy > dx * 1.1) {
+    if (dy > 10 && dy > dx * 1.15) {
       const nextOffset = Math.min(160, dy * 0.7);
       dragOffsetYRef.current = nextOffset;
-      setDragOffsetY(nextOffset);
+      applyRootDrag(nextOffset, false);
     } else if (dy <= 0 && dragOffsetYRef.current !== 0) {
       dragOffsetYRef.current = 0;
-      setDragOffsetY(0);
+      applyRootDrag(0, false);
     }
   };
 
   const handlePointerEnd = () => {
     if (dragStartYRef.current === null) return;
-    const shouldDismiss = dragOffsetYRef.current >= 52;
+    const shouldDismiss = dragOffsetYRef.current >= 56;
     dragStartYRef.current = null;
     dragStartXRef.current = null;
     dragOffsetYRef.current = 0;
-    setDragOffsetY(0);
+    applyRootDrag(0, true);
     if (shouldDismiss) {
       onNavigate({ type: 'library', initialTab: 'Músicas' });
     }
   };
 
   return (
-    <motion.div
+    <div
+      ref={playerRootRef}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
-      animate={{
-        y: dragOffsetY,
-        opacity: dragOffsetY > 0 ? Math.max(0.68, 1 - dragOffsetY / 360) : 1,
-      }}
-      transition={{
-        type: 'spring',
-        stiffness: 420,
-        damping: 36,
-      }}
       style={{ touchAction: activeIslandMode !== null ? 'auto' : 'none' }}
-      className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none"
+      className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
     >
       {/* Smooth Ambient Backdrop optimized for mobile GPU */}
       <div
@@ -567,122 +479,157 @@ export function PlayerScreen({
           </div>
         </header>
 
-        {/* Album Artwork Slot — Full width, Swipe left/right to change track, Long press (~0.4s) for options */}
+        {/* Album Artwork Slot — Live tanh horizontal swipe, directional shared-axis spring swap, long-press (~0.4s) for options */}
         <div className="my-2 w-full aspect-square relative">
-          <div
-            role="button"
-            tabIndex={0}
-            onTouchStart={(e) => {
-              const touch = e.touches[0];
-              if (!touch) return;
-              albumPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
-              setIsPressingCover(true);
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-              }
-              albumLongPressTimerRef.current = window.setTimeout(() => {
-                albumLongPressTimerRef.current = null;
-                setIsPressingCover(false);
-                if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                  navigator.vibrate(22);
+          <div ref={coverDragRef} className="w-full h-full will-change-transform">
+            <div
+              role="button"
+              tabIndex={0}
+              onTouchStart={(e) => {
+                const touch = e.touches[0];
+                if (!touch) return;
+                albumPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+                setIsPressingCover(true);
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
                 }
-                onToggleIslandMode('track-info');
-              }, 400);
-            }}
-            onTouchMove={(e) => {
-              const touch = e.touches[0];
-              if (!touch || !albumPressOriginRef.current) return;
-              const dx = touch.clientX - albumPressOriginRef.current.x;
-              const dy = touch.clientY - albumPressOriginRef.current.y;
-              if (Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                albumLongPressTimerRef.current = window.setTimeout(() => {
+                  albumLongPressTimerRef.current = null;
+                  setIsPressingCover(false);
+                  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(22);
+                  }
+                  onToggleIslandMode('track-info');
+                }, 400);
+              }}
+              onTouchMove={(e) => {
+                const touch = e.touches[0];
+                if (!touch || !albumPressOriginRef.current) return;
+                const dx = touch.clientX - albumPressOriginRef.current.x;
+                const dy = touch.clientY - albumPressOriginRef.current.y;
+                if (Math.abs(dx) > 16 || Math.abs(dy) > 16) {
+                  if (albumLongPressTimerRef.current !== null) {
+                    window.clearTimeout(albumLongPressTimerRef.current);
+                    albumLongPressTimerRef.current = null;
+                  }
+                  setIsPressingCover(false);
+                }
+                if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                  applyCoverDrag(dx, false);
+                }
+              }}
+              onTouchEnd={(e) => {
                 if (albumLongPressTimerRef.current !== null) {
                   window.clearTimeout(albumLongPressTimerRef.current);
                   albumLongPressTimerRef.current = null;
                 }
-                setIsPressingCover(false);
-              }
-            }}
-            onTouchEnd={(e) => {
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
-              }
-              const touch = e.changedTouches[0];
-              if (touch && albumPressOriginRef.current) {
-                const dx = touch.clientX - albumPressOriginRef.current.x;
-                const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
-                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
-                  if (dx < 0) onNext();
-                  else onPrev();
+                const touch = e.changedTouches[0];
+                if (touch && albumPressOriginRef.current) {
+                  const dx = touch.clientX - albumPressOriginRef.current.x;
+                  const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
+                  if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                      navigator.vibrate(12);
+                    }
+                    if (dx < 0) triggerNext();
+                    else triggerPrev();
+                  }
                 }
-              }
-              albumPressOriginRef.current = null;
-              setIsPressingCover(false);
-            }}
-            onMouseDown={(e) => {
-              albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
-              setIsPressingCover(true);
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-              }
-              albumLongPressTimerRef.current = window.setTimeout(() => {
-                albumLongPressTimerRef.current = null;
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
                 setIsPressingCover(false);
-                onToggleIslandMode('track-info');
-              }, 400);
-            }}
-            onMouseMove={(e) => {
-              if (!albumPressOriginRef.current || albumLongPressTimerRef.current === null) return;
-              const dx = Math.abs(e.clientX - albumPressOriginRef.current.x);
-              const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-              if (dx > 20 || dy > 20) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
+              }}
+              onTouchCancel={() => {
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                  albumLongPressTimerRef.current = null;
+                }
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
                 setIsPressingCover(false);
-              }
-            }}
-            onMouseUp={(e) => {
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
-              }
-              if (albumPressOriginRef.current) {
+              }}
+              onMouseDown={(e) => {
+                albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                setIsPressingCover(true);
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                }
+                albumLongPressTimerRef.current = window.setTimeout(() => {
+                  albumLongPressTimerRef.current = null;
+                  setIsPressingCover(false);
+                  onToggleIslandMode('track-info');
+                }, 400);
+              }}
+              onMouseMove={(e) => {
+                if (!albumPressOriginRef.current) return;
                 const dx = e.clientX - albumPressOriginRef.current.x;
                 const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
-                  if (dx < 0) onNext();
-                  else onPrev();
+                if (Math.abs(dx) > 16 || dy > 16) {
+                  if (albumLongPressTimerRef.current !== null) {
+                    window.clearTimeout(albumLongPressTimerRef.current);
+                    albumLongPressTimerRef.current = null;
+                  }
+                  setIsPressingCover(false);
                 }
-              }
-              albumPressOriginRef.current = null;
-              setIsPressingCover(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onToggleIslandMode('track-info');
-              }
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-            style={{
-              transform: isPressingCover
-                ? 'scale(0.97)'
-                : isPlaying
-                  ? 'scale(1)'
-                  : 'scale(0.96)',
-              transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-            className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
-            aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
-          >
-            <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
-              <CoverArt
-                src={track.coverUrl}
-                alt={track.title}
-                accentColor={track.accentColor}
-                sizeClass="w-full h-full"
-                roundedClass="rounded-[24px]"
-              />
+                if (Math.abs(dx) > 10 && Math.abs(dx) > dy * 1.1) {
+                  applyCoverDrag(dx, false);
+                }
+              }}
+              onMouseUp={(e) => {
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                  albumLongPressTimerRef.current = null;
+                }
+                if (albumPressOriginRef.current) {
+                  const dx = e.clientX - albumPressOriginRef.current.x;
+                  const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
+                  if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                    if (dx < 0) triggerNext();
+                    else triggerPrev();
+                  }
+                }
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
+                setIsPressingCover(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggleIslandMode('track-info');
+                }
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{
+                transform: isPressingCover
+                  ? 'scale3d(0.96, 0.96, 1)'
+                  : isPlaying
+                    ? 'scale3d(1, 1, 1)'
+                    : 'scale3d(0.955, 0.955, 1)',
+                transition: 'transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1)',
+              }}
+              className="w-full h-full block text-left focus:outline-none select-none rounded-[24px] will-change-transform"
+              aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
+            >
+              <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60 relative">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.div
+                    key={track.id}
+                    initial={{ opacity: 0, x: coverDir * 44, scale: 0.94 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -coverDir * 36, scale: 0.95 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.85 }}
+                    className="w-full h-full will-change-transform"
+                  >
+                    <CoverArt
+                      src={track.coverUrl}
+                      alt={track.title}
+                      accentColor={track.accentColor}
+                      sizeClass="w-full h-full"
+                      roundedClass="rounded-[24px]"
+                    />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
             </div>
           </div>
         </div>
@@ -713,11 +660,12 @@ export function PlayerScreen({
           />
         </div>
 
-        {/* Bolder Scrubber & Monospace Timestamps (isolated ref + rAF + scale3d) */}
-        <PlayerScrubber
+        {/* Expressive Wavy Scrubber with Runtime Occlusion Gating (0 React re-renders) */}
+        <WavyPlayerScrubber
           trackId={track.id}
           duration={safeDuration}
           isPlaying={isPlaying}
+          isOccluded={activeIslandMode !== null}
           onSeek={onSeek}
         />
 
@@ -798,7 +746,7 @@ export function PlayerScreen({
             type="button"
             whileTap={{ scale: 0.84, x: -3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-            onClick={onPrev}
+            onClick={triggerPrev}
             className="p-2 text-[#36384E] hover:text-white transition-colors"
             aria-label="Faixa anterior"
           >
@@ -833,7 +781,7 @@ export function PlayerScreen({
             type="button"
             whileTap={{ scale: 0.84, x: 3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-            onClick={onNext}
+            onClick={triggerNext}
             className="p-2 text-[#36384E] hover:text-white transition-colors"
             aria-label="Próxima faixa"
           >
@@ -856,6 +804,6 @@ export function PlayerScreen({
           </motion.button>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

@@ -28,7 +28,7 @@ export type AppScreen =
   | { type: 'stats-overview'; initialTab?: StatsSectionTab }
   | {
       type: 'library';
-      initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros';
+      initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';
       genreFilter?: string;
     }
   | { type: 'playlist-detail'; playlistId: string }
@@ -166,9 +166,18 @@ export interface CompatibilityRecord {
 export interface AppSettings {
   foldersCount: number;
   autoUpdate: boolean;
-  fadeSeconds: 0 | 3 | 6;
+  /** Crossfade duration in seconds (0 = disabled, 2, 4, 6, 8) */
+  fadeSeconds: 0 | 2 | 4 | 6 | 8;
+  /** Seamless gapless playback between consecutive tracks (default: true) */
+  gaplessPlayback?: boolean;
+  /** Automatically resume playback when Bluetooth/wired headphones connect (default: false) */
+  autoPlayOnBluetoothConnect?: boolean;
   replayGain: boolean;
   theme?: 'dark' | 'light';
   /** Minimum percentage of track duration required to count as a real play (default: 90) */
   playCountThresholdPct?: number;
+  /** Folder names hidden/blacklisted from the library (e.g. WhatsApp Audio, Recordings, Ringtones) */
+  ignoredFolders?: string[];
+  /** Optional minimum audio duration in seconds to show in library (0 = disabled, e.g. 15, 30, 60) */
+  minTrackDurationSec?: number;
 }

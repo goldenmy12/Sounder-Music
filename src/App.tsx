@@ -49,8 +49,15 @@ import {
   enrichTracksBatch,
   type TrackEnrichmentRecord,
 } from './audio/trackEnrichmentStore';
+import {
+  applyManualOverrideIfPresent,
+  getOverrideKeyForTrack,
+  loadAllManualTagOverrides,
+  saveManualTagOverride,
+} from './audio/tagOverridesStore';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
+import { MiniPlayerSwipeCard } from './components/MiniPlayerSwipeCard';
 import {
   PlayerMorphIsland,
   type PlayerIslandMode,
@@ -345,6 +352,28 @@ function estimateAudioProfileForGenre(genre: string, durationSec: number): Track
   };
 }
 
+function isTrackFolderBlacklisted(
+  folderName: string | undefined,
+  ignoredFolders: string[] | undefined
+): boolean {
+  if (!ignoredFolders || ignoredFolders.length === 0) return false;
+  const resolved = (folderName?.trim() || 'Biblioteca Local').toLowerCase();
+  const segments = resolved.split(/[\\/]+/).filter(Boolean);
+  return ignoredFolders.some((rawRule) => {
+    const rule = rawRule.trim().toLowerCase();
+    if (!rule) return false;
+    if (resolved === rule) return true;
+    if (segments.some((seg) => seg === rule)) return true;
+    return resolved.includes(rule);
+  });
+}
+
+function normalizeFadeSeconds(raw: unknown): 0 | 2 | 4 | 6 | 8 {
+  if (raw === 0 || raw === 2 || raw === 4 || raw === 6 || raw === 8) return raw;
+  if (raw === 3) return 4;
+  return 0;
+}
+
 export default function App() {
   const saved = useMemo(() => loadSavedLibrary(), []);
 
@@ -367,10 +396,14 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => ({
     foldersCount: saved?.settings?.foldersCount ?? 0,
     autoUpdate: saved?.settings?.autoUpdate ?? true,
-    fadeSeconds: saved?.settings?.fadeSeconds ?? 3,
+    fadeSeconds: normalizeFadeSeconds(saved?.settings?.fadeSeconds),
+    gaplessPlayback: saved?.settings?.gaplessPlayback ?? true,
+    autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
     replayGain: saved?.settings?.replayGain ?? true,
     theme: saved?.settings?.theme ?? 'dark',
     playCountThresholdPct: saved?.settings?.playCountThresholdPct ?? 90,
+    ignoredFolders: saved?.settings?.ignoredFolders ?? [],
+    minTrackDurationSec: saved?.settings?.minTrackDurationSec ?? 0,
   }));
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
@@ -395,6 +428,8 @@ export default function App() {
     label: string;
   } | null>(null);
   const [fetchingLyricsTrackId, setFetchingLyricsTrackId] = useState<string | null>(null);
+  const [queueToast, setQueueToast] = useState<string | null>(null);
+  const queueToastTimerRef = useRef<number | null>(null);
 
   // Android Navigation Stack (shows Onboarding on fresh launch before first setup)
   const [navStack, setNavStack] = useState<AppScreen[]>(() =>
@@ -424,7 +459,7 @@ export default function App() {
   // Deep-link sync payloads for kept-alive root tabs
   const [libraryTabReq, setLibraryTabReq] = useState<{
     id: number;
-    initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros';
+    initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';
     genreFilter?: string;
   }>({ id: 0 });
   const [statsTabReq, setStatsTabReq] = useState<{
@@ -542,32 +577,65 @@ export default function App() {
   const contextMenuTrackIdRef = useRef<string | null>(contextMenuTrackId);
   contextMenuTrackIdRef.current = contextMenuTrackId;
 
+  const availableFolders = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of tracks) {
+      const name = t.folderName?.trim() || 'Biblioteca Local';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
+  }, [tracks]);
+
+  const visibleTracks = useMemo(() => {
+    const ignored = settings.ignoredFolders ?? [];
+    const minDur = settings.minTrackDurationSec ?? 0;
+    if (ignored.length === 0 && minDur <= 0) return tracks;
+    return tracks.filter((t) => {
+      if (ignored.length > 0 && isTrackFolderBlacklisted(t.folderName, ignored)) {
+        return false;
+      }
+      if (minDur > 0 && t.durationSec > 0 && t.durationSec < minDur) {
+        return false;
+      }
+      return true;
+    });
+  }, [tracks, settings.ignoredFolders, settings.minTrackDurationSec]);
+
+  const hiddenByFilterCount = Math.max(0, tracks.length - visibleTracks.length);
+
   const contextMenuTrack = useMemo(
     () => (contextMenuTrackId ? tracks.find((t) => t.id === contextMenuTrackId) ?? null : null),
     [tracks, contextMenuTrackId]
   );
 
   const currentTrack = useMemo(
-    () => tracks.find((t) => t.id === currentTrackId) ?? tracks[0] ?? null,
-    [tracks, currentTrackId]
+    () =>
+      visibleTracks.find((t) => t.id === currentTrackId) ??
+      tracks.find((t) => t.id === currentTrackId) ??
+      visibleTracks[0] ??
+      tracks[0] ??
+      null,
+    [visibleTracks, tracks, currentTrackId]
   );
 
   // Active playback queue: follows the displayed list order (defaults to Músicas A-Z order)
   const activeQueue = useMemo(() => {
-    const defaultSorted = [...tracks].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    const defaultSorted = [...visibleTracks].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
     if (!playbackQueueIds || playbackQueueIds.length === 0) {
       return defaultSorted;
     }
-    const byId = new Map(tracks.map((t) => [t.id, t]));
+    const byId = new Map(visibleTracks.map((t) => [t.id, t]));
     const resolved = playbackQueueIds
       .map((id) => byId.get(id))
       .filter((t): t is Track => Boolean(t));
     return resolved.length > 0 ? resolved : defaultSorted;
-  }, [tracks, playbackQueueIds]);
+  }, [visibleTracks, playbackQueueIds]);
 
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
-    computeFullStats(tracks, events, diaryEntries)
+    computeFullStats(visibleTracks, events, diaryEntries)
   );
   const isFirstStatsEffectRef = useRef(true);
   useEffect(() => {
@@ -576,15 +644,17 @@ export default function App() {
       return;
     }
     return scheduleIdleWork(() => {
-      const nextStats = computeFullStats(tracks, events, diaryEntries);
+      const nextStats = computeFullStats(visibleTracks, events, diaryEntries);
       startTransition(() => {
         setStats(nextStats);
       });
     }, 600);
-  }, [tracks, events, diaryEntries]);
+  }, [visibleTracks, events, diaryEntries]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
+  const visibleTracksRef = useRef(visibleTracks);
+  visibleTracksRef.current = visibleTracks;
   const activeQueueRef = useRef(activeQueue);
   activeQueueRef.current = activeQueue;
   const currentTrackRef = useRef(currentTrack);
@@ -601,17 +671,35 @@ export default function App() {
     }
   }, [currentScreen.type, playerIslandMode]);
 
-  // Load persisted library state from IndexedDB on mount (handles 1000+ tracks without localStorage quota/freeze)
+  // Load persisted library state & manual tag overrides from IndexedDB on mount
   useEffect(() => {
     let cancelled = false;
-    void loadLibraryStateFromDb<SavedLibraryState>().then((dbState) => {
-      if (cancelled || !dbState) return;
-      if (dbState.tracks?.length && tracksRef.current.length === 0) {
-        setTracks(dbState.tracks);
-        if (!currentTrackRef.current && dbState.tracks[0]) {
-          setCurrentTrackId(dbState.tracks[0].id);
+    void Promise.all([
+      loadLibraryStateFromDb<SavedLibraryState>(),
+      loadAllManualTagOverrides(),
+    ]).then(([dbState, overrides]) => {
+      if (cancelled) return;
+      if (dbState?.tracks?.length && tracksRef.current.length === 0) {
+        const hydrated =
+          overrides.size > 0
+            ? dbState.tracks.map((t) => applyManualOverrideIfPresent(t))
+            : dbState.tracks;
+        setTracks(hydrated);
+        if (!currentTrackRef.current && hydrated[0]) {
+          setCurrentTrackId(hydrated[0].id);
         }
+      } else if (overrides.size > 0 && tracksRef.current.length > 0) {
+        setTracks((prev) => {
+          let changed = false;
+          const next = prev.map((t) => {
+            const patched = applyManualOverrideIfPresent(t);
+            if (patched !== t) changed = true;
+            return patched;
+          });
+          return changed ? next : prev;
+        });
       }
+      if (!dbState) return;
       if (dbState.events?.length) setEvents((prev) => (prev.length === 0 ? dbState.events : prev));
       if (dbState.diaryEntries?.length) {
         setDiaryEntries((prev) => (prev.length === 0 ? dbState.diaryEntries : prev));
@@ -636,8 +724,15 @@ export default function App() {
         setSettings((prev) => ({
           ...prev,
           ...dbState.settings,
+          fadeSeconds: normalizeFadeSeconds(dbState.settings.fadeSeconds ?? prev.fadeSeconds),
+          gaplessPlayback: dbState.settings.gaplessPlayback ?? prev.gaplessPlayback ?? true,
+          autoPlayOnBluetoothConnect:
+            dbState.settings.autoPlayOnBluetoothConnect ?? prev.autoPlayOnBluetoothConnect ?? false,
           playCountThresholdPct:
             dbState.settings.playCountThresholdPct ?? prev.playCountThresholdPct ?? 90,
+          ignoredFolders: dbState.settings.ignoredFolders ?? prev.ignoredFolders ?? [],
+          minTrackDurationSec:
+            dbState.settings.minTrackDurationSec ?? prev.minTrackDurationSec ?? 0,
         }));
       }
     });
@@ -1183,6 +1278,129 @@ export default function App() {
     [playTrackWithLazyBlob]
   );
 
+  // Swipe-right-to-queue ("A seguir") inspired by PixelPlayerOSS SwipeToQueueBox
+  const handleQueueTrackNext = useCallback((track: Track) => {
+    const baseQueue =
+      activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const baseIds = baseQueue.map((t) => t.id).filter((id) => id !== track.id);
+    const curId = currentTrackRef.current?.id;
+    const curIdx = curId ? baseIds.indexOf(curId) : -1;
+    const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+    const nextIds = [...baseIds.slice(0, insertAt), track.id, ...baseIds.slice(insertAt)];
+    setPlaybackQueueIds(nextIds);
+
+    setQueueToast(`A seguir: ${track.title}`);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, 2200);
+  }, []);
+
+  const showBriefToast = useCallback((message: string, durationMs = 2400) => {
+    setQueueToast(message);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, durationMs);
+  }, []);
+
+  // Prefetch neighbor album artworks & pre-buffer next track into soundEngine's standby deck (Gapless + Crossfade)
+  useEffect(() => {
+    if (!currentTrack || activeQueue.length <= 1) {
+      soundEngine.preloadNextTrack(null);
+      return;
+    }
+    const idx = activeQueue.findIndex((t) => t.id === currentTrack.id);
+    if (idx === -1) return;
+
+    const nextNeighbor = shuffle
+      ? activeQueue[(idx + 1 + Math.floor(Math.random() * (activeQueue.length - 1))) % activeQueue.length]
+      : activeQueue[(idx + 1) % activeQueue.length];
+    const prevNeighbor = activeQueue[(idx - 1 + activeQueue.length) % activeQueue.length];
+    const neighbors = [nextNeighbor, prevNeighbor].filter(
+      (n): n is Track => Boolean(n && n.id !== currentTrack.id)
+    );
+
+    // 1. Pre-decode neighbor cover images off the transition frame
+    neighbors.forEach((n) => {
+      if (!n.coverUrl) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = n.coverUrl;
+      if (typeof img.decode === 'function') {
+        void img.decode().catch(() => undefined);
+      }
+    });
+
+    // 2. Pre-buffer next track's audio into standby deck when Gapless or Crossfade is active
+    const shouldPreloadNext =
+      nextNeighbor &&
+      nextNeighbor.id !== currentTrack.id &&
+      ((settings.gaplessPlayback ?? true) || settings.fadeSeconds > 0);
+
+    if (!shouldPreloadNext) {
+      soundEngine.preloadNextTrack(null);
+      return;
+    }
+
+    let cancelled = false;
+    const cancelIdle = scheduleIdleWork(() => {
+      if (cancelled || !nextNeighbor) return;
+
+      const finishPreload = (url: string) => {
+        if (cancelled) return;
+        const hydratedNext: Track =
+          nextNeighbor.localObjectUrl === url
+            ? nextNeighbor
+            : { ...nextNeighbor, localObjectUrl: url };
+        soundEngine.preloadNextTrack(hydratedNext);
+      };
+
+      const isStaleLegacy = Boolean(
+        nextNeighbor.nativeUri && nextNeighbor.localObjectUrl?.endsWith('.audio')
+      );
+      if (nextNeighbor.localObjectUrl && !isStaleLegacy) {
+        finishPreload(nextNeighbor.localObjectUrl);
+        return;
+      }
+
+      if (nextNeighbor.nativeUri && isNativeAndroidApp()) {
+        void prepareNativeAudioUrl(
+          nextNeighbor.nativeUri,
+          nextNeighbor.id,
+          nextNeighbor.formatLabel
+        ).then((url) => {
+          if (cancelled || !url) return;
+          setTracks((prev) =>
+            prev.map((t) => (t.id === nextNeighbor.id ? { ...t, localObjectUrl: url } : t))
+          );
+          finishPreload(url);
+        });
+        return;
+      }
+
+      void loadAudioBlob(nextNeighbor.id).then((blob) => {
+        if (cancelled || !blob) return;
+        const url = URL.createObjectURL(blob);
+        setTracks((prev) =>
+          prev.map((t) => (t.id === nextNeighbor.id ? { ...t, localObjectUrl: url } : t))
+        );
+        finishPreload(url);
+      });
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [currentTrack?.id, activeQueue, isPlaying, shuffle, settings.gaplessPlayback, settings.fadeSeconds]);
+
   const handleNextTrack = useCallback(() => {
     const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
     if (!list.length) return;
@@ -1257,7 +1475,7 @@ export default function App() {
             Math.min(2400, Math.round(((item.size || 3000000) * 8) / Math.max(1, durationSec) / 1000))
           );
           scannedArtists.push(artist);
-          return {
+          return applyManualOverrideIfPresent({
             id: `nat-${Date.now()}-${done}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
             title,
             artist,
@@ -1280,7 +1498,7 @@ export default function App() {
             audioProfile: estimateAudioProfileForGenre(genre, durationSec),
             lyrics,
             folderName: item.folderName,
-          };
+          });
         });
 
         scannedTracksForEnrich.push(...mapped);
@@ -1369,13 +1587,151 @@ export default function App() {
       handleNextTrack();
     });
 
+    const unsubAdvanced = soundEngine.subscribe('trackadvanced', () => {
+      const info = soundEngine.getLastAdvancedTransition();
+      if (!info) return;
+      if (info.outgoing && recordedPlaySessionRef.current !== info.outgoing.id) {
+        recordedPlaySessionRef.current = info.outgoing.id;
+        recordRealPlay(info.outgoing, info.outgoing.durationSec);
+      }
+      if (handleSleepTimerTrackEnded()) {
+        soundEngine.pause();
+        return;
+      }
+      loadedTrackIdRef.current = info.incoming.id;
+      recordedPlaySessionRef.current = null;
+      setCurrentTrackId(info.incoming.id);
+      setDuration(soundEngine.getDuration() || info.incoming.durationSec);
+    });
+
     return () => {
       unsubTime();
       unsubPlay();
       unsubEnded();
+      unsubAdvanced();
       soundEngine.pause();
     };
   }, [handleNextTrack, recordRealPlay]);
+
+  // Sync Gapless Playback & Crossfade settings into SounderAudioEngine
+  useEffect(() => {
+    soundEngine.setCrossfadeSeconds(settings.fadeSeconds);
+    soundEngine.setGaplessEnabled(settings.gaplessPlayback ?? true);
+  }, [settings.fadeSeconds, settings.gaplessPlayback]);
+
+  // Headphone / Bluetooth controls: auto-pause on disconnect (ACTION_AUDIO_BECOMING_NOISY + Web fallback)
+  // and optional auto-play on Bluetooth/wired headset connect
+  useEffect(() => {
+    let lastConnectActionAt = 0;
+
+    const handleDisconnect = (deviceType?: string) => {
+      if (soundEngine.isPlaying()) {
+        soundEngine.pause();
+        showBriefToast(
+          deviceType === 'bluetooth'
+            ? 'Pausado · Bluetooth desconectado'
+            : 'Pausado · fone desconectado'
+        );
+      }
+    };
+
+    const handleConnect = (deviceType?: string) => {
+      const now = Date.now();
+      if (now - lastConnectActionAt < 1800) return;
+      lastConnectActionAt = now;
+      if (!settingsRef.current.autoPlayOnBluetoothConnect) return;
+      if (!currentTrackRef.current || soundEngine.isPlaying()) return;
+      soundEngine.play();
+      showBriefToast(
+        deviceType === 'bluetooth'
+          ? 'Bluetooth conectado · retomando'
+          : 'Fone conectado · retomando'
+      );
+    };
+
+    // 1. Native Android (ACTION_AUDIO_BECOMING_NOISY + AudioDeviceCallback)
+    const unsubNativeAudio = isNativeAndroidApp()
+      ? addNativePluginListener('audioOutputChanged', (data) => {
+          const ev = String(data.event ?? '');
+          const deviceType = typeof data.deviceType === 'string' ? data.deviceType : undefined;
+          if (ev === 'becoming_noisy' || ev === 'disconnected') {
+            handleDisconnect(deviceType);
+          } else if (ev === 'connected') {
+            handleConnect(deviceType);
+          }
+        })
+      : () => undefined;
+
+    // 2. Web / PWA fallback via MediaDevices devicechange
+    let cleanupWeb = () => undefined;
+    if (
+      !isNativeAndroidApp() &&
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.enumerateDevices === 'function'
+    ) {
+      let prevOutputIds: Set<string> | null = null;
+      let disposed = false;
+
+      const snapshotOutputs = async (): Promise<Set<string>> => {
+        try {
+          const list = await navigator.mediaDevices.enumerateDevices();
+          return new Set(
+            list
+              .filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default')
+              .map((d) => d.deviceId)
+          );
+        } catch {
+          return new Set();
+        }
+      };
+
+      void snapshotOutputs().then((initial) => {
+        if (!disposed) prevOutputIds = initial;
+      });
+
+      const onDeviceChange = () => {
+        void snapshotOutputs().then((nextIds) => {
+          if (disposed || !prevOutputIds) {
+            prevOutputIds = nextIds;
+            return;
+          }
+          let removedAny = false;
+          for (const id of prevOutputIds) {
+            if (!nextIds.has(id)) {
+              removedAny = true;
+              break;
+            }
+          }
+          let addedAny = false;
+          for (const id of nextIds) {
+            if (!prevOutputIds.has(id)) {
+              addedAny = true;
+              break;
+            }
+          }
+          prevOutputIds = nextIds;
+
+          if (removedAny) {
+            handleDisconnect('external');
+          } else if (addedAny) {
+            handleConnect('external');
+          }
+        });
+      };
+
+      navigator.mediaDevices.addEventListener?.('devicechange', onDeviceChange);
+      cleanupWeb = () => {
+        disposed = true;
+        navigator.mediaDevices.removeEventListener?.('devicechange', onDeviceChange);
+      };
+    }
+
+    return () => {
+      unsubNativeAudio();
+      cleanupWeb();
+    };
+  }, [showBriefToast]);
 
   // Apply live equalizer DSP settings to Web Audio chain
   useEffect(() => {
@@ -1528,7 +1884,7 @@ export default function App() {
             // Only create eager objectUrl for first 20 tracks; remaining tracks load lazily from IndexedDB
             const objectUrl = i < 20 ? URL.createObjectURL(file) : undefined;
 
-            const track: Track = {
+            const track: Track = applyManualOverrideIfPresent({
               id,
               title: meta.title,
               artist: meta.artist,
@@ -1551,7 +1907,7 @@ export default function App() {
               lyrics: meta.lyrics,
               folderName: meta.folderName,
               localObjectUrl: objectUrl,
-            };
+            });
 
             pendingBatch.push(track);
             importedTracksForEnrich.push(track);
@@ -1612,12 +1968,14 @@ export default function App() {
     ) => {
       const newArtistId = slugifyId('art', patch.artist);
       const newAlbumId = slugifyId('alb', `${patch.artist}-${patch.album}`);
+      const nowIso = new Date().toISOString();
+
       setTracks((prev) => {
         const target = prev.find((t) => t.id === trackId);
         const oldAlbumId = target?.albumId;
         return prev.map((t) => {
           if (t.id === trackId) {
-            return {
+            const updated: Track = {
               ...t,
               title: patch.title,
               artist: patch.artist,
@@ -1629,6 +1987,19 @@ export default function App() {
               coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : t.coverUrl,
               audioProfile: estimateAudioProfileForGenre(patch.genre, t.durationSec),
             };
+            void saveManualTagOverride({
+              overrideKey: getOverrideKeyForTrack(updated),
+              trackId: updated.id,
+              nativeUri: updated.nativeUri,
+              title: updated.title,
+              artist: updated.artist,
+              album: updated.album,
+              genre: updated.genre,
+              releaseYear: updated.releaseYear,
+              coverUrl: updated.coverUrl,
+              updatedAtIso: nowIso,
+            });
+            return updated;
           }
           if (
             patch.applyCoverToAlbum &&
@@ -1636,7 +2007,20 @@ export default function App() {
             oldAlbumId &&
             t.albumId === oldAlbumId
           ) {
-            return { ...t, coverUrl: patch.coverUrl };
+            const updatedSibling: Track = { ...t, coverUrl: patch.coverUrl };
+            void saveManualTagOverride({
+              overrideKey: getOverrideKeyForTrack(updatedSibling),
+              trackId: updatedSibling.id,
+              nativeUri: updatedSibling.nativeUri,
+              title: updatedSibling.title,
+              artist: updatedSibling.artist,
+              album: updatedSibling.album,
+              genre: updatedSibling.genre,
+              releaseYear: updatedSibling.releaseYear,
+              coverUrl: updatedSibling.coverUrl,
+              updatedAtIso: nowIso,
+            });
+            return updatedSibling;
           }
           return t;
         });
@@ -1660,8 +2044,25 @@ export default function App() {
   );
 
   const handleUpdateAlbumCover = useCallback((albumId: string, coverUrl: string) => {
+    const nowIso = new Date().toISOString();
     setTracks((prev) =>
-      prev.map((t) => (t.albumId === albumId ? { ...t, coverUrl } : t))
+      prev.map((t) => {
+        if (t.albumId !== albumId) return t;
+        const updated = { ...t, coverUrl };
+        void saveManualTagOverride({
+          overrideKey: getOverrideKeyForTrack(updated),
+          trackId: updated.id,
+          nativeUri: updated.nativeUri,
+          title: updated.title,
+          artist: updated.artist,
+          album: updated.album,
+          genre: updated.genre,
+          releaseYear: updated.releaseYear,
+          coverUrl: updated.coverUrl,
+          updatedAtIso: nowIso,
+        });
+        return updated;
+      })
     );
   }, []);
 
@@ -2105,7 +2506,7 @@ export default function App() {
     }
 
     // Recompute stats cleanly after refresh
-    setStats(computeFullStats(tracksRef.current, events, diaryEntries));
+    setStats(computeFullStats(visibleTracksRef.current, events, diaryEntries));
   }, [events, diaryEntries]);
 
   const showBottomChrome = currentScreen.type !== 'onboarding';
@@ -2233,7 +2634,7 @@ export default function App() {
               className={getRootTabClass('home')}
             >
               <MemoHomeScreen
-                tracks={tracks}
+                tracks={visibleTracks}
                 events={events}
                 stats={stats}
                 currentTrackId={currentTrack?.id ?? null}
@@ -2263,7 +2664,7 @@ export default function App() {
               className={getRootTabClass('library')}
             >
               <MemoLibraryScreen
-                tracks={tracks}
+                tracks={visibleTracks}
                 albums={stats.derivedAlbums}
                 artists={stats.derivedArtists}
                 playlists={playlists}
@@ -2275,6 +2676,7 @@ export default function App() {
                 onBack={goBack}
                 onNavigate={navigate}
                 onPlayTrack={handlePlayTrack}
+                onQueueTrackNext={handleQueueTrackNext}
                 onOpenTrackMenu={handleOpenTrackMenu}
                 onRefreshLibrary={handleRefreshLibrary}
                 onTriggerImportFiles={triggerImportFiles}
@@ -2301,7 +2703,7 @@ export default function App() {
             >
               <MemoStatsOverviewScreen
                 stats={stats}
-                tracks={tracks}
+                tracks={visibleTracks}
                 events={events}
                 diaryEntries={diaryEntries}
                 currentTrackId={currentTrack?.id ?? null}
@@ -2330,7 +2732,7 @@ export default function App() {
               className={getRootTabClass('search')}
             >
               <MemoSearchScreen
-                tracks={tracks}
+                tracks={visibleTracks}
                 albums={stats.derivedAlbums}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
@@ -2371,7 +2773,7 @@ export default function App() {
                   <PlaylistDetailScreen
                     key={`playlist-${currentScreen.playlistId}`}
                     playlist={playlists.find((p) => p.id === currentScreen.playlistId) ?? null}
-                    allTracks={tracks}
+                    allTracks={visibleTracks}
                     events={events}
                     currentTrackId={currentTrack?.id ?? null}
                     isPlaying={isPlaying}
@@ -2422,7 +2824,7 @@ export default function App() {
                   <TrackStatsScreen
                     key={`track-stats-${currentScreen.trackId}`}
                     track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
-                    allTracks={tracks}
+                    allTracks={visibleTracks}
                     events={events}
                     onBack={goBack}
                     onPlayTrack={handlePlayTrack}
@@ -2435,7 +2837,7 @@ export default function App() {
                     key={`album-${currentScreen.albumId}`}
                     albumId={currentScreen.albumId}
                     albums={stats.derivedAlbums}
-                    allTracks={tracks}
+                    allTracks={visibleTracks}
                     events={events}
                     currentTrackId={currentTrack?.id ?? null}
                     isPlaying={isPlaying}
@@ -2453,7 +2855,7 @@ export default function App() {
                     artistId={currentScreen.artistId}
                     artists={stats.derivedArtists}
                     albums={stats.derivedAlbums}
-                    allTracks={tracks}
+                    allTracks={visibleTracks}
                     events={events}
                     currentTrackId={currentTrack?.id ?? null}
                     isPlaying={isPlaying}
@@ -2495,7 +2897,7 @@ export default function App() {
                     initialTab={currentScreen.initialTab}
                     events={events}
                     diaryEntries={diaryEntries}
-                    tracks={tracks}
+                    tracks={visibleTracks}
                     stats={stats}
                     bannerUrl={profileBannerUrl}
                     onUpdateBannerUrl={setProfileBannerUrl}
@@ -2511,7 +2913,9 @@ export default function App() {
                   <SettingsScreen
                     key="settings"
                     settings={settings}
-                    songCount={tracks.length}
+                    songCount={visibleTracks.length}
+                    availableFolders={availableFolders}
+                    hiddenByFilterCount={hiddenByFilterCount}
                     playsCount={stats.totalPlays}
                     diaryCount={diaryEntries.length}
                     incompleteMetaCount={incompleteMetaCount}
@@ -2583,6 +2987,23 @@ export default function App() {
               aria-label="Fechar painel expandido"
               className="absolute inset-0 z-20 bg-black/22 cursor-default"
             />
+          )}
+        </AnimatePresence>
+
+        {/* Compact Queue Toast Pill (Swipe-right-to-queue confirmation) */}
+        <AnimatePresence>
+          {queueToast && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96 }}
+              transition={{ duration: 0.18 }}
+              className="pointer-events-none absolute bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
+            >
+              <div className="px-3.5 py-2 rounded-full bg-[#19182D]/95 border border-[#7C6CF6]/55 text-xs font-semibold text-white shadow-xl shadow-black/60 max-w-[85%] truncate">
+                {queueToast}
+              </div>
+            </motion.div>
           )}
         </AnimatePresence>
 
@@ -2676,7 +3097,7 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Upper Mini-Player Row: Compact cover/title/buttons above full-width progress line */}
+            {/* Upper Mini-Player Row: Compact cover/title with PixelPlayerOSS-style horizontal swipe-to-skip */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div
@@ -2685,11 +3106,11 @@ export default function App() {
                   exit={{ opacity: 0, y: 10 }}
                   transition={{ duration: 0.18 }}
                 >
-                  <div className="px-3.5 py-2 flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate({ type: 'player' })}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
+                  <div className="px-3.5 py-2 flex items-center gap-2.5 overflow-hidden">
+                    <MiniPlayerSwipeCard
+                      onOpenPlayer={() => navigate({ type: 'player' })}
+                      onNext={handleNextTrack}
+                      onPrev={handlePrevTrack}
                     >
                       <CoverArt
                         src={currentTrack.coverUrl}
@@ -2708,7 +3129,7 @@ export default function App() {
                           {currentTrack.artist} · {currentTrack.album}
                         </p>
                       </div>
-                    </button>
+                    </MiniPlayerSwipeCard>
 
                     <div className="flex items-center gap-1 shrink-0">
                       <motion.button

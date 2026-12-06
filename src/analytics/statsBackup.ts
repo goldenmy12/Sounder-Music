@@ -362,8 +362,12 @@ export function validateStatsBackupJson(rawText: string): StatsBackupValidationR
   if (isRecord(parsed.settings)) {
     const rawPct = Number(parsed.settings.playCountThresholdPct);
     const rawFade = parsed.settings.fadeSeconds;
-    const validFade: 0 | 3 | 6 | undefined =
-      rawFade === 0 || rawFade === 3 || rawFade === 6 ? rawFade : undefined;
+    const validFade: 0 | 2 | 4 | 6 | 8 | undefined =
+      rawFade === 0 || rawFade === 2 || rawFade === 4 || rawFade === 6 || rawFade === 8
+        ? rawFade
+        : rawFade === 3
+          ? 4
+          : undefined;
     sanitizedSettings = {
       playCountThresholdPct:
         Number.isFinite(rawPct) && rawPct >= 30 && rawPct <= 100 ? Math.round(rawPct) : undefined,

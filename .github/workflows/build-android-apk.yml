@@ -53,7 +53,34 @@ jobs:
                 xml = xml.replace("<application", p + "\n    <application");
               }
             }
+            if (!xml.includes("SounderWidgetProvider")) {
+              const widgetReceiver = `        <receiver
+            android:name=".SounderWidgetProvider"
+            android:exported="true"
+            android:label="Sounder Music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.sounder.music.WIDGET_PREV" />
+                <action android:name="com.sounder.music.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.sounder.music.WIDGET_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sounder_widget_info" />
+        </receiver>
+    </application>`;
+              xml = xml.replace("</application>", widgetReceiver);
+            }
             fs.writeFileSync(file, xml);
+
+            const filePathsXml = "android/app/src/main/res/xml/file_paths.xml";
+            if (fs.existsSync(filePathsXml)) {
+              let fp = fs.readFileSync(filePathsXml, "utf8");
+              if (!fp.includes("sounder_cache")) {
+                fp = fp.replace("</paths>", "    <cache-path name=\"sounder_cache\" path=\".\" />\n</paths>");
+                fs.writeFileSync(filePathsXml, fp);
+              }
+            }
 
             const stylesFile = "android/app/src/main/res/values/styles.xml";
             if (fs.existsSync(stylesFile)) {
@@ -84,6 +111,8 @@ jobs:
             }
           '
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
+          cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
+          cp -r android-native/res/. android/app/src/main/res/
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
             cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"

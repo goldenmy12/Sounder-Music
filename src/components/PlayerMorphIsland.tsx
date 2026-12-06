@@ -21,7 +21,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -1844,8 +1843,10 @@ export function PlayerMorphIsland({
               onClick={() => setTagViewOpen(true)}
               className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
             >
-              <SlidersHorizontal className="w-4 h-4 text-white/65 shrink-0" />
-              <span className="text-[14px] font-medium text-white/90 truncate">Detalhes</span>
+              <Pencil className="w-4 h-4 text-[#A599FF] shrink-0" />
+              <span className="text-[14px] font-medium text-white/90 truncate">
+                Editar informações
+              </span>
             </button>
 
             <button
@@ -1902,7 +1903,7 @@ export function PlayerMorphIsland({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1F1D3A] hover:bg-[#7C6CF6] text-[11px] font-medium text-[#C8C0FF] hover:text-white transition-colors"
               >
                 <ImagePlus className="w-3 h-3" />
-                <span>Alterar capa</span>
+                <span>Trocar capa (galeria)</span>
               </button>
               <label className="flex items-center gap-1.5 text-[10px] text-white/60 cursor-pointer select-none">
                 <input
@@ -1969,7 +1970,7 @@ export function PlayerMorphIsland({
               onClick={handleSaveInlineTags}
               className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
             >
-              Salvar detalhes
+              Salvar informações
             </button>
           </div>
         </div>

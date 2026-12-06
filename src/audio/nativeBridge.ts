@@ -23,6 +23,12 @@ interface SounderNativePluginApi {
     content: string;
     mimeType?: string;
   }) => Promise<{ saved?: boolean; cancelled?: boolean; filename?: string; uri?: string }>;
+  shareImage?: (opts: {
+    dataUrl: string;
+    filename: string;
+    title?: string;
+    text?: string;
+  }) => Promise<{ shared?: boolean }>;
   minimizeApp?: () => Promise<void>;
   prepareAudioUrl: (opts: {
     uri: string;
@@ -125,6 +131,22 @@ export async function saveTextFileNative(
     filename: res?.filename || filename,
     uri: res?.uri,
   };
+}
+
+export async function shareImageNative(opts: {
+  dataUrl: string;
+  filename: string;
+  title?: string;
+  text?: string;
+}): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.shareImage) return false;
+  try {
+    const res = await plugin.shareImage(opts);
+    return Boolean(res?.shared);
+  } catch {
+    return false;
+  }
 }
 
 export function minimizeNativeApp(): void {

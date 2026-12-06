@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   Check,
   ChevronLeft,
+  Download,
   MoreHorizontal,
   Play,
   Plus,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
+import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
@@ -120,6 +122,7 @@ export function PlaylistDetailScreen({
   const [renaming, setRenaming] = useState(false);
   const [draftName, setDraftName] = useState(playlist?.name ?? '');
   const [sectionView, setSectionView] = useState<'Músicas' | 'Stats'>('Músicas');
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   useBackHandler(menuOpen, () => setMenuOpen(false));
   useBackHandler(addingModalOpen, () => setAddingModalOpen(false));
@@ -320,6 +323,23 @@ export function PlaylistDetailScreen({
     onPlayTrack(pick);
   };
 
+  const handleExportM3u = async () => {
+    setMenuOpen(false);
+    if (!playlist || playlistTracks.length === 0) {
+      setExportNotice('Adicione pelo menos uma música antes de exportar.');
+      window.setTimeout(() => setExportNotice(null), 3200);
+      return;
+    }
+    const res = await exportPlaylistAsM3u(playlist, playlistTracks);
+    if (res.cancelled) return;
+    setExportNotice(
+      res.saved
+        ? `Playlist exportada: ${res.filename} (${playlistTracks.length} faixas)`
+        : 'Não foi possível exportar o arquivo .m3u.'
+    );
+    window.setTimeout(() => setExportNotice(null), 4000);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -358,7 +378,7 @@ export function PlaylistDetailScreen({
         )}
 
         {menuOpen && (
-          <div className="absolute right-0 top-11 w-52 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
+          <div className="absolute right-0 top-11 w-56 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
             <button
               type="button"
               onClick={() => {
@@ -369,6 +389,14 @@ export function PlaylistDetailScreen({
             >
               <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
               <span>Adicionar / remover faixas</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportM3u()}
+              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+            >
+              <Download className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <span>Exportar playlist (.m3u)</span>
             </button>
             <button
               type="button"
@@ -396,6 +424,20 @@ export function PlaylistDetailScreen({
           </div>
         )}
       </header>
+
+      {exportNotice && (
+        <div className="px-3.5 py-2.5 rounded-2xl bg-[#152925] border border-[#5EE0B5]/30 text-xs text-[#7FF0CA] flex items-center justify-between gap-2">
+          <span>{exportNotice}</span>
+          <button
+            type="button"
+            onClick={() => setExportNotice(null)}
+            className="text-[#7FF0CA]/75 hover:text-white shrink-0"
+            aria-label="Fechar aviso"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Split Hero Card (Matches image_21a44531.png) */}
       <div className="flex items-start gap-4">

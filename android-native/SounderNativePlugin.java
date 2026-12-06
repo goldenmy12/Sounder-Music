@@ -7,6 +7,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +17,9 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
@@ -34,6 +38,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -81,6 +86,10 @@ public class SounderNativePlugin extends Plugin {
     private MediaSession mediaSession;
     private BroadcastReceiver mediaReceiver;
     private boolean receiverRegistered = false;
+    private BroadcastReceiver noisyAudioReceiver;
+    private boolean noisyReceiverRegistered = false;
+    private AudioDeviceCallback audioDeviceCallback;
+    private long pluginLoadedAtMs = 0L;
     private OnBackPressedCallback backCallback;
     private String pendingSaveContent;
     private String pendingSaveFilename;
@@ -101,12 +110,24 @@ public class SounderNativePlugin extends Plugin {
         String folderName;
     }
 
+    private static volatile SounderNativePlugin activeInstance;
+
+    public static boolean dispatchExternalMediaAction(String action) {
+        SounderNativePlugin instance = activeInstance;
+        if (instance == null || action == null) return false;
+        instance.emitMediaAction(action);
+        return true;
+    }
+
     @Override
     public void load() {
         super.load();
+        activeInstance = this;
+        pluginLoadedAtMs = System.currentTimeMillis();
         createNotificationChannel();
         initMediaSession();
         registerMediaReceiver();
+        registerAudioOutputReceivers();
         registerBackInterceptor();
     }
 
@@ -134,6 +155,9 @@ public class SounderNativePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         super.handleOnDestroy();
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         if (backCallback != null) {
             backCallback.remove();
             backCallback = null;
@@ -144,6 +168,7 @@ public class SounderNativePlugin extends Plugin {
             } catch (Exception ignored) {}
             receiverRegistered = false;
         }
+        unregisterAudioOutputReceivers();
         if (mediaSession != null) {
             try {
                 mediaSession.release();
@@ -219,6 +244,118 @@ public class SounderNativePlugin extends Plugin {
             getContext().registerReceiver(mediaReceiver, filter);
         }
         receiverRegistered = true;
+    }
+
+    private String classifyExternalAudioDevice(AudioDeviceInfo device) {
+        if (device == null || !device.isSink()) return null;
+        int type = device.getType();
+        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            return "bluetooth";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+            return "bluetooth";
+        }
+        if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+            || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+            || type == AudioDeviceInfo.TYPE_USB_HEADSET) {
+            return "headset";
+        }
+        return null;
+    }
+
+    private void pauseNativePlayerForDisconnect() {
+        mainHandler.post(() -> {
+            stopNativeProgressLoop();
+            if (nativePlayer != null && nativePlayerPrepared) {
+                try {
+                    if (nativePlayer.isPlaying()) nativePlayer.pause();
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    private void emitAudioOutputChanged(String event, String deviceType) {
+        JSObject data = new JSObject();
+        data.put("event", event);
+        if (deviceType != null) {
+            data.put("deviceType", deviceType);
+        }
+        notifyListeners("audioOutputChanged", data);
+    }
+
+    private void registerAudioOutputReceivers() {
+        // 1. ACTION_AUDIO_BECOMING_NOISY: guaranteed instant pause on headphone/Bluetooth unplug
+        if (!noisyReceiverRegistered) {
+            noisyAudioReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                        pauseNativePlayerForDisconnect();
+                        emitAudioOutputChanged("becoming_noisy", "external");
+                    }
+                }
+            };
+            IntentFilter noisyFilter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                getContext().registerReceiver(noisyAudioReceiver, noisyFilter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                getContext().registerReceiver(noisyAudioReceiver, noisyFilter);
+            }
+            noisyReceiverRegistered = true;
+        }
+
+        // 2. AudioDeviceCallback (API 23+): permission-free Bluetooth & wired headset connect/disconnect detection
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioDeviceCallback == null) {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                audioDeviceCallback = new AudioDeviceCallback() {
+                    @Override
+                    public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                        if (System.currentTimeMillis() - pluginLoadedAtMs < 1500L) return;
+                        for (AudioDeviceInfo dev : addedDevices) {
+                            String kind = classifyExternalAudioDevice(dev);
+                            if (kind != null) {
+                                emitAudioOutputChanged("connected", kind);
+                                return;
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                        if (System.currentTimeMillis() - pluginLoadedAtMs < 1500L) return;
+                        for (AudioDeviceInfo dev : removedDevices) {
+                            String kind = classifyExternalAudioDevice(dev);
+                            if (kind != null) {
+                                pauseNativePlayerForDisconnect();
+                                emitAudioOutputChanged("disconnected", kind);
+                                return;
+                            }
+                        }
+                    }
+                };
+                am.registerAudioDeviceCallback(audioDeviceCallback, mainHandler);
+            }
+        }
+    }
+
+    private void unregisterAudioOutputReceivers() {
+        if (noisyReceiverRegistered && noisyAudioReceiver != null) {
+            try {
+                getContext().unregisterReceiver(noisyAudioReceiver);
+            } catch (Exception ignored) {}
+            noisyReceiverRegistered = false;
+            noisyAudioReceiver = null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioDeviceCallback != null) {
+            try {
+                AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) {
+                    am.unregisterAudioDeviceCallback(audioDeviceCallback);
+                }
+            } catch (Exception ignored) {}
+            audioDeviceCallback = null;
+        }
     }
 
     private void emitMediaAction(String action) {
@@ -968,12 +1105,98 @@ public class SounderNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareImage(PluginCall call) {
+        String dataUrl = call.getString("dataUrl");
+        String filename = call.getString("filename", "sounder-card.png");
+        String title = call.getString("title", "Compartilhar Card · Sounder Music");
+        String text = call.getString("text", "");
+
+        if (dataUrl == null || dataUrl.isEmpty()) {
+            call.reject("Missing image dataUrl");
+            return;
+        }
+
+        playbackExecutor.execute(() -> {
+            try {
+                String base64Part = dataUrl;
+                int commaIdx = dataUrl.indexOf(',');
+                if (commaIdx >= 0) {
+                    base64Part = dataUrl.substring(commaIdx + 1);
+                }
+                byte[] imageBytes = Base64.decode(base64Part, Base64.DEFAULT);
+                String safeName = filename.replaceAll("[^a-zA-Z0-9._-]", "_");
+                if (!safeName.toLowerCase(Locale.US).endsWith(".png")) {
+                    safeName = safeName + ".png";
+                }
+
+                File outFile = new File(getContext().getCacheDir(), safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(imageBytes);
+                    fos.flush();
+                }
+
+                Uri contentUri = FileProvider.getUriForFile(
+                    getContext(),
+                    getContext().getPackageName() + ".fileprovider",
+                    outFile
+                );
+
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("image/png");
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                if (text != null && !text.isEmpty()) {
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+                }
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                shareIntent.setClipData(ClipData.newRawUri(title, contentUri));
+
+                Intent chooser = Intent.createChooser(shareIntent, title);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                mainHandler.post(() -> {
+                    try {
+                        Activity activity = getActivity();
+                        if (activity != null) {
+                            activity.startActivity(chooser);
+                        } else {
+                            getContext().startActivity(chooser);
+                        }
+                        JSObject res = new JSObject();
+                        res.put("shared", true);
+                        call.resolve(res);
+                    } catch (Exception ex) {
+                        call.reject("Share sheet failed: " + ex.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                call.reject("Failed to share image: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
     public void updateMediaNotification(PluginCall call) {
         String title = call.getString("title", "Sounder Music");
         String artist = call.getString("artist", "Artista desconhecido");
         String album = call.getString("album", "");
         String coverDataUrl = call.getString("coverDataUrl", "");
         boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+
+        Bitmap coverBitmap = null;
+        if (coverDataUrl != null && coverDataUrl.startsWith("data:image")) {
+            try {
+                int comma = coverDataUrl.indexOf(',');
+                if (comma > 0) {
+                    byte[] decoded = Base64.decode(coverDataUrl.substring(comma + 1), Base64.DEFAULT);
+                    coverBitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Always keep Android Home Screen Widget synced (even if notifications are not granted)
+        try {
+            SounderWidgetProvider.updateAllWidgets(getContext(), title, artist, isPlaying, coverBitmap);
+        } catch (Exception ignored) {}
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
@@ -986,17 +1209,6 @@ public class SounderNativePlugin extends Plugin {
                 call.resolve();
                 return;
             }
-        }
-
-        Bitmap coverBitmap = null;
-        if (coverDataUrl != null && coverDataUrl.startsWith("data:image")) {
-            try {
-                int comma = coverDataUrl.indexOf(',');
-                if (comma > 0) {
-                    byte[] decoded = Base64.decode(coverDataUrl.substring(comma + 1), Base64.DEFAULT);
-                    coverBitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
-                }
-            } catch (Exception ignored) {}
         }
 
         if (mediaSession != null) {

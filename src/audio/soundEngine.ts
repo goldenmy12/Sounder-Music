@@ -25,8 +25,22 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-type EngineEvent = 'timeupdate' | 'ended' | 'playstate';
+type EngineEvent = 'timeupdate' | 'ended' | 'playstate' | 'trackadvanced';
 type EngineListener = () => void;
+
+interface AudioDeck {
+  audio: HTMLAudioElement;
+  source: MediaElementAudioSourceNode;
+  gain: GainNode;
+  track: Track | null;
+  loadToken: number;
+}
+
+export interface SeamlessTransitionInfo {
+  outgoing: Track | null;
+  incoming: Track;
+  type: 'gapless' | 'crossfade';
+}
 
 class SounderAudioEngine {
   private ctx: AudioContext | null = null;
@@ -42,11 +56,19 @@ class SounderAudioEngine {
   private delayWet: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
-  // Local file HTMLAudioElement support
-  private htmlAudio: HTMLAudioElement | null = null;
-  private htmlSource: MediaElementAudioSourceNode | null = null;
+  // Dual-deck HTMLAudioElement support for Gapless Playback & Crossfade
+  private decks: [AudioDeck, AudioDeck] | null = null;
+  private activeDeckIndex: 0 | 1 = 0;
   private stallWatchdogTimer: number | null = null;
+  private crossfadeCleanupTimer: number | null = null;
+  private transitionInProgress = false;
+  private pendingPreloadTrack: Track | null = null;
+  private lastAdvancedTransition: SeamlessTransitionInfo | null = null;
   private htmlLoadToken = 0;
+
+  // Configurable Gapless & Crossfade settings
+  private crossfadeSeconds = 0;
+  private gaplessEnabled = true;
 
   // Native Android MediaPlayer fallback state (for 24-bit FLAC / codecs unsupported by WebView <audio>)
   private nativeFallbackActive = false;
@@ -69,6 +91,7 @@ class SounderAudioEngine {
     timeupdate: new Set(),
     ended: new Set(),
     playstate: new Set(),
+    trackadvanced: new Set(),
   };
 
   public subscribe(event: EngineEvent, cb: EngineListener): () => void {
@@ -80,6 +103,291 @@ class SounderAudioEngine {
 
   private emit(event: EngineEvent): void {
     this.listeners[event].forEach((cb) => cb());
+  }
+
+  public setCrossfadeSeconds(seconds: number): void {
+    this.crossfadeSeconds = Math.max(0, Math.min(12, Math.round(seconds)));
+  }
+
+  public setGaplessEnabled(enabled: boolean): void {
+    this.gaplessEnabled = enabled;
+  }
+
+  public getLastAdvancedTransition(): SeamlessTransitionInfo | null {
+    return this.lastAdvancedTransition;
+  }
+
+  private getActiveDeck(): AudioDeck | null {
+    return this.decks ? this.decks[this.activeDeckIndex] : null;
+  }
+
+  private getStandbyDeck(): AudioDeck | null {
+    return this.decks ? this.decks[this.activeDeckIndex === 0 ? 1 : 0] : null;
+  }
+
+  private ensureDecks(): [AudioDeck, AudioDeck] {
+    const ctx = this.ensureContext();
+    if (!this.decks) {
+      const createDeck = (): AudioDeck => {
+        const audio = new Audio();
+        audio.crossOrigin = 'anonymous';
+        audio.preload = 'auto';
+        const source = ctx.createMediaElementSource(audio);
+        const gain = ctx.createGain();
+        gain.gain.value = 1;
+        source.connect(gain);
+        gain.connect(this.masterGain!);
+        return { audio, source, gain, track: null, loadToken: 0 };
+      };
+      this.decks = [createDeck(), createDeck()];
+      this.decks[1].gain.gain.value = 0;
+      this.activeDeckIndex = 0;
+    }
+    return this.decks;
+  }
+
+  private clearCrossfadeCleanup(): void {
+    if (this.crossfadeCleanupTimer !== null) {
+      window.clearTimeout(this.crossfadeCleanupTimer);
+      this.crossfadeCleanupTimer = null;
+    }
+    this.transitionInProgress = false;
+  }
+
+  private clearDeckHandlers(deck: AudioDeck): void {
+    deck.audio.onended = null;
+    deck.audio.ontimeupdate = null;
+    deck.audio.onloadedmetadata = null;
+    deck.audio.onerror = null;
+  }
+
+  /**
+   * Pre-buffers the next track in the standby audio deck so Gapless Playback
+   * and Crossfade transitions execute instantaneously with zero silence gap.
+   */
+  public preloadNextTrack(track: Track | null): void {
+    this.pendingPreloadTrack = track;
+    if (!track || !track.localObjectUrl) {
+      if (!this.transitionInProgress && this.decks) {
+        const standby = this.getStandbyDeck();
+        if (standby && standby.track) {
+          this.clearDeckHandlers(standby);
+          standby.audio.pause();
+          standby.track = null;
+        }
+      }
+      return;
+    }
+    if (track.id === this.currentTrack?.id) return;
+    if (this.transitionInProgress) {
+      // Will preload automatically as soon as current crossfade finishes fading out
+      return;
+    }
+    // Only spin up decks if AudioContext already exists (after first user gesture)
+    if (!this.ctx || !this.decks) return;
+
+    const standby = this.getStandbyDeck();
+    if (!standby) return;
+    if (standby.track?.id === track.id && standby.audio.src === track.localObjectUrl) {
+      return;
+    }
+
+    this.clearDeckHandlers(standby);
+    standby.audio.pause();
+    standby.track = track;
+    standby.loadToken = ++this.htmlLoadToken;
+    const now = this.ctx.currentTime;
+    standby.gain.gain.cancelScheduledValues(now);
+    standby.gain.gain.setValueAtTime(0, now);
+    standby.audio.src = track.localObjectUrl;
+    standby.audio.preload = 'auto';
+    standby.audio.load();
+  }
+
+  private wireActiveDeckHandlers(deck: AudioDeck, loadToken: number, pendingStartSec: number): void {
+    deck.audio.onloadedmetadata = () => {
+      if (loadToken !== deck.loadToken || deck !== this.getActiveDeck()) return;
+      if (Number.isFinite(deck.audio.duration) && deck.audio.duration > 0) {
+        this.duration = deck.audio.duration;
+      }
+      if (pendingStartSec > 0.2) {
+        try {
+          deck.audio.currentTime = pendingStartSec;
+        } catch {
+          // Ignore seek before ready
+        }
+      }
+      this.emit('timeupdate');
+    };
+
+    deck.audio.ontimeupdate = () => {
+      if (loadToken !== deck.loadToken || deck !== this.getActiveDeck() || this.nativeFallbackActive) {
+        return;
+      }
+      this.currentTime = deck.audio.currentTime;
+      if (this.currentTime >= 0.05) {
+        this.clearStallWatchdog();
+      }
+      this.emit('timeupdate');
+
+      // Check Gapless or Crossfade trigger window near end of track
+      if (this.playing && !this.transitionInProgress) {
+        const dur = deck.audio.duration;
+        if (Number.isFinite(dur) && dur > 3) {
+          const remaining = dur - deck.audio.currentTime;
+          const standby = this.getStandbyDeck();
+          const standbyReady =
+            Boolean(standby?.track?.localObjectUrl) &&
+            standby!.audio.readyState >= 2 &&
+            standby!.track!.id !== this.currentTrack?.id;
+
+          if (standbyReady) {
+            if (this.crossfadeSeconds > 0 && dur > this.crossfadeSeconds + 4) {
+              if (remaining <= this.crossfadeSeconds && remaining > 0.08) {
+                this.triggerSeamlessTransition(Math.min(this.crossfadeSeconds, remaining), 'crossfade');
+                return;
+              }
+            } else if (this.crossfadeSeconds === 0 && this.gaplessEnabled) {
+              if (remaining <= 0.14 && remaining > 0) {
+                this.triggerSeamlessTransition(0.03, 'gapless');
+                return;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    deck.audio.onerror = () => {
+      if (loadToken !== deck.loadToken || deck !== this.getActiveDeck()) return;
+      if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
+        this.activateNativeFallback(this.currentTime);
+      } else {
+        this.playing = false;
+        this.emit('playstate');
+      }
+    };
+
+    deck.audio.onended = () => {
+      if (loadToken !== deck.loadToken || deck !== this.getActiveDeck() || this.nativeFallbackActive) {
+        return;
+      }
+      // Last-chance Gapless handoff if timeupdate didn't fire inside the 140ms window
+      const standby = this.getStandbyDeck();
+      if (
+        this.gaplessEnabled &&
+        !this.transitionInProgress &&
+        standby?.track?.localObjectUrl &&
+        standby.audio.readyState >= 2 &&
+        standby.track.id !== this.currentTrack?.id
+      ) {
+        this.triggerSeamlessTransition(0.015, 'gapless');
+        return;
+      }
+      this.playing = false;
+      this.emit('playstate');
+      this.emit('ended');
+    };
+  }
+
+  private triggerSeamlessTransition(fadeDurationSec: number, type: 'gapless' | 'crossfade'): void {
+    if (!this.ctx || !this.decks || this.transitionInProgress) return;
+    const outgoingIndex = this.activeDeckIndex;
+    const incomingIndex: 0 | 1 = outgoingIndex === 0 ? 1 : 0;
+    const outgoing = this.decks[outgoingIndex];
+    const incoming = this.decks[incomingIndex];
+    const incomingTrack = incoming.track;
+    if (!incomingTrack) return;
+
+    this.transitionInProgress = true;
+    this.clearStallWatchdog();
+    this.clearDeckHandlers(outgoing);
+
+    const prevTrack = this.currentTrack;
+    const now = this.ctx.currentTime;
+    const fadeSec = Math.max(0.015, fadeDurationSec);
+
+    // Equal-power-like smooth ramp: outgoing fades down while incoming fades up
+    outgoing.gain.gain.cancelScheduledValues(now);
+    outgoing.gain.gain.setValueAtTime(Math.max(0.0001, outgoing.gain.gain.value), now);
+    outgoing.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+
+    incoming.gain.gain.cancelScheduledValues(now);
+    if (type === 'gapless') {
+      incoming.gain.gain.setValueAtTime(0.0001, now);
+      incoming.gain.gain.linearRampToValueAtTime(1, now + fadeSec);
+    } else {
+      incoming.gain.gain.setValueAtTime(0.0001, now);
+      incoming.gain.gain.exponentialRampToValueAtTime(1, now + fadeSec);
+    }
+
+    try {
+      incoming.audio.currentTime = 0;
+    } catch {
+      // Ignore if already at 0
+    }
+
+    const nextLoadToken = ++this.htmlLoadToken;
+    incoming.loadToken = nextLoadToken;
+    this.activeDeckIndex = incomingIndex;
+    this.currentTrack = incomingTrack;
+    this.currentTime = 0;
+    this.duration =
+      Number.isFinite(incoming.audio.duration) && incoming.audio.duration > 0
+        ? incoming.audio.duration
+        : Math.max(1, incomingTrack.durationSec);
+    this.playing = true;
+
+    this.wireActiveDeckHandlers(incoming, nextLoadToken, 0);
+
+    const playPromise = incoming.audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      void playPromise.catch(() => {
+        if (incoming.loadToken !== nextLoadToken || this.nativeFallbackActive) return;
+        if (incomingTrack.nativeUri && isNativeAndroidApp()) {
+          this.activateNativeFallback(0);
+        } else {
+          this.playing = false;
+          this.emit('playstate');
+        }
+      });
+    }
+
+    this.lastAdvancedTransition = {
+      outgoing: prevTrack,
+      incoming: incomingTrack,
+      type,
+    };
+    this.emit('trackadvanced');
+    this.emit('playstate');
+    this.emit('timeupdate');
+
+    // Clean up outgoing deck once fade finishes, then honor any queued preload
+    if (this.crossfadeCleanupTimer !== null) {
+      window.clearTimeout(this.crossfadeCleanupTimer);
+    }
+    this.crossfadeCleanupTimer = window.setTimeout(() => {
+      this.crossfadeCleanupTimer = null;
+      this.transitionInProgress = false;
+      outgoing.audio.pause();
+      try {
+        outgoing.audio.currentTime = 0;
+      } catch {
+        // Ignore reset error
+      }
+      outgoing.track = null;
+      if (this.ctx) {
+        const t = this.ctx.currentTime;
+        outgoing.gain.gain.cancelScheduledValues(t);
+        outgoing.gain.gain.setValueAtTime(0, t);
+      }
+      if (
+        this.pendingPreloadTrack &&
+        this.pendingPreloadTrack.id !== this.currentTrack?.id
+      ) {
+        this.preloadNextTrack(this.pendingPreloadTrack);
+      }
+    }, Math.round(fadeSec * 1000) + 90);
   }
 
   private ensureNativeListeners(): void {
@@ -235,12 +543,13 @@ class SounderAudioEngine {
 
   private teardownHtmlAudio(): void {
     this.clearStallWatchdog();
-    if (this.htmlAudio) {
-      this.htmlAudio.pause();
-      this.htmlAudio.onended = null;
-      this.htmlAudio.ontimeupdate = null;
-      this.htmlAudio.onloadedmetadata = null;
-      this.htmlAudio.onerror = null;
+    this.clearCrossfadeCleanup();
+    if (this.decks) {
+      for (const deck of this.decks) {
+        this.clearDeckHandlers(deck);
+        deck.audio.pause();
+        deck.track = null;
+      }
     }
   }
 
@@ -257,6 +566,29 @@ class SounderAudioEngine {
 
   public loadTrack(track: Track, autoPlay = false): void {
     const wasSame = this.currentTrack?.id === track.id;
+    const wasPlaying = this.playing;
+
+    // Fast path: if the user skipped manually to the exact track already preloaded in standby deck!
+    if (
+      !wasSame &&
+      track.localObjectUrl &&
+      this.decks &&
+      !this.nativeFallbackActive &&
+      !this.transitionInProgress
+    ) {
+      const standby = this.getStandbyDeck();
+      if (standby && standby.track?.id === track.id && standby.audio.readyState >= 2) {
+        this.stopSequencer();
+        const manualFade = autoPlay && wasPlaying && this.crossfadeSeconds > 0
+          ? Math.min(0.45, this.crossfadeSeconds * 0.15)
+          : 0.015;
+        if (autoPlay) {
+          this.triggerSeamlessTransition(manualFade, this.crossfadeSeconds > 0 ? 'crossfade' : 'gapless');
+          return;
+        }
+      }
+    }
+
     this.stopSequencer();
     this.teardownHtmlAudio();
     if (this.nativeFallbackActive) {
@@ -264,8 +596,7 @@ class SounderAudioEngine {
       nativeAudioStop();
     }
 
-    this.htmlLoadToken++;
-    const loadToken = this.htmlLoadToken;
+    const loadToken = ++this.htmlLoadToken;
     this.currentTrack = track;
     this.duration = Math.max(1, track.durationSec);
     if (!wasSame) {
@@ -275,54 +606,29 @@ class SounderAudioEngine {
 
     if (track.localObjectUrl) {
       const ctx = this.ensureContext();
-      if (!this.htmlAudio) {
-        this.htmlAudio = new Audio();
-        this.htmlAudio.crossOrigin = 'anonymous';
-        this.htmlAudio.preload = 'auto';
-        this.htmlSource = ctx.createMediaElementSource(this.htmlAudio);
-        this.htmlSource.connect(this.masterGain!);
-      }
-      this.htmlAudio.src = track.localObjectUrl;
-      this.htmlAudio.load();
+      const decks = this.ensureDecks();
+      const activeDeck = decks[this.activeDeckIndex];
+      const standbyDeck = decks[this.activeDeckIndex === 0 ? 1 : 0];
 
-      const pendingStartSec = this.currentTime;
-      this.htmlAudio.onloadedmetadata = () => {
-        if (loadToken !== this.htmlLoadToken || !this.htmlAudio) return;
-        if (Number.isFinite(this.htmlAudio.duration) && this.htmlAudio.duration > 0) {
-          this.duration = this.htmlAudio.duration;
-        }
-        if (pendingStartSec > 0.2) {
-          try {
-            this.htmlAudio.currentTime = pendingStartSec;
-          } catch {
-            // Ignore seek before ready
-          }
-        }
-        this.emit('timeupdate');
-      };
-      this.htmlAudio.ontimeupdate = () => {
-        if (loadToken !== this.htmlLoadToken || !this.htmlAudio || this.nativeFallbackActive) return;
-        this.currentTime = this.htmlAudio.currentTime;
-        if (this.currentTime >= 0.05) {
-          this.clearStallWatchdog();
-        }
-        this.emit('timeupdate');
-      };
-      this.htmlAudio.onerror = () => {
-        if (loadToken !== this.htmlLoadToken) return;
-        if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
-          this.activateNativeFallback(this.currentTime);
-        } else {
-          this.playing = false;
-          this.emit('playstate');
-        }
-      };
-      this.htmlAudio.onended = () => {
-        if (loadToken !== this.htmlLoadToken || this.nativeFallbackActive) return;
-        this.playing = false;
-        this.emit('playstate');
-        this.emit('ended');
-      };
+      const now = ctx.currentTime;
+      standbyDeck.gain.gain.cancelScheduledValues(now);
+      standbyDeck.gain.gain.setValueAtTime(0, now);
+
+      activeDeck.gain.gain.cancelScheduledValues(now);
+      if (autoPlay && this.crossfadeSeconds > 0) {
+        // Gentle anti-pop fade-in on manual start when crossfade is active
+        activeDeck.gain.gain.setValueAtTime(0.001, now);
+        activeDeck.gain.gain.linearRampToValueAtTime(1, now + 0.18);
+      } else {
+        activeDeck.gain.gain.setValueAtTime(1, now);
+      }
+
+      activeDeck.track = track;
+      activeDeck.loadToken = loadToken;
+      activeDeck.audio.src = track.localObjectUrl;
+      activeDeck.audio.load();
+
+      this.wireActiveDeckHandlers(activeDeck, loadToken, this.currentTime);
     } else if (track.nativeUri && isNativeAndroidApp()) {
       // Cache preparation skipped or failed (e.g. huge FLAC with low space): play directly via native MediaPlayer
       this.ensureNativeListeners();
@@ -355,18 +661,24 @@ class SounderAudioEngine {
     }
 
     const ctx = this.ensureContext();
+    const activeDeck = this.getActiveDeck();
 
-    if (this.currentTrack.localObjectUrl && this.htmlAudio) {
-      const loadToken = this.htmlLoadToken;
+    if (this.currentTrack.localObjectUrl && activeDeck) {
+      const loadToken = activeDeck.loadToken;
       const startSec = this.currentTime;
-      const audio = this.htmlAudio;
+      const audio = activeDeck.audio;
+      const now = ctx.currentTime;
+      if (!this.transitionInProgress) {
+        activeDeck.gain.gain.cancelScheduledValues(now);
+        activeDeck.gain.gain.setValueAtTime(1, now);
+      }
       this.playing = true;
       this.emit('playstate');
 
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         void playPromise.catch(() => {
-          if (loadToken !== this.htmlLoadToken || this.nativeFallbackActive) return;
+          if (loadToken !== activeDeck.loadToken || this.nativeFallbackActive) return;
           if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
             this.activateNativeFallback(startSec);
           } else {
@@ -384,7 +696,7 @@ class SounderAudioEngine {
         this.stallWatchdogTimer = window.setTimeout(() => {
           this.stallWatchdogTimer = null;
           if (
-            loadToken !== this.htmlLoadToken ||
+            loadToken !== activeDeck.loadToken ||
             !this.playing ||
             this.nativeFallbackActive
           ) {
@@ -444,11 +756,23 @@ class SounderAudioEngine {
     if (!this.playing) return;
     this.playing = false;
     this.clearStallWatchdog();
+    this.clearCrossfadeCleanup();
     this.stopSequencer();
     if (this.nativeFallbackActive) {
       nativeAudioPause();
-    } else if (this.htmlAudio) {
-      this.htmlAudio.pause();
+    } else if (this.decks) {
+      const active = this.getActiveDeck();
+      const standby = this.getStandbyDeck();
+      active?.audio.pause();
+      if (standby && !standby.audio.paused) {
+        standby.audio.pause();
+        standby.track = null;
+      }
+      if (this.ctx && active) {
+        const now = this.ctx.currentTime;
+        active.gain.gain.cancelScheduledValues(now);
+        active.gain.gain.setValueAtTime(1, now);
+      }
     }
     this.emit('playstate');
   }
@@ -464,11 +788,12 @@ class SounderAudioEngine {
   public seek(seconds: number): void {
     const clamped = Math.max(0, Math.min(this.duration, seconds));
     this.currentTime = clamped;
+    const activeDeck = this.getActiveDeck();
     if (this.nativeFallbackActive) {
       nativeAudioSeek(clamped);
-    } else if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
+    } else if (this.currentTrack?.localObjectUrl && activeDeck) {
       try {
-        this.htmlAudio.currentTime = clamped;
+        activeDeck.audio.currentTime = clamped;
       } catch {
         // Ignore seek while metadata is still loading
       }
@@ -530,10 +855,11 @@ class SounderAudioEngine {
   }
 
   public getCurrentTime(): number {
-    if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
-      const t = this.htmlAudio.currentTime;
+    const activeDeck = this.getActiveDeck();
+    if (this.currentTrack?.localObjectUrl && activeDeck && !this.nativeFallbackActive) {
+      const t = activeDeck.audio.currentTime;
       if (Number.isFinite(t)) return t;
-    } else if (this.playing && this.lastTickPerf > 0) {
+    } else if (this.playing && this.lastTickPerf > 0 && !this.nativeFallbackActive) {
       const elapsed = Math.max(0, (performance.now() - this.lastTickPerf) / 1000);
       return Math.min(this.duration, this.currentTime + elapsed);
     }
