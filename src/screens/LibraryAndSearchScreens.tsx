@@ -3,6 +3,9 @@ import {
   ArrowDownWideNarrow,
   Check,
   ChevronLeft,
+  ChevronRight,
+  FileUp,
+  Folder,
   FolderUp,
   ImagePlus,
   MoreHorizontal,
@@ -15,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { parseM3uAndMatchTracks } from '../audio/m3uPlaylist';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import { formatDuration } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
@@ -28,6 +32,7 @@ import type {
 } from '../types/music';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
 
 /**
@@ -74,6 +79,7 @@ interface LibraryTrackRowProps {
   onPlay: (track: Track) => void;
   onOpenStats: (trackId: string) => void;
   onLongPress: (track: Track) => void;
+  onQueueNext?: (track: Track) => void;
 }
 
 const LibraryTrackRow = memo(function LibraryTrackRow({
@@ -83,6 +89,7 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
   onPlay,
   onOpenStats,
   onLongPress,
+  onQueueNext,
 }: LibraryTrackRowProps) {
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -99,92 +106,94 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
   useEffect(() => cancelLongPress, []);
 
   return (
-    <div
-      onPointerDown={(e) => {
-        longPressTriggeredRef.current = false;
-        cancelLongPress();
-        longPressOriginRef.current = { x: e.clientX, y: e.clientY };
-        longPressTimerRef.current = window.setTimeout(() => {
-          longPressTimerRef.current = null;
-          longPressTriggeredRef.current = true;
-          if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            navigator.vibrate(18);
-          }
-          onLongPress(track);
-        }, 430);
-      }}
-      onPointerMove={(e) => {
-        if (!longPressOriginRef.current) return;
-        const dx = Math.abs(e.clientX - longPressOriginRef.current.x);
-        const dy = Math.abs(e.clientY - longPressOriginRef.current.y);
-        if (dx > 10 || dy > 10) {
-          cancelLongPress();
-        }
-      }}
-      onPointerUp={cancelLongPress}
-      onPointerCancel={cancelLongPress}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        cancelLongPress();
-        onLongPress(track);
-      }}
-      onClick={() => {
-        if (longPressTriggeredRef.current) {
+    <SwipeToQueueRow onQueueNext={onQueueNext ? () => onQueueNext(track) : undefined}>
+      <div
+        onPointerDown={(e) => {
           longPressTriggeredRef.current = false;
-          return;
-        }
-        onPlay(track);
-      }}
-      className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
-    >
-      <CoverArt
-        src={track.coverUrl}
-        alt={track.title}
-        accentColor={track.accentColor}
-        sizeClass="w-13 h-13"
-        roundedClass="rounded-xl"
-        isPlaying={isCurrent && isPlaying}
-        showEqualizer={isCurrent && isPlaying}
-      />
-      <div className="min-w-0 flex-1">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (longPressTriggeredRef.current) {
-              longPressTriggeredRef.current = false;
-              return;
+          cancelLongPress();
+          longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+          longPressTimerRef.current = window.setTimeout(() => {
+            longPressTimerRef.current = null;
+            longPressTriggeredRef.current = true;
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              navigator.vibrate(18);
             }
-            onOpenStats(track.id);
-          }}
-          className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
-            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-          }`}
-        >
-          {track.title}
-        </button>
-        <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
-          {track.artist} · {track.album}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-1 shrink-0">
-        <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
-          {formatDuration(track.durationSec)} | {track.formatLabel}
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
             onLongPress(track);
-          }}
-          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
-          aria-label={`Opções de ${track.title}`}
-        >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+          }, 430);
+        }}
+        onPointerMove={(e) => {
+          if (!longPressOriginRef.current) return;
+          const dx = Math.abs(e.clientX - longPressOriginRef.current.x);
+          const dy = Math.abs(e.clientY - longPressOriginRef.current.y);
+          if (dx > 10 || dy > 10) {
+            cancelLongPress();
+          }
+        }}
+        onPointerUp={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          cancelLongPress();
+          onLongPress(track);
+        }}
+        onClick={() => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          onPlay(track);
+        }}
+        className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
+      >
+        <CoverArt
+          src={track.coverUrl}
+          alt={track.title}
+          accentColor={track.accentColor}
+          sizeClass="w-13 h-13"
+          roundedClass="rounded-xl"
+          isPlaying={isCurrent && isPlaying}
+          showEqualizer={isCurrent && isPlaying}
+        />
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (longPressTriggeredRef.current) {
+                longPressTriggeredRef.current = false;
+                return;
+              }
+              onOpenStats(track.id);
+            }}
+            className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
+              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+            }`}
+          >
+            {track.title}
+          </button>
+          <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
+            {track.artist} · {track.album}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
+            {formatDuration(track.durationSec)} | {track.formatLabel}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onLongPress(track);
+            }}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+            aria-label={`Opções de ${track.title}`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+        </div>
       </div>
-    </div>
+    </SwipeToQueueRow>
   );
 });
 
@@ -195,12 +204,13 @@ interface LibraryScreenProps {
   playlists: UserPlaylist[];
   currentTrackId: string | null;
   isPlaying: boolean;
-  initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros';
+  initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';
   genreFilter?: string;
   navRequestId?: number;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onQueueTrackNext?: (track: Track) => void;
   onOpenTrackMenu?: (track: Track) => void;
   onRefreshLibrary?: () => Promise<void> | void;
   onTriggerImportFiles: () => void;
@@ -244,6 +254,7 @@ export function LibraryScreen({
   onBack,
   onNavigate,
   onPlayTrack,
+  onQueueTrackNext,
   onOpenTrackMenu,
   onRefreshLibrary,
   onTriggerImportFiles,
@@ -252,9 +263,10 @@ export function LibraryScreen({
   onDeleteTrack,
   onCreatePlaylist,
 }: LibraryScreenProps) {
-  const [tab, setTab] = useState<'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros'>(
+  const [tab, setTab] = useState<'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros'>(
     initialTab
   );
+  const [selectedFolderName, setSelectedFolderName] = useState<string | null>(null);
   const [activeGenre, setActiveGenre] = useState<string | null>(genreFilter ?? null);
   const [sortMode, setSortMode] = useState<'A-Z' | 'Plays'>('A-Z');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -275,6 +287,47 @@ export function LibraryScreen({
   const [newPlName, setNewPlName] = useState('');
   const [newPlTrackIds, setNewPlTrackIds] = useState<string[]>([]);
   const newPlTrackIdSet = useMemo(() => new Set(newPlTrackIds), [newPlTrackIds]);
+
+  // .m3u Playlist Import
+  const m3uInputRef = useRef<HTMLInputElement | null>(null);
+  const [m3uNotice, setM3uNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  const handleImportM3uFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const result = parseM3uAndMatchTracks(text, file.name, tracks);
+      if (result.totalEntries === 0) {
+        setM3uNotice({
+          kind: 'error',
+          text: 'Arquivo .m3u vazio ou sem faixas reconhecidas.',
+        });
+        window.setTimeout(() => setM3uNotice(null), 4500);
+        return;
+      }
+      if (result.matchedCount === 0) {
+        setM3uNotice({
+          kind: 'error',
+          text: `Nenhuma das ${result.totalEntries} faixas do arquivo "${file.name}" foi encontrada na sua biblioteca atual.`,
+        });
+        window.setTimeout(() => setM3uNotice(null), 5000);
+        return;
+      }
+      onCreatePlaylist(result.playlistName, result.matchedTrackIds);
+      setM3uNotice({
+        kind: 'success',
+        text: `Playlist "${result.playlistName}" importada: ${result.matchedCount}/${result.totalEntries} faixas associadas.`,
+      });
+      window.setTimeout(() => setM3uNotice(null), 5000);
+    } catch {
+      setM3uNotice({
+        kind: 'error',
+        text: 'Não foi possível ler o arquivo .m3u selecionado.',
+      });
+      window.setTimeout(() => setM3uNotice(null), 4500);
+    }
+  };
 
   // Quick metadata editor modal
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
@@ -490,10 +543,58 @@ export function LibraryScreen({
     return list;
   }, [tab, tracks, sortMode]);
 
-  const tabs: Array<'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros'> = [
+  const folderGroups = useMemo(() => {
+    if (tab !== 'Pastas') return [];
+    const map = new Map<string, Track[]>();
+    tracks.forEach((t) => {
+      const folder = (t.folderName || 'Biblioteca Local').trim() || 'Biblioteca Local';
+      const bucket = map.get(folder) ?? [];
+      bucket.push(t);
+      map.set(folder, bucket);
+    });
+    const list = Array.from(map.entries()).map(([folder, folderTracks]) => {
+      const sorted = [...folderTracks].sort((a, b) => {
+        const albumCmp = a.album.localeCompare(b.album, 'pt-BR');
+        if (albumCmp !== 0) return albumCmp;
+        const nA = a.trackNumber ?? 9999;
+        const nB = b.trackNumber ?? 9999;
+        if (nA !== nB) return nA - nB;
+        return a.title.localeCompare(b.title, 'pt-BR');
+      });
+      const rep = sorted.find((t) => Boolean(t.coverUrl)) ?? sorted[0];
+      const totalSec = sorted.reduce((acc, t) => acc + t.durationSec, 0);
+      const totalPlays = sorted.reduce((acc, t) => acc + t.plays, 0);
+      return {
+        folder,
+        tracks: sorted,
+        count: sorted.length,
+        totalSec,
+        totalPlays,
+        coverUrl: rep?.coverUrl ?? '',
+        accentColor: rep?.accentColor ?? '#7C6CF6',
+      };
+    });
+    if (sortMode === 'A-Z') {
+      list.sort((a, b) => a.folder.localeCompare(b.folder, 'pt-BR'));
+    } else {
+      list.sort((a, b) => b.count - a.count || b.totalPlays - a.totalPlays);
+    }
+    return list;
+  }, [tab, tracks, sortMode]);
+
+  const activeFolderGroup = useMemo(
+    () =>
+      selectedFolderName
+        ? folderGroups.find((f) => f.folder === selectedFolderName) ?? null
+        : null,
+    [folderGroups, selectedFolderName]
+  );
+
+  const tabs: Array<'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros'> = [
     'Músicas',
     'Álbuns',
     'Artistas',
+    'Pastas',
     'Playlist',
     'Gêneros',
   ];
@@ -506,6 +607,10 @@ export function LibraryScreen({
   useBackHandler(menuOpen, () => setMenuOpen(false));
   useBackHandler(createPlOpen, () => setCreatePlOpen(false));
   useBackHandler(editingTrack !== null, () => setEditingTrack(null));
+  useBackHandler(
+    tab === 'Pastas' && selectedFolderName !== null,
+    () => setSelectedFolderName(null)
+  );
 
   const handleOpenTrackOptions = useCallback(
     (track: Track) => {
@@ -724,7 +829,10 @@ export function LibraryScreen({
           <button
             key={item}
             type="button"
-            onClick={() => setTab(item)}
+            onClick={() => {
+              setTab(item);
+              if (item !== 'Pastas') setSelectedFolderName(null);
+            }}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               tab === item
                 ? 'bg-[#7C6CF6] text-white'
@@ -763,13 +871,17 @@ export function LibraryScreen({
             `${tracks.length} ${tracks.length === 1 ? 'música' : 'músicas'} · ${sortedArtists.length} ${
               sortedArtists.length === 1 ? 'artista' : 'artistas'
             }`}
+          {tab === 'Pastas' &&
+            (activeFolderGroup
+              ? `${activeFolderGroup.count} ${activeFolderGroup.count === 1 ? 'música' : 'músicas'} nesta pasta`
+              : `${folderGroups.length} ${folderGroups.length === 1 ? 'pasta' : 'pastas'}`)}
           {tab === 'Playlist' &&
             `${playlists.length} ${playlists.length === 1 ? 'Playlist' : 'Playlists'}`}
           {tab === 'Gêneros' &&
             `${genreCards.length} ${genreCards.length === 1 ? 'gênero' : 'gêneros'}`}
         </span>
 
-        {tracks.length > 0 && (
+        {tracks.length > 0 && !(tab === 'Pastas' && activeFolderGroup) && (
           <button
             type="button"
             onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
@@ -779,7 +891,7 @@ export function LibraryScreen({
             <span>
               {sortMode === 'A-Z'
                 ? 'A-Z'
-                : tab === 'Playlist' || tab === 'Gêneros'
+                : tab === 'Playlist' || tab === 'Gêneros' || tab === 'Pastas'
                   ? 'Mais faixas'
                   : 'Mais ouvidos'}
             </span>
@@ -826,6 +938,7 @@ export function LibraryScreen({
                   onPlay={handlePlayLibraryTrack}
                   onOpenStats={handleOpenTrackStats}
                   onLongPress={handleOpenTrackOptions}
+                  onQueueNext={onQueueTrackNext}
                 />
               ))}
               {tracksRenderLimit < sortedTracks.length && (
@@ -1005,33 +1118,85 @@ export function LibraryScreen({
 
               {/* SUAS PLAYLISTS */}
               <section className="space-y-3.5">
-                <div className="flex items-center justify-between">
+                <input
+                  ref={m3uInputRef}
+                  type="file"
+                  accept=".m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,text/plain"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportM3uFile(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
                     SUAS PLAYLISTS
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setCreatePlOpen(true)}
-                    className="text-xs text-[#7C6CF6] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Criar</span>
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => m3uInputRef.current?.click()}
+                      className="text-xs text-[#5EE0B5] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                    >
+                      <FileUp className="w-3.5 h-3.5" />
+                      <span>Importar .m3u</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreatePlOpen(true)}
+                      className="text-xs text-[#7C6CF6] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Criar</span>
+                    </button>
+                  </div>
                 </div>
+
+                {m3uNotice && (
+                  <div
+                    className={`px-3.5 py-2.5 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
+                      m3uNotice.kind === 'success'
+                        ? 'bg-[#152925] border-[#5EE0B5]/30 text-[#7FF0CA]'
+                        : 'bg-[#2C1A1E] border-[#E87564]/35 text-[#FF9B8D]'
+                    }`}
+                  >
+                    <span>{m3uNotice.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setM3uNotice(null)}
+                      className="opacity-75 hover:opacity-100 shrink-0"
+                      aria-label="Fechar aviso"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
 
                 {sortedPlaylists.length === 0 ? (
                   <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
                     <p className="text-sm font-medium text-white">Nenhuma playlist criada ainda</p>
                     <p className="text-xs text-[#8E8FA6] leading-relaxed">
-                      Salve uma playlist personalizada acima ou crie sua própria coleção de faixas.
+                      Salve uma playlist personalizada acima, crie uma nova ou importe um arquivo .m3u.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setCreatePlOpen(true)}
-                      className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
-                    >
-                      Criar playlist
-                    </button>
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setCreatePlOpen(true)}
+                        className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                      >
+                        Criar playlist
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => m3uInputRef.current?.click()}
+                        className="px-4 py-2 rounded-full bg-[#192824] border border-[#5EE0B5]/30 text-[#5EE0B5] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <FileUp className="w-3.5 h-3.5" />
+                        <span>Importar .m3u</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-3.5">
@@ -1129,6 +1294,141 @@ export function LibraryScreen({
                   />
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* PASTAS TAB — Directory browsing & folder playback */}
+          {tab === 'Pastas' && (
+            <div className="space-y-3">
+              {!activeFolderGroup ? (
+                folderGroups.map((group) => {
+                  const totalMins = Math.max(1, Math.round(group.totalSec / 60));
+                  return (
+                    <div
+                      key={group.folder}
+                      onClick={() => setSelectedFolderName(group.folder)}
+                      className="bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-2xl p-3 flex items-center gap-3.5 cursor-pointer group transition-colors"
+                    >
+                      <div className="relative shrink-0">
+                        {group.coverUrl ? (
+                          <CoverArt
+                            src={group.coverUrl}
+                            alt={group.folder}
+                            accentColor={group.accentColor}
+                            sizeClass="w-13 h-13"
+                            roundedClass="rounded-xl"
+                          />
+                        ) : (
+                          <div className="w-13 h-13 rounded-xl bg-[#1B1A30] border border-[#7C6CF6]/30 flex items-center justify-center text-[#A599FF]">
+                            <Folder className="w-6 h-6" />
+                          </div>
+                        )}
+                        <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#13131E] border border-white/10 flex items-center justify-center text-[#5EE0B5]">
+                          <Folder className="w-2.5 h-2.5" />
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate transition-colors">
+                          {group.folder}
+                        </p>
+                        <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
+                          {group.count} {group.count === 1 ? 'música' : 'músicas'} · {totalMins} min
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (group.tracks[0]) onPlayTrack(group.tracks[0], group.tracks);
+                          }}
+                          className="w-9 h-9 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors active:scale-90"
+                          aria-label={`Tocar pasta ${group.folder}`}
+                        >
+                          <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                        </button>
+                        <ChevronRight className="w-4 h-4 text-[#6F7085]" />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="space-y-4">
+                  {/* Folder Header Card */}
+                  <div className="bg-[#12131B] border border-white/[0.06] rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFolderName(null)}
+                        className="w-9 h-9 rounded-full bg-[#1A1A26] border border-white/[0.07] flex items-center justify-center text-white/85 hover:text-white shrink-0"
+                        aria-label="Voltar para pastas"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-[#5EE0B5] font-semibold">
+                          <Folder className="w-3 h-3 shrink-0" />
+                          <span>Pasta</span>
+                        </div>
+                        <h3 className="text-base font-semibold text-white truncate">
+                          {activeFolderGroup.folder}
+                        </h3>
+                        <p className="text-xs text-[#8E8FA6]">
+                          {activeFolderGroup.count}{' '}
+                          {activeFolderGroup.count === 1 ? 'faixa' : 'faixas'} ·{' '}
+                          {Math.max(1, Math.round(activeFolderGroup.totalSec / 60))} min
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeFolderGroup.tracks[0]) {
+                            onPlayTrack(activeFolderGroup.tracks[0], activeFolderGroup.tracks);
+                          }
+                        }}
+                        className="py-2.5 px-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <Play className="w-3.5 h-3.5" fill="currentColor" />
+                        <span>Tocar tudo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shuffled = [...activeFolderGroup.tracks].sort(
+                            () => Math.random() - 0.5
+                          );
+                          if (shuffled[0]) onPlayTrack(shuffled[0], shuffled);
+                        }}
+                        className="py-2.5 px-3 rounded-full bg-[#1C1C2A] hover:bg-[#252538] border border-white/[0.06] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
+                      >
+                        <Shuffle className="w-3.5 h-3.5 text-[#A599FF]" />
+                        <span>Aleatório</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Tracks inside selected folder */}
+                  <div className="space-y-3">
+                    {activeFolderGroup.tracks.map((track) => (
+                      <LibraryTrackRow
+                        key={track.id}
+                        track={track}
+                        isCurrent={track.id === currentTrackId}
+                        isPlaying={isPlaying}
+                        onPlay={(t) => onPlayTrack(t, activeFolderGroup.tracks)}
+                        onOpenStats={handleOpenTrackStats}
+                        onLongPress={handleOpenTrackOptions}
+                        onQueueNext={onQueueTrackNext}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </>

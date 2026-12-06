@@ -9,8 +9,10 @@ import {
   ChevronRight,
   Clock,
   Download,
+  EyeOff,
   FastForward,
   FileUp,
+  Filter,
   Folder,
   FolderUp,
   Moon,
@@ -901,9 +903,27 @@ export function ProfileScreen({
 /* ============================================================================
  * 4. SETTINGS SCREEN (Real Library Import + Stats Reset)
  * ============================================================================ */
+const BLACKLIST_FOLDER_PRESETS = [
+  'WhatsApp Audio',
+  'Recordings',
+  'Notifications',
+  'Ringtones',
+  'Alarms',
+  'Voice Recorder',
+];
+
+const SHORT_AUDIO_OPTIONS = [
+  { label: 'Desativado', sec: 0 },
+  { label: '< 15s', sec: 15 },
+  { label: '< 30s', sec: 30 },
+  { label: '< 60s', sec: 60 },
+];
+
 interface SettingsScreenProps {
   settings: AppSettings;
   songCount: number;
+  availableFolders: Array<{ name: string; count: number }>;
+  hiddenByFilterCount: number;
   playsCount: number;
   diaryCount: number;
   incompleteMetaCount: number;
@@ -928,6 +948,8 @@ interface SettingsScreenProps {
 export function SettingsScreen({
   settings,
   songCount,
+  availableFolders,
+  hiddenByFilterCount,
   playsCount,
   diaryCount,
   incompleteMetaCount,
@@ -945,6 +967,44 @@ export function SettingsScreen({
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+  const [showBlacklistManager, setShowBlacklistManager] = useState(false);
+  const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
+
+  const ignoredFolders = settings.ignoredFolders ?? [];
+  const minTrackDurationSec = settings.minTrackDurationSec ?? 0;
+
+  const isFolderIgnored = (name: string) => {
+    const norm = name.trim().toLowerCase();
+    return ignoredFolders.some((f) => f.trim().toLowerCase() === norm);
+  };
+
+  const toggleIgnoredFolder = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    const norm = clean.toLowerCase();
+    const exists = ignoredFolders.some((f) => f.trim().toLowerCase() === norm);
+    const next = exists
+      ? ignoredFolders.filter((f) => f.trim().toLowerCase() !== norm)
+      : [...ignoredFolders, clean];
+    onUpdateSettings({ ignoredFolders: next });
+  };
+
+  const handleAddCustomIgnoredFolder = () => {
+    const clean = customIgnoredFolder.trim();
+    if (!clean) return;
+    if (!isFolderIgnored(clean)) {
+      onUpdateSettings({ ignoredFolders: [...ignoredFolders, clean] });
+    }
+    setCustomIgnoredFolder('');
+  };
+
+  const customOnlyIgnoredFolders = useMemo(() => {
+    const known = new Set<string>([
+      ...BLACKLIST_FOLDER_PRESETS.map((p) => p.toLowerCase()),
+      ...availableFolders.map((f) => f.name.toLowerCase()),
+    ]);
+    return ignoredFolders.filter((f) => !known.has(f.trim().toLowerCase()));
+  }, [ignoredFolders, availableFolders]);
 
   // Backup & Restore state
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1035,11 +1095,6 @@ export function SettingsScreen({
       setScanDone(true);
       window.setTimeout(() => setScanDone(false), 2000);
     }, 650);
-  };
-
-  const cycleFade = () => {
-    const next = settings.fadeSeconds === 0 ? 3 : settings.fadeSeconds === 3 ? 6 : 0;
-    onUpdateSettings({ fadeSeconds: next });
   };
 
   return (
@@ -1222,6 +1277,216 @@ export function SettingsScreen({
             <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
           </button>
 
+          {/* Filtro / Lista Negra de Pastas & Áudios Curtos */}
+          <div className="py-4 space-y-3.5">
+            <button
+              type="button"
+              onClick={() => setShowBlacklistManager((v) => !v)}
+              className="w-full flex items-center justify-between gap-3 text-left"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#271C36] text-[#B7A9FF] flex items-center justify-center shrink-0">
+                  <Filter className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">
+                    Lista negra de pastas e áudios curtos
+                  </p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {ignoredFolders.length === 0 && minTrackDurationSec === 0
+                      ? 'Oculte WhatsApp Audio, gravações ou faixas muito curtas'
+                      : [
+                          ignoredFolders.length > 0
+                            ? `${ignoredFolders.length} ${
+                                ignoredFolders.length === 1 ? 'pasta oculta' : 'pastas ocultas'
+                              }`
+                            : null,
+                          minTrackDurationSec > 0 ? `ignorar < ${minTrackDurationSec}s` : null,
+                          hiddenByFilterCount > 0
+                            ? `${hiddenByFilterCount} ${
+                                hiddenByFilterCount === 1 ? 'faixa filtrada' : 'faixas filtradas'
+                              }`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight
+                className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform duration-200 ${
+                  showBlacklistManager ? 'rotate-90 text-[#A99BFF]' : ''
+                }`}
+              />
+            </button>
+
+            {showBlacklistManager && (
+              <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-4">
+                {/* 1. Filtro de duração mínima */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-white">Ignorar áudios curtos</p>
+                    <span className="text-[11px] text-[#7E7F96]">
+                      {minTrackDurationSec > 0 ? `Mínimo ${minTrackDurationSec}s` : 'Desativado'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {SHORT_AUDIO_OPTIONS.map((opt) => {
+                      const active = minTrackDurationSec === opt.sec;
+                      return (
+                        <button
+                          key={opt.sec}
+                          type="button"
+                          onClick={() => onUpdateSettings({ minTrackDurationSec: opt.sec })}
+                          className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                              : 'bg-[#191926] text-[#9A9BB2] hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Presets comuns de lista negra */}
+                <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                  <p className="text-xs font-medium text-white">
+                    Pastas comuns para ignorar (Lista Negra)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BLACKLIST_FOLDER_PRESETS.map((preset) => {
+                      const ignored = isFolderIgnored(preset);
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => toggleIgnoredFolder(preset)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors ${
+                            ignored
+                              ? 'bg-[#2C1A24] border-[#E87564]/45 text-[#FF9B8D]'
+                              : 'bg-[#171723] border-white/[0.06] text-[#9A9BB2] hover:text-white'
+                          }`}
+                        >
+                          {ignored && <EyeOff className="w-3 h-3 shrink-0" />}
+                          <span>{preset}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Pastas detectadas na biblioteca */}
+                {availableFolders.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-white">Pastas da sua biblioteca</p>
+                      <span className="text-[11px] text-[#7E7F96]">
+                        {availableFolders.length}{' '}
+                        {availableFolders.length === 1 ? 'pasta' : 'pastas'}
+                      </span>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                      {availableFolders.map((folder) => {
+                        const ignored = isFolderIgnored(folder.name);
+                        return (
+                          <div
+                            key={folder.name}
+                            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[#171723] border border-white/[0.04]"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <Folder
+                                className={`w-4 h-4 shrink-0 ${
+                                  ignored ? 'text-[#E87564]' : 'text-[#8F80FF]'
+                                }`}
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-medium truncate ${
+                                    ignored ? 'text-[#8E8FA6] line-through' : 'text-white'
+                                  }`}
+                                >
+                                  {folder.name}
+                                </p>
+                                <p className="text-[10px] text-[#6F7085]">
+                                  {folder.count} {folder.count === 1 ? 'faixa' : 'faixas'}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleIgnoredFolder(folder.name)}
+                              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                                ignored
+                                  ? 'bg-[#2C1A24] text-[#FF9B8D] border border-[#E87564]/35'
+                                  : 'bg-[#1D2B27] text-[#5EE0B5] border border-[#5EE0B5]/25'
+                              }`}
+                            >
+                              {ignored ? 'Oculta' : 'Incluída'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4. Adicionar pasta personalizada */}
+                <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                  <p className="text-xs font-medium text-white">Ignorar pasta por nome</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={customIgnoredFolder}
+                      onChange={(e) => setCustomIgnoredFolder(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomIgnoredFolder();
+                        }
+                      }}
+                      placeholder="Ex: Telegram Audio, Podcasts..."
+                      className="flex-1 min-w-0 bg-[#171723] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-[#5F6075] outline-none focus:border-[#7C6CF6]/60"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomIgnoredFolder}
+                      disabled={!customIgnoredFolder.trim()}
+                      className="w-9 h-9 rounded-xl bg-[#7C6CF6] theme-keep-dark text-white flex items-center justify-center shrink-0 disabled:opacity-40"
+                      aria-label="Adicionar pasta à lista negra"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {customOnlyIgnoredFolders.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {customOnlyIgnoredFolders.map((name) => (
+                        <span
+                          key={name}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#2C1A24] border border-[#E87564]/40 text-[11px] text-[#FF9B8D]"
+                        >
+                          <EyeOff className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[160px]">{name}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleIgnoredFolder(name)}
+                            className="hover:text-white"
+                            aria-label={`Remover ${name} da lista negra`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
@@ -1267,12 +1532,111 @@ export function SettingsScreen({
                 <FastForward className="w-4 h-4" fill="currentColor" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Reprodução contínua</p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
-                  Gapless ativo · {songCount} {songCount === 1 ? 'faixa' : 'faixas'} indexadas
+                <p className="text-sm font-medium text-white">Reprodução sem pausas (Gapless)</p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  {(settings.gaplessPlayback ?? true)
+                    ? `Pré-carregamento ativo · ${songCount} ${songCount === 1 ? 'faixa' : 'faixas'}`
+                    : 'Desativado · pequena pausa natural entre faixas'}
                 </p>
               </div>
             </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.gaplessPlayback ?? true}
+              onClick={() =>
+                onUpdateSettings({ gaplessPlayback: !(settings.gaplessPlayback ?? true) })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                (settings.gaplessPlayback ?? true) ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar reprodução sem pausas (Gapless)"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  (settings.gaplessPlayback ?? true) ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                  <Sliders className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">Crossfade entre faixas</p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {settings.fadeSeconds === 0
+                      ? 'Desativado (usa Gapless quando ativo)'
+                      : `Mistura suave de ${settings.fadeSeconds}s entre músicas`}
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono text-xs font-semibold text-[#A598FF] tabular-nums shrink-0">
+                {settings.fadeSeconds === 0 ? 'OFF' : `${settings.fadeSeconds}s`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap pl-[54px]">
+              {([0, 2, 4, 6, 8] as const).map((sec) => {
+                const active = settings.fadeSeconds === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => onUpdateSettings({ fadeSeconds: sec })}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    }`}
+                  >
+                    {sec === 0 ? 'Desativado' : `${sec}s`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#162338] text-[#6AA9FF] flex items-center justify-center shrink-0">
+                <Bluetooth className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white">
+                  Tocar ao conectar Bluetooth / fone
+                </p>
+                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  Retoma ao conectar fone ou Bluetooth (pausa automática ao desconectar sempre ativa)
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(settings.autoPlayOnBluetoothConnect)}
+              onClick={() =>
+                onUpdateSettings({
+                  autoPlayOnBluetoothConnect: !settings.autoPlayOnBluetoothConnect,
+                })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                settings.autoPlayOnBluetoothConnect ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+              }`}
+              aria-label="Alternar tocar automaticamente ao conectar Bluetooth ou fone"
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                  settings.autoPlayOnBluetoothConnect ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
           </div>
 
           <div className="py-4 space-y-3">
@@ -1328,27 +1692,6 @@ export function SettingsScreen({
               />
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={cycleFade}
-            className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
-                <Sliders className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Fade in / Fade out</p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
-                  {settings.fadeSeconds === 0
-                    ? 'Desativado'
-                    : `Transição suave de ${settings.fadeSeconds}s`}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
-          </button>
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">

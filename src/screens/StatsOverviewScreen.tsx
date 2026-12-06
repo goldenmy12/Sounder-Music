@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronLeft, Pause, Play, Upload } from 'lucide-react';
+import { ChevronLeft, Loader2, Pause, Play, Share2, Upload } from 'lucide-react';
+import { shareStatsCard, type ShareCardKind } from '../analytics/shareCardGenerator';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import {
@@ -67,6 +68,29 @@ export function StatsOverviewScreen({
   const [activeTab, setActiveTab] = useState<StatsSectionTab>(initialTab);
   const [rankingTab, setRankingTab] = useState<'Músicas' | 'Artistas' | 'Álbum'>('Músicas');
   const [showAllRanking, setShowAllRanking] = useState(false);
+  const [sharingCard, setSharingCard] = useState<ShareCardKind | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+
+  const handleShareCard = async (kind: ShareCardKind) => {
+    if (sharingCard) return;
+    setSharingCard(kind);
+    try {
+      const res = await shareStatsCard(kind, stats, rankingTab);
+      if (res.shared) {
+        setShareToast(
+          res.method === 'download'
+            ? `Card 9:16 salvo: ${res.filename}`
+            : 'Card 9:16 pronto para compartilhar!'
+        );
+        window.setTimeout(() => setShareToast(null), 3200);
+      }
+    } catch {
+      setShareToast('Não foi possível gerar o card de compartilhamento.');
+      window.setTimeout(() => setShareToast(null), 3200);
+    } finally {
+      setSharingCard(null);
+    }
+  };
 
   const inicioRef = useRef<HTMLDivElement | null>(null);
   const radarRef = useRef<HTMLDivElement | null>(null);
@@ -396,6 +420,12 @@ export function StatsOverviewScreen({
 
       {/* Streak Counter + Day Strip */}
       <div ref={inicioRef} className="scroll-mt-5 space-y-7">
+        {shareToast && (
+          <div className="px-3.5 py-2.5 rounded-2xl bg-[#18172D] border border-[#7C6CF6]/35 text-xs text-[#D7D0FF] flex items-center justify-between gap-2">
+            <span>{shareToast}</span>
+          </div>
+        )}
+
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -403,13 +433,29 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.45, ease: CARD_EASE }}
           className="space-y-3"
         >
-          <StreakDaysDisplay
-            days={stats.streakDays}
-            trend={stats.streakTrend}
-            todayPlays={stats.todayPlaysCount}
-            previousPlays={stats.previousDayPlaysCount}
-            animatedCount
-          />
+          <div className="flex items-start justify-between gap-3">
+            <StreakDaysDisplay
+              days={stats.streakDays}
+              trend={stats.streakTrend}
+              todayPlays={stats.todayPlaysCount}
+              previousPlays={stats.previousDayPlaysCount}
+              animatedCount
+            />
+            <button
+              type="button"
+              disabled={sharingCard !== null}
+              onClick={() => void handleShareCard('streak')}
+              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-[11px] font-medium text-[#B8B9D0] hover:text-white hover:border-[#5EE0B5]/45 transition-colors shrink-0 disabled:opacity-60"
+              aria-label="Compartilhar card 9:16 do Streak"
+            >
+              {sharingCard === 'streak' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5EE0B5]" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              )}
+              <span>Compartilhar</span>
+            </button>
+          </div>
           <p className="text-sm text-[#8E8FA6]">Dias ouvindo música sem parar</p>
 
           {recordedDays.length > 0 && (
@@ -519,7 +565,23 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
               className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <p className="relative text-xs text-[#A9A6CF]">Mood Musical</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="relative text-xs text-[#A9A6CF] truncate">Mood Musical</p>
+                <button
+                  type="button"
+                  disabled={sharingCard !== null}
+                  onClick={() => void handleShareCard('mood')}
+                  className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-[#7C6CF6]/40 text-[#D1C7FF] flex items-center justify-center shrink-0 transition-colors disabled:opacity-60"
+                  aria-label="Compartilhar card 9:16 do Mood Musical"
+                  title="Compartilhar Card 9:16"
+                >
+                  {sharingCard === 'mood' ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Share2 className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.dominantMood}
               </p>
@@ -532,7 +594,23 @@ export function StatsOverviewScreen({
               transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
               className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <p className="relative text-xs text-[#CFA5A0]">Era favorita</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="relative text-xs text-[#CFA5A0] truncate">Era favorita</p>
+                <button
+                  type="button"
+                  disabled={sharingCard !== null}
+                  onClick={() => void handleShareCard('era')}
+                  className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-[#E87564]/40 text-[#FFC28A] flex items-center justify-center shrink-0 transition-colors disabled:opacity-60"
+                  aria-label="Compartilhar card 9:16 da Era Favorita"
+                  title="Compartilhar Card 9:16"
+                >
+                  {sharingCard === 'era' ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Share2 className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
                 {stats.favoriteEra}
               </p>
@@ -696,9 +774,25 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.5, ease: CARD_EASE }}
           className="space-y-4"
         >
-          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-            RANKING
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+              RANKING
+            </h3>
+            <button
+              type="button"
+              disabled={sharingCard !== null}
+              onClick={() => void handleShareCard('ranking')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-[11px] font-medium text-[#B8B9D0] hover:text-white hover:border-[#7C6CF6]/50 transition-colors shrink-0 disabled:opacity-60"
+              aria-label={`Compartilhar card 9:16 de Top ${rankingTab}`}
+            >
+              {sharingCard === 'ranking' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C6CF6]" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5 text-[#7C6CF6]" />
+              )}
+              <span>Compartilhar Card</span>
+            </button>
+          </div>
 
           <div className="flex items-center gap-2">
             {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
