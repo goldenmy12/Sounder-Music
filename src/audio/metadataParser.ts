@@ -463,11 +463,15 @@ function extractTxxxFrame(bytes: Uint8Array): { desc: string; value: string } | 
 /* ============================================================================
  * LRC & PLAIN LYRICS PARSER
  * ============================================================================ */
+export function hasLrcTimestamps(rawText: string): boolean {
+  return /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(rawText);
+}
+
 export function parseLyricsTextToLines(rawText: string, durationSec: number): LyricLine[] {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!normalized) return [];
 
-  const lrcRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  const lrcRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
   const timedLines: LyricLine[] = [];
 
   for (const rawLine of normalized.split('\n')) {
@@ -481,7 +485,7 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
       const secs = Number(m[2]);
       const fracStr = m[3] ?? '0';
       const frac = Number(fracStr) / Math.pow(10, fracStr.length);
-      const timeSec = Math.round((mins * 60 + secs + frac) * 10) / 10;
+      const timeSec = Math.round((mins * 60 + secs + frac) * 100) / 100;
       timedLines.push({ timeSec, text: lyricText });
     }
   }

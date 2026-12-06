@@ -1,20 +1,39 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlignLeft,
   BarChart2,
   Check,
   ChevronLeft,
+  CloudDownload,
   FastForward,
+  Gauge,
   ListMusic,
+  Loader2,
   Moon,
   MoreHorizontal,
   Pause,
   Pencil,
   Play,
   Rewind,
+  RotateCcw,
+  Search,
   Shuffle,
+  Upload,
+  WifiOff,
+  X,
 } from 'lucide-react';
+import {
+  formatLinesToLrc,
+  getCachedLyrics,
+  getLyricsSyncSettings,
+  saveLyricsSyncSettings,
+  searchOnlineLyricsCandidates,
+  type CachedLyricsRecord,
+  type LyricsCandidate,
+  type LyricsSyncSettings,
+} from '../audio/lyricsStore';
 import { useSleepTimerBadge } from '../audio/sleepTimerStore';
 import { soundEngine } from '../audio/soundEngine';
 import { formatDuration, toLocalDateKey } from '../data/musicData';
@@ -38,6 +57,7 @@ interface PlayerScreenProps {
   duration: number;
   shuffle: boolean;
   eqEnabled: boolean;
+  isFetchingLyrics?: boolean;
   activeIslandMode: PlayerIslandMode;
   onToggleIslandMode: (mode: Exclude<PlayerIslandMode, null>) => void;
   onTogglePlay: () => void;
@@ -320,6 +340,7 @@ export function PlayerScreen({
   duration,
   shuffle,
   eqEnabled,
+  isFetchingLyrics = false,
   activeIslandMode,
   onToggleIslandMode,
   onTogglePlay,
@@ -579,11 +600,34 @@ export function PlayerScreen({
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'lyrics', trackId: track.id })}
-              className="w-9 h-9 rounded-full bg-black/40 border border-white/[0.08] flex items-center justify-center text-white/85 hover:text-white hover:bg-black/55 transition-colors"
-              aria-label="Abrir letra da música"
-              title="Letra sincronizada"
+              className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
+                track.lyrics.length > 0
+                  ? 'bg-[#7C6CF6]/28 border-[#9B8EFF]/55 text-white shadow-[0_0_12px_rgba(124,108,246,0.28)]'
+                  : 'bg-black/40 border-white/[0.08] text-white/65 hover:text-white hover:bg-black/55'
+              }`}
+              aria-label={
+                track.lyrics.length > 0 ? 'Abrir letra disponível' : 'Abrir letra da música'
+              }
+              title={
+                track.lyrics.length > 0
+                  ? 'Letra disponível'
+                  : isFetchingLyrics
+                    ? 'Buscando letra...'
+                    : 'Buscar ou adicionar letra'
+              }
             >
               <AlignLeft className="w-4 h-4" />
+              {track.lyrics.length > 0 ? (
+                <span
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#B7ADFF] shadow-[0_0_6px_rgba(183,173,255,0.95)]"
+                  aria-hidden="true"
+                />
+              ) : isFetchingLyrics ? (
+                <span
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/55 animate-pulse"
+                  aria-hidden="true"
+                />
+              ) : null}
             </motion.button>
             <motion.button
               type="button"
@@ -1064,40 +1108,57 @@ export function PlayerScreen({
   );
 }
 
-/** Isolated synced lyrics list: only re-renders when active line index changes; drives active bar via ref + scale3d */
+/**
+ * Isolated synced lyrics list:
+ * - Only re-renders when active line index changes; drives active progress bar via ref + scale3d.
+ * - Active line is Bold + largest; past and upcoming lines progressively shrink & fade out (100% GPU transform/opacity).
+ * - Supports custom lyrics speed & offset calibration so unsynced tracks can be aligned in real time.
+ */
 const SyncedLyricsList = memo(function SyncedLyricsList({
   lines,
   durationSec,
+  speed,
+  offsetSec,
   onSeek,
 }: {
   lines: LyricLine[];
   durationSec: number;
+  speed: number;
+  offsetSec: number;
   onSeek: (sec: number) => void;
 }) {
-  const computeActiveIndex = (t: number): number => {
-    if (lines.length === 0) return 0;
-    if (t < 1) return Math.min(2, lines.length - 1);
-    let idx = 0;
-    for (let i = 0; i < lines.length; i++) {
-      if (t >= lines[i].timeSec) {
-        idx = i;
-      } else {
-        break;
+  const computeActiveIndex = useCallback(
+    (audioTime: number): number => {
+      if (lines.length === 0) return 0;
+      const effectiveTime = audioTime * speed + offsetSec;
+      if (effectiveTime < lines[0].timeSec) return 0;
+      let idx = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (effectiveTime >= lines[i].timeSec) {
+          idx = i;
+        } else {
+          break;
+        }
       }
-    }
-    return idx;
-  };
+      return idx;
+    },
+    [lines, speed, offsetSec]
+  );
 
   const [displayActiveIdx, setDisplayActiveIdx] = useState(() =>
     computeActiveIndex(soundEngine.getCurrentTime())
   );
+  const [userScrolledAway, setUserScrolledAway] = useState(false);
   const activeBarRef = useRef<HTMLDivElement | null>(null);
+  const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const manualScrollUntilRef = useRef<number>(0);
 
   useEffect(() => {
     let rafId = 0;
 
     const updateProgress = () => {
       const t = soundEngine.getCurrentTime();
+      const effectiveTime = t * speed + offsetSec;
       const nextIdx = computeActiveIndex(t);
       setDisplayActiveIdx((prev) => (prev === nextIdx ? prev : nextIdx));
 
@@ -1105,9 +1166,8 @@ const SyncedLyricsList = memo(function SyncedLyricsList({
       if (barEl && lines.length > 0 && nextIdx < lines.length - 1) {
         const line = lines[nextIdx];
         const nextTime = lines[nextIdx + 1]?.timeSec ?? durationSec;
-        const segLen = Math.max(1, nextTime - line.timeSec);
-        const ratio =
-          t < 1 ? 0.35 : Math.min(1, Math.max(0.08, (t - line.timeSec) / segLen));
+        const segLen = Math.max(0.6, nextTime - line.timeSec);
+        const ratio = Math.min(1, Math.max(0.04, (effectiveTime - line.timeSec) / segLen));
         barEl.style.transform = `scale3d(${ratio}, 1, 1)`;
       }
     };
@@ -1141,67 +1201,338 @@ const SyncedLyricsList = memo(function SyncedLyricsList({
       unsubPlay();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [lines, durationSec]);
+  }, [lines, durationSec, speed, offsetSec, computeActiveIndex]);
+
+  // Pause auto-scroll briefly when the user scrolls manually
+  useEffect(() => {
+    const onUserScrollIntent = () => {
+      manualScrollUntilRef.current = Date.now() + 4000;
+      setUserScrolledAway(true);
+    };
+    window.addEventListener('wheel', onUserScrollIntent, { passive: true });
+    window.addEventListener('touchmove', onUserScrollIntent, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', onUserScrollIntent);
+      window.removeEventListener('touchmove', onUserScrollIntent);
+    };
+  }, []);
+
+  // Auto-center active line when active index changes (unless user is manually browsing)
+  useEffect(() => {
+    if (Date.now() < manualScrollUntilRef.current) return;
+    const el = lineRefs.current[displayActiveIdx];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setUserScrolledAway(false);
+    }
+  }, [displayActiveIdx]);
+
+  const scrollToActiveLine = () => {
+    manualScrollUntilRef.current = 0;
+    setUserScrolledAway(false);
+    const el = lineRefs.current[displayActiveIdx];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   return (
-    <div className="space-y-6 pt-3">
-      {lines.map((line, idx) => {
-        const isActive = idx === displayActiveIdx;
+    <div className="relative">
+      <div
+        className="space-y-4 pt-10 pb-28"
+        style={{
+          WebkitMaskImage:
+            'linear-gradient(to bottom, transparent 0%, black 7%, black 88%, transparent 100%)',
+          maskImage:
+            'linear-gradient(to bottom, transparent 0%, black 7%, black 88%, transparent 100%)',
+        }}
+      >
+        {lines.map((line, idx) => {
+          const dist = Math.abs(idx - displayActiveIdx);
+          const isActive = dist === 0;
+          const isPast = idx < displayActiveIdx;
 
-        return (
-          <div key={`${line.timeSec}-${idx}`} className="space-y-5">
-            <button
-              type="button"
-              onClick={() => onSeek(line.timeSec)}
-              className={`block w-full text-left text-[26px] leading-[1.28] tracking-tight transition-colors duration-200 ${
-                isActive
-                  ? 'text-white font-semibold'
-                  : 'text-[#67687D] font-normal hover:text-[#9A9BB2]'
-              }`}
+          // Gradual GPU-composited scale: smallest at far top/bottom -> largest at currently sung line
+          let scale = 0.6;
+          let opacity = 0.1;
+          let weightClass = 'font-normal';
+
+          if (isActive) {
+            scale = 1;
+            opacity = 1;
+            weightClass = 'font-extrabold';
+          } else if (dist === 1) {
+            scale = 0.85;
+            opacity = isPast ? 0.36 : 0.58;
+            weightClass = 'font-semibold';
+          } else if (dist === 2) {
+            scale = 0.75;
+            opacity = isPast ? 0.22 : 0.38;
+            weightClass = 'font-medium';
+          } else if (dist === 3) {
+            scale = 0.67;
+            opacity = isPast ? 0.14 : 0.24;
+            weightClass = 'font-normal';
+          } else {
+            scale = 0.61;
+            opacity = Math.max(0.08, (isPast ? 0.11 : 0.17) - (dist - 4) * 0.015);
+            weightClass = 'font-normal';
+          }
+
+          return (
+            <div
+              key={`${line.timeSec}-${idx}`}
+              ref={(el) => {
+                lineRefs.current[idx] = el;
+              }}
+              className="space-y-3 py-1"
             >
-              {line.text}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  manualScrollUntilRef.current = 0;
+                  setUserScrolledAway(false);
+                  const targetAudioSec = Math.max(0, (line.timeSec - offsetSec) / speed);
+                  onSeek(targetAudioSec);
+                }}
+                style={{
+                  transform: `scale3d(${scale}, ${scale}, 1)`,
+                  opacity,
+                  textShadow: isActive ? '0 0 24px rgba(165, 153, 255, 0.30)' : 'none',
+                }}
+                className={`block w-full origin-left text-left text-[28px] sm:text-[30px] leading-[1.24] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
+                  isActive ? 'text-white' : 'text-[#D7D8EA] hover:text-white'
+                }`}
+              >
+                {line.text}
+              </button>
 
-            {idx < lines.length - 1 && (
-              <div className="w-28 h-[3px] mx-auto rounded-full bg-white/[0.12] overflow-hidden">
-                <div
-                  ref={isActive ? activeBarRef : undefined}
-                  className={`w-full h-full origin-left rounded-full will-change-transform ${
-                    isActive ? 'bg-white' : 'bg-white/20'
-                  }`}
-                  style={{ transform: isActive ? 'scale3d(0.08, 1, 1)' : 'scale3d(0, 1, 1)' }}
-                />
-              </div>
-            )}
-          </div>
-        );
-      })}
+              {isActive && idx < lines.length - 1 && (
+                <div className="w-28 h-[3px] rounded-full bg-white/[0.14] overflow-hidden">
+                  <div
+                    ref={activeBarRef}
+                    className="w-full h-full origin-left rounded-full bg-gradient-to-r from-[#A599FF] to-white will-change-transform"
+                    style={{ transform: 'scale3d(0.06, 1, 1)' }}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Floating button to re-center active lyric if user scrolled manually */}
+      <AnimatePresence>
+        {userScrolledAway && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            onClick={scrollToActiveLine}
+            className="fixed right-5 bottom-28 z-30 px-3.5 py-2 rounded-full bg-[#1C1A33]/95 border border-[#7C6CF6]/50 text-[11px] font-semibold text-white shadow-lg shadow-black/50"
+          >
+            Voltar à linha atual
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 });
 
 interface LyricsScreenProps {
   track: Track;
+  isFetchingLyrics?: boolean;
   onBack: () => void;
   onSeek: (sec: number) => void;
   onNavigate: (screen: AppScreen) => void;
-  onSaveLyrics: (trackId: string, rawText: string) => void;
+  onSaveLyrics: (
+    trackId: string,
+    rawText: string,
+    source?: CachedLyricsRecord['source']
+  ) => void;
+  onAutoFetchLyrics: (track: Track, forceRefresh?: boolean) => Promise<boolean>;
 }
+
+const SPEED_PRESETS = [0.9, 0.95, 1.0, 1.05, 1.1];
 
 export function LyricsScreen({
   track,
+  isFetchingLyrics = false,
   onBack,
   onSeek,
   onNavigate,
   onSaveLyrics,
+  onAutoFetchLyrics,
 }: LyricsScreenProps) {
   const [editing, setEditing] = useState(false);
-  const [draftText, setDraftText] = useState(track.lyrics.map((l) => l.text).join('\n'));
-  const lines = track.lyrics;
+  const [draftText, setDraftText] = useState('');
+  const [cachedRecord, setCachedRecord] = useState<CachedLyricsRecord | null>(null);
+  const [syncSettings, setSyncSettings] = useState<LyricsSyncSettings>(() =>
+    getLyricsSyncSettings(track.artist, track.title)
+  );
+  const [syncPanelOpen, setSyncPanelOpen] = useState(false);
+  const [onlineModalOpen, setOnlineModalOpen] = useState(false);
+  const [searchArtist, setSearchArtist] = useState(track.artist);
+  const [searchTitle, setSearchTitle] = useState(track.title);
+  const [searchingOnline, setSearchingOnline] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<LyricsCandidate[]>([]);
+  const [quickFetching, setQuickFetching] = useState(false);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
-  const handleSave = () => {
-    onSaveLyrics(track.id, draftText);
+  const syncPanelRef = useRef<HTMLDivElement | null>(null);
+  const syncToggleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lrcFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const lines = track.lyrics;
+  const hasCustomSync = syncSettings.speed !== 1 || syncSettings.offsetSec !== 0;
+
+  // Load saved per-track speed/offset & cached offline metadata when track changes
+  useEffect(() => {
+    setSyncSettings(getLyricsSyncSettings(track.artist, track.title));
+    setSearchArtist(track.artist);
+    setSearchTitle(track.title);
+    setStatusFeedback(null);
+    let cancelled = false;
+    void getCachedLyrics(track.artist, track.title).then((rec) => {
+      if (!cancelled) setCachedRecord(rec);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [track.id, track.artist, track.title, track.lyrics.length]);
+
+  // Close floating sync panel when tapping outside it
+  useEffect(() => {
+    if (!syncPanelOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (syncPanelRef.current?.contains(target)) return;
+      if (syncToggleBtnRef.current?.contains(target)) return;
+      setSyncPanelOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [syncPanelOpen]);
+
+  useBackHandler(onlineModalOpen, () => setOnlineModalOpen(false));
+  useBackHandler(syncPanelOpen && !onlineModalOpen, () => setSyncPanelOpen(false));
+  useBackHandler(editing && !onlineModalOpen && !syncPanelOpen, () => setEditing(false));
+
+  const updateSyncSettings = (patch: Partial<LyricsSyncSettings>) => {
+    setSyncSettings((prev) => {
+      const next: LyricsSyncSettings = {
+        speed: Math.max(
+          0.7,
+          Math.min(1.3, Math.round((patch.speed ?? prev.speed) * 100) / 100)
+        ),
+        offsetSec: Math.max(
+          -15,
+          Math.min(15, Math.round((patch.offsetSec ?? prev.offsetSec) * 10) / 10)
+        ),
+      };
+      saveLyricsSyncSettings(track.artist, track.title, next);
+      return next;
+    });
+  };
+
+  const resetSyncSettings = () => {
+    const def: LyricsSyncSettings = { speed: 1, offsetSec: 0 };
+    setSyncSettings(def);
+    saveLyricsSyncSettings(track.artist, track.title, def);
+  };
+
+  const openEditor = () => {
+    const initialRaw =
+      cachedRecord?.rawLrc?.trim() ||
+      (track.lyrics.length > 0 ? formatLinesToLrc(track.lyrics) : '');
+    setDraftText(initialRaw);
+    setSyncPanelOpen(false);
+    setEditing((e) => !e);
+  };
+
+  const handleSaveManual = () => {
+    onSaveLyrics(track.id, draftText, 'manual');
     setEditing(false);
+    setStatusFeedback('Letra salva para uso offline');
+  };
+
+  const runOnlineSearch = async (artistQuery: string, titleQuery: string) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setSearchError('Você está offline. Conecte-se à internet para buscar novas letras.');
+      setCandidates([]);
+      return;
+    }
+    setSearchingOnline(true);
+    setSearchError(null);
+    try {
+      const found = await searchOnlineLyricsCandidates(
+        artistQuery,
+        titleQuery,
+        track.durationSec
+      );
+      setCandidates(found);
+      if (found.length === 0) {
+        setSearchError(
+          'Nenhuma letra encontrada. Tente simplificar o nome da música ou do artista.'
+        );
+      }
+    } catch {
+      setSearchError('Não foi possível consultar a API de letras agora.');
+    } finally {
+      setSearchingOnline(false);
+    }
+  };
+
+  const openOnlineSearchModal = () => {
+    setSyncPanelOpen(false);
+    setOnlineModalOpen(true);
+    void runOnlineSearch(searchArtist, searchTitle);
+  };
+
+  const handleApplyCandidate = (candidate: LyricsCandidate) => {
+    onSaveLyrics(track.id, candidate.rawLrc, candidate.source);
+    setOnlineModalOpen(false);
+    setEditing(false);
+    setStatusFeedback(
+      candidate.synced
+        ? 'Letra sincronizada (.lrc) salva offline'
+        : 'Letra salva para uso offline'
+    );
+  };
+
+  const handleQuickAutoFetch = async () => {
+    setQuickFetching(true);
+    setStatusFeedback(null);
+    try {
+      const ok = await onAutoFetchLyrics(track, true);
+      if (ok) {
+        setStatusFeedback('Letra baixada e salva para uso offline');
+      } else {
+        openOnlineSearchModal();
+      }
+    } finally {
+      setQuickFetching(false);
+    }
+  };
+
+  const handleImportLrcFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (!text.trim()) return;
+      onSaveLyrics(track.id, text, 'local');
+      setOnlineModalOpen(false);
+      setEditing(false);
+      setStatusFeedback(`Arquivo "${file.name}" salvo offline`);
+    } catch {
+      setSearchError('Não foi possível ler o arquivo .lrc selecionado.');
+    }
   };
 
   return (
@@ -1209,10 +1540,20 @@ export function LyricsScreen({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="px-5 pt-5 pb-40 space-y-6"
+      className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-40 space-y-4"
     >
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Hidden .lrc file input */}
+      <input
+        ref={lrcFileInputRef}
+        type="file"
+        accept=".lrc,.txt,text/plain"
+        onChange={handleImportLrcFile}
+        className="hidden"
+      />
+
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-20 -mx-5 px-5 py-2.5 bg-[#08080C]/92 border-b border-white/[0.04] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -1222,26 +1563,69 @@ export function LyricsScreen({
             <ChevronLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold text-white truncate">{track.title}</h1>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="text-[16px] font-semibold text-white truncate">{track.title}</h1>
+              {lines.length > 0 && (
+                <span
+                  className="shrink-0 px-1.5 py-0.5 rounded-md bg-[#7C6CF6]/20 border border-[#7C6CF6]/35 text-[9.5px] font-semibold uppercase tracking-wide text-[#BEB4FF]"
+                  title="Disponível offline no aparelho"
+                >
+                  {cachedRecord?.synced ? 'LRC · Offline' : 'Offline'}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-[#7E7F96] truncate">
-              {track.artist} - {track.album}
+              {track.artist} · {track.album}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {/* Speed / Sync Button */}
+          {lines.length > 0 && !editing && (
+            <button
+              ref={syncToggleBtnRef}
+              type="button"
+              onClick={() => setSyncPanelOpen((o) => !o)}
+              className={`h-9 px-2.5 rounded-full border flex items-center gap-1 text-[11px] font-semibold transition-colors ${
+                syncPanelOpen || hasCustomSync
+                  ? 'bg-[#7C6CF6]/28 border-[#9B8EFF]/55 text-white'
+                  : 'bg-[#151520] border-white/[0.06] text-[#D4D5E2] hover:text-white'
+              }`}
+              aria-label="Velocidade e sincronização da letra"
+              title="Velocidade e sincronização da letra"
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span className="font-mono tabular-nums">{syncSettings.speed.toFixed(2)}x</span>
+            </button>
+          )}
+
+          {/* Search Online API (.lrc) Button */}
           <button
             type="button"
-            onClick={() => {
-              setDraftText(track.lyrics.map((l) => l.text).join('\n'));
-              setEditing((e) => !e);
-            }}
+            onClick={openOnlineSearchModal}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            aria-label="Buscar letra sincronizada online"
+            title="Buscar letra online (.lrc) ou importar arquivo"
+          >
+            <CloudDownload className="w-4 h-4" />
+          </button>
+
+          {/* Edit Lyrics Button */}
+          <button
+            type="button"
+            onClick={openEditor}
+            className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
+              editing
+                ? 'bg-[#7C6CF6]/28 border-[#9B8EFF]/55 text-white'
+                : 'bg-[#151520] border-white/[0.06] text-[#D4D5E2] hover:text-white'
+            }`}
             aria-label="Editar letra"
             title="Adicionar ou editar letra"
           >
             <Pencil className="w-4 h-4" />
           </button>
+
           <button
             type="button"
             onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
@@ -1253,52 +1637,414 @@ export function LyricsScreen({
         </div>
       </header>
 
+      {/* Non-blocking Live Speed & Offset Calibration Panel */}
+      <AnimatePresence>
+        {syncPanelOpen && !editing && (
+          <motion.div
+            ref={syncPanelRef}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.16 }}
+            className="sticky top-[58px] z-20 rounded-2xl bg-[#131320]/96 border border-[#7C6CF6]/35 p-3.5 shadow-xl shadow-black/50 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-[#A599FF]" />
+                <span className="text-xs font-semibold text-white">
+                  Velocidade e Sincronização
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {hasCustomSync && (
+                  <button
+                    type="button"
+                    onClick={resetSyncSettings}
+                    className="px-2 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[10.5px] font-medium text-[#C5BDFF] flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Resetar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSyncPanelOpen(false)}
+                  className="w-6 h-6 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/75"
+                  aria-label="Fechar painel de velocidade"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Speed Control */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#9A9BB2]">Velocidade da letra</span>
+                <span className="font-mono font-semibold text-white tabular-nums">
+                  {syncSettings.speed.toFixed(2)}x
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => updateSyncSettings({ speed: syncSettings.speed - 0.05 })}
+                  className="px-2 py-1.5 rounded-xl bg-[#1B1B2B] hover:bg-[#25253A] text-[11px] font-mono text-white/85"
+                >
+                  -0.05
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSyncSettings({ speed: syncSettings.speed - 0.01 })}
+                  className="px-2 py-1.5 rounded-xl bg-[#1B1B2B] hover:bg-[#25253A] text-[11px] font-mono text-white/85"
+                >
+                  -0.01
+                </button>
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.3}
+                  step={0.01}
+                  value={syncSettings.speed}
+                  onChange={(e) => updateSyncSettings({ speed: Number(e.target.value) })}
+                  aria-label="Velocidade da letra"
+                  className="flex-1 accent-[#7C6CF6] h-1.5 cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateSyncSettings({ speed: syncSettings.speed + 0.01 })}
+                  className="px-2 py-1.5 rounded-xl bg-[#1B1B2B] hover:bg-[#25253A] text-[11px] font-mono text-white/85"
+                >
+                  +0.01
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSyncSettings({ speed: syncSettings.speed + 0.05 })}
+                  className="px-2 py-1.5 rounded-xl bg-[#1B1B2B] hover:bg-[#25253A] text-[11px] font-mono text-white/85"
+                >
+                  +0.05
+                </button>
+              </div>
+
+              {/* Quick Speed Presets */}
+              <div className="flex items-center gap-1.5">
+                {SPEED_PRESETS.map((preset) => {
+                  const active = Math.abs(syncSettings.speed - preset) < 0.005;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => updateSyncSettings({ speed: preset })}
+                      className={`flex-1 py-1 rounded-lg font-mono text-[10.5px] transition-colors ${
+                        active
+                          ? 'bg-[#7C6CF6] text-white font-semibold'
+                          : 'bg-white/[0.04] text-[#9A9BB2] hover:text-white'
+                      }`}
+                    >
+                      {preset.toFixed(2)}x
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Fine Offset Adjustment */}
+            <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#9A9BB2]">Adiantar / Atrasar</p>
+                <p className="font-mono text-[11px] font-semibold text-white tabular-nums">
+                  {syncSettings.offsetSec > 0 ? '+' : ''}
+                  {syncSettings.offsetSec.toFixed(1)}s
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                {[-0.5, -0.2, 0.2, 0.5].map((delta) => (
+                  <button
+                    key={delta}
+                    type="button"
+                    onClick={() =>
+                      updateSyncSettings({ offsetSec: syncSettings.offsetSec + delta })
+                    }
+                    className="px-2 py-1.5 rounded-xl bg-[#1B1B2B] hover:bg-[#25253A] font-mono text-[11px] text-white/85"
+                  >
+                    {delta > 0 ? `+${delta}s` : `${delta}s`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Subtle status feedback pill */}
+      <AnimatePresence>
+        {statusFeedback && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#152420] border border-[#2C7A61]/50 text-[11.5px] text-[#7BE8C2]"
+          >
+            <span className="truncate">{statusFeedback}</span>
+            <button
+              type="button"
+              onClick={() => setStatusFeedback(null)}
+              className="text-[#7BE8C2]/80 hover:text-white shrink-0"
+              aria-label="Dispensar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {editing ? (
         <div className="space-y-4">
           <p className="text-xs text-[#8E8FA6]">
-            Cole a letra abaixo (uma estrofe ou verso por linha) para sincronizar com a duração desta música.
+            Cole a letra abaixo (suporta formato sincronizado{' '}
+            <span className="font-mono text-white/80">[mm:ss.xx]</span> ou texto simples). Ela será
+            salva no aparelho para funcionar offline.
           </p>
           <textarea
-            rows={10}
+            rows={12}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
-            placeholder="Cole ou digite a letra da música aqui..."
-            className="w-full rounded-2xl bg-[#13131C] border border-white/15 px-4 py-3.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none leading-relaxed"
+            placeholder="[00:12.50] Cole ou digite a letra da música aqui..."
+            className="w-full rounded-2xl bg-[#13131C] border border-white/15 px-4 py-3.5 text-sm font-mono text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none leading-relaxed"
           />
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => setEditing(false)}
-              className="px-4 py-2 rounded-full bg-[#171722] text-xs text-[#9A9BB2] hover:text-white"
+              onClick={() => lrcFileInputRef.current?.click()}
+              className="px-3.5 py-2 rounded-full bg-[#171722] border border-white/[0.08] text-xs text-[#C5BDFF] hover:text-white flex items-center gap-1.5"
             >
-              Cancelar
+              <Upload className="w-3.5 h-3.5" />
+              Importar .lrc
             </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-5 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
-            >
-              Salvar letra
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-4 py-2 rounded-full bg-[#171722] text-xs text-[#9A9BB2] hover:text-white"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveManual}
+                className="px-5 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
+              >
+                Salvar offline
+              </button>
+            </div>
           </div>
         </div>
       ) : lines.length === 0 ? (
         <div className="bg-[#13131C] border border-white/[0.05] rounded-3xl p-7 text-center space-y-4 mt-8">
-          <p className="text-base font-semibold text-white">Sem letra cadastrada</p>
-          <p className="text-xs text-[#8E8FA6] leading-relaxed">
-            Esta faixa local ainda não possui letra sincronizada. Você pode colar a letra para acompanhar durante a reprodução.
-          </p>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="px-5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
-          >
-            Adicionar letra
-          </button>
+          {isFetchingLyrics || quickFetching ? (
+            <div className="py-4 flex flex-col items-center gap-3">
+              <Loader2 className="w-7 h-7 text-[#A599FF] animate-spin" />
+              <p className="text-sm font-semibold text-white">Buscando letra sincronizada...</p>
+              <p className="text-xs text-[#8E8FA6]">
+                Consultando API de arquivos .lrc para salvar offline no dispositivo.
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="text-base font-semibold text-white">Sem letra cadastrada</p>
+              <p className="text-xs text-[#8E8FA6] leading-relaxed">
+                Busque automaticamente uma letra sincronizada (.lrc) online — depois de encontrada,
+                ela fica salva no aparelho para rodar 100% offline.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAutoFetch()}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white flex items-center justify-center gap-2"
+                >
+                  <CloudDownload className="w-4 h-4" />
+                  Buscar letra online (.lrc)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => lrcFileInputRef.current?.click()}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-full bg-[#191926] border border-white/[0.08] hover:border-white/20 text-xs font-medium text-[#D4D5E2] flex items-center justify-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Importar .lrc
+                </button>
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-full bg-[#191926] border border-white/[0.08] hover:border-white/20 text-xs font-medium text-[#D4D5E2]"
+                >
+                  Colar manualmente
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
-        <SyncedLyricsList lines={lines} durationSec={track.durationSec} onSeek={onSeek} />
+        <SyncedLyricsList
+          lines={lines}
+          durationSec={track.durationSec}
+          speed={syncSettings.speed}
+          offsetSec={syncSettings.offsetSec}
+          onSeek={onSeek}
+        />
       )}
+
+      {/* Online Lyrics API Search & Version Picker Modal (Portal above bottom island, closes on backdrop click) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {onlineModalOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setOnlineModalOpen(false)}
+                className="fixed inset-0 z-[90] bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
+              >
+                <motion.div
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md bg-[#0E0E17] border-t sm:border border-white/[0.09] rounded-t-[28px] sm:rounded-[28px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[84dvh] flex flex-col gap-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold text-white">
+                        Buscar Letra Online (.lrc)
+                      </h2>
+                      <p className="text-[11px] text-[#8E8FA6]">
+                        Baixa arquivos sincronizados e salva em cache offline
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOnlineModalOpen(false)}
+                      className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-white/75"
+                      aria-label="Fechar busca de letras"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Editable search fields for mistagged files */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void runOnlineSearch(searchArtist, searchTitle);
+                    }}
+                    className="space-y-2"
+                  >
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={searchTitle}
+                        onChange={(e) => setSearchTitle(e.target.value)}
+                        placeholder="Nome da música"
+                        className="w-full rounded-xl bg-[#151522] border border-white/10 px-3 py-2 text-xs text-white placeholder:text-[#66677D] focus:border-[#7C6CF6] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={searchArtist}
+                        onChange={(e) => setSearchArtist(e.target.value)}
+                        placeholder="Artista"
+                        className="w-full rounded-xl bg-[#151522] border border-white/10 px-3 py-2 text-xs text-white placeholder:text-[#66677D] focus:border-[#7C6CF6] focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={searchingOnline}
+                        className="flex-1 py-2 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-60 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                      >
+                        {searchingOnline ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Search className="w-3.5 h-3.5" />
+                        )}
+                        Pesquisar na API
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => lrcFileInputRef.current?.click()}
+                        className="px-3 py-2 rounded-xl bg-[#191928] border border-white/10 text-xs font-medium text-[#D4D5E2] hover:text-white flex items-center gap-1.5"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        .lrc local
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Search results list */}
+                  <div className="overflow-y-auto space-y-2 min-h-[120px] pr-0.5">
+                    {searchingOnline ? (
+                      <div className="py-10 flex flex-col items-center gap-2 text-[#8E8FA6]">
+                        <Loader2 className="w-6 h-6 text-[#A599FF] animate-spin" />
+                        <span className="text-xs">Procurando arquivos .lrc...</span>
+                      </div>
+                    ) : searchError ? (
+                      <div className="py-8 text-center space-y-2">
+                        {typeof navigator !== 'undefined' && navigator.onLine === false && (
+                          <WifiOff className="w-5 h-5 text-[#8E8FA6] mx-auto" />
+                        )}
+                        <p className="text-xs text-[#9A9BB2] px-4">{searchError}</p>
+                      </div>
+                    ) : (
+                      candidates.map((cand) => {
+                        const previewLine = cand.rawLrc
+                          .split('\n')
+                          .map((l) => l.replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g, '').trim())
+                          .find((l) => l.length > 0);
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            onClick={() => handleApplyCandidate(cand)}
+                            className="w-full text-left rounded-2xl bg-[#151522] hover:bg-[#1C1C2E] border border-white/[0.06] hover:border-[#7C6CF6]/45 p-3 transition-colors space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-white truncate">
+                                {cand.trackName}
+                              </p>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  cand.synced
+                                    ? 'bg-[#17332A] text-[#5EE0B5] border border-[#2C7A61]/50'
+                                    : 'bg-white/[0.06] text-[#9A9BB2]'
+                                }`}
+                              >
+                                {cand.synced ? 'LRC Sincronizada' : 'Texto'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#8E8FA6] truncate">
+                              {cand.artistName}
+                              {cand.albumName ? ` · ${cand.albumName}` : ''}
+                              {cand.durationSec ? ` · ${formatDuration(cand.durationSec)}` : ''}
+                            </p>
+                            {previewLine && (
+                              <p className="text-[11px] text-[#6B6C82] italic truncate">
+                                “{previewLine}”
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </motion.div>
   );
 }
