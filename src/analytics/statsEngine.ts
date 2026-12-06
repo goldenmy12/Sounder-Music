@@ -1,4 +1,10 @@
-import { toLocalDateKey } from '../data/musicData';
+import {
+  extractTrackArtists,
+  getGenreGroupKey,
+  normalizeGenreLabel,
+  splitGenreNames,
+} from '../audio/metadataParser';
+import { slugifyId, toLocalDateKey } from '../data/musicData';
 import type {
   AudioProfile,
   DerivedAlbum,
@@ -232,23 +238,27 @@ export function deriveAlbumsAndArtists(tracks: Track[]): {
       }
     }
 
-    const existingArt = artistMap.get(t.artistId);
-    if (!existingArt) {
-      artistMap.set(t.artistId, {
-        id: t.artistId,
-        name: t.artist,
-        avatarUrl: t.coverUrl,
-        primaryGenre: t.genre,
-        trackIds: [t.id],
-        albumIds: [t.albumId],
-        totalPlays: t.plays,
-      });
-    } else {
-      existingArt.trackIds.push(t.id);
-      if (!existingArt.albumIds.includes(t.albumId)) existingArt.albumIds.push(t.albumId);
-      existingArt.totalPlays += t.plays;
-      if (!existingArt.avatarUrl && t.coverUrl) existingArt.avatarUrl = t.coverUrl;
-    }
+    const participatingArtists = extractTrackArtists(t.artist, t.title);
+    participatingArtists.forEach((artName) => {
+      const artId = slugifyId('art', artName);
+      const existingArt = artistMap.get(artId);
+      if (!existingArt) {
+        artistMap.set(artId, {
+          id: artId,
+          name: artName,
+          avatarUrl: t.coverUrl,
+          primaryGenre: t.genre,
+          trackIds: [t.id],
+          albumIds: [t.albumId],
+          totalPlays: t.plays,
+        });
+      } else {
+        if (!existingArt.trackIds.includes(t.id)) existingArt.trackIds.push(t.id);
+        if (!existingArt.albumIds.includes(t.albumId)) existingArt.albumIds.push(t.albumId);
+        existingArt.totalPlays += t.plays;
+        if (!existingArt.avatarUrl && t.coverUrl) existingArt.avatarUrl = t.coverUrl;
+      }
+    });
   });
 
   const albums = Array.from(albumMap.values()).sort(
@@ -378,13 +388,28 @@ export function computeFullStats(
   const recordedDays = buildRecordedDays(events);
 
   const playedTrackIds = new Set(events.map((e) => e.trackId));
-  const playedArtistNames = new Set(events.map((e) => e.artist));
+  const playedArtistNames = new Set<string>();
+  events.forEach((e) => {
+    extractTrackArtists(e.artist, e.title).forEach((name) => {
+      playedArtistNames.add(slugifyId('art', name));
+    });
+  });
   const playedAlbumNames = new Set(events.map((e) => e.album));
 
   const uniqueTracksPlayed = playedTrackIds.size;
   const uniqueArtistsPlayed = playedArtistNames.size;
   const uniqueAlbumsPlayed = playedAlbumNames.size;
-  const uniqueGenresCount = new Set(tracks.map((t) => t.genre).filter(Boolean)).size;
+  const uniqueGenreKeys = new Set<string>();
+  tracks.forEach((t) => {
+    const parts = splitGenreNames(t.genre || '');
+    if (parts.length > 0) {
+      parts.forEach((g) => uniqueGenreKeys.add(getGenreGroupKey(g)));
+    } else {
+      const k = getGenreGroupKey(t.genre || '');
+      if (k) uniqueGenreKeys.add(k);
+    }
+  });
+  const uniqueGenresCount = uniqueGenreKeys.size;
 
   // Active listening days
   const activeDateKeys = new Set(events.map((e) => toLocalDateKey(new Date(e.playedAtIso))));
@@ -577,21 +602,28 @@ export function computeFullStats(
         );
 
   // Tag Cloud (weighted by plays, falling back to library composition if tracks imported but not played yet)
-  const genreCounts = new Map<string, number>();
+  const genreBuckets = new Map<string, { label: string; count: number }>();
+  const addGenreCount = (rawGenre: string | undefined) => {
+    const parts = splitGenreNames(rawGenre || '');
+    const list = parts.length > 0 ? parts : [normalizeGenreLabel(rawGenre || '') || 'Alternativo'];
+    for (const label of list) {
+      const key = getGenreGroupKey(label) || 'alternativo';
+      const existing = genreBuckets.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        genreBuckets.set(key, { label, count: 1 });
+      }
+    }
+  };
   if (events.length > 0) {
-    events.forEach((ev) => {
-      const g = ev.genre || 'Alternativo';
-      genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
-    });
+    events.forEach((ev) => addGenreCount(ev.genre));
   } else {
-    tracks.forEach((t) => {
-      const g = t.genre || 'Alternativo';
-      genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
-    });
+    tracks.forEach((t) => addGenreCount(t.genre));
   }
-  const sortedGenres = Array.from(genreCounts.entries()).sort((a, b) => b[1] - a[1]);
-  const topGenreCount = sortedGenres[0]?.[1] ?? 1;
-  const tagCloud: TagCloudItem[] = sortedGenres.slice(0, 18).map(([genre, count], idx) => {
+  const sortedGenres = Array.from(genreBuckets.values()).sort((a, b) => b.count - a.count);
+  const topGenreCount = sortedGenres[0]?.count ?? 1;
+  const tagCloud: TagCloudItem[] = sortedGenres.slice(0, 18).map(({ label: genre, count }, idx) => {
     const weight = count / topGenreCount;
     const tier =
       idx < 3 || weight >= 0.72

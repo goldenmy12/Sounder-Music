@@ -80,6 +80,7 @@ interface PlayerMorphIslandProps {
       releaseYear: number;
       coverUrl?: string;
       applyCoverToAlbum?: boolean;
+      applyMetadataToAlbum?: boolean;
     }
   ) => void;
   onSaveLyrics?: (
@@ -731,22 +732,22 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
           manualPauseUntilRef.current = Date.now() + 3400;
           setUserScrolledAway(true);
         }}
-        className="overflow-y-auto no-scrollbar h-[46vh] max-h-[380px] px-1.5"
+        className="overflow-y-auto no-scrollbar h-[60vh] max-h-[540px] px-1.5"
         style={{
           WebkitMaskImage:
-            'linear-gradient(to bottom, transparent 0%, black 14%, black 84%, transparent 100%)',
+            'linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)',
           maskImage:
-            'linear-gradient(to bottom, transparent 0%, black 14%, black 84%, transparent 100%)',
+            'linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)',
         }}
       >
-        <div className="py-20 space-y-3.5">
+        <div className="py-12 space-y-2.5">
           {lines.map((line, idx) => {
             const dist = Math.abs(idx - activeIdx);
             const isActive = dist === 0;
             const isPast = idx < activeIdx;
 
-            let scale = 0.61;
-            let opacity = 0.1;
+            let scale = 0.68;
+            let opacity = 0.16;
             let weightClass = 'font-normal';
 
             if (isActive) {
@@ -754,20 +755,24 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
               opacity = 1;
               weightClass = 'font-extrabold';
             } else if (dist === 1) {
-              scale = 0.85;
-              opacity = isPast ? 0.34 : 0.56;
+              scale = 0.88;
+              opacity = isPast ? 0.42 : 0.64;
               weightClass = 'font-semibold';
             } else if (dist === 2) {
-              scale = 0.75;
-              opacity = isPast ? 0.2 : 0.36;
+              scale = 0.8;
+              opacity = isPast ? 0.28 : 0.46;
               weightClass = 'font-medium';
             } else if (dist === 3) {
-              scale = 0.67;
-              opacity = isPast ? 0.13 : 0.22;
+              scale = 0.74;
+              opacity = isPast ? 0.2 : 0.34;
+              weightClass = 'font-normal';
+            } else if (dist === 4) {
+              scale = 0.7;
+              opacity = isPast ? 0.15 : 0.24;
               weightClass = 'font-normal';
             } else {
-              scale = 0.61;
-              opacity = Math.max(0.08, (isPast ? 0.1 : 0.15) - (dist - 4) * 0.015);
+              scale = 0.66;
+              opacity = Math.max(0.11, (isPast ? 0.12 : 0.18) - (dist - 5) * 0.012);
               weightClass = 'font-normal';
             }
 
@@ -777,7 +782,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                 ref={(el) => {
                   lineRefs.current[idx] = el;
                 }}
-                className="space-y-2 py-0.5"
+                className="space-y-1.5 py-0.5"
               >
                 <button
                   type="button"
@@ -793,7 +798,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                     opacity,
                     textShadow: isActive ? '0 0 18px rgba(165, 153, 255, 0.32)' : 'none',
                   }}
-                  className={`block w-full origin-left text-left text-[22px] sm:text-[24px] leading-[1.26] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
+                  className={`block w-full origin-left text-left text-[20px] sm:text-[22px] leading-[1.24] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
                     isActive ? 'text-white' : 'text-[#D7D8EA] hover:text-white'
                   }`}
                 >
@@ -990,7 +995,7 @@ function LyricsIslandPanel({
   }, [subView, lines, syncSettings.speed, syncSettings.offsetSec]);
 
   return (
-    <div className="px-4 pt-4 pb-2 flex flex-col max-h-[62vh] overflow-hidden">
+    <div className="px-4 pt-4 pb-2 flex flex-col max-h-[82vh] overflow-hidden">
       <input
         ref={lrcInputRef}
         type="file"
@@ -1465,6 +1470,7 @@ export function PlayerMorphIsland({
           : track.releaseYear,
       coverUrl: coverChanged ? tagCoverUrl : undefined,
       applyCoverToAlbum: coverChanged && applyCoverToAlbum,
+      applyMetadataToAlbum: applyCoverToAlbum,
     });
     setTagViewOpen(false);
   };
@@ -1912,7 +1918,7 @@ export function PlayerMorphIsland({
                   onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
                   className="accent-[#7C6CF6] rounded"
                 />
-                <span>Aplicar a todo o álbum</span>
+                <span>Aplicar metadados e capa a todo o álbum</span>
               </label>
             </div>
           </div>

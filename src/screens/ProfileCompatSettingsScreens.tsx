@@ -3,11 +3,13 @@ import { motion } from 'motion/react';
 import {
   AlertCircle,
   Bluetooth,
+  Bug,
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   EyeOff,
   FastForward,
@@ -15,12 +17,16 @@ import {
   Filter,
   Folder,
   FolderUp,
+  Globe,
+  Lightbulb,
+  MessageSquarePlus,
   Moon,
   Play,
   Plus,
   QrCode,
   RefreshCw,
   Reply,
+  Send,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -47,6 +53,7 @@ import {
   USER_PROFILE_DATA,
 } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
+import { useI18n } from '../i18n/translations';
 import type {
   AppScreen,
   AppSettings,
@@ -964,11 +971,30 @@ export function SettingsScreen({
   onClearStats,
   onOpenOnboarding,
 }: SettingsScreenProps) {
+  const { tr } = useI18n();
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
   const [showBlacklistManager, setShowBlacklistManager] = useState(false);
   const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackKind, setFeedbackKind] = useState<'bug' | 'suggestion'>('bug');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [feedbackCopied, setFeedbackCopied] = useState(false);
+
+  useBackHandler(feedbackOpen, () => setFeedbackOpen(false));
+
+  const buildFeedbackReport = () => {
+    const typeLabel = feedbackKind === 'bug' ? 'Bug' : 'Sugestão / Suggestion';
+    return [
+      `Tipo: ${typeLabel}`,
+      `App: Sounder Music v1.0`,
+      `Tema: ${settings.theme ?? 'dark'} | Idioma: ${settings.language ?? 'pt'}`,
+      `Biblioteca: ${songCount} músicas | ${playsCount} plays`,
+      '',
+      feedbackMessage.trim() || '(sem descrição adicional)',
+    ].join('\n');
+  };
 
   const ignoredFolders = settings.ignoredFolders ?? [];
   const minTrackDurationSec = settings.minTrackDurationSec ?? 0;
@@ -1109,17 +1135,19 @@ export function SettingsScreen({
           type="button"
           onClick={onBack}
           className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
-          aria-label="Voltar"
+          aria-label={tr('Voltar', 'Back')}
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
-        <h1 className="text-xl font-semibold tracking-wide text-white uppercase">DEFINIÇÕES</h1>
+        <h1 className="text-xl font-semibold tracking-wide text-white uppercase">
+          {tr('DEFINIÇÕES', 'SETTINGS')}
+        </h1>
       </header>
 
-      {/* APARÊNCIA: Tema Claro / Escuro */}
+      {/* APARÊNCIA: Tema Claro / Escuro + Idioma */}
       <section className="space-y-2.5">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
-          APARÊNCIA
+          {tr('APARÊNCIA', 'APPEARANCE')}
         </h2>
 
         <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
@@ -1132,11 +1160,13 @@ export function SettingsScreen({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">Tema do aplicativo</p>
+              <p className="text-sm font-medium text-white">
+                {tr('Tema do aplicativo', 'App theme')}
+              </p>
               <p className="text-xs text-[#6F7085] mt-0.5">
                 {(settings.theme ?? 'dark') === 'light'
-                  ? 'Modo claro suave ativado'
-                  : 'Modo escuro padrão ativado'}
+                  ? tr('Modo claro suave ativado', 'Soft light mode enabled')
+                  : tr('Modo escuro padrão ativado', 'Default dark mode enabled')}
               </p>
             </div>
           </div>
@@ -1144,8 +1174,8 @@ export function SettingsScreen({
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
             {(
               [
-                { id: 'dark', label: 'Escuro', Icon: Moon },
-                { id: 'light', label: 'Claro', Icon: Sun },
+                { id: 'dark', label: tr('Escuro', 'Dark'), Icon: Moon },
+                { id: 'light', label: tr('Claro', 'Light'), Icon: Sun },
               ] as const
             ).map(({ id, label, Icon }) => {
               const active = (settings.theme ?? 'dark') === id;
@@ -1167,11 +1197,55 @@ export function SettingsScreen({
             })}
           </div>
         </div>
+
+        {/* Idioma / Language Selector */}
+        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <Globe className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-white">
+                {tr('Idioma', 'Language')}
+              </p>
+              <p className="text-xs text-[#6F7085] mt-0.5">
+                {(settings.language ?? 'pt') === 'en'
+                  ? 'English selected'
+                  : 'Português selecionado'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+            {(
+              [
+                { id: 'pt', label: 'Português' },
+                { id: 'en', label: 'English' },
+              ] as const
+            ).map(({ id, label }) => {
+              const active = (settings.language ?? 'pt') === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ language: id })}
+                  className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    active
+                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      : 'text-[#8E8FA6] hover:text-white'
+                  }`}
+                >
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       <section className="space-y-2 pt-2 border-t border-white/[0.06]">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
-          BIBLIOTECA
+          {tr('BIBLIOTECA', 'LIBRARY')}
         </h2>
 
         <div className="divide-y divide-white/[0.05]">
@@ -1856,13 +1930,192 @@ export function SettingsScreen({
         </div>
       </section>
 
+      {/* FEEDBACK E SUPORTE (Bugs e Sugestões) */}
+      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+          {tr('FEEDBACK E SUPORTE', 'FEEDBACK & SUPPORT')}
+        </h2>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFeedbackCopied(false);
+            setFeedbackOpen(true);
+          }}
+          className="w-full bg-[#12121B] border border-white/[0.06] hover:border-[#7C6CF6]/45 rounded-2xl p-4 flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#A599FF] flex items-center justify-center shrink-0">
+              <MessageSquarePlus className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">
+                {tr('Enviar bug ou sugestão', 'Report a bug or suggestion')}
+              </p>
+              <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                {tr(
+                  'Ajude a melhorar o Sounder Music com ideias ou relatos de erros',
+                  'Help improve Sounder Music with ideas or issue reports'
+                )}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+        </button>
+      </section>
+
       <footer className="pt-4 pb-2 text-center">
         <p className="text-xs text-[#8E8FA6]">
-          Feito com <span className="text-[#E87564]">♥</span> por{' '}
-          <strong className="font-semibold text-white">Mauro Vemba</strong> em{' '}
+          {tr('Feito com', 'Made with')} <span className="text-[#E87564]">♥</span>{' '}
+          {tr('por', 'by')}{' '}
+          <strong className="font-semibold text-white">Mauro Vemba</strong>{' '}
+          {tr('em', 'in')}{' '}
           <strong className="font-semibold text-[#A599FF]">Angola</strong>
         </p>
       </footer>
+
+      {/* Bug / Suggestion Feedback Modal */}
+      {feedbackOpen && (
+        <div
+          onClick={() => setFeedbackOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] bg-[#14141F] border border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#1E1D36] text-[#A599FF] flex items-center justify-center shrink-0">
+                  {feedbackKind === 'bug' ? (
+                    <Bug className="w-4 h-4 text-[#E87564]" />
+                  ) : (
+                    <Lightbulb className="w-4 h-4 text-[#5EE0B5]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-white">
+                    {tr('Enviar feedback', 'Send feedback')}
+                  </h3>
+                  <p className="text-[11px] text-[#7E7F96]">
+                    {tr('Sounder Music v1.0', 'Sounder Music v1.0')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(false)}
+                className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
+                aria-label={tr('Fechar', 'Close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+              {(
+                [
+                  { id: 'bug', label: tr('Reportar bug', 'Report bug'), Icon: Bug },
+                  { id: 'suggestion', label: tr('Sugestão', 'Suggestion'), Icon: Lightbulb },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const active = feedbackKind === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setFeedbackKind(id)}
+                    className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                        : 'text-[#8E8FA6] hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-medium text-[#9A9BB2] block">
+                {feedbackKind === 'bug'
+                  ? tr('Descreva o problema encontrado', 'Describe the issue you found')
+                  : tr('Descreva sua ideia ou sugestão', 'Describe your idea or suggestion')}
+              </label>
+              <textarea
+                rows={4}
+                value={feedbackMessage}
+                onChange={(e) => setFeedbackMessage(e.target.value)}
+                placeholder={
+                  feedbackKind === 'bug'
+                    ? tr(
+                        'Ex.: Ao abrir a aba X, aconteceu Y...',
+                        'E.g.: When opening tab X, Y happened...'
+                      )
+                    : tr(
+                        'Ex.: Seria legal poder fazer X...',
+                        'E.g.: It would be great to have X...'
+                      )
+                }
+                className="w-full rounded-2xl bg-[#0E0E16] border border-white/[0.08] px-3.5 py-2.5 text-xs text-white placeholder:text-[#5E6075] focus:outline-none focus:border-[#7C6CF6] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const report = buildFeedbackReport();
+                  try {
+                    await navigator.clipboard.writeText(report);
+                    setFeedbackCopied(true);
+                    window.setTimeout(() => setFeedbackCopied(false), 2400);
+                  } catch {
+                    // ignore clipboard fallback errors
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#D2D3E4] inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                {feedbackCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                    <span>{tr('Copiado!', 'Copied!')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{tr('Copiar texto', 'Copy report')}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const title =
+                    feedbackKind === 'bug'
+                      ? `[Bug] ${(feedbackMessage.trim().slice(0, 60) || 'Relato de bug')}`
+                      : `[Sugestão] ${(feedbackMessage.trim().slice(0, 60) || 'Nova sugestão')}`;
+                  const body = buildFeedbackReport();
+                  const label = feedbackKind === 'bug' ? 'bug' : 'enhancement';
+                  const url = `https://github.com/goldenmy12/Sounder-Music/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=${encodeURIComponent(label)}`;
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                  setFeedbackMessage('');
+                  setFeedbackOpen(false);
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{tr('Enviar', 'Send')}</span>
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Validated Backup Restore Confirmation Modal */}
       {pendingRestore && (

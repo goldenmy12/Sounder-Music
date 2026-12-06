@@ -41,7 +41,12 @@ import {
   saveLyricsToOfflineCache,
   type CachedLyricsRecord,
 } from './audio/lyricsStore';
-import { cleanGenreString, parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
+import {
+  cleanGenreString,
+  normalizeGenreLabel,
+  parseAudioFile,
+  parseLyricsTextToLines,
+} from './audio/metadataParser';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import {
@@ -62,8 +67,13 @@ import {
   PlayerMorphIsland,
   type PlayerIslandMode,
 } from './components/PlayerMorphIsland';
+import {
+  shouldShowWhatsNewOnLaunch,
+  WhatsNewModal,
+} from './components/WhatsNewModal';
 import { pickAccentForString, slugifyId, USER_PROFILE_DATA } from './data/musicData';
 import { dispatchBackHandler } from './hooks/useBackHandler';
+import { createI18nValue, I18nContext } from './i18n/translations';
 import {
   AlbumDetailScreen,
   ArtistDetailScreen,
@@ -74,7 +84,10 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { PlayerScreen } from './screens/PlayerAndLyricsScreens';
-import { PlaylistDetailScreen } from './screens/PlaylistDetailScreen';
+import {
+  PlaylistDetailScreen,
+  SmartPlaylistDetailScreen,
+} from './screens/PlaylistDetailScreen';
 import {
   CompatibilityResultScreen,
   CompatibilityScreen,
@@ -401,6 +414,7 @@ export default function App() {
     autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
     replayGain: saved?.settings?.replayGain ?? true,
     theme: saved?.settings?.theme ?? 'dark',
+    language: saved?.settings?.language ?? 'pt',
     playCountThresholdPct: saved?.settings?.playCountThresholdPct ?? 90,
     ignoredFolders: saved?.settings?.ignoredFolders ?? [],
     minTrackDurationSec: saved?.settings?.minTrackDurationSec ?? 0,
@@ -411,16 +425,20 @@ export default function App() {
     () => saved?.equalizer ?? DEFAULT_EQUALIZER_STATE
   );
   const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
+  const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
 
   const activeTheme = settings.theme ?? 'dark';
+  const activeLanguage = settings.language ?? 'pt';
+  const i18nValue = useMemo(() => createI18nValue(activeLanguage), [activeLanguage]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
+    document.documentElement.lang = activeLanguage === 'en' ? 'en' : 'pt-BR';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', activeTheme === 'light' ? '#F4F5FA' : '#0A0A0E');
     }
-  }, [activeTheme]);
+  }, [activeTheme, activeLanguage]);
 
   const [importingProgress, setImportingProgress] = useState<{
     done: number;
@@ -662,6 +680,7 @@ export default function App() {
   const shuffleRef = useRef(shuffle);
   shuffleRef.current = shuffle;
   const recordedPlaySessionRef = useRef<string | null>(null);
+  const recordedOutcomeSessionRef = useRef<string | null>(null);
   const loadedTrackIdRef = useRef<string | null>(null);
 
   // Auto-collapse morphed island whenever leaving Player screen
@@ -733,6 +752,7 @@ export default function App() {
           ignoredFolders: dbState.settings.ignoredFolders ?? prev.ignoredFolders ?? [],
           minTrackDurationSec:
             dbState.settings.minTrackDurationSec ?? prev.minTrackDurationSec ?? 0,
+          language: dbState.settings.language ?? prev.language ?? 'pt',
         }));
       }
     });
@@ -1031,6 +1051,11 @@ export default function App() {
 
   const recordRealPlay = useCallback((track: Track, listenedSec: number) => {
     const nowIso = new Date().toISOString();
+    const shouldCountOutcome = recordedOutcomeSessionRef.current !== track.id;
+    if (shouldCountOutcome) {
+      recordedOutcomeSessionRef.current = track.id;
+    }
+    const ratio = track.durationSec > 0 ? listenedSec / track.durationSec : 1;
     const newEvent: ListeningEvent = {
       id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       trackId: track.id,
@@ -1045,11 +1070,21 @@ export default function App() {
     };
     startTransition(() => {
       setTracks((prev) =>
-        prev.map((item) =>
-          item.id === track.id
-            ? { ...item, plays: item.plays + 1, lastPlayedIso: nowIso }
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== track.id) return item;
+          return {
+            ...item,
+            plays: item.plays + 1,
+            lastPlayedIso: nowIso,
+            ...(shouldCountOutcome
+              ? ratio >= 0.8
+                ? { completedPlays: (item.completedPlays ?? 0) + 1 }
+                : ratio >= 0.35
+                  ? { halfPlays: (item.halfPlays ?? 0) + 1 }
+                  : {}
+              : {}),
+          };
+        })
       );
       setEvents((prev) => [newEvent, ...prev.slice(0, 999)]);
     });
@@ -1219,6 +1254,37 @@ export default function App() {
         return;
       }
 
+      // Record listening habit for the outgoing track (full listen vs halfway vs early skip)
+      const outgoing = currentTrackRef.current;
+      if (
+        outgoing &&
+        outgoing.id !== track.id &&
+        loadedTrackIdRef.current === outgoing.id &&
+        recordedOutcomeSessionRef.current !== outgoing.id
+      ) {
+        const elapsed = soundEngine.getCurrentTime();
+        const dur = Math.max(1, soundEngine.getDuration() || outgoing.durationSec);
+        if (elapsed >= 2) {
+          recordedOutcomeSessionRef.current = outgoing.id;
+          const ratio = elapsed / dur;
+          const outId = outgoing.id;
+          startTransition(() => {
+            setTracks((prev) =>
+              prev.map((item) => {
+                if (item.id !== outId) return item;
+                if (ratio >= 0.8) {
+                  return { ...item, completedPlays: (item.completedPlays ?? 0) + 1 };
+                }
+                if (ratio >= 0.35) {
+                  return { ...item, halfPlays: (item.halfPlays ?? 0) + 1 };
+                }
+                return { ...item, skipCount: (item.skipCount ?? 0) + 1 };
+              })
+            );
+          });
+        }
+      }
+
       let playable = track;
       if (playable.nativeUri) {
         // Always ensure cached file exists on disk with real extension (.flac/.mp3/etc.)
@@ -1247,6 +1313,7 @@ export default function App() {
       }
 
       recordedPlaySessionRef.current = null;
+      recordedOutcomeSessionRef.current = null;
       loadedTrackIdRef.current = playable.id;
       setCurrentTrackId(playable.id);
       setDuration(playable.durationSec);
@@ -1600,6 +1667,7 @@ export default function App() {
       }
       loadedTrackIdRef.current = info.incoming.id;
       recordedPlaySessionRef.current = null;
+      recordedOutcomeSessionRef.current = null;
       setCurrentTrackId(info.incoming.id);
       setDuration(soundEngine.getDuration() || info.incoming.durationSec);
     });
@@ -1964,15 +2032,29 @@ export default function App() {
         releaseYear: number;
         coverUrl?: string;
         applyCoverToAlbum?: boolean;
+        applyMetadataToAlbum?: boolean;
       }
     ) => {
+      const normalizedGenre = normalizeGenreLabel(patch.genre) || patch.genre;
       const newArtistId = slugifyId('art', patch.artist);
       const newAlbumId = slugifyId('alb', `${patch.artist}-${patch.album}`);
       const nowIso = new Date().toISOString();
+      const targetSnapshot = tracksRef.current.find((t) => t.id === trackId);
+      const oldAlbumIdSnapshot = targetSnapshot?.albumId;
+      const affectedSiblingIds = new Set<string>(
+        patch.applyMetadataToAlbum && oldAlbumIdSnapshot
+          ? tracksRef.current
+              .filter((t) => t.id !== trackId && t.albumId === oldAlbumIdSnapshot)
+              .map((t) => t.id)
+          : []
+      );
 
       setTracks((prev) => {
         const target = prev.find((t) => t.id === trackId);
         const oldAlbumId = target?.albumId;
+        const shouldPropagateMeta =
+          Boolean(patch.applyMetadataToAlbum) && Boolean(oldAlbumId);
+
         return prev.map((t) => {
           if (t.id === trackId) {
             const updated: Track = {
@@ -1982,10 +2064,10 @@ export default function App() {
               artistId: newArtistId,
               album: patch.album,
               albumId: newAlbumId,
-              genre: patch.genre,
+              genre: normalizedGenre,
               releaseYear: patch.releaseYear,
               coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : t.coverUrl,
-              audioProfile: estimateAudioProfileForGenre(patch.genre, t.durationSec),
+              audioProfile: estimateAudioProfileForGenre(normalizedGenre, t.durationSec),
             };
             void saveManualTagOverride({
               overrideKey: getOverrideKeyForTrack(updated),
@@ -2001,43 +2083,79 @@ export default function App() {
             });
             return updated;
           }
-          if (
-            patch.applyCoverToAlbum &&
-            patch.coverUrl !== undefined &&
-            oldAlbumId &&
-            t.albumId === oldAlbumId
-          ) {
-            const updatedSibling: Track = { ...t, coverUrl: patch.coverUrl };
-            void saveManualTagOverride({
-              overrideKey: getOverrideKeyForTrack(updatedSibling),
-              trackId: updatedSibling.id,
-              nativeUri: updatedSibling.nativeUri,
-              title: updatedSibling.title,
-              artist: updatedSibling.artist,
-              album: updatedSibling.album,
-              genre: updatedSibling.genre,
-              releaseYear: updatedSibling.releaseYear,
-              coverUrl: updatedSibling.coverUrl,
-              updatedAtIso: nowIso,
-            });
-            return updatedSibling;
+
+          if (oldAlbumId && t.albumId === oldAlbumId) {
+            if (shouldPropagateMeta) {
+              const updatedSibling: Track = {
+                ...t,
+                artist: patch.artist,
+                artistId: newArtistId,
+                album: patch.album,
+                albumId: newAlbumId,
+                genre: normalizedGenre,
+                releaseYear: patch.releaseYear,
+                coverUrl:
+                  patch.coverUrl !== undefined ? patch.coverUrl : t.coverUrl,
+                audioProfile: estimateAudioProfileForGenre(normalizedGenre, t.durationSec),
+              };
+              void saveManualTagOverride({
+                overrideKey: getOverrideKeyForTrack(updatedSibling),
+                trackId: updatedSibling.id,
+                nativeUri: updatedSibling.nativeUri,
+                title: updatedSibling.title,
+                artist: updatedSibling.artist,
+                album: updatedSibling.album,
+                genre: updatedSibling.genre,
+                releaseYear: updatedSibling.releaseYear,
+                coverUrl: updatedSibling.coverUrl,
+                updatedAtIso: nowIso,
+              });
+              return updatedSibling;
+            }
+            if (patch.applyCoverToAlbum && patch.coverUrl !== undefined) {
+              const updatedSibling: Track = { ...t, coverUrl: patch.coverUrl };
+              void saveManualTagOverride({
+                overrideKey: getOverrideKeyForTrack(updatedSibling),
+                trackId: updatedSibling.id,
+                nativeUri: updatedSibling.nativeUri,
+                title: updatedSibling.title,
+                artist: updatedSibling.artist,
+                album: updatedSibling.album,
+                genre: updatedSibling.genre,
+                releaseYear: updatedSibling.releaseYear,
+                coverUrl: updatedSibling.coverUrl,
+                updatedAtIso: nowIso,
+              });
+              return updatedSibling;
+            }
           }
           return t;
         });
       });
+
       setEvents((prev) =>
-        prev.map((ev) =>
-          ev.trackId === trackId
-            ? {
-                ...ev,
-                title: patch.title,
-                artist: patch.artist,
-                album: patch.album,
-                genre: patch.genre,
-                year: patch.releaseYear,
-              }
-            : ev
-        )
+        prev.map((ev) => {
+          if (ev.trackId === trackId) {
+            return {
+              ...ev,
+              title: patch.title,
+              artist: patch.artist,
+              album: patch.album,
+              genre: normalizedGenre,
+              year: patch.releaseYear,
+            };
+          }
+          if (affectedSiblingIds.has(ev.trackId)) {
+            return {
+              ...ev,
+              artist: patch.artist,
+              album: patch.album,
+              genre: normalizedGenre,
+              year: patch.releaseYear,
+            };
+          }
+          return ev;
+        })
       );
     },
     []
@@ -2526,7 +2644,8 @@ export default function App() {
     currentScreen.type !== 'equalizer' &&
     currentScreen.type !== 'settings';
 
-  const isHomeTab = currentScreen.type === 'home';
+  const isHomeTab =
+    currentScreen.type === 'home' || currentScreen.type === 'smart-playlist';
   const isSearchTab = currentScreen.type === 'search' || isInsideSearchFlow;
   const isLibraryTab =
     !isSearchTab &&
@@ -2545,6 +2664,7 @@ export default function App() {
       currentScreen.type === 'compatibility-result');
 
   return (
+    <I18nContext.Provider value={i18nValue}>
     <div className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4">
       {/* Hidden Real Audio File & Folder Pickers */}
       <input
@@ -2580,9 +2700,22 @@ export default function App() {
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>
           {showLaunchSplash && (
-            <AppSplashOverlay onFinish={() => setShowLaunchSplash(false)} />
+            <AppSplashOverlay
+              onFinish={() => {
+                setShowLaunchSplash(false);
+                if (
+                  shouldShowWhatsNewOnLaunch() &&
+                  currentScreenRef.current.type !== 'onboarding'
+                ) {
+                  setShowWhatsNew(true);
+                }
+              }}
+            />
           )}
         </AnimatePresence>
+
+        {/* Startup What's New / Updates Popup */}
+        <WhatsNewModal open={showWhatsNew} onClose={() => setShowWhatsNew(false)} />
 
         {/* Main Screen Viewport: 4 Keep-Alive Root Tabs with Independent Scroll + Detail Overlay */}
         <div
@@ -2784,6 +2917,24 @@ export default function App() {
                     onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
                     onRenamePlaylist={handleRenamePlaylist}
                     onDeletePlaylist={handleDeletePlaylist}
+                  />
+                )}
+
+                {currentScreen.type === 'smart-playlist' && (
+                  <SmartPlaylistDetailScreen
+                    key={`smart-pl-${currentScreen.title}`}
+                    title={currentScreen.title}
+                    subtitle={currentScreen.subtitle}
+                    tracks={currentScreen.trackIds
+                      .map((id) => visibleTracks.find((t) => t.id === id))
+                      .filter((t): t is Track => Boolean(t))}
+                    currentTrackId={currentTrack?.id ?? null}
+                    isPlaying={isPlaying}
+                    onBack={goBack}
+                    onPlayTrack={handlePlayTrack}
+                    onOpenTrackMenu={handleOpenTrackMenu}
+                    onSaveAsPlaylist={handleCreatePlaylist}
+                    onNavigate={navigate}
                   />
                 )}
 
@@ -3199,28 +3350,28 @@ export default function App() {
                     [
                       {
                         id: 'home',
-                        label: 'Home',
+                        label: i18nValue.tr('Início', 'Home'),
                         active: isHomeTab,
                         onClick: () => navigateRootTab({ type: 'home' }),
                         icon: <HomeNavIcon active={isHomeTab} />,
                       },
                       {
                         id: 'library',
-                        label: 'Biblioteca',
+                        label: i18nValue.tr('Biblioteca', 'Library'),
                         active: isLibraryTab,
                         onClick: () => navigateRootTab({ type: 'library' }),
                         icon: <LibraryHeartGridIcon active={isLibraryTab} />,
                       },
                       {
                         id: 'stats',
-                        label: 'Estatísticas',
+                        label: i18nValue.tr('Estatísticas', 'Stats'),
                         active: isStatsTab,
                         onClick: () => navigateRootTab({ type: 'stats-overview' }),
                         icon: <StatsCardNavIcon active={isStatsTab} />,
                       },
                       {
                         id: 'search',
-                        label: 'Pesquisa',
+                        label: i18nValue.tr('Pesquisa', 'Search'),
                         active: isSearchTab,
                         onClick: () => navigateRootTab({ type: 'search' }),
                         icon: <SearchNavIcon active={isSearchTab} />,
@@ -3269,5 +3420,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </I18nContext.Provider>
   );
 }

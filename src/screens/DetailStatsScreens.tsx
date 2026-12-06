@@ -27,7 +27,11 @@ import {
   resolveArtistProfileOfflineFirst,
   type CachedArtistProfile,
 } from '../audio/artistMetadataStore';
-import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import {
+  extractTrackArtists,
+  optimizeCoverBlobToDataUrl,
+  trackBelongsToArtist,
+} from '../audio/metadataParser';
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
@@ -36,9 +40,15 @@ import {
   PeakHourClockChart,
   TimelineBarChart,
 } from '../components/SounderCharts';
-import { formatDuration, formatRelativeTimePt, toLocalDateKey } from '../data/musicData';
+import {
+  formatDuration,
+  formatRelativeTimePt,
+  slugifyId,
+  toLocalDateKey,
+} from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useListLongPress } from '../hooks/useLongPress';
+import { useI18n } from '../i18n/translations';
 import type {
   AppScreen,
   AudioProfile,
@@ -531,9 +541,13 @@ export function AlbumDetailScreen({
   onNavigate,
   onUpdateAlbumCover,
 }: AlbumDetailScreenProps) {
+  const { tr } = useI18n();
   const album = albums.find((a) => a.id === albumId) ?? albums[0];
 
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
+  const [albumTrackFilter, setAlbumTrackFilter] = useState<
+    'order' | 'liked' | 'name' | 'plays' | 'duration'
+  >('order');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showAllMissing, setShowAllMissing] = useState(false);
 
@@ -553,6 +567,20 @@ export function AlbumDetailScreen({
     () => (album ? sortAlbumTracksInOrder(allTracks.filter((t) => t.albumId === album.id)) : []),
     [album, allTracks]
   );
+
+  const filteredAlbumTracks = useMemo(() => {
+    let list = [...displayTracks];
+    if (albumTrackFilter === 'liked') {
+      list = list.filter((t) => t.liked);
+    } else if (albumTrackFilter === 'name') {
+      list.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    } else if (albumTrackFilter === 'plays') {
+      list.sort((a, b) => b.plays - a.plays || a.title.localeCompare(b.title, 'pt-BR'));
+    } else if (albumTrackFilter === 'duration') {
+      list.sort((a, b) => b.durationSec - a.durationSec);
+    }
+    return list;
+  }, [displayTracks, albumTrackFilter]);
 
   // Continuous artist queue: current album tracks in order -> next albums by the same artist in order
   const artistContinuousQueue = useMemo(() => {
@@ -978,64 +1006,102 @@ export function AlbumDetailScreen({
           statsBlock
         ) : (
           <div className="space-y-7">
-            {/* Numbered Tracklist (plays continuously across all albums by this artist) */}
-            <div className="space-y-3">
-              {displayTracks.map((track, idx) => {
-                const isCurrent = track.id === currentTrackId;
+            {/* Album Track Filters (Ordem, Amadas, Nome, Mais tocadas, Duração) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(
+                [
+                  { id: 'order', label: tr('Ordem', 'Track #') },
+                  { id: 'liked', label: tr('Amadas', 'Loved') },
+                  { id: 'name', label: tr('Nome A–Z', 'Name A–Z') },
+                  { id: 'plays', label: tr('Mais tocadas', 'Most played') },
+                  { id: 'duration', label: tr('Duração', 'Duration') },
+                ] as const
+              ).map((opt) => {
+                const active = albumTrackFilter === opt.id;
                 return (
-                  <div
-                    key={track.id}
-                    {...trackLongPress.bindRow(track, () =>
-                      onPlayTrack(track, artistContinuousQueue)
-                    )}
-                    className="track-row-opt flex items-center gap-3 py-1 cursor-pointer group select-none"
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAlbumTrackFilter(opt.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#7C6CF6]/25 border border-[#7C6CF6]/60 text-[#C8C0FF]'
+                        : 'bg-[#151520] border border-white/[0.05] text-[#8E8FA6] hover:text-white'
+                    }`}
                   >
-                    <span className="font-mono text-xs text-[#7E7F96] tabular-nums w-4 text-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <CoverArt
-                      src={track.coverUrl}
-                      alt={track.title}
-                      accentColor={track.accentColor}
-                      sizeClass="w-10 h-10"
-                      roundedClass="rounded-lg"
-                      isPlaying={isCurrent && isPlaying}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-semibold truncate ${
-                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                        }`}
-                      >
-                        {track.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <div className="text-right font-mono tabular-nums">
-                        <p className="text-xs text-white">{track.plays}</p>
-                        <p className="text-[10px] text-[#6F7085]">
-                          {formatDuration(track.durationSec)} | {track.formatLabel}
-                        </p>
-                      </div>
-                      {onOpenTrackMenu && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTrackMenu(track);
-                          }}
-                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
-                          aria-label={`Opções de ${track.title}`}
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                    {opt.label}
+                  </button>
                 );
               })}
             </div>
+
+            {/* Numbered Tracklist (plays continuously across all albums by this artist) */}
+            {filteredAlbumTracks.length === 0 ? (
+              <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
+                <p className="text-xs text-[#8E8FA6]">
+                  {albumTrackFilter === 'liked'
+                    ? tr('Nenhuma música amada neste álbum ainda.', 'No loved tracks in this album yet.')
+                    : tr('Nenhuma faixa encontrada.', 'No tracks found.')}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredAlbumTracks.map((track, idx) => {
+                  const isCurrent = track.id === currentTrackId;
+                  return (
+                    <div
+                      key={track.id}
+                      {...trackLongPress.bindRow(track, () =>
+                        onPlayTrack(
+                          track,
+                          albumTrackFilter === 'order' ? artistContinuousQueue : filteredAlbumTracks
+                        )
+                      )}
+                      className="track-row-opt flex items-center gap-3 py-1 cursor-pointer group select-none"
+                    >
+                      <span className="font-mono text-xs text-[#7E7F96] tabular-nums w-4 text-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <CoverArt
+                        src={track.coverUrl}
+                        alt={track.title}
+                        accentColor={track.accentColor}
+                        sizeClass="w-10 h-10"
+                        roundedClass="rounded-lg"
+                        isPlaying={isCurrent && isPlaying}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                          {track.liked && (
+                            <Heart
+                              className="w-3 h-3 text-[#E87564] shrink-0"
+                              fill="currentColor"
+                              aria-label={tr('Amada', 'Loved')}
+                            />
+                          )}
+                        </div>
+                        <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="text-right font-mono tabular-nums">
+                          <p className="text-xs text-white">{track.plays}</p>
+                          <p className="text-[10px] text-[#6F7085]">
+                            {formatDuration(track.durationSec)} | {track.formatLabel}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* MÚSICAS QUE FALTAM (Original compact pill design + 3-track preview, bottom fade-out & Mostrar mais) */}
             {cachedAlbumTracklist && (
@@ -1207,10 +1273,28 @@ export function ArtistDetailScreen({
   onOpenTrackMenu,
   onNavigate,
 }: ArtistDetailScreenProps) {
-  const artist = artists.find((a) => a.id === artistId) ?? artists[0];
+  const { tr } = useI18n();
+  const artist = useMemo(() => {
+    const exact = artists.find((a) => a.id === artistId);
+    if (exact) return exact;
+    const sampleTrack = allTracks.find((t) => t.artistId === artistId);
+    if (sampleTrack) {
+      const primaryName = extractTrackArtists(sampleTrack.artist, sampleTrack.title)[0];
+      if (primaryName) {
+        const primaryMatch = artists.find((a) => a.id === slugifyId('art', primaryName));
+        if (primaryMatch) return primaryMatch;
+      }
+    }
+    return artists[0];
+  }, [artists, artistId, allTracks]);
 
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
   const [showAllTracks, setShowAllTracks] = useState(false);
+  const [showAllAlbums, setShowAllAlbums] = useState(false);
+  const [artistTrackFilter, setArtistTrackFilter] = useState<
+    'all' | 'liked' | 'name' | 'plays' | 'date'
+  >('all');
+  const [selectedAlbumFilterId, setSelectedAlbumFilterId] = useState<string | null>(null);
   const [rankingFilter, setRankingFilter] = useState<TimelineFilter>('Tudo');
   const [showAllRanking, setShowAllRanking] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
@@ -1234,38 +1318,34 @@ export function ArtistDetailScreen({
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
   const [refreshingMeta, setRefreshingMeta] = useState(false);
 
-  const displayTracks = useMemo(
-    () => (artist ? allTracks.filter((t) => t.artistId === artist.id) : []),
-    [artist, allTracks]
-  );
-  const artistAlbums = useMemo(
-    () => (artist ? albums.filter((a) => a.artistId === artist.id) : []),
-    [artist, albums]
-  );
+  // Include ALL tracks where this artist participates (primary credit OR split collaboration/feat.)
+  const displayTracks = useMemo(() => {
+    if (!artist) return [];
+    const idSet = new Set(artist.trackIds);
+    return allTracks.filter((t) => idSet.has(t.id) || trackBelongsToArtist(t, artist.id));
+  }, [artist, allTracks]);
+
+  const artistAlbums = useMemo(() => {
+    if (!artist) return [];
+    return albums.filter((a) => {
+      if (a.artistId === artist.id) return true;
+      const primaryOfAlbum = extractTrackArtists(a.artist)[0];
+      return Boolean(primaryOfAlbum && slugifyId('art', primaryOfAlbum) === artist.id);
+    });
+  }, [artist, albums]);
 
   // Local library albums by OTHER artists where this artist appears in track credits
   const localAppearanceAlbums = useMemo(() => {
     if (!artist) return [];
-    const normName = artist.name
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim();
-    if (normName.length < 2) return [];
-
+    const ownAlbumIds = new Set(artistAlbums.map((a) => a.id));
     const matchedAlbumIds = new Set<string>();
-    allTracks.forEach((t) => {
-      if (t.artistId === artist.id) return;
-      const hay = `${t.artist} ${t.title} ${t.album}`
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-      if (hay.includes(normName)) {
+    displayTracks.forEach((t) => {
+      if (!ownAlbumIds.has(t.albumId)) {
         matchedAlbumIds.add(t.albumId);
       }
     });
-    return albums.filter((a) => matchedAlbumIds.has(a.id) && a.artistId !== artist.id);
-  }, [artist, allTracks, albums]);
+    return albums.filter((a) => matchedAlbumIds.has(a.id) && !ownAlbumIds.has(a.id));
+  }, [artist, artistAlbums, displayTracks, albums]);
 
   // Offline-first fetch of artist portrait (person/group only), Portuguese biography & appearances
   useEffect(() => {
@@ -1276,6 +1356,10 @@ export function ArtistDetailScreen({
     setHeroImgFailed(false);
     setLoadingArtistPhoto(!syncCached);
     setBioExpanded(false);
+    setShowAllAlbums(false);
+    setShowAllTracks(false);
+    setArtistTrackFilter('all');
+    setSelectedAlbumFilterId(null);
 
     if (syncCached && (syncCached.photoDataUrl || syncCached.biography)) {
       return;
@@ -1452,7 +1536,30 @@ export function ArtistDetailScreen({
 
   const rankingLeader = filteredRankingTracks[0];
   const rankingRest = filteredRankingTracks.slice(1, showAllRanking ? 10 : 5);
-  const visibleTrackList = showAllTracks ? rankedTracks : rankedTracks.slice(0, 5);
+
+  const isListeningToArtist =
+    isPlaying && Boolean(currentTrackId) && displayTracks.some((t) => t.id === currentTrackId);
+
+  let filteredArtistTracks = [...rankedTracks];
+  if (selectedAlbumFilterId) {
+    filteredArtistTracks = filteredArtistTracks.filter((t) => t.albumId === selectedAlbumFilterId);
+  }
+  if (artistTrackFilter === 'liked') {
+    filteredArtistTracks = filteredArtistTracks.filter((t) => t.liked);
+  } else if (artistTrackFilter === 'name') {
+    filteredArtistTracks.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+  } else if (artistTrackFilter === 'plays') {
+    filteredArtistTracks.sort((a, b) => b.plays - a.plays || a.title.localeCompare(b.title, 'pt-BR'));
+  } else if (artistTrackFilter === 'date') {
+    filteredArtistTracks.sort(
+      (a, b) =>
+        (b.releaseYear || 0) - (a.releaseYear || 0) ||
+        b.addedAtIso.localeCompare(a.addedAtIso)
+    );
+  }
+
+  const visibleTrackList = showAllTracks ? filteredArtistTracks : filteredArtistTracks.slice(0, 5);
+  const visibleArtistAlbums = showAllAlbums ? artistAlbums : artistAlbums.slice(0, 4);
 
   const mySharePayload: ArtistComparePayload = {
     artist: artist.name,
@@ -1699,45 +1806,74 @@ export function ArtistDetailScreen({
       </header>
 
       {/* Square Artist Portrait (Strictly photo of the person/group, never an album cover) */}
-      <div className="relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#14141E] border border-white/[0.06]">
-        {heroPhotoSrc ? (
-          <img
-            src={heroPhotoSrc}
-            alt={artist.name}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setHeroImgFailed(true)}
-            className="w-full h-full object-cover object-top transition-opacity duration-300"
-          />
-        ) : (
+      <div className="relative">
+        {isListeningToArtist && (
           <div
-            className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 30%, rgba(124,108,246,0.22), #12121B 74%)',
-            }}
-          >
-            <div
-              className={`w-20 h-20 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 ${
-                loadingArtistPhoto || refreshingMeta ? 'animate-pulse' : ''
-              }`}
-            >
-              <UserRound className="w-10 h-10" />
-            </div>
-            <p className="text-sm font-medium text-white/80 truncate max-w-full">
-              {artist.name}
-            </p>
-            {!loadingArtistPhoto && !refreshingMeta && (
-              <button
-                type="button"
-                onClick={handleRefreshArtistMeta}
-                className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
-              >
-                Buscar foto do artista
-              </button>
-            )}
-          </div>
+            className="artist-playing-ring pointer-events-none absolute -inset-1 rounded-[28px] border-2 border-[#7C6CF6]/70"
+            aria-hidden="true"
+          />
         )}
+        <div
+          className={`relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#14141E] border transition-colors ${
+            isListeningToArtist ? 'border-[#7C6CF6]/75' : 'border-white/[0.06]'
+          }`}
+        >
+          {heroPhotoSrc ? (
+            <img
+              src={heroPhotoSrc}
+              alt={artist.name}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+              className={`w-full h-full object-cover object-top transition-transform duration-700 ${
+                isListeningToArtist ? 'scale-[1.03]' : ''
+              }`}
+            />
+          ) : (
+            <div
+              className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 30%, rgba(124,108,246,0.22), #12121B 74%)',
+              }}
+            >
+              <div
+                className={`w-20 h-20 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-white/60 ${
+                  loadingArtistPhoto || refreshingMeta ? 'animate-pulse' : ''
+                }`}
+              >
+                <UserRound className="w-10 h-10" />
+              </div>
+              <p className="text-sm font-medium text-white/80 truncate max-w-full">
+                {artist.name}
+              </p>
+              {!loadingArtistPhoto && !refreshingMeta && (
+                <button
+                  type="button"
+                  onClick={handleRefreshArtistMeta}
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
+                >
+                  {tr('Buscar foto do artista', 'Fetch artist photo')}
+                </button>
+              )}
+            </div>
+          )}
+
+          {isListeningToArtist && (
+            <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex items-end justify-between">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15">
+                <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '0ms' }} />
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#7C6CF6]" style={{ animationDelay: '160ms' }} />
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#B7A9FF]" style={{ animationDelay: '320ms' }} />
+                </span>
+                <span className="text-[11px] font-semibold tracking-wide text-white">
+                  {tr('Ouvindo agora', 'Listening now')}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Artist Identity + Play / Shuffle / Compare Friend Action Row */}
@@ -1747,8 +1883,10 @@ export function ArtistDetailScreen({
             {artist.name}
           </h1>
           <p className="text-xs text-[#7E7F96] mt-0.5">
-            {artistAlbums.length} {artistAlbums.length === 1 ? 'Álbum' : 'Álbuns'} |{' '}
-            {displayTracks.length} {displayTracks.length === 1 ? 'Música' : 'Músicas'}
+            {artistAlbums.length}{' '}
+            {artistAlbums.length === 1 ? tr('Álbum', 'Album') : tr('Álbuns', 'Albums')} |{' '}
+            {displayTracks.length}{' '}
+            {displayTracks.length === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')}
           </p>
         </div>
 
@@ -1768,7 +1906,7 @@ export function ArtistDetailScreen({
               if (rand) onPlayTrack(rand, rankedTracks);
             }}
             className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#252538] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
-            aria-label="Aleatório"
+            aria-label={tr('Aleatório', 'Shuffle')}
           >
             <Shuffle className="w-3.5 h-3.5" />
           </button>
@@ -1777,7 +1915,7 @@ export function ArtistDetailScreen({
             onClick={() => setCompareOpen(true)}
             className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6]/25 text-[#B5B6C9] hover:text-[#A497FF] flex items-center justify-center transition-colors"
             aria-label="Comparar artista com um amigo"
-            title="Comparar com amigo"
+            title={tr('Comparar com amigo', 'Compare with friend')}
           >
             <CompareFriendIcon className="w-4 h-4" />
           </button>
@@ -1798,7 +1936,7 @@ export function ArtistDetailScreen({
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-            {viewMode === 'Stats' ? 'STATS' : 'MÚSICAS'}
+            {viewMode === 'Stats' ? 'STATS' : tr('MÚSICAS', 'SONGS')}
           </h3>
           <div className="flex items-center gap-1.5">
             {(['Músicas', 'Stats'] as const).map((tab) => (
@@ -1808,11 +1946,11 @@ export function ArtistDetailScreen({
                 onClick={() => setViewMode(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   viewMode === tab
-                    ? 'bg-[#7C6CF6] text-white'
+                    ? 'bg-[#7C6CF6] theme-keep-dark text-white'
                     : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
                 }`}
               >
-                {tab}
+                {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
               </button>
             ))}
           </div>
@@ -1823,87 +1961,181 @@ export function ArtistDetailScreen({
           statsBlock
         ) : (
           <div className="space-y-7">
-            {/* MÚSICAS LIST */}
+            {/* MÚSICAS FILTERS & LIST */}
             <div className="space-y-3">
-              {visibleTrackList.map((track) => {
-                const isCurrent = track.id === currentTrackId;
-                return (
-                  <div
-                    key={track.id}
-                    {...trackLongPress.bindRow(track, () => onPlayTrack(track, rankedTracks))}
-                    className="track-row-opt flex items-center gap-3 cursor-pointer group select-none"
+              {/* Track Filters */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {(
+                  [
+                    { id: 'all', label: tr('Todas', 'All') },
+                    { id: 'liked', label: tr('Amadas', 'Loved') },
+                    { id: 'name', label: tr('Nome', 'Name') },
+                    { id: 'plays', label: tr('Mais tocadas', 'Most played') },
+                    { id: 'date', label: tr('Data', 'Date') },
+                  ] as const
+                ).map((pill) => {
+                  const active = artistTrackFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        setArtistTrackFilter(pill.id);
+                        setShowAllTracks(false);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                          : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Album Filter Chips when artist has multiple albums */}
+              {artistAlbums.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAlbumFilterId(null);
+                      setShowAllTracks(false);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                      selectedAlbumFilterId === null
+                        ? 'bg-[#221F3B] border-[#7C6CF6]/55 text-[#D7D0FF]'
+                        : 'bg-[#12121B] border-white/[0.06] text-[#8E8FA6] hover:text-white'
+                    }`}
                   >
-                    <CoverArt
-                      src={track.coverUrl}
-                      alt={track.title}
-                      accentColor={track.accentColor}
-                      sizeClass="w-10 h-10"
-                      roundedClass="rounded-lg"
-                      isPlaying={isCurrent && isPlaying}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                          }`}
-                        >
-                          {track.title}
+                    {tr('Todos os álbuns', 'All albums')}
+                  </button>
+                  {artistAlbums.map((alb) => {
+                    const active = selectedAlbumFilterId === alb.id;
+                    return (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAlbumFilterId(active ? null : alb.id);
+                          setShowAllTracks(false);
+                        }}
+                        className={`px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 max-w-[170px] truncate border transition-colors ${
+                          active
+                            ? 'bg-[#221F3B] border-[#7C6CF6]/55 text-[#D7D0FF]'
+                            : 'bg-[#12121B] border-white/[0.06] text-[#8E8FA6] hover:text-white'
+                        }`}
+                      >
+                        {alb.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {visibleTrackList.length === 0 ? (
+                <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center space-y-2">
+                  <p className="text-xs text-[#8E8FA6]">
+                    {artistTrackFilter === 'liked'
+                      ? tr(
+                          'Nenhuma música amada neste filtro ainda.',
+                          'No loved songs match this filter yet.'
+                        )
+                      : tr('Nenhuma música encontrada neste filtro.', 'No songs match this filter.')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArtistTrackFilter('all');
+                      setSelectedAlbumFilterId(null);
+                    }}
+                    className="text-[11px] font-medium text-[#7C6CF6] hover:underline"
+                  >
+                    {tr('Limpar filtros', 'Clear filters')}
+                  </button>
+                </div>
+              ) : (
+                visibleTrackList.map((track) => {
+                  const isCurrent = track.id === currentTrackId;
+                  return (
+                    <div
+                      key={track.id}
+                      {...trackLongPress.bindRow(track, () =>
+                        onPlayTrack(track, filteredArtistTracks)
+                      )}
+                      className="track-row-opt flex items-center gap-3 cursor-pointer group select-none"
+                    >
+                      <CoverArt
+                        src={track.coverUrl}
+                        alt={track.title}
+                        accentColor={track.accentColor}
+                        sizeClass="w-10 h-10"
+                        roundedClass="rounded-lg"
+                        isPlaying={isCurrent && isPlaying}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                            }`}
+                          >
+                            {track.title}
+                          </p>
+                          {track.liked && (
+                            <Heart
+                              className="w-3 h-3 text-[#E87564] shrink-0"
+                              fill="currentColor"
+                              aria-label={tr('Favorita', 'Loved')}
+                            />
+                          )}
+                        </div>
+                        <p className="text-xs text-[#7E7F96] truncate">
+                          {track.album || track.artist}
                         </p>
-                        {track.liked && (
-                          <Heart
-                            className="w-3 h-3 text-[#E87564] shrink-0"
-                            fill="currentColor"
-                            aria-label="Favorita"
-                          />
-                        )}
                       </div>
-                      <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <div className="text-right font-mono tabular-nums">
+                      <div className="text-right font-mono tabular-nums shrink-0">
                         <p className="text-xs text-white">{track.plays}</p>
                         <p className="text-[10px] text-[#6F7085]">
                           {formatDuration(track.durationSec)} | {track.formatLabel}
                         </p>
                       </div>
-                      {onOpenTrackMenu && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTrackMenu(track);
-                          }}
-                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
-                          aria-label={`Opções de ${track.title}`}
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
 
-              {rankedTracks.length > 5 && (
+              {filteredArtistTracks.length > 5 && (
                 <button
                   type="button"
                   onClick={() => setShowAllTracks((v) => !v)}
                   className="w-full py-2.5 mt-1 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
                 >
-                  {showAllTracks ? 'Ver menos' : 'Ver mais'}
+                  {showAllTracks
+                    ? tr('Ver menos', 'Show less')
+                    : tr(
+                        `Ver mais (${filteredArtistTracks.length} músicas)`,
+                        `Show more (${filteredArtistTracks.length} songs)`
+                      )}
                 </button>
               )}
             </div>
 
-            {/* ÁLBUM (Artist's own albums) */}
+            {/* ÁLBUM (Artist's own albums — show 4 initially + Ver mais) */}
             {artistAlbums.length > 0 && (
               <section className="space-y-3">
-                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ALBUM
-                </h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                    {tr('ÁLBUNS', 'ALBUMS')}
+                  </h3>
+                  <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
+                    {artistAlbums.length}
+                  </span>
+                </div>
                 <div className="grid grid-cols-2 gap-3.5">
-                  {artistAlbums.map((alb) => (
+                  {visibleArtistAlbums.map((alb) => (
                     <button
                       key={alb.id}
                       type="button"
@@ -1919,10 +2151,28 @@ export function ArtistDetailScreen({
                       <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
                         {alb.title}
                       </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
+                      <p className="text-xs text-[#7E7F96] truncate">
+                        {alb.year >= 1900 ? `${alb.year} · ` : ''}
+                        {alb.trackIds.length}{' '}
+                        {alb.trackIds.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')}
+                      </p>
                     </button>
                   ))}
                 </div>
+                {artistAlbums.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAlbums((v) => !v)}
+                    className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                  >
+                    {showAllAlbums
+                      ? tr('Ver menos', 'Show less')
+                      : tr(
+                          `Ver mais (${artistAlbums.length} álbuns)`,
+                          `Show more (${artistAlbums.length} albums)`
+                        )}
+                  </button>
+                )}
               </section>
             )}
 

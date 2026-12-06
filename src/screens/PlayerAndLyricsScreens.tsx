@@ -4,6 +4,7 @@ import {
   AlignLeft,
   BarChart2,
   FastForward,
+  Heart,
   ListMusic,
   Moon,
   MoreHorizontal,
@@ -13,9 +14,11 @@ import {
   Rewind,
   Shuffle,
 } from 'lucide-react';
+import { extractTrackArtists } from '../audio/metadataParser';
 import { useSleepTimerBadge } from '../audio/sleepTimerStore';
 import { soundEngine } from '../audio/soundEngine';
-import { formatDuration, toLocalDateKey } from '../data/musicData';
+import { formatDuration, slugifyId, toLocalDateKey } from '../data/musicData';
+import { useI18n } from '../i18n/translations';
 import type { AppScreen, ListeningEvent, Track } from '../types/music';
 import { CoverArt } from '../components/CoverArt';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
@@ -50,6 +53,7 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
   nextTrack: Track | null;
   onOpenLibrary: () => void;
 }) {
+  const { tr } = useI18n();
   const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -96,8 +100,11 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
           className="block truncate"
         >
           {showUpNextCountdown && nextTrack
-            ? `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`
-            : 'Tocando agora'}
+            ? tr(
+                `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`,
+                `Up next in ${countdownSecs}s: ${nextTrack.title}`
+              )
+            : tr('Tocando agora', 'Now playing')}
         </motion.span>
       </AnimatePresence>
     </button>
@@ -162,7 +169,7 @@ const RemainingSlideText = memo(function RemainingSlideText({
 
   return (
     <>
-      {formatDuration(remSec)} · {plays} {plays === 1 ? 'play total' : 'plays totais'}
+      {formatDuration(remSec)} · {plays} {plays === 1 ? 'play' : 'plays'}
     </>
   );
 });
@@ -185,6 +192,7 @@ export function PlayerScreen({
   onToggleShuffle,
   onNavigate,
 }: PlayerScreenProps) {
+  const { tr } = useI18n();
   const [infoModeIdx, setInfoModeIdx] = useState(0);
   const [coverDir, setCoverDir] = useState<1 | -1>(1);
 
@@ -238,17 +246,32 @@ export function PlayerScreen({
     let artistWeeklyInsight: string;
     if (artistThisWeek > artistPrevWeek && artistPrevWeek > 0) {
       const pctMore = Math.round(((artistThisWeek - artistPrevWeek) / artistPrevWeek) * 100);
-      artistWeeklyInsight = `Você ouviu +${pctMore}% mais ${track.artist} que na semana passada`;
+      artistWeeklyInsight = tr(
+        `Você ouviu +${pctMore}% mais ${track.artist} que na semana passada`,
+        `You listened +${pctMore}% more ${track.artist} than last week`
+      );
     } else if (artistThisWeek > 0 && artistPrevWeek === 0) {
-      artistWeeklyInsight = `Você ouviu mais ${track.artist} esta semana (${artistThisWeek}x)`;
+      artistWeeklyInsight = tr(
+        `Você ouviu mais ${track.artist} esta semana (${artistThisWeek}x)`,
+        `You listened to ${track.artist} ${artistThisWeek}x this week`
+      );
     } else if (artistPrevWeek > artistThisWeek) {
-      artistWeeklyInsight = `${track.artist}: ${artistThisWeek}x esta semana vs ${artistPrevWeek}x na anterior`;
+      artistWeeklyInsight = tr(
+        `${track.artist}: ${artistThisWeek}x esta semana vs ${artistPrevWeek}x na anterior`,
+        `${track.artist}: ${artistThisWeek}x this week vs ${artistPrevWeek}x last week`
+      );
     } else {
       const mins = Math.round(artistTotalSec / 60);
       artistWeeklyInsight =
         mins > 0
-          ? `${mins} min ouvindo ${track.artist} na sua biblioteca`
-          : `Primeiras audições de ${track.artist} no dispositivo`;
+          ? tr(
+              `${mins} min ouvindo ${track.artist} na sua biblioteca`,
+              `${mins} min listening to ${track.artist} in your library`
+            )
+          : tr(
+              `Primeiras audições de ${track.artist} no dispositivo`,
+              `First listens of ${track.artist} on this device`
+            );
     }
 
     let rankInLibrary = 1;
@@ -256,26 +279,109 @@ export function PlayerScreen({
       if (queue[i].plays > track.plays) rankInLibrary += 1;
     }
 
-    const slides: Array<{ label?: string; text?: string; isRemaining?: boolean }> = [
+    // Listening completion behavior: full listens vs halfway vs early skips
+    let completed = track.completedPlays ?? 0;
+    let half = track.halfPlays ?? 0;
+    let skipped = track.skipCount ?? 0;
+
+    // Backfill from historical ListeningEvents if counters haven't accumulated yet
+    if (completed + half + skipped === 0) {
+      events.forEach((ev) => {
+        if (ev.trackId !== track.id) return;
+        const dur = Math.max(1, ev.durationSec || track.durationSec);
+        const ratio = ev.listenedSec / dur;
+        if (ratio >= 0.8) completed += 1;
+        else if (ratio >= 0.35) half += 1;
+        else skipped += 1;
+      });
+    }
+
+    const totalSessions = completed + half + skipped;
+    let habitText: string;
+    if (totalSessions === 0) {
+      habitText =
+        track.plays > 0
+          ? tr('Você costuma ouvir por completo', 'You usually listen all the way through')
+          : tr('Primeira audição · analisando seu hábito', 'First listen · learning your habit');
+    } else {
+      const completePct = Math.round((completed / totalSessions) * 100);
+      const skipPct = Math.round((skipped / totalSessions) * 100);
+      if (skipped >= completed && skipped >= half && skipped > 0) {
+        habitText =
+          skipPct >= 75
+            ? tr(
+                `Você quase sempre pula (${skipped}/${totalSessions})`,
+                `You almost always skip (${skipped}/${totalSessions})`
+              )
+            : tr(
+                `Você costuma pular esta faixa (${skipPct}%)`,
+                `You often skip this track (${skipPct}%)`
+              );
+      } else if (half > completed && half >= skipped) {
+        habitText = tr(
+          `Você costuma ouvir até a metade (${half}/${totalSessions})`,
+          `You usually listen halfway (${half}/${totalSessions})`
+        );
+      } else {
+        habitText = tr(
+          `Você ouve por completo (${completePct}% das vezes)`,
+          `You listen all the way through (${completePct}%)`
+        );
+      }
+    }
+
+    const slides: Array<{
+      label?: string;
+      text?: string;
+      isRemaining?: boolean;
+      isLiked?: boolean;
+    }> = [
       { text: track.qualityLine },
-      { label: 'Faixa', text: `${currentIdx + 1} de ${queue.length} no dispositivo` },
-      { label: 'Pasta:', text: track.folderName || track.album },
-      nextTrack
-        ? { label: 'A seguir:', text: `${nextTrack.title} · ${nextTrack.artist}` }
-        : { label: 'Fila:', text: 'Única faixa na fila atual' },
-      { label: 'Hoje:', text: `${trackPlaysToday}x esta faixa · ${totalPlaysToday} no dia` },
-      { label: 'Semana:', text: artistWeeklyInsight },
       {
-        label: `#${rankInLibrary}`,
-        text: `mais ouvida · ${track.genre}${track.releaseYear >= 1900 ? ` · ${track.releaseYear}` : ''}`,
+        label: tr('Faixa', 'Track'),
+        text: tr(`${currentIdx + 1} de ${queue.length} no dispositivo`, `${currentIdx + 1} of ${queue.length} on device`),
       },
       {
-        label: 'Restam',
+        label: tr('Hábito:', 'Habit:'),
+        text: habitText,
+      },
+      ...(track.liked
+        ? [
+            {
+              label: tr('Amada:', 'Loved:'),
+              text: tr('Esta faixa está nos seus favoritos', 'This track is in your favorites'),
+              isLiked: true,
+            },
+          ]
+        : []),
+      { label: tr('Pasta:', 'Folder:'), text: track.folderName || track.album },
+      nextTrack
+        ? { label: tr('A seguir:', 'Up next:'), text: `${nextTrack.title} · ${nextTrack.artist}` }
+        : { label: tr('Fila:', 'Queue:'), text: tr('Única faixa na fila atual', 'Only track in current queue') },
+      {
+        label: tr('Hoje:', 'Today:'),
+        text: tr(
+          `${trackPlaysToday}x esta faixa · ${totalPlaysToday} no dia`,
+          `${trackPlaysToday}x this track · ${totalPlaysToday} today`
+        ),
+      },
+      { label: tr('Semana:', 'Week:'), text: artistWeeklyInsight },
+      {
+        label: `#${rankInLibrary}`,
+        text: `${tr('mais ouvida', 'most played')} · ${track.genre}${track.releaseYear >= 1900 ? ` · ${track.releaseYear}` : ''}`,
+      },
+      {
+        label: tr('Restam', 'Left'),
         isRemaining: true,
       },
     ];
     return slides;
-  }, [queue, track, events, currentIdx, nextTrack]);
+  }, [queue, track, events, currentIdx, nextTrack, tr]);
+
+  const trackArtists = useMemo(
+    () => extractTrackArtists(track.artist, track.title),
+    [track.artist, track.title]
+  );
 
   const activeInfoSlide = infoSlides[infoModeIdx % infoSlides.length];
 
@@ -360,26 +466,26 @@ export function PlayerScreen({
       style={{ touchAction: activeIslandMode !== null ? 'auto' : 'none' }}
       className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
     >
-      {/* Smooth Ambient Backdrop optimized for mobile GPU */}
+      {/* Ultra-smooth ambient color gradient backdrop (zero recognizable cover shapes) */}
       <div
         className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{ contain: 'strict' }}
         aria-hidden="true"
       >
-        {track.coverUrl ? (
+        {/* Layered smooth radial color aura derived from track accent */}
+        <div
+          className="absolute -top-24 inset-x-[-20%] h-[68%] opacity-[0.42] transition-opacity duration-500"
+          style={{
+            background: `radial-gradient(ellipse 85% 65% at 50% 18%, ${track.accentColor} 0%, ${track.accentColor}66 36%, transparent 76%)`,
+          }}
+        />
+        {track.coverUrl && (
           <img
             key={track.coverUrl}
             src={track.coverUrl}
             alt=""
             decoding="async"
-            className="absolute -top-12 inset-x-0 w-full h-[60%] object-cover scale-120 blur-[22px] opacity-[0.34] transform-gpu"
-          />
-        ) : (
-          <div
-            className="absolute -top-12 inset-x-0 h-[56%] opacity-[0.32]"
-            style={{
-              background: `radial-gradient(ellipse at 50% 22%, ${track.accentColor}, transparent 72%)`,
-            }}
+            className="absolute -top-20 inset-x-[-18%] w-[136%] h-[64%] object-cover scale-150 blur-[82px] saturate-150 opacity-[0.22] transform-gpu"
           />
         )}
         {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed clean bottom */}
@@ -417,8 +523,8 @@ export function PlayerScreen({
                   ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
                   : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
               }`}
-              aria-label="Abrir equalizador"
-              title="Equalizador de áudio"
+              aria-label={tr('Abrir equalizador', 'Open equalizer')}
+              title={tr('Equalizador de áudio', 'Audio equalizer')}
             >
               <BarChart2 className="w-4 h-4" />
               {eqEnabled && (
@@ -433,33 +539,18 @@ export function PlayerScreen({
               className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
                 activeIslandMode === 'lyrics'
                   ? 'bg-[#7C6CF6]/42 border-[#9B8EFF]/75 text-white shadow-[0_0_14px_rgba(124,108,246,0.4)]'
-                  : track.lyrics.length > 0
-                    ? 'bg-[#7C6CF6]/26 border-[#9B8EFF]/55 text-white shadow-[0_0_12px_rgba(124,108,246,0.28)]'
-                    : 'bg-black/40 border-white/[0.08] text-white/65 hover:text-white hover:bg-black/55'
+                  : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
               }`}
-              aria-label={
-                track.lyrics.length > 0 ? 'Abrir letra disponível na ilha' : 'Abrir letras na ilha'
-              }
+              aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
               title={
                 track.lyrics.length > 0
-                  ? 'Letra disponível'
+                  ? tr('Letra disponível', 'Lyrics available')
                   : isFetchingLyrics
-                    ? 'Buscando letra...'
-                    : 'Buscar ou adicionar letra'
+                    ? tr('Buscando letra...', 'Fetching lyrics...')
+                    : tr('Buscar ou adicionar letra', 'Search or add lyrics')
               }
             >
               <AlignLeft className="w-4 h-4" />
-              {track.lyrics.length > 0 ? (
-                <span
-                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#B7ADFF] shadow-[0_0_6px_rgba(183,173,255,0.95)]"
-                  aria-hidden="true"
-                />
-              ) : isFetchingLyrics ? (
-                <span
-                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/55 animate-pulse"
-                  aria-hidden="true"
-                />
-              ) : null}
             </motion.button>
             <motion.button
               type="button"
@@ -645,13 +736,36 @@ export function PlayerScreen({
             >
               {track.title}
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
-              className="text-[11.5px] tracking-wide uppercase text-white/60 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
-            >
-              {track.artist} · {track.album}
-            </button>
+            <div className="flex items-center gap-1 text-[11.5px] tracking-wide uppercase text-white/60 truncate max-w-full mt-0.5">
+              <span className="truncate">
+                {trackArtists.map((artName, idx) => (
+                  <span key={`${artName}-${idx}`}>
+                    {idx > 0 && <span className="text-white/40">, </span>}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) })
+                      }
+                      className="hover:text-white transition-colors uppercase"
+                    >
+                      {artName}
+                    </button>
+                  </span>
+                ))}
+                {track.album && (
+                  <>
+                    <span className="text-white/40"> · </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
+                      className="hover:text-white transition-colors uppercase"
+                    >
+                      {track.album}
+                    </button>
+                  </>
+                )}
+              </span>
+            </div>
           </div>
 
           <PlayerSleepTimerButton
@@ -669,14 +783,21 @@ export function PlayerScreen({
           onSeek={onSeek}
         />
 
-        {/* Compact Interactive Tappable Info Pill with Bold Prefix */}
+        {/* Compact Interactive Tappable Info Pill with Bold Prefix & Loved indicator */}
         <div className="flex justify-center mt-0.5">
           <button
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-[background-color,transform]"
-            title="Toque para alternar informações da faixa"
+            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-[background-color,transform] inline-flex items-center gap-1.5"
+            title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
           >
+            {track.liked && (
+              <Heart
+                className="w-3 h-3 text-[#E87564] shrink-0"
+                fill="currentColor"
+                aria-label={tr('Música amada', 'Loved track')}
+              />
+            )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={infoModeIdx}
@@ -684,10 +805,14 @@ export function PlayerScreen({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.15 }}
-                className="block font-mono text-[10.5px] text-white/70 tabular-nums truncate max-w-[270px]"
+                className="block font-mono text-[10.5px] text-white/70 tabular-nums truncate max-w-[260px]"
               >
                 {activeInfoSlide.label && (
-                  <strong className="font-bold text-white/95 mr-1">
+                  <strong
+                    className={`font-bold mr-1 ${
+                      activeInfoSlide.isLiked ? 'text-[#FF9B8D]' : 'text-white/95'
+                    }`}
+                  >
                     {activeInfoSlide.label}
                   </strong>
                 )}

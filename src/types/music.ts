@@ -32,6 +32,13 @@ export type AppScreen =
       genreFilter?: string;
     }
   | { type: 'playlist-detail'; playlistId: string }
+  | {
+      type: 'smart-playlist';
+      title: string;
+      subtitle: string;
+      trackIds: string[];
+      accentGradient?: string;
+    }
   | { type: 'search'; initialQuery?: string }
   | { type: 'player' }
   | { type: 'equalizer' }
@@ -91,6 +98,12 @@ export interface Track {
   coverUrl: string;
   accentColor: string;
   plays: number;
+  /** Number of sessions listened to completion (>= 80% of duration) */
+  completedPlays?: number;
+  /** Number of sessions listened roughly halfway (35%–79% of duration) */
+  halfPlays?: number;
+  /** Number of sessions skipped early (< 35% of duration) */
+  skipCount?: number;
   addedAtIso: string;
   lastPlayedIso?: string;
   liked: boolean;
@@ -174,6 +187,8 @@ export interface AppSettings {
   autoPlayOnBluetoothConnect?: boolean;
   replayGain: boolean;
   theme?: 'dark' | 'light';
+  /** App interface language ('pt' = Português, 'en' = English) */
+  language?: 'pt' | 'en';
   /** Minimum percentage of track duration required to count as a real play (default: 90) */
   playCountThresholdPct?: number;
   /** Folder names hidden/blacklisted from the library (e.g. WhatsApp Audio, Recordings, Ringtones) */
