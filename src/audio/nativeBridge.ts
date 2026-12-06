@@ -24,7 +24,21 @@ interface SounderNativePluginApi {
     mimeType?: string;
   }) => Promise<{ saved?: boolean; cancelled?: boolean; filename?: string; uri?: string }>;
   minimizeApp?: () => Promise<void>;
-  prepareAudioUrl: (opts: { uri: string; trackId: string }) => Promise<{ url: string }>;
+  prepareAudioUrl: (opts: {
+    uri: string;
+    trackId: string;
+    formatLabel?: string;
+  }) => Promise<{ url: string; ext?: string }>;
+  nativeAudioPlay?: (opts: {
+    uri: string;
+    startSec?: number;
+    volume?: number;
+  }) => Promise<{ started?: boolean }>;
+  nativeAudioPause?: () => Promise<void>;
+  nativeAudioResume?: () => Promise<void>;
+  nativeAudioSeek?: (opts: { sec: number }) => Promise<void>;
+  nativeAudioStop?: () => Promise<void>;
+  nativeAudioSetVolume?: (opts: { volume: number }) => Promise<void>;
   updateMediaNotification: (opts: {
     title: string;
     artist: string;
@@ -129,15 +143,64 @@ export function minimizeNativeApp(): void {
   }
 }
 
-export async function prepareNativeAudioUrl(uri: string, trackId: string): Promise<string | null> {
+export async function prepareNativeAudioUrl(
+  uri: string,
+  trackId: string,
+  formatLabel?: string
+): Promise<string | null> {
   const plugin = getSounderNativePlugin();
   if (!plugin) return null;
   try {
-    const res = await plugin.prepareAudioUrl({ uri, trackId });
+    const res = await plugin.prepareAudioUrl({ uri, trackId, formatLabel });
     return res?.url ?? null;
   } catch {
     return null;
   }
+}
+
+export async function nativeAudioPlay(
+  uri: string,
+  startSec = 0,
+  volume = 0.8
+): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioPlay) return false;
+  try {
+    const res = await plugin.nativeAudioPlay({ uri, startSec, volume });
+    return Boolean(res?.started);
+  } catch {
+    return false;
+  }
+}
+
+export function nativeAudioPause(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioPause) return;
+  void plugin.nativeAudioPause().catch(() => undefined);
+}
+
+export function nativeAudioResume(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioResume) return;
+  void plugin.nativeAudioResume().catch(() => undefined);
+}
+
+export function nativeAudioSeek(sec: number): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioSeek) return;
+  void plugin.nativeAudioSeek({ sec }).catch(() => undefined);
+}
+
+export function nativeAudioStop(): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioStop) return;
+  void plugin.nativeAudioStop().catch(() => undefined);
+}
+
+export function nativeAudioSetVolume(volume: number): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.nativeAudioSetVolume) return;
+  void plugin.nativeAudioSetVolume({ volume }).catch(() => undefined);
 }
 
 export function updateNativeMediaNotification(opts: {
