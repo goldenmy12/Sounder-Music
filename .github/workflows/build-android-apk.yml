@@ -54,21 +54,23 @@ jobs:
               }
             }
             if (!xml.includes("SounderWidgetProvider")) {
-              const widgetReceiver = `        <receiver
-            android:name=".SounderWidgetProvider"
-            android:exported="true"
-            android:label="Sounder Music">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.sounder.music.WIDGET_PREV" />
-                <action android:name="com.sounder.music.WIDGET_PLAY_PAUSE" />
-                <action android:name="com.sounder.music.WIDGET_NEXT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/sounder_widget_info" />
-        </receiver>
-    </application>`;
+              const widgetReceiver = [
+                "        <receiver",
+                "            android:name=\".SounderWidgetProvider\"",
+                "            android:exported=\"true\"",
+                "            android:label=\"Sounder Music\">",
+                "            <intent-filter>",
+                "                <action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_PREV\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_PLAY_PAUSE\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_NEXT\" />",
+                "            </intent-filter>",
+                "            <meta-data",
+                "                android:name=\"android.appwidget.provider\"",
+                "                android:resource=\"@xml/sounder_widget_info\" />",
+                "        </receiver>",
+                "    </application>"
+              ].join("\n");
               xml = xml.replace("</application>", widgetReceiver);
             }
             fs.writeFileSync(file, xml);
