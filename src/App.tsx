@@ -1200,17 +1200,19 @@ export default function App() {
         });
 
         scannedTracksForEnrich.push(...mapped);
-        setTracks((prev) => {
-          const existingUris = new Set(prev.map((t) => t.nativeUri).filter(Boolean));
-          const existingKeys = new Set(
-            prev.map((t) => `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`)
-          );
-          const fresh = mapped.filter((t) => {
-            if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
-            const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
-            return !existingKeys.has(key);
+        startTransition(() => {
+          setTracks((prev) => {
+            const existingUris = new Set(prev.map((t) => t.nativeUri).filter(Boolean));
+            const existingKeys = new Set(
+              prev.map((t) => `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`)
+            );
+            const fresh = mapped.filter((t) => {
+              if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
+              const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
+              return !existingKeys.has(key);
+            });
+            return fresh.length > 0 ? [...fresh, ...prev] : prev;
           });
-          return fresh.length > 0 ? [...fresh, ...prev] : prev;
         });
         if (!currentTrackRef.current && mapped[0]) {
           setCurrentTrackId(mapped[0].id);

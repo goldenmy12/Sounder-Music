@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Clock,
   FolderUp,
   Play,
   RotateCw,
@@ -268,19 +267,13 @@ export function HomeScreen({
         </section>
       ) : (
         <>
-          {/* MIX DIÁRIO (Real metrics with 24h persistence lock) */}
+          {/* MIX DIÁRIO (Real metrics with silent 24h persistence lock) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
-                    MIX DIÁRIO
-                  </h2>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#171724] border border-white/[0.06] text-[10px] font-mono text-[#9A9BB2] tabular-nums">
-                    <Clock className="w-2.5 h-2.5 text-[#7C6CF6]" />
-                    <span>{formatMixRemainingTime(dailyMix.remainingMs)}</span>
-                  </span>
-                </div>
+                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
+                  MIX DIÁRIO
+                </h2>
                 <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
                   {mixLockHint ?? dailyMix.reason}
                 </p>
@@ -290,7 +283,6 @@ export function HomeScreen({
                 onClick={handleRefreshMix}
                 className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
                 aria-label="Status do Mix Diário"
-                title={`Atualiza em ${formatMixRemainingTime(dailyMix.remainingMs)}`}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
