@@ -61,7 +61,16 @@ public class SounderNativePlugin extends Plugin {
     private static final String ACTION_NEXT = "com.sounder.music.ACTION_NEXT";
     private static final String ACTION_PREV = "com.sounder.music.ACTION_PREV";
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "sounder-folder-scan");
+        t.setPriority(Thread.MIN_PRIORITY + 1);
+        return t;
+    });
+    private final ExecutorService playbackExecutor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "sounder-audio-prep");
+        t.setPriority(Thread.NORM_PRIORITY + 1);
+        return t;
+    });
     private MediaSession mediaSession;
     private BroadcastReceiver mediaReceiver;
     private boolean receiverRegistered = false;
@@ -124,7 +133,8 @@ public class SounderNativePlugin extends Plugin {
             } catch (Exception ignored) {}
             mediaSession = null;
         }
-        executor.shutdownNow();
+        scanExecutor.shutdownNow();
+        playbackExecutor.shutdownNow();
     }
 
     private void createNotificationChannel() {
@@ -225,7 +235,7 @@ public class SounderNativePlugin extends Plugin {
             started.put("started", true);
             started.put("treeUri", savedUri);
             call.resolve(started);
-            executor.execute(() -> scanTreeInBackground(treeUri));
+            scanExecutor.execute(() -> scanTreeInBackground(treeUri));
         } catch (Exception e) {
             JSObject res = new JSObject();
             res.put("hasSavedFolder", false);
@@ -278,7 +288,7 @@ public class SounderNativePlugin extends Plugin {
         started.put("treeUri", treeUri.toString());
         call.resolve(started);
 
-        executor.execute(() -> scanTreeInBackground(treeUri));
+        scanExecutor.execute(() -> scanTreeInBackground(treeUri));
     }
 
     private void scanTreeInBackground(Uri treeUri) {
@@ -310,7 +320,7 @@ public class SounderNativePlugin extends Plugin {
             batch.put(item);
             done++;
 
-            if (batch.length() >= 15 || done == total) {
+            if ((done == 5 && batch.length() >= 5) || batch.length() >= 12 || done == total) {
                 JSObject batchEvt = new JSObject();
                 batchEvt.put("done", done);
                 batchEvt.put("total", total);
@@ -535,7 +545,7 @@ public class SounderNativePlugin extends Plugin {
             call.reject("Missing uri");
             return;
         }
-        executor.execute(() -> {
+        playbackExecutor.execute(() -> {
             try {
                 Uri uri = Uri.parse(uriStr);
                 File cacheDir = new File(getContext().getCacheDir(), "sounder_audio");
