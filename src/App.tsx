@@ -35,6 +35,11 @@ import {
   updateNativeMediaNotification,
   type NativeScannedTrack,
 } from './audio/nativeBridge';
+import {
+  fetchAndCacheLyrics,
+  saveLyricsToOfflineCache,
+  type CachedLyricsRecord,
+} from './audio/lyricsStore';
 import { cleanGenreString, parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
@@ -388,6 +393,7 @@ export default function App() {
     total: number;
     label: string;
   } | null>(null);
+  const [fetchingLyricsTrackId, setFetchingLyricsTrackId] = useState<string | null>(null);
 
   // Android Navigation Stack (shows Onboarding on fresh launch before first setup)
   const [navStack, setNavStack] = useState<AppScreen[]>(() =>
@@ -1597,15 +1603,60 @@ export default function App() {
     });
   }, []);
 
-  const handleSaveLyrics = useCallback((trackId: string, rawText: string) => {
-    setTracks((prev) =>
-      prev.map((t) =>
-        t.id === trackId
-          ? { ...t, lyrics: parseLyricsTextToLines(rawText, t.durationSec) }
-          : t
-      )
-    );
-  }, []);
+  const handleAutoFetchLyrics = useCallback(
+    async (track: Track, forceRefresh = false): Promise<boolean> => {
+      if (!track.title.trim()) return false;
+      setFetchingLyricsTrackId(track.id);
+      try {
+        const rec = await fetchAndCacheLyrics(
+          {
+            artist: track.artist,
+            title: track.title,
+            album: track.album,
+            durationSec: track.durationSec,
+          },
+          { forceRefresh }
+        );
+        if (rec && rec.lines.length > 0) {
+          setTracks((prev) =>
+            prev.map((t) => (t.id === track.id ? { ...t, lyrics: rec.lines } : t))
+          );
+          return true;
+        }
+        return false;
+      } finally {
+        setFetchingLyricsTrackId((cur) => (cur === track.id ? null : cur));
+      }
+    },
+    []
+  );
+
+  // Automatically resolve lyrics (offline IndexedDB cache first, then LRCLIB API) for the active track
+  useEffect(() => {
+    if (!currentTrack || currentTrack.lyrics.length > 0) return;
+    void handleAutoFetchLyrics(currentTrack, false);
+  }, [currentTrack?.id, currentTrack?.lyrics.length, handleAutoFetchLyrics]);
+
+  const handleSaveLyrics = useCallback(
+    (trackId: string, rawText: string, source: CachedLyricsRecord['source'] = 'manual') => {
+      const target = tracksRef.current.find((t) => t.id === trackId);
+      const parsedLines = parseLyricsTextToLines(rawText, target?.durationSec ?? 180);
+      setTracks((prev) =>
+        prev.map((t) => (t.id === trackId ? { ...t, lyrics: parsedLines } : t))
+      );
+      if (target) {
+        void saveLyricsToOfflineCache(
+          target.artist,
+          target.title,
+          target.album,
+          rawText,
+          target.durationSec,
+          source
+        );
+      }
+    },
+    []
+  );
 
   const handleToggleLike = useCallback((trackId: string) => {
     setTracks((prev) =>
@@ -2261,6 +2312,7 @@ export default function App() {
                     duration={duration}
                     shuffle={shuffle}
                     eqEnabled={eqState.enabled}
+                    isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
                     activeIslandMode={playerIslandMode}
                     onToggleIslandMode={togglePlayerIslandMode}
                     onTogglePlay={() => soundEngine.toggle()}
@@ -2284,16 +2336,22 @@ export default function App() {
                   />
                 )}
 
-                {currentScreen.type === 'lyrics' && currentTrack && (
-                  <LyricsScreen
-                    key={`lyrics-${currentScreen.trackId}`}
-                    track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
-                    onBack={goBack}
-                    onSeek={(sec) => soundEngine.seek(sec)}
-                    onNavigate={navigate}
-                    onSaveLyrics={handleSaveLyrics}
-                  />
-                )}
+                {currentScreen.type === 'lyrics' && currentTrack && (() => {
+                  const lyricsTrack =
+                    tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack;
+                  return (
+                    <LyricsScreen
+                      key={`lyrics-${currentScreen.trackId}`}
+                      track={lyricsTrack}
+                      isFetchingLyrics={fetchingLyricsTrackId === lyricsTrack.id}
+                      onBack={goBack}
+                      onSeek={(sec) => soundEngine.seek(sec)}
+                      onNavigate={navigate}
+                      onSaveLyrics={handleSaveLyrics}
+                      onAutoFetchLyrics={handleAutoFetchLyrics}
+                    />
+                  );
+                })()}
 
                 {currentScreen.type === 'track-stats' && currentTrack && (
                   <TrackStatsScreen
