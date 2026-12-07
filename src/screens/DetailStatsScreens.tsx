@@ -706,10 +706,33 @@ export function AlbumDetailScreen({
   const totalMinutes = Math.round(albumEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60);
   const lastPlayedIso = albumEvents[0]?.playedAtIso;
 
-  // Strictly show only other albums by this same artist
-  const relatedAlbums = albums.filter(
-    (a) => a.id !== album.id && a.artistId === album.artistId
-  );
+  // Individual split artists participating on this album (e.g. "Sheena Ringo, Nako Saito" -> 2 pages)
+  const albumArtists = useMemo(() => {
+    const seen = new Map<string, string>();
+    const addNames = (raw: string, title?: string) => {
+      for (const name of extractTrackArtists(raw, title)) {
+        const id = slugifyId('art', name);
+        if (!seen.has(id)) seen.set(id, name);
+      }
+    };
+    addNames(album.artist);
+    for (const t of displayTracks) {
+      addNames(t.artist, t.title);
+    }
+    return Array.from(seen.entries()).map(([id, name]) => ({ id, name }));
+  }, [album.artist, displayTracks]);
+
+  const primaryArtistId = albumArtists[0]?.id ?? album.artistId;
+
+  // Show other albums where any of this album's artists participates
+  const relatedAlbums = useMemo(() => {
+    const idSet = new Set(albumArtists.map((a) => a.id));
+    return albums.filter((a) => {
+      if (a.id === album.id) return false;
+      if (idSet.has(a.artistId)) return true;
+      return extractTrackArtists(a.artist).some((n) => idSet.has(slugifyId('art', n)));
+    });
+  }, [albums, album.id, albumArtists]);
 
   const albumDonutColors = ['#E87564', '#5EE0B5', '#7C6CF6', '#5B8DEF'];
   const donutSegments = [...displayTracks]
@@ -907,10 +930,10 @@ export function AlbumDetailScreen({
 
         <button
           type="button"
-          onClick={() => onNavigate({ type: 'artist-detail', artistId: album.artistId })}
+          onClick={() => onNavigate({ type: 'artist-detail', artistId: primaryArtistId })}
           className="absolute bottom-3.5 left-3.5 w-14 h-14 rounded-full overflow-hidden bg-[#171724] ring-2 ring-black/65 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
-          aria-label={`Ver artista ${album.artist}`}
-          title={`Ver ${album.artist}`}
+          aria-label={`Ver artista ${albumArtists[0]?.name ?? album.artist}`}
+          title={`Ver ${albumArtists[0]?.name ?? album.artist}`}
         >
           {artistAvatarUrl && !artistAvatarFailed ? (
             <img
@@ -1207,11 +1230,33 @@ export function AlbumDetailScreen({
               </section>
             )}
 
-            {/* ALBUM (Other albums strictly by the same artist) */}
+            {/* CANTADO POR (Individual split artists linking to their own pages) */}
+            {albumArtists.length > 0 && (
+              <section className="space-y-2.5">
+                <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  {tr('CANTADO POR', 'PERFORMED BY')}
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {albumArtists.map((art) => (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.08] text-xs font-medium text-white transition-colors"
+                    >
+                      <UserRound className="w-3.5 h-3.5 text-[#7C6CF6] shrink-0" />
+                      <span>{art.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* ALBUM (Other albums by participating artists) */}
             {relatedAlbums.length > 0 && (
               <section className="space-y-3">
                 <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  OUTROS ÁLBUNS DE {album.artist}
+                  {tr(`OUTROS ÁLBUNS DE ${album.artist}`, `MORE ALBUMS BY ${album.artist}`)}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
                   {relatedAlbums.map((rel) => (
@@ -2278,11 +2323,11 @@ export function ArtistDetailScreen({
               </section>
             )}
 
-            {/* APARECE EM (Strictly albums present on the user's device) */}
+            {/* APARECE EM (Albums with other artists present on the user's device) */}
             {hasAppearances && (
               <section className="space-y-3">
                 <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  APARECE EM
+                  {tr('ÁLBUNS COM OUTROS ARTISTAS', 'ALBUMS WITH OTHER ARTISTS')}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
                   {localAppearanceAlbums.map((alb) => (
