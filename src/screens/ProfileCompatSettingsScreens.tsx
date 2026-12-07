@@ -54,7 +54,9 @@ import {
 } from '../analytics/statsBackup';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import {
+  getInstalledScrobblerAppsNative,
   isNativeAndroidApp,
+  openScrobblerAppNative,
   pickAndScanFolderNative,
   requestAllFilesAccessNative,
   scanDirectPathNative,
@@ -1010,6 +1012,17 @@ export function SettingsScreen({
   const [lastFmCfg, setLastFmCfg] = useState(() => loadLastFmConfig());
   const [lastFmQueueLen, setLastFmQueueLen] = useState(() => loadLastFmQueue().length);
   const [showLastFmPanel, setShowLastFmPanel] = useState(false);
+  const [showLastFmApiAdvanced, setShowLastFmApiAdvanced] = useState(false);
+  const [appScrobbleEnabled, setAppScrobbleEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('sounder_app_scrobble_broadcast') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [installedScrobblers, setInstalledScrobblers] = useState<
+    Array<{ packageName: string; label: string }>
+  >([]);
   const [lfmApiKey, setLfmApiKey] = useState(() => loadLastFmConfig().apiKey);
   const [lfmApiSecret, setLfmApiSecret] = useState(() => loadLastFmConfig().apiSecret);
   const [lfmUsername, setLfmUsername] = useState(() => loadLastFmConfig().username);
@@ -1018,6 +1031,9 @@ export function SettingsScreen({
   const [lfmFeedback, setLfmFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
+    if (isNativeAndroidApp()) {
+      void getInstalledScrobblerAppsNative().then(setInstalledScrobblers);
+    }
     return subscribeLastFmState(() => {
       const next = loadLastFmConfig();
       setLastFmCfg(next);
@@ -2069,7 +2085,7 @@ export function SettingsScreen({
             </button>
           </div>
 
-          {/* Last.fm Scrobbler & Fila Offline */}
+          {/* Last.fm Scrobbler (Conectar aplicativo sem API) */}
           <div className="py-1">
             <button
               type="button"
@@ -2087,9 +2103,17 @@ export function SettingsScreen({
                       ? settings.language === 'en'
                         ? `@${lastFmCfg.username} · ${lastFmQueueLen} offline pending · ${lastFmCfg.totalScrobbled} sent`
                         : `@${lastFmCfg.username} · ${lastFmQueueLen} na fila offline · ${lastFmCfg.totalScrobbled} enviados`
-                      : settings.language === 'en'
-                        ? 'Connect account to scrobble online & offline'
-                        : 'Conecte sua conta para scrobble online e offline'}
+                      : appScrobbleEnabled
+                        ? installedScrobblers.length > 0
+                          ? settings.language === 'en'
+                            ? `App connect active (${installedScrobblers.map((a) => a.label).join(', ')})`
+                            : `Conectado via app (${installedScrobblers.map((a) => a.label).join(', ')})`
+                          : settings.language === 'en'
+                            ? 'App connect active (Last.fm / Pano Scrobbler)'
+                            : 'Conectar via app (Last.fm / Pano Scrobbler)'
+                        : settings.language === 'en'
+                          ? 'Tap to connect Last.fm or Pano Scrobbler'
+                          : 'Toque para conectar o aplicativo Last.fm'}
                   </p>
                 </div>
               </div>
@@ -2102,8 +2126,75 @@ export function SettingsScreen({
 
             {showLastFmPanel && (
               <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#12121A] p-3.5 space-y-3">
+                {/* Primary: App-to-App Connection (Zero API Key, Zero Pro) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-white">
+                        {settings.language === 'en'
+                          ? 'Connect via Last.fm / Pano Scrobbler app'
+                          : 'Conectar via aplicativo (sem API)'}
+                      </p>
+                      <p className="text-[11px] text-[#8E90A6] leading-relaxed mt-0.5">
+                        {settings.language === 'en'
+                          ? 'Sends full MediaSession + track duration & scrobble broadcasts to your installed Last.fm or Pano Scrobbler app, which caches offline plays automatically.'
+                          : 'Envia os dados completos da faixa (duração, artista, álbum e posição) para o app Last.fm ou Pano Scrobbler no celular, que salva offline e sincroniza com o horário certo.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={appScrobbleEnabled}
+                      onClick={() => {
+                        const next = !appScrobbleEnabled;
+                        setAppScrobbleEnabled(next);
+                        try {
+                          localStorage.setItem('sounder_app_scrobble_broadcast', next ? '1' : '0');
+                        } catch {}
+                      }}
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                        appScrobbleEnabled ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                          appScrobbleEnabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {installedScrobblers.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {installedScrobblers.map((app) => (
+                        <button
+                          key={app.packageName}
+                          type="button"
+                          onClick={() => void openScrobblerAppNative(app.packageName)}
+                          className="px-3 py-1.5 rounded-xl bg-[#142921] border border-[#5EE0B5]/30 text-[#7CECC6] text-[11px] font-medium hover:bg-[#19352A] transition-colors"
+                        >
+                          {settings.language === 'en'
+                            ? `Open ${app.label}`
+                            : `Abrir ${app.label}`}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void openScrobblerAppNative()}
+                      className="w-full px-3 py-2 rounded-xl bg-[#F4435C] text-white text-xs font-semibold hover:opacity-95 transition-opacity"
+                    >
+                      {settings.language === 'en'
+                        ? 'Install / Open Last.fm app'
+                        : 'Instalar / Abrir aplicativo Last.fm'}
+                    </button>
+                  )}
+                </div>
+
+                {/* Secondary: Direct Last.fm Account (only if user wants built-in offline queue) */}
                 {lfmConnected ? (
-                  <>
+                  <div className="pt-2.5 border-t border-white/[0.06] space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-white truncate">
@@ -2127,7 +2218,7 @@ export function SettingsScreen({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-white/85 pt-1">
+                    <div className="flex items-center justify-between text-xs text-white/85">
                       <span>
                         {settings.language === 'en'
                           ? 'Auto-scrobble tracks'
@@ -2150,31 +2241,6 @@ export function SettingsScreen({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-white/85">
-                      <span>
-                        {settings.language === 'en'
-                          ? 'Update "Now Playing"'
-                          : 'Atualizar "Tocando agora"'}
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={lastFmCfg.nowPlayingEnabled}
-                        onClick={() =>
-                          saveLastFmConfig({ nowPlayingEnabled: !lastFmCfg.nowPlayingEnabled })
-                        }
-                        className={`w-10 h-6 rounded-full p-0.5 transition-colors ${
-                          lastFmCfg.nowPlayingEnabled ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
-                        }`}
-                      >
-                        <span
-                          className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                            lastFmCfg.nowPlayingEnabled ? 'translate-x-4' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
                     <button
                       type="button"
                       disabled={lfmBusy}
@@ -2189,59 +2255,72 @@ export function SettingsScreen({
                           ? `Sync offline queue now (${lastFmQueueLen})`
                           : `Sincronizar fila offline agora (${lastFmQueueLen})`}
                     </button>
-                  </>
+                  </div>
                 ) : (
-                  <>
-                    <p className="text-[11px] text-[#8E90A6] leading-relaxed">
-                      {settings.language === 'en'
-                        ? 'Create a free API key at last.fm/api/account/create. Your password is used once to obtain a session key and is never stored.'
-                        : 'Crie uma API Key gratuita em last.fm/api/account/create. Sua senha é usada só uma vez para gerar a sessão e nunca é salva.'}
-                    </p>
-                    <input
-                      type="text"
-                      value={lfmApiKey}
-                      onChange={(e) => setLfmApiKey(e.target.value)}
-                      placeholder="Last.fm API Key"
-                      className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
-                    />
-                    <input
-                      type="password"
-                      value={lfmApiSecret}
-                      onChange={(e) => setLfmApiSecret(e.target.value)}
-                      placeholder="Last.fm API Secret"
-                      className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={lfmUsername}
-                        onChange={(e) => setLfmUsername(e.target.value)}
-                        placeholder={settings.language === 'en' ? 'Username' : 'Usuário'}
-                        className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
-                      />
-                      <input
-                        type="password"
-                        value={lfmPassword}
-                        onChange={(e) => setLfmPassword(e.target.value)}
-                        placeholder={settings.language === 'en' ? 'Password' : 'Senha'}
-                        className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
-                      />
-                    </div>
+                  <div className="pt-2 border-t border-white/[0.06]">
                     <button
                       type="button"
-                      disabled={lfmBusy}
-                      onClick={() => void handleConnectLastFm()}
-                      className="w-full px-3 py-2 rounded-xl bg-[#F4435C] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 transition-opacity"
+                      onClick={() => setShowLastFmApiAdvanced((v) => !v)}
+                      className="text-[11px] text-[#8E90A6] hover:text-white transition-colors"
                     >
-                      {lfmBusy
+                      {showLastFmApiAdvanced
                         ? settings.language === 'en'
-                          ? 'Connecting...'
-                          : 'Conectando...'
+                          ? 'Hide advanced API login'
+                          : 'Ocultar login avançado por API'
                         : settings.language === 'en'
-                          ? 'Connect Last.fm'
-                          : 'Conectar ao Last.fm'}
+                          ? 'Advanced: connect with own API Key'
+                          : 'Avançado: conectar com API Key própria'}
                     </button>
-                  </>
+
+                    {showLastFmApiAdvanced && (
+                      <div className="mt-2.5 space-y-2">
+                        <input
+                          type="text"
+                          value={lfmApiKey}
+                          onChange={(e) => setLfmApiKey(e.target.value)}
+                          placeholder="Last.fm API Key"
+                          className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                        />
+                        <input
+                          type="password"
+                          value={lfmApiSecret}
+                          onChange={(e) => setLfmApiSecret(e.target.value)}
+                          placeholder="Last.fm API Secret"
+                          className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={lfmUsername}
+                            onChange={(e) => setLfmUsername(e.target.value)}
+                            placeholder={settings.language === 'en' ? 'Username' : 'Usuário'}
+                            className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                          />
+                          <input
+                            type="password"
+                            value={lfmPassword}
+                            onChange={(e) => setLfmPassword(e.target.value)}
+                            placeholder={settings.language === 'en' ? 'Password' : 'Senha'}
+                            className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={lfmBusy}
+                          onClick={() => void handleConnectLastFm()}
+                          className="w-full px-3 py-2 rounded-xl bg-white/[0.08] text-white text-xs font-semibold hover:bg-white/[0.12] disabled:opacity-50 transition-colors"
+                        >
+                          {lfmBusy
+                            ? settings.language === 'en'
+                              ? 'Connecting...'
+                              : 'Conectando...'
+                            : settings.language === 'en'
+                              ? 'Connect Last.fm'
+                              : 'Conectar ao Last.fm'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {(lfmFeedback || lastFmCfg.lastError) && (

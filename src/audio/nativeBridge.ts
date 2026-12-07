@@ -68,7 +68,18 @@ interface SounderNativePluginApi {
     album: string;
     coverDataUrl?: string;
     isPlaying: boolean;
+    durationSec?: number;
+    positionSec?: number;
+    scrobbleBroadcastEnabled?: boolean;
   }) => Promise<void>;
+  getInstalledScrobblerApps?: () => Promise<{
+    apps?: Array<{ packageName: string; label: string }>;
+  }>;
+  openScrobblerApp?: (opts?: { packageName?: string }) => Promise<{
+    opened?: boolean;
+    openedStore?: boolean;
+    packageName?: string;
+  }>;
   addListener: (
     eventName: string,
     cb: (data: Record<string, unknown>) => void
@@ -286,10 +297,37 @@ export function updateNativeMediaNotification(opts: {
   album: string;
   coverDataUrl?: string;
   isPlaying: boolean;
+  durationSec?: number;
+  positionSec?: number;
+  scrobbleBroadcastEnabled?: boolean;
 }): void {
   const plugin = getSounderNativePlugin();
   if (!plugin) return;
   void plugin.updateMediaNotification(opts).catch(() => undefined);
+}
+
+export async function getInstalledScrobblerAppsNative(): Promise<
+  Array<{ packageName: string; label: string }>
+> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.getInstalledScrobblerApps) return [];
+  try {
+    const res = await plugin.getInstalledScrobblerApps();
+    return Array.isArray(res?.apps) ? res.apps : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function openScrobblerAppNative(packageName?: string): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.openScrobblerApp) return false;
+  try {
+    const res = await plugin.openScrobblerApp(packageName ? { packageName } : undefined);
+    return Boolean(res?.opened || res?.openedStore);
+  } catch {
+    return false;
+  }
 }
 
 export function addNativePluginListener(
