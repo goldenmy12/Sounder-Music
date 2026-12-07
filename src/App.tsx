@@ -10,6 +10,12 @@ import {
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  enqueueLastFmScrobble,
+  initLastFmAutoSync,
+  shouldScrobbleTrack,
+  updateLastFmNowPlaying,
+} from './analytics/lastFmScrobbler';
+import {
   createStatsBackupPayload,
   normalizeTrackMatchKey,
   triggerStatsBackupDownload,
@@ -1084,11 +1090,47 @@ export default function App() {
     setPlayerIslandMode((prev) => (prev === target ? null : target));
   }, []);
 
+  const lastNowPlayingTrackIdRef = useRef<string | null>(null);
+  const lastScrobbledTrackIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return initLastFmAutoSync();
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) return;
+    if (lastNowPlayingTrackIdRef.current === currentTrack.id) return;
+    lastNowPlayingTrackIdRef.current = currentTrack.id;
+    lastScrobbledTrackIdRef.current = null;
+    void updateLastFmNowPlaying({
+      artist: currentTrack.artist,
+      track: currentTrack.title,
+      album: currentTrack.album,
+      durationSec: currentTrack.durationSec,
+    });
+  }, [isPlaying, currentTrack]);
+
   const recordRealPlay = useCallback((track: Track, listenedSec: number) => {
     const nowIso = new Date().toISOString();
     const shouldCountOutcome = recordedOutcomeSessionRef.current !== track.id;
     if (shouldCountOutcome) {
       recordedOutcomeSessionRef.current = track.id;
+    }
+    if (
+      lastScrobbledTrackIdRef.current !== track.id &&
+      shouldScrobbleTrack(track.durationSec, listenedSec)
+    ) {
+      lastScrobbledTrackIdRef.current = track.id;
+      const startedAtUnixSec = Math.floor(
+        (Date.now() - Math.max(30, Math.round(listenedSec)) * 1000) / 1000
+      );
+      enqueueLastFmScrobble({
+        artist: track.artist,
+        track: track.title,
+        album: track.album,
+        durationSec: track.durationSec,
+        startedAtUnixSec,
+      });
     }
     const ratio = track.durationSec > 0 ? listenedSec / track.durationSec : 1;
     const newEvent: ListeningEvent = {
