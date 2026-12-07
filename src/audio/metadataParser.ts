@@ -1407,7 +1407,7 @@ export function splitArtistNames(rawArtist: string): string[] {
   // Step 3: Split on explicit collaboration keywords & separators
   const rawParts = working
     .split(
-      /\s+(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|vs\.?|versus)\s+|[,;]+|\s*\/\s*|\s+&\s+|\s+\+\s+|\s+[x×]\s+/iu
+      /\s+(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|vs\.?|versus)\s+|[,;]+|\s*\/\s*|\s*&\s*|\s+\+\s+|\s+[x×]\s+/iu
     )
     .map((part) => {
       let restored = part.trim();

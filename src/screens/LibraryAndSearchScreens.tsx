@@ -20,13 +20,14 @@ import {
 } from 'lucide-react';
 import { parseM3uAndMatchTracks } from '../audio/m3uPlaylist';
 import {
+  extractTrackArtists,
   getGenreGroupKey,
   normalizeGenreLabel,
   optimizeCoverBlobToDataUrl,
   splitGenreNames,
   trackHasGenreKey,
 } from '../audio/metadataParser';
-import { formatDuration } from '../data/musicData';
+import { formatDuration, slugifyId } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useListLongPress } from '../hooks/useLongPress';
 import { useI18n } from '../i18n/translations';
@@ -1795,9 +1796,14 @@ export function SearchScreen({
       const entry = indexedTracks[i];
       if (q && !entry.artistLower.includes(q)) continue;
       const t = entry.track;
-      const existing = map.get(t.artistId);
-      if (existing) existing.count += 1;
-      else map.set(t.artistId, { id: t.artistId, name: t.artist, count: 1 });
+      const names = extractTrackArtists(t.artist, t.title);
+      for (const name of names) {
+        if (q && !name.toLowerCase().includes(q)) continue;
+        const id = slugifyId('art', name);
+        const existing = map.get(id);
+        if (existing) existing.count += 1;
+        else map.set(id, { id, name, count: 1 });
+      }
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [scope, indexedTracks, q]);
