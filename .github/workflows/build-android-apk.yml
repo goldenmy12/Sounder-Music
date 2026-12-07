@@ -40,11 +40,15 @@ jobs:
             const fs = require("fs");
             const file = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(file, "utf8");
+            if (!xml.includes("xmlns:tools=")) {
+              xml = xml.replace("<manifest ", "<manifest xmlns:tools=\"http://schemas.android.com/tools\" ");
+            }
             const perms = [
               "    <uses-permission android:name=\"android.permission.INTERNET\" />",
               "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
               "    <uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
               "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
+              "    <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" tools:ignore=\"ScopedStorage\" />",
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
               "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
             ];

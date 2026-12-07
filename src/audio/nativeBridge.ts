@@ -16,8 +16,25 @@ export interface NativeScannedTrack {
 }
 
 interface SounderNativePluginApi {
-  pickAndScanFolder: () => Promise<{ cancelled?: boolean; started?: boolean; treeUri?: string }>;
-  rescanSavedFolder?: () => Promise<{ hasSavedFolder?: boolean; started?: boolean; treeUri?: string }>;
+  pickAndScanFolder: (opts?: {
+    initialPath?: string;
+  }) => Promise<{ cancelled?: boolean; started?: boolean; treeUri?: string }>;
+  rescanSavedFolder?: () => Promise<{
+    hasSavedFolder?: boolean;
+    started?: boolean;
+    treeUri?: string;
+    directPath?: string;
+  }>;
+  hasAllFilesAccess?: () => Promise<{ granted?: boolean; sdkInt?: number }>;
+  requestAllFilesAccess?: () => Promise<{ granted?: boolean }>;
+  scanDirectPath?: (opts: { path: string }) => Promise<{
+    started?: boolean;
+    needsAllFilesPermission?: boolean;
+    notFound?: boolean;
+    blockedByScopedStorage?: boolean;
+    resolvedPath?: string;
+    sdkInt?: number;
+  }>;
   saveTextFile?: (opts: {
     filename: string;
     content: string;
@@ -95,13 +112,51 @@ export function isNativeAndroidApp(): boolean {
   return getSounderNativePlugin() !== null;
 }
 
-export async function pickAndScanFolderNative(): Promise<{
+export async function pickAndScanFolderNative(initialPath?: string): Promise<{
   cancelled?: boolean;
   started?: boolean;
 } | null> {
   const plugin = getSounderNativePlugin();
   if (!plugin) return null;
-  return await plugin.pickAndScanFolder();
+  return await plugin.pickAndScanFolder(initialPath ? { initialPath } : undefined);
+}
+
+export async function hasAllFilesAccessNative(): Promise<{
+  granted: boolean;
+  sdkInt: number;
+} | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.hasAllFilesAccess) return null;
+  try {
+    const res = await plugin.hasAllFilesAccess();
+    return { granted: Boolean(res?.granted), sdkInt: Number(res?.sdkInt ?? 0) };
+  } catch {
+    return null;
+  }
+}
+
+export async function requestAllFilesAccessNative(): Promise<boolean> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.requestAllFilesAccess) return false;
+  try {
+    const res = await plugin.requestAllFilesAccess();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function scanDirectPathNative(path: string): Promise<{
+  started?: boolean;
+  needsAllFilesPermission?: boolean;
+  notFound?: boolean;
+  blockedByScopedStorage?: boolean;
+  resolvedPath?: string;
+  sdkInt?: number;
+} | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.scanDirectPath) return null;
+  return await plugin.scanDirectPath({ path });
 }
 
 export async function rescanSavedFolderNative(): Promise<{

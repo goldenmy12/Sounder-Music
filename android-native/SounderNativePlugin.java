@@ -27,9 +27,11 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.util.Base64;
 
 import android.content.SharedPreferences;
@@ -51,6 +53,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -67,6 +70,7 @@ import java.util.concurrent.Executors;
 public class SounderNativePlugin extends Plugin {
     private static final String PREFS_NAME = "sounder_native_prefs";
     private static final String KEY_LAST_TREE_URI = "last_tree_uri";
+    private static final String KEY_LAST_DIRECT_PATH = "last_direct_path";
     private static final String CHANNEL_ID = "sounder_playback_channel";
     private static final int NOTIFICATION_ID = 4091;
     private static final String ACTION_PLAY_PAUSE = "com.sounder.music.ACTION_PLAY_PAUSE";
@@ -376,6 +380,20 @@ public class SounderNativePlugin extends Plugin {
     @PluginMethod
     public void rescanSavedFolder(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedDirectPath = prefs.getString(KEY_LAST_DIRECT_PATH, null);
+        if (savedDirectPath != null && !savedDirectPath.isEmpty()) {
+            File targetDir = resolveStorageDir(savedDirectPath);
+            if (targetDir.exists() && targetDir.isDirectory() && targetDir.listFiles() != null) {
+                JSObject started = new JSObject();
+                started.put("hasSavedFolder", true);
+                started.put("started", true);
+                started.put("directPath", targetDir.getAbsolutePath());
+                call.resolve(started);
+                scanExecutor.execute(() -> scanFileDirectoryInBackground(targetDir));
+                return;
+            }
+        }
+
         String savedUri = prefs.getString(KEY_LAST_TREE_URI, null);
         if (savedUri == null || savedUri.isEmpty()) {
             JSObject res = new JSObject();
@@ -461,12 +479,226 @@ public class SounderNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void hasAllFilesAccess(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("granted", isAllFilesAccessGranted());
+        res.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestAllFilesAccess(PluginCall call) {
+        if (isAllFilesAccessGranted()) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getContext().getPackageName())
+                );
+                startActivityForResult(call, intent, "onAllFilesPermissionReturned");
+                return;
+            } catch (Exception e) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                    startActivityForResult(call, fallback, "onAllFilesPermissionReturned");
+                    return;
+                } catch (Exception ignored) {}
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("granted", isAllFilesAccessGranted());
+        call.resolve(res);
+    }
+
+    @ActivityCallback
+    private void onAllFilesPermissionReturned(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject res = new JSObject();
+        res.put("granted", isAllFilesAccessGranted());
+        call.resolve(res);
+    }
+
+    private boolean isAllFilesAccessGranted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return Environment.isExternalStorageManager();
+        }
+        return ContextCompat.checkSelfPermission(
+            getContext(),
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private File resolveStorageDir(String rawPath) {
+        String trimmed = rawPath == null ? "" : rawPath.trim();
+        while (trimmed.startsWith("/")) {
+            trimmed = trimmed.substring(1);
+        }
+        if (rawPath != null && rawPath.trim().startsWith("/storage/")) {
+            return new File(rawPath.trim());
+        }
+        File root = Environment.getExternalStorageDirectory();
+        return trimmed.isEmpty() ? root : new File(root, trimmed);
+    }
+
+    @PluginMethod
+    public void scanDirectPath(PluginCall call) {
+        String rawPath = call.getString("path", "");
+        if (rawPath == null || rawPath.trim().isEmpty()) {
+            call.reject("Missing folder path");
+            return;
+        }
+
+        if (!isAllFilesAccessGranted()) {
+            JSObject res = new JSObject();
+            res.put("needsAllFilesPermission", true);
+            res.put("sdkInt", Build.VERSION.SDK_INT);
+            call.resolve(res);
+            return;
+        }
+
+        File targetDir = resolveStorageDir(rawPath);
+        if (!targetDir.exists() || !targetDir.isDirectory()) {
+            JSObject res = new JSObject();
+            res.put("notFound", true);
+            res.put("resolvedPath", targetDir.getAbsolutePath());
+            call.resolve(res);
+            return;
+        }
+
+        File[] testList = targetDir.listFiles();
+        if (testList == null) {
+            JSObject res = new JSObject();
+            res.put("blockedByScopedStorage", true);
+            res.put("resolvedPath", targetDir.getAbsolutePath());
+            res.put("sdkInt", Build.VERSION.SDK_INT);
+            call.resolve(res);
+            return;
+        }
+
+        getContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_DIRECT_PATH, rawPath.trim())
+            .apply();
+
+        JSObject started = new JSObject();
+        started.put("started", true);
+        started.put("resolvedPath", targetDir.getAbsolutePath());
+        call.resolve(started);
+
+        scanExecutor.execute(() -> scanFileDirectoryInBackground(targetDir));
+    }
+
+    private void scanFileDirectoryInBackground(File rootDir) {
+        List<ScannedDoc> audioDocs = new ArrayList<>();
+        Map<String, String> lrcByBase = new HashMap<>();
+
+        collectFilesRecursive(rootDir, rootDir.getName(), audioDocs, lrcByBase);
+
+        int total = audioDocs.size();
+        JSObject startEvt = new JSObject();
+        startEvt.put("total", total);
+        notifyListeners("folderScanStart", startEvt);
+
+        if (total == 0) {
+            JSObject endEvt = new JSObject();
+            endEvt.put("total", 0);
+            notifyListeners("folderScanComplete", endEvt);
+            return;
+        }
+
+        JSArray batch = new JSArray();
+        int done = 0;
+
+        for (ScannedDoc doc : audioDocs) {
+            JSObject item = extractAudioMeta(doc, lrcByBase);
+            batch.put(item);
+            done++;
+
+            if ((done == 5 && batch.length() >= 5) || batch.length() >= 12 || done == total) {
+                JSObject batchEvt = new JSObject();
+                batchEvt.put("done", done);
+                batchEvt.put("total", total);
+                batchEvt.put("tracks", batch);
+                notifyListeners("folderScanBatch", batchEvt);
+                batch = new JSArray();
+            }
+        }
+
+        JSObject endEvt = new JSObject();
+        endEvt.put("total", total);
+        notifyListeners("folderScanComplete", endEvt);
+    }
+
+    private void collectFilesRecursive(
+        File dir,
+        String folderLabel,
+        List<ScannedDoc> audioDocs,
+        Map<String, String> lrcByBase
+    ) {
+        File[] children = dir.listFiles();
+        if (children == null) return;
+
+        for (File child : children) {
+            if (child == null) continue;
+            if (child.isDirectory()) {
+                collectFilesRecursive(child, child.getName(), audioDocs, lrcByBase);
+                continue;
+            }
+            String name = child.getName();
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".lrc")) {
+                try (FileInputStream fis = new FileInputStream(child)) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int read;
+                    while ((read = fis.read(buf)) != -1) {
+                        out.write(buf, 0, read);
+                    }
+                    String lrcText = new String(out.toByteArray(), StandardCharsets.UTF_8);
+                    if (!lrcText.isEmpty()) {
+                        String base = lower.replaceFirst("\\.lrc$", "").trim();
+                        lrcByBase.put(base, lrcText);
+                    }
+                } catch (Exception ignored) {}
+            } else if (isAudioFile(lower, null)) {
+                ScannedDoc d = new ScannedDoc();
+                d.uri = Uri.fromFile(child);
+                d.name = name;
+                d.mime = "audio/*";
+                d.size = child.length();
+                d.folderName = (folderLabel == null || folderLabel.isEmpty()) ? "Música Local" : folderLabel;
+                audioDocs.add(d);
+            }
+        }
+    }
+
+    @PluginMethod
     public void pickAndScanFolder(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION |
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         );
+        String initialPath = call.getString("initialPath", "");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialPath != null && !initialPath.trim().isEmpty()) {
+            String clean = initialPath.trim().replaceAll("^/+", "").replaceAll("/+$", "");
+            if (clean.startsWith("storage/emulated/0/")) {
+                clean = clean.substring("storage/emulated/0/".length());
+            }
+            if (!clean.isEmpty()) {
+                Uri initialUri = Uri.parse(
+                    "content://com.android.externalstorage.documents/document/" +
+                    Uri.encode("primary:" + clean)
+                );
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+            }
+        }
         startActivityForResult(call, intent, "onFolderPicked");
     }
 
@@ -497,6 +729,7 @@ public class SounderNativePlugin extends Plugin {
         getContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
+            .remove(KEY_LAST_DIRECT_PATH)
             .putString(KEY_LAST_TREE_URI, treeUri.toString())
             .apply();
 
