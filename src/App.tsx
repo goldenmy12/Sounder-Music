@@ -855,15 +855,24 @@ export default function App() {
     };
   }, [currentTrack]);
 
-  // Update Android native Media Notification whenever track or playstate changes
+  // Update Android native Media Notification + Scrobble Broadcasts whenever track or playstate changes
   useEffect(() => {
     if (!currentTrack) return;
+    let broadcastEnabled = true;
+    try {
+      broadcastEnabled = localStorage.getItem('sounder_app_scrobble_broadcast') !== '0';
+    } catch {
+      broadcastEnabled = true;
+    }
     updateNativeMediaNotification({
       title: currentTrack.title,
       artist: currentTrack.artist,
       album: currentTrack.album,
       coverDataUrl: currentTrack.coverUrl,
       isPlaying,
+      durationSec: currentTrack.durationSec,
+      positionSec: soundEngine.getCurrentTime(),
+      scrobbleBroadcastEnabled: broadcastEnabled,
     });
   }, [currentTrack, isPlaying]);
 

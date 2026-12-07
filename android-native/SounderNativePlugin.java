@@ -105,6 +105,8 @@ public class SounderNativePlugin extends Plugin {
     private Runnable nativeProgressRunnable;
     private float nativeVolume = 0.8f;
     private long nativePlaySessionId = 0L;
+    private String lastBroadcastTrackKey = "";
+    private Boolean lastBroadcastPlaying = null;
 
     private static class ScannedDoc {
         Uri uri;
@@ -1408,12 +1410,152 @@ public class SounderNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getInstalledScrobblerApps(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        String[][] candidates = new String[][]{
+            {"fm.last.android", "Last.fm"},
+            {"com.arn.scrobble", "Pano Scrobbler"},
+            {"com.adam.aslfms", "Simple Last.fm Scrobbler"},
+            {"com.jjsoftware.scroball", "Scroball"}
+        };
+        JSArray found = new JSArray();
+        for (String[] entry : candidates) {
+            try {
+                pm.getPackageInfo(entry[0], 0);
+                JSObject obj = new JSObject();
+                obj.put("packageName", entry[0]);
+                obj.put("label", entry[1]);
+                found.put(obj);
+            } catch (Exception ignored) {}
+        }
+        JSObject res = new JSObject();
+        res.put("apps", found);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openScrobblerApp(PluginCall call) {
+        String pkg = call.getString("packageName", "");
+        PackageManager pm = getContext().getPackageManager();
+        String[] order = (pkg != null && !pkg.isEmpty())
+            ? new String[]{pkg}
+            : new String[]{"fm.last.android", "com.arn.scrobble", "com.adam.aslfms", "com.jjsoftware.scroball"};
+
+        for (String p : order) {
+            try {
+                Intent launch = pm.getLaunchIntentForPackage(p);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(launch);
+                    JSObject res = new JSObject();
+                    res.put("opened", true);
+                    res.put("packageName", p);
+                    call.resolve(res);
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Fallback: open Play Store page for Pano Scrobbler / Last.fm
+        try {
+            Intent store = new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("market://details?id=fm.last.android")
+            );
+            store.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(store);
+            JSObject res = new JSObject();
+            res.put("openedStore", true);
+            call.resolve(res);
+            return;
+        } catch (Exception ignored) {}
+
+        try {
+            Intent web = new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=fm.last.android")
+            );
+            web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(web);
+        } catch (Exception ignored) {}
+
+        JSObject res = new JSObject();
+        res.put("openedStore", true);
+        call.resolve(res);
+    }
+
+    private void emitScrobbleBroadcasts(
+        String title,
+        String artist,
+        String album,
+        long durationMs,
+        boolean isPlaying
+    ) {
+        String trackKey = artist + "::" + title + "::" + album;
+        boolean trackChanged = !trackKey.equals(lastBroadcastTrackKey);
+        boolean stateChanged = lastBroadcastPlaying == null || lastBroadcastPlaying.booleanValue() != isPlaying;
+        if (!trackChanged && !stateChanged) return;
+
+        lastBroadcastTrackKey = trackKey;
+        lastBroadcastPlaying = isPlaying;
+
+        Context ctx = getContext();
+        // 1. Standard Android Music / Last.fm broadcast
+        try {
+            Intent metaIntent = new Intent(
+                trackChanged ? "com.android.music.metachanged" : "com.android.music.playstatechanged"
+            );
+            metaIntent.putExtra("artist", artist);
+            metaIntent.putExtra("track", title);
+            metaIntent.putExtra("album", album);
+            metaIntent.putExtra("playing", isPlaying);
+            if (durationMs > 0) metaIntent.putExtra("duration", durationMs);
+            ctx.sendBroadcast(metaIntent);
+        } catch (Exception ignored) {}
+
+        // 2. Official Last.fm Android app broadcast
+        try {
+            Intent lfmIntent = new Intent("fm.last.android.metachanged");
+            lfmIntent.putExtra("artist", artist);
+            lfmIntent.putExtra("track", title);
+            lfmIntent.putExtra("album", album);
+            lfmIntent.putExtra("playing", isPlaying);
+            if (durationMs > 0) lfmIntent.putExtra("duration", durationMs);
+            ctx.sendBroadcast(lfmIntent);
+        } catch (Exception ignored) {}
+
+        // 3. Simple Last.fm Scrobbler / Pano Scrobbler broadcast
+        try {
+            Intent sls = new Intent("com.adam.aslfms.notify.playstatechanged");
+            sls.putExtra("state", trackChanged && isPlaying ? 0 : (isPlaying ? 1 : 2));
+            sls.putExtra("app-name", "Sounder Music");
+            sls.putExtra("app-package", ctx.getPackageName());
+            sls.putExtra("artist", artist);
+            sls.putExtra("track", title);
+            sls.putExtra("album", album);
+            if (durationMs > 0) sls.putExtra("duration", (int) (durationMs / 1000L));
+            ctx.sendBroadcast(sls);
+        } catch (Exception ignored) {}
+    }
+
+    @PluginMethod
     public void updateMediaNotification(PluginCall call) {
         String title = call.getString("title", "Sounder Music");
         String artist = call.getString("artist", "Artista desconhecido");
         String album = call.getString("album", "");
         String coverDataUrl = call.getString("coverDataUrl", "");
         boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+        double durationSec = call.getDouble("durationSec", 0.0);
+        double positionSec = call.getDouble("positionSec", -1.0);
+        boolean scrobbleBroadcastEnabled = Boolean.TRUE.equals(
+            call.getBoolean("scrobbleBroadcastEnabled", true)
+        );
+        long durationMs = durationSec > 0 ? Math.round(durationSec * 1000.0) : 0L;
+        long positionMs = positionSec >= 0 ? Math.round(positionSec * 1000.0) : PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+
+        if (scrobbleBroadcastEnabled && title != null && !title.isEmpty()) {
+            emitScrobbleBroadcasts(title, artist != null ? artist : "", album != null ? album : "", durationMs, isPlaying);
+        }
 
         Bitmap coverBitmap = null;
         if (coverDataUrl != null && coverDataUrl.startsWith("data:image")) {
@@ -1431,24 +1573,14 @@ public class SounderNativePlugin extends Plugin {
             SounderWidgetProvider.updateAllWidgets(getContext(), title, artist, isPlaying, coverBitmap);
         } catch (Exception ignored) {}
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(
-                    getActivity(),
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    4092
-                );
-                call.resolve();
-                return;
-            }
-        }
-
         if (mediaSession != null) {
             MediaMetadata.Builder metaBuilder = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, album);
+            if (durationMs > 0) {
+                metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+            }
             if (coverBitmap != null) {
                 metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, coverBitmap);
             }
@@ -1464,11 +1596,24 @@ public class SounderNativePlugin extends Plugin {
                 )
                 .setState(
                     isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                    positionMs,
                     isPlaying ? 1.0f : 0.0f
                 )
                 .build();
             mediaSession.setPlaybackState(state);
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                    getActivity(),
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    4092
+                );
+                call.resolve();
+                return;
+            }
         }
 
         Intent openAppIntent = getContext().getPackageManager()
