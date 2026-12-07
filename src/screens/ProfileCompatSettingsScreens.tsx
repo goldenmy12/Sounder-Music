@@ -16,6 +16,7 @@ import {
   FileUp,
   Filter,
   Folder,
+  FolderSearch,
   FolderUp,
   Globe,
   Lightbulb,
@@ -41,6 +42,12 @@ import {
   type StatsBackupPreview,
 } from '../analytics/statsBackup';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import {
+  isNativeAndroidApp,
+  pickAndScanFolderNative,
+  requestAllFilesAccessNative,
+  scanDirectPathNative,
+} from '../audio/nativeBridge';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -981,8 +988,89 @@ export function SettingsScreen({
   const [feedbackKind, setFeedbackKind] = useState<'bug' | 'suggestion'>('bug');
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [feedbackCopied, setFeedbackCopied] = useState(false);
+  const [showAndroidPathPanel, setShowAndroidPathPanel] = useState(false);
+  const [androidFolderPath, setAndroidFolderPath] = useState('Android/data/com.symfonium.app');
+  const [androidPathBusy, setAndroidPathBusy] = useState(false);
+  const [androidPathStatus, setAndroidPathStatus] = useState<{
+    tone: 'ok' | 'warn' | 'err';
+    text: string;
+  } | null>(null);
 
   useBackHandler(feedbackOpen, () => setFeedbackOpen(false));
+
+  const isNative = isNativeAndroidApp();
+
+  const handleScanDirectAndroidPath = async () => {
+    const clean = androidFolderPath.trim();
+    if (!clean) return;
+    setAndroidPathBusy(true);
+    setAndroidPathStatus(null);
+    try {
+      let res = await scanDirectPathNative(clean);
+      if (res?.needsAllFilesPermission) {
+        const granted = await requestAllFilesAccessNative();
+        if (!granted) {
+          setAndroidPathStatus({
+            tone: 'warn',
+            text:
+              settings.language === 'en'
+                ? 'Enable "All files access" for Sounder Music in Android settings and try again.'
+                : 'Ative "Acesso a todos os arquivos" para o Sounder Music nas configurações do Android e tente novamente.',
+          });
+          return;
+        }
+        res = await scanDirectPathNative(clean);
+      }
+
+      if (res?.started) {
+        setAndroidPathStatus({
+          tone: 'ok',
+          text:
+            settings.language === 'en'
+              ? `Scanning ${res.resolvedPath ?? clean}...`
+              : `Escaneando ${res.resolvedPath ?? clean}...`,
+        });
+      } else if (res?.blockedByScopedStorage) {
+        setAndroidPathStatus({
+          tone: 'err',
+          text:
+            settings.language === 'en'
+              ? 'Android 13+ blocks direct reads inside Android/data for other apps. Try "Open picker in folder" below or move/copy the music to Music/ or Download/.'
+              : 'O Android 13+ bloqueia leitura direta em Android/data por outros apps. Tente "Abrir seletor nessa pasta" abaixo ou copie as músicas para Music/ ou Download/.',
+        });
+      } else if (res?.notFound) {
+        setAndroidPathStatus({
+          tone: 'warn',
+          text:
+            settings.language === 'en'
+              ? `Folder not found: ${res.resolvedPath ?? clean}`
+              : `Pasta não encontrada: ${res.resolvedPath ?? clean}`,
+        });
+      }
+    } finally {
+      setAndroidPathBusy(false);
+    }
+  };
+
+  const handleOpenPickerAtAndroidPath = async () => {
+    const clean = androidFolderPath.trim();
+    setAndroidPathBusy(true);
+    setAndroidPathStatus(null);
+    try {
+      const res = await pickAndScanFolderNative(clean || undefined);
+      if (res?.started) {
+        setAndroidPathStatus({
+          tone: 'ok',
+          text:
+            settings.language === 'en'
+              ? 'Folder selected! Importing tracks...'
+              : 'Pasta selecionada! Importando faixas...',
+        });
+      }
+    } finally {
+      setAndroidPathBusy(false);
+    }
+  };
 
   const buildFeedbackReport = () => {
     const typeLabel = feedbackKind === 'bug' ? 'Bug' : 'Sugestão / Suggestion';
@@ -1286,6 +1374,107 @@ export function SettingsScreen({
             </div>
             <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
           </button>
+
+          {isNative && (
+            <div className="py-1">
+              <button
+                type="button"
+                onClick={() => setShowAndroidPathPanel((v) => !v)}
+                className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-white/[0.02] transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#221A34] text-[#C8C0FF] flex items-center justify-center shrink-0">
+                    <FolderSearch className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">
+                      {settings.language === 'en'
+                        ? 'Android/data or custom path'
+                        : 'Pasta Android/data ou caminho'}
+                    </p>
+                    <p className="text-xs text-[#6F7085] mt-0.5 truncate">
+                      {settings.language === 'en'
+                        ? 'Direct scan (All files access) or folder shortcut'
+                        : 'Acesso direto (Todos os arquivos) ou atalho do seletor'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform ${
+                    showAndroidPathPanel ? 'rotate-90' : ''
+                  }`}
+                />
+              </button>
+
+              {showAndroidPathPanel && (
+                <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#12121A] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Android/data/com.symfonium.app', 'Music', 'Download'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAndroidFolderPath(preset)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                          androidFolderPath === preset
+                            ? 'bg-[#7C6CF6]/20 border-[#7C6CF6]/50 text-[#D8D0FF]'
+                            : 'bg-white/[0.04] border-white/[0.08] text-[#9A9BB0] hover:text-white'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={androidFolderPath}
+                    onChange={(e) => setAndroidFolderPath(e.target.value)}
+                    placeholder="Android/data/com.symfonium.app"
+                    className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={androidPathBusy || !androidFolderPath.trim()}
+                      onClick={() => void handleScanDirectAndroidPath()}
+                      className="px-3 py-2 rounded-xl bg-[#7C6CF6] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 transition-opacity"
+                    >
+                      {androidPathBusy
+                        ? settings.language === 'en'
+                          ? 'Checking...'
+                          : 'Verificando...'
+                        : settings.language === 'en'
+                          ? 'Scan direct path'
+                          : 'Escanear direto'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={androidPathBusy}
+                      onClick={() => void handleOpenPickerAtAndroidPath()}
+                      className="px-3 py-2 rounded-xl bg-white/[0.07] border border-white/[0.09] text-white text-xs font-medium hover:bg-white/[0.11] disabled:opacity-50 transition-colors"
+                    >
+                      {settings.language === 'en' ? 'Open picker here' : 'Abrir seletor aqui'}
+                    </button>
+                  </div>
+
+                  {androidPathStatus && (
+                    <p
+                      className={`text-[11px] leading-relaxed rounded-xl px-3 py-2 border ${
+                        androidPathStatus.tone === 'ok'
+                          ? 'bg-[#12261F] border-[#5EE0B5]/30 text-[#7CECC6]'
+                          : androidPathStatus.tone === 'warn'
+                            ? 'bg-[#262012] border-amber-400/30 text-amber-200'
+                            : 'bg-[#281418] border-rose-400/30 text-rose-200'
+                      }`}
+                    >
+                      {androidPathStatus.text}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
