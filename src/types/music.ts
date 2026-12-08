@@ -46,8 +46,6 @@ export type AppScreen =
   | { type: 'track-stats'; trackId: string }
   | { type: 'album-detail'; albumId: string }
   | { type: 'artist-detail'; artistId: string }
-  | { type: 'compatibility' }
-  | { type: 'compatibility-result'; comparisonId: string }
   | { type: 'profile'; initialTab?: 'Histórico' | 'Diário' | 'Memórias' }
   | { type: 'settings' };
 
@@ -160,20 +158,6 @@ export interface DiaryEntry {
   mood: DiaryMood;
   note: string;
   privateOnly: boolean;
-}
-
-export interface CompatibilityRecord {
-  id: string;
-  userInitial: string;
-  peerInitial: string;
-  label: string;
-  peerName: string;
-  methodLabel: string;
-  scorePct: number;
-  verdict: string;
-  categories: Array<{ label: string; pct: number; color: string }>;
-  sharedTags: string[];
-  insights: string[];
 }
 
 export interface AppSettings {

@@ -582,25 +582,19 @@ export function PlayerScreen({
         aria-hidden="true"
       >
         <div
-          className="absolute -top-20 inset-x-[-24%] h-[68%] opacity-[0.68]"
+          className="player-ambient-glow-top absolute -top-20 inset-x-[-24%] h-[68%]"
           style={{
             background: `radial-gradient(ellipse 98% 82% at 50% 14%, ${ambientPalette.top} 0%, transparent 80%)`,
           }}
         />
         <div
-          className="absolute top-[28%] inset-x-[-22%] h-[60%] opacity-[0.52]"
+          className="player-ambient-glow-mid absolute top-[28%] inset-x-[-22%] h-[60%]"
           style={{
             background: `radial-gradient(ellipse 95% 78% at 50% 48%, ${ambientPalette.mid} 0%, transparent 78%)`,
           }}
         />
         {/* Smooth vertical scrim: extends color past mid-screen -> clean bottom */}
-        <div
-          className="player-ambient-scrim absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(to bottom, transparent 0%, rgba(8,8,12,0.14) 48%, rgba(8,8,12,0.68) 74%, #08080C 93%)',
-          }}
-        />
+        <div className="player-ambient-scrim absolute inset-0" />
       </div>
 
       {/* Foreground Content */}

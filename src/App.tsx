@@ -103,8 +103,6 @@ import {
   SmartPlaylistDetailScreen,
 } from './screens/PlaylistDetailScreen';
 import {
-  CompatibilityResultScreen,
-  CompatibilityScreen,
   ProfileScreen,
   SettingsScreen,
 } from './screens/ProfileCompatSettingsScreens';
@@ -112,7 +110,6 @@ import { StatsOverviewScreen } from './screens/StatsOverviewScreen';
 import type {
   AppScreen,
   AppSettings,
-  CompatibilityRecord,
   DiaryEntry,
   EqualizerState,
   ListeningEvent,
@@ -213,7 +210,6 @@ interface SavedLibraryState {
   tracks: Omit<Track, 'localObjectUrl'>[];
   events: ListeningEvent[];
   diaryEntries: DiaryEntry[];
-  compatibilityList: CompatibilityRecord[];
   playlists?: UserPlaylist[];
   profileBannerUrl?: string | null;
   hasCompletedOnboarding?: boolean;
@@ -409,9 +405,6 @@ export default function App() {
   const [events, setEvents] = useState<ListeningEvent[]>(() => saved?.events ?? []);
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>(
     () => saved?.diaryEntries ?? []
-  );
-  const [compatibilityList, setCompatibilityList] = useState<CompatibilityRecord[]>(
-    () => saved?.compatibilityList ?? []
   );
   const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => saved?.playlists ?? []);
   const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(
@@ -780,9 +773,6 @@ export default function App() {
       if (dbState.events?.length) setEvents((prev) => (prev.length === 0 ? dbState.events : prev));
       if (dbState.diaryEntries?.length) {
         setDiaryEntries((prev) => (prev.length === 0 ? dbState.diaryEntries : prev));
-      }
-      if (dbState.compatibilityList?.length) {
-        setCompatibilityList((prev) => (prev.length === 0 ? dbState.compatibilityList : prev));
       }
       if (dbState.playlists?.length) {
         setPlaylists((prev) => (prev.length === 0 ? dbState.playlists! : prev));
@@ -2025,7 +2015,6 @@ export default function App() {
           tracks: serializableTracks,
           events,
           diaryEntries,
-          compatibilityList,
           playlists,
           profileBannerUrl,
           hasCompletedOnboarding,
@@ -2043,7 +2032,6 @@ export default function App() {
     tracks,
     events,
     diaryEntries,
-    compatibilityList,
     playlists,
     profileBannerUrl,
     hasCompletedOnboarding,
@@ -2538,12 +2526,11 @@ export default function App() {
       tracks: tracksRef.current,
       events,
       diaryEntries,
-      compatibilityList,
       playlists,
       settings: settingsRef.current,
     });
     return await triggerStatsBackupDownload(payload);
-  }, [events, diaryEntries, compatibilityList, playlists]);
+  }, [events, diaryEntries, playlists]);
 
   const handleImportStatsBackup = useCallback(
     (backup: SounderStatsBackup) => {
@@ -2628,7 +2615,6 @@ export default function App() {
         trackId: backupIdToLocalId.get(d.trackId) ?? d.trackId,
       }));
 
-      const restoredCompat = backup.compatibilityList;
       const restoredPlaylists: UserPlaylist[] =
         backup.playlists.length > 0
           ? backup.playlists.map((p) => ({
@@ -2659,7 +2645,6 @@ export default function App() {
       setTracks(restoredTracks);
       setEvents(restoredEvents);
       setDiaryEntries(restoredDiary);
-      setCompatibilityList(restoredCompat);
       if (backup.playlists.length > 0) {
         setPlaylists(restoredPlaylists);
       }
@@ -2671,7 +2656,6 @@ export default function App() {
         tracks: serializableTracks,
         events: restoredEvents,
         diaryEntries: restoredDiary,
-        compatibilityList: restoredCompat,
         playlists: restoredPlaylists,
         profileBannerUrl,
         hasCompletedOnboarding,
@@ -2681,83 +2665,6 @@ export default function App() {
     },
     [playlists, profileBannerUrl, hasCompletedOnboarding, eqState]
   );
-
-  const handleScanNewFriend = useCallback(() => {
-    const friends = [
-      { name: 'Beatriz', initial: 'B', base: 82 },
-      { name: 'Rafael', initial: 'R', base: 74 },
-      { name: 'Sofia', initial: 'S', base: 88 },
-    ];
-    const pick = friends[compatibilityList.length % friends.length];
-    const userTopGenres = stats.tagCloud.slice(0, 2).map((g) => g.genre);
-    const score = Math.min(96, Math.max(54, pick.base + (stats.uniqueGenresCount % 9)));
-    const verdict = score >= 82 ? 'Extraordinária' : score >= 70 ? 'Muito Boa' : 'Equilibrada';
-    const peakLabel =
-      stats.peakHour !== null ? `${String(stats.peakHour).padStart(2, '0')}h` : '21h';
-
-    const newRec: CompatibilityRecord = {
-      id: `cmp-${Date.now()}`,
-      userInitial: USER_PROFILE_DATA.name[0],
-      peerInitial: pick.initial,
-      label: `${USER_PROFILE_DATA.name} - ${pick.name}`,
-      peerName: pick.name,
-      methodLabel: 'Agora - QR Code',
-      scorePct: score,
-      verdict,
-      categories: [
-        { label: 'Gêneros', pct: Math.min(98, score + 7), color: '#7C6CF6' },
-        { label: 'Décadas', pct: Math.min(95, score + 3), color: '#5EE0B5' },
-        { label: 'Horário', pct: Math.max(48, score - 6), color: '#7C6CF6' },
-        { label: 'Mood', pct: Math.max(44, score - 11), color: '#E87564' },
-      ],
-      sharedTags: [
-        userTopGenres[0] || 'Alternativo',
-        userTopGenres[1] || stats.favoriteEra,
-        stats.dominantMood,
-        `Pico ${peakLabel}`,
-      ],
-      insights: [
-        `Você e ${pick.name} compartilham afinidade em ${userTopGenres[0] || 'suas faixas favoritas'} e ritmo de audição por volta das ${peakLabel}.`,
-        `A combinação dos ${stats.favoriteEra !== 'Sem era' ? stats.favoriteEra : 'seus discos atuais'} cria alta sintonia para playlists conjuntas.`,
-      ],
-    };
-    setCompatibilityList((prev) => [newRec, ...prev]);
-    navigate({ type: 'compatibility-result', comparisonId: newRec.id });
-  }, [compatibilityList.length, navigate, stats]);
-
-  const handleExportProfileFile = useCallback(() => {
-    const profilePayload = {
-      app: 'Sounder Music Android',
-      user: USER_PROFILE_DATA.name,
-      exportedAt: new Date().toISOString(),
-      streakDays: stats.streakDays,
-      totalPlays: stats.totalPlays,
-      coefficientScore: stats.coefficientScore,
-      dominantMood: stats.dominantMood,
-      favoriteEra: stats.favoriteEra,
-      peakHour: stats.peakHour,
-      topGenres: stats.tagCloud.slice(0, 6).map((t) => ({ genre: t.genre, count: t.count })),
-      topTracks: stats.topTracks.slice(0, 5).map((t) => ({
-        title: t.title,
-        artist: t.artist,
-        plays: t.plays,
-      })),
-    };
-    const json = JSON.stringify(profilePayload, null, 2);
-    if (isNativeAndroidApp()) {
-      void saveTextFileNative('sounder-perfil-real.json', json, 'application/json');
-      return;
-    }
-    const blob = new Blob([json], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sounder-perfil-real.json';
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [stats]);
 
   const triggerImportFiles = useCallback(() => fileInputRef.current?.click(), []);
   const triggerImportFolder = useCallback(async () => {
@@ -2837,8 +2744,6 @@ export default function App() {
     showBottomChrome &&
     currentTrack !== null &&
     currentScreen.type !== 'player' &&
-    currentScreen.type !== 'compatibility' &&
-    currentScreen.type !== 'compatibility-result' &&
     currentScreen.type !== 'settings';
 
   const isInsideSearchFlow =
@@ -2863,9 +2768,7 @@ export default function App() {
   const isStatsTab =
     !isSearchTab &&
     (currentScreen.type === 'stats-overview' ||
-      currentScreen.type === 'track-stats' ||
-      currentScreen.type === 'compatibility' ||
-      currentScreen.type === 'compatibility-result');
+      currentScreen.type === 'track-stats');
 
   return (
     <I18nContext.Provider value={i18nValue}>
@@ -3234,31 +3137,6 @@ export default function App() {
                     onPlayTrack={handlePlayTrack}
                     onOpenTrackMenu={handleOpenTrackMenu}
                     onNavigate={navigate}
-                  />
-                )}
-
-                {currentScreen.type === 'compatibility' && (
-                  <CompatibilityScreen
-                    key="compatibility"
-                    records={compatibilityList}
-                    onBack={goBack}
-                    onOpenResult={(id) =>
-                      navigate({ type: 'compatibility-result', comparisonId: id })
-                    }
-                    onScanNewFriend={handleScanNewFriend}
-                    onExportProfileFile={handleExportProfileFile}
-                  />
-                )}
-
-                {currentScreen.type === 'compatibility-result' && (
-                  <CompatibilityResultScreen
-                    key={`compat-res-${currentScreen.comparisonId}`}
-                    record={
-                      compatibilityList.find((c) => c.id === currentScreen.comparisonId) ??
-                      compatibilityList[0] ??
-                      null
-                    }
-                    onBack={goBack}
                   />
                 )}
 

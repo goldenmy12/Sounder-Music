@@ -26,9 +26,7 @@ import {
   Moon,
   Play,
   Plus,
-  QrCode,
   RefreshCw,
-  Reply,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -57,7 +55,7 @@ import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { CompatibilityGauge, InsightCallout } from '../components/SounderCharts';
+import { InsightCallout } from '../components/SounderCharts';
 import {
   formatDuration,
   formatRelativeTimePt,
@@ -69,332 +67,11 @@ import { useI18n } from '../i18n/translations';
 import type {
   AppScreen,
   AppSettings,
-  CompatibilityRecord,
   DiaryEntry,
   DiaryMood,
   ListeningEvent,
   Track,
 } from '../types/music';
-
-/* ============================================================================
- * 1. COMPATIBILITY SCREEN
- * ============================================================================ */
-interface CompatibilityScreenProps {
-  records: CompatibilityRecord[];
-  onBack: () => void;
-  onOpenResult: (id: string) => void;
-  onScanNewFriend: () => void;
-  onExportProfileFile: () => void;
-}
-
-const QR_DOT_MATRIX: Array<[number, number]> = [
-  [8, 1], [10, 1], [11, 1], [13, 1], [15, 1],
-  [9, 2], [12, 2], [14, 2],
-  [8, 3], [10, 3], [11, 3], [13, 3], [15, 3],
-  [9, 4], [10, 4], [13, 4], [14, 4],
-  [8, 5], [12, 5], [15, 5],
-  [9, 6], [11, 6], [13, 6], [15, 6],
-  [1, 8], [3, 8], [5, 8], [7, 8], [9, 8], [12, 8], [14, 8], [17, 8], [19, 8], [21, 8],
-  [2, 9], [4, 9], [8, 9], [10, 9], [13, 9], [16, 9], [18, 9], [20, 9], [22, 9],
-  [1, 10], [5, 10], [6, 10], [9, 10], [11, 10], [14, 10], [15, 10], [19, 10], [21, 10],
-  [3, 11], [4, 11], [7, 11], [10, 11], [12, 11], [13, 11], [17, 11], [20, 11], [22, 11],
-  [2, 12], [5, 12], [8, 12], [9, 12], [11, 12], [15, 12], [16, 12], [18, 12], [21, 12],
-  [1, 13], [3, 13], [6, 13], [10, 13], [13, 13], [14, 13], [17, 13], [19, 13], [22, 13],
-  [2, 14], [4, 14], [7, 14], [8, 14], [11, 14], [12, 14], [16, 14], [20, 14],
-  [8, 15], [10, 15], [13, 15], [15, 15], [18, 15], [21, 15], [22, 15],
-  [9, 16], [11, 16], [14, 16], [16, 16], [19, 16], [20, 16],
-  [8, 17], [12, 17], [13, 17], [15, 17], [17, 17], [22, 17],
-  [9, 18], [10, 18], [14, 18], [18, 18], [20, 18], [21, 18],
-  [8, 19], [11, 19], [13, 19], [16, 19], [17, 19], [19, 19], [22, 19],
-  [10, 20], [12, 20], [15, 20], [18, 20], [21, 20],
-  [8, 21], [9, 21], [13, 21], [14, 21], [16, 21], [19, 21], [22, 21],
-  [11, 22], [12, 22], [15, 22], [17, 22], [20, 22],
-];
-
-export function CompatibilityScreen({
-  records,
-  onBack,
-  onOpenResult,
-  onScanNewFriend,
-  onExportProfileFile,
-}: CompatibilityScreenProps) {
-  const [mode, setMode] = useState<'qr' | 'file' | 'bluetooth'>('qr');
-  const [exportedToast, setExportedToast] = useState(false);
-
-  const handleExport = () => {
-    onExportProfileFile();
-    setExportedToast(true);
-    window.setTimeout(() => setExportedToast(false), 2400);
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-36 space-y-6"
-    >
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
-          aria-label="Voltar"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <h1 className="text-xl font-semibold text-white">Compatibilidade</h1>
-      </header>
-
-      <div className="grid grid-cols-3 gap-2.5">
-        {[
-          { key: 'qr' as const, icon: QrCode, title: 'QR Code', sub: 'Gerar e escanear' },
-          { key: 'file' as const, icon: Reply, title: 'Ficheiro', sub: 'Exportar perfil' },
-          { key: 'bluetooth' as const, icon: Bluetooth, title: 'Bluetooth', sub: 'Proximidade' },
-        ].map((card) => {
-          const Icon = card.icon;
-          const active = mode === card.key;
-          return (
-            <button
-              key={card.key}
-              type="button"
-              onClick={() => setMode(card.key)}
-              className={`rounded-2xl py-4 px-2.5 flex flex-col items-center text-center transition-colors border ${
-                active
-                  ? 'bg-[#151524] border-[#7C6CF6] text-white'
-                  : 'bg-[#13131C] border-white/[0.05] text-[#8E8FA6] hover:text-white'
-              }`}
-            >
-              <Icon className={`w-5 h-5 mb-2 ${active ? 'text-[#7C6CF6]' : 'text-[#8E8FA6]'}`} />
-              <span className="text-xs font-medium text-white">{card.title}</span>
-              <span className="text-[10px] text-[#6F7085] mt-0.5 leading-tight">{card.sub}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <section className="space-y-4">
-        <p className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6] pl-2">
-          TEU CÓDIGO
-        </p>
-
-        <div className="flex justify-center py-2">
-          <svg
-            viewBox="0 0 240 240"
-            className="w-[248px] h-[248px]"
-            role="img"
-            aria-label="QR Code do perfil musical Sounder"
-          >
-            {[
-              [8, 8],
-              [172, 8],
-              [8, 172],
-            ].map(([x, y], i) => (
-              <g key={i}>
-                <rect
-                  x={x}
-                  y={y}
-                  width="60"
-                  height="60"
-                  rx="16"
-                  fill="none"
-                  stroke="#7C6CF6"
-                  strokeWidth="10"
-                />
-                <rect x={x + 18} y={y + 18} width="24" height="24" rx="7" fill="#7C6CF6" />
-              </g>
-            ))}
-
-            {QR_DOT_MATRIX.map(([gx, gy], idx) => (
-              <circle
-                key={idx}
-                cx={gx * 10 + 5}
-                cy={gy * 10 + 5}
-                r="3.2"
-                fill={mode === 'bluetooth' ? '#5EE0B5' : '#63657B'}
-              />
-            ))}
-          </svg>
-        </div>
-
-        <div className="space-y-2.5 pt-1">
-          <button
-            type="button"
-            onClick={onScanNewFriend}
-            className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8E80FA] text-white text-sm font-medium transition-colors active:scale-[0.99]"
-          >
-            Escanear código de alguém
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExport}
-            className="w-full py-3.5 rounded-full bg-[#14141E] hover:bg-[#1C1C2A] border border-white/[0.05] text-[#9A9BB2] hover:text-white text-sm font-medium transition-colors"
-          >
-            {exportedToast
-              ? 'Perfil .json real exportado com sucesso!'
-              : 'Exportar perfil como ficheiro'}
-          </button>
-        </div>
-      </section>
-
-      <section className="space-y-3 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-          HISTÓRICO
-        </h2>
-
-        {records.length === 0 ? (
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
-            <p className="text-xs text-[#8E8FA6]">
-              Escaneie o código de um amigo para comparar seus gostos musicais reais.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-white/[0.05]">
-            {records.map((rec) => {
-              const scoreColor =
-                rec.scorePct >= 70
-                  ? 'text-[#5EE0B5]'
-                  : rec.scorePct >= 55
-                    ? 'text-[#7C6CF6]'
-                    : 'text-[#E87564]';
-              return (
-                <button
-                  key={rec.id}
-                  type="button"
-                  onClick={() => onOpenResult(rec.id)}
-                  className="w-full flex items-center justify-between gap-3 py-3 text-left hover:bg-white/[0.02] transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex items-center -space-x-2 shrink-0">
-                      <span className="w-10 h-10 rounded-full bg-[#13131E] border border-white/[0.06] flex items-center justify-center text-sm font-medium text-[#A0A1B8]">
-                        {rec.userInitial}
-                      </span>
-                      <span className="w-10 h-10 rounded-full bg-[#1B1B2A] border border-white/[0.08] flex items-center justify-center text-sm font-medium text-[#C8C9DA]">
-                        {rec.peerInitial}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{rec.label}</p>
-                      <p className="text-xs text-[#6F7085] truncate">{rec.methodLabel}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`font-mono text-base font-medium tabular-nums shrink-0 ${scoreColor}`}
-                  >
-                    {rec.scorePct}%
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    </motion.div>
-  );
-}
-
-/* ============================================================================
- * 2. COMPATIBILITY RESULT SCREEN
- * ============================================================================ */
-interface CompatibilityResultScreenProps {
-  record: CompatibilityRecord | null;
-  onBack: () => void;
-}
-
-export function CompatibilityResultScreen({
-  record,
-  onBack,
-}: CompatibilityResultScreenProps) {
-  if (!record) return null;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24 }}
-      className="px-4 pt-5 pb-36 space-y-6"
-    >
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
-          aria-label="Voltar"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <h1 className="text-xl font-semibold text-white">Resultado</h1>
-      </header>
-
-      <div className="flex items-center gap-3.5">
-        <div className="flex items-center -space-x-2">
-          <span className="w-12 h-12 rounded-full bg-[#13131E] border border-white/[0.06] flex items-center justify-center text-lg text-[#A0A1B8]">
-            {record.userInitial}
-          </span>
-          <span className="w-12 h-12 rounded-full bg-[#1B1B2A] border border-white/[0.08] flex items-center justify-center text-lg text-[#C8C9DA]">
-            {record.peerInitial}
-          </span>
-        </div>
-        <p className="text-base font-medium text-white">{record.label}</p>
-      </div>
-
-      <CompatibilityGauge
-        scorePct={record.scorePct}
-        peerName={record.peerName}
-        verdict={record.verdict}
-      />
-
-      <section className="space-y-4">
-        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-          POR CATEGORIA
-        </h2>
-
-        <div className="space-y-3.5">
-          {record.categories.map((cat) => (
-            <div key={cat.label} className="grid grid-cols-12 items-center gap-3">
-              <span className="col-span-3 text-xs text-[#9A9BB2]">{cat.label}</span>
-              <div className="col-span-7 h-2 rounded-full bg-[#1B1B29] overflow-hidden">
-                <motion.div
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: cat.pct / 100 }}
-                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-                  className="h-full w-full origin-left rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-              </div>
-              <span
-                className="col-span-2 text-right font-mono text-xs font-medium tabular-nums"
-                style={{ color: cat.color }}
-              >
-                {cat.pct}%
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="flex flex-wrap gap-2 pt-2 border-t border-white/[0.06]">
-        {record.sharedTags.map((tag, idx) => (
-          <span
-            key={tag}
-            className={`px-4 py-1.5 rounded-full bg-[#151522] border border-white/[0.05] text-xs font-medium ${
-              idx === 3 ? 'text-[#9A9BB2]' : 'text-[#8475F8]'
-            }`}
-          >
-            {tag}
-          </span>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        {record.insights.map((text, idx) => (
-          <InsightCallout key={idx} text={text} />
-        ))}
-      </div>
-    </motion.div>
-  );
-}
 
 /* ============================================================================
  * 3. PROFILE SCREEN (Real Listening Events, Real Diary, Dynamic Memories)
@@ -1257,6 +934,102 @@ export function SettingsScreen({
         {billing?.isUnlimited && <UnlimitedBadge compact />}
       </header>
 
+      {/* SOUNDER UNLIMITED & LICENÇA */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2 pb-0.5">
+          <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96]">
+            SOUNDER UNLIMITED
+          </h2>
+          {billing?.isUnlimited && <UnlimitedBadge compact />}
+        </div>
+
+        <div className="rounded-2xl border border-purple-500/25 bg-[#12121B] p-4 space-y-3">
+          {billing?.isUnlimited ? (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">Sounder Unlimited ativo</p>
+                  <p className="text-xs text-[#8E8FA6] mt-0.5">
+                    Licença vitalícia desbloqueada nesta conta.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={billingBusy}
+                onClick={async () => {
+                  if (!onOpenCustomerCenter || billingBusy) return;
+                  setBillingBusy(true);
+                  setBillingMessage(null);
+                  const res = await onOpenCustomerCenter();
+                  setBillingBusy(false);
+                  if (res.message) setBillingMessage(res.message);
+                }}
+                className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-medium text-white flex items-center justify-between active:scale-[0.99] transition-transform disabled:opacity-60"
+              >
+                <span>Gerenciar licença e suporte (Customer Center)</span>
+                <ChevronRight className="w-4 h-4 text-[#8E8FA6]" />
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">
+                    {billing?.trial.isInTrial
+                      ? `Teste grátis: ${billing.trial.daysRemaining} ${
+                          billing.trial.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                        }`
+                      : 'Período de teste de 14 dias encerrado'}
+                  </p>
+                  <p className="text-xs text-[#8E8FA6] mt-0.5">
+                    Desbloqueie Estatísticas e Backup para sempre com compra única.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenPaywall?.()}
+                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                >
+                  <Crown className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Desbloquear Vitalício</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={billingBusy}
+                  onClick={async () => {
+                    if (!onRestorePurchases || billingBusy) return;
+                    setBillingBusy(true);
+                    setBillingMessage(null);
+                    const res = await onRestorePurchases();
+                    setBillingBusy(false);
+                    setBillingMessage(res.message);
+                  }}
+                  className="py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-medium text-white/85 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-60"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{billingBusy ? 'Restaurando...' : 'Restaurar'}</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {billingMessage && (
+            <p className="text-xs text-purple-200 bg-purple-500/15 border border-purple-400/25 rounded-xl px-3 py-2">
+              {billingMessage}
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* APARÊNCIA: Tema Claro / Escuro + Idioma */}
       <section className="space-y-2.5">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
@@ -2032,102 +1805,6 @@ export function SettingsScreen({
           </button>
 
           <PWAInstallButton variant="settings" />
-        </div>
-      </section>
-
-      {/* SOUNDER UNLIMITED & LICENÇA */}
-      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-        <div className="flex items-center justify-between gap-2 pb-0.5">
-          <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96]">
-            SOUNDER UNLIMITED
-          </h2>
-          {billing?.isUnlimited && <UnlimitedBadge compact />}
-        </div>
-
-        <div className="rounded-2xl border border-purple-500/25 bg-[#12121B] p-4 space-y-3">
-          {billing?.isUnlimited ? (
-            <>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
-                  <Crown className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white">Sounder Unlimited ativo</p>
-                  <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    Licença vitalícia desbloqueada nesta conta.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={billingBusy}
-                onClick={async () => {
-                  if (!onOpenCustomerCenter || billingBusy) return;
-                  setBillingBusy(true);
-                  setBillingMessage(null);
-                  const res = await onOpenCustomerCenter();
-                  setBillingBusy(false);
-                  if (res.message) setBillingMessage(res.message);
-                }}
-                className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-medium text-white flex items-center justify-between active:scale-[0.99] transition-transform disabled:opacity-60"
-              >
-                <span>Gerenciar licença e suporte (Customer Center)</span>
-                <ChevronRight className="w-4 h-4 text-[#8E8FA6]" />
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
-                  <Crown className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white">
-                    {billing?.trial.isInTrial
-                      ? `Teste grátis: ${billing.trial.daysRemaining} ${
-                          billing.trial.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
-                        }`
-                      : 'Período de teste de 14 dias encerrado'}
-                  </p>
-                  <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    Desbloqueie Estatísticas e Backup para sempre com compra única.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenPaywall?.()}
-                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
-                >
-                  <Crown className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Desbloquear Vitalício</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={billingBusy}
-                  onClick={async () => {
-                    if (!onRestorePurchases || billingBusy) return;
-                    setBillingBusy(true);
-                    setBillingMessage(null);
-                    const res = await onRestorePurchases();
-                    setBillingBusy(false);
-                    setBillingMessage(res.message);
-                  }}
-                  className="py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-medium text-white/85 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-60"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{billingBusy ? 'Restaurando...' : 'Restaurar'}</span>
-                </button>
-              </div>
-            </>
-          )}
-
-          {billingMessage && (
-            <p className="text-xs text-purple-200 bg-purple-500/15 border border-purple-400/25 rounded-xl px-3 py-2">
-              {billingMessage}
-            </p>
-          )}
         </div>
       </section>
 
