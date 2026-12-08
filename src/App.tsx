@@ -18,6 +18,17 @@ import {
 import { computeFullStats, type FullListeningStats } from './analytics/statsEngine';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import {
+  getBillingState,
+  initializeBilling,
+  presentCustomerCenter,
+  presentPaywall,
+  purchaseLifetimeFallback,
+  restorePurchases,
+  subscribeBillingState,
+  type BillingState,
+} from './audio/billingService';
+import { UnlimitedPaywallModal } from './components/UnlimitedPaywallModal';
+import {
   deleteAudioBlob,
   loadAudioBlob,
   loadLibraryStateFromDb,
@@ -441,6 +452,21 @@ export default function App() {
   );
   const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
+  const [billing, setBilling] = useState<BillingState>(() => getBillingState());
+  const [paywallFallbackOpen, setPaywallFallbackOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const unsub = subscribeBillingState(setBilling);
+    void initializeBilling();
+    return unsub;
+  }, []);
+
+  const handleOpenPaywall = useCallback(async () => {
+    const outcome = await presentPaywall();
+    if (outcome.usedFallback) {
+      setPaywallFallbackOpen(true);
+    }
+  }, []);
 
   const activeTheme = settings.theme ?? 'dark';
   const activeLanguage = settings.language ?? 'pt';
@@ -3036,6 +3062,9 @@ export default function App() {
                 onNavigate={navigate}
                 onPlayTrack={handlePlayTrack}
                 onTriggerImport={triggerImportFiles}
+                isUnlimited={billing.isUnlimited}
+                hasFullAccess={billing.hasFullAccess}
+                onOpenPaywall={handleOpenPaywall}
               />
             </div>
           )}
@@ -3248,6 +3277,7 @@ export default function App() {
                     onBack={goBack}
                     onPlayTrack={handlePlayTrack}
                     onNavigate={navigate}
+                    isUnlimited={billing.isUnlimited}
                   />
                 )}
 
@@ -3271,6 +3301,10 @@ export default function App() {
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}
                     onOpenOnboarding={() => navigate({ type: 'onboarding' })}
+                    billing={billing}
+                    onOpenPaywall={handleOpenPaywall}
+                    onRestorePurchases={restorePurchases}
+                    onOpenCustomerCenter={presentCustomerCenter}
                   />
                 )}
               </AnimatePresence>
@@ -3613,6 +3647,13 @@ export default function App() {
         )}
       </div>
     </div>
+    <UnlimitedPaywallModal
+      open={paywallFallbackOpen}
+      billing={billing}
+      onClose={() => setPaywallFallbackOpen(false)}
+      onPurchaseLifetime={purchaseLifetimeFallback}
+      onRestorePurchases={restorePurchases}
+    />
     </I18nContext.Provider>
   );
 }

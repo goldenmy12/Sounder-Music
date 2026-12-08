@@ -73,6 +73,7 @@ interface SounderNativePluginApi {
   }) => Promise<void>;
   requestAudioFocus?: () => Promise<{ granted?: boolean }>;
   abandonAudioFocus?: () => Promise<void>;
+  getFirstInstallTime?: () => Promise<{ firstInstallTime?: number }>;
   addListener: (
     eventName: string,
     cb: (data: Record<string, unknown>) => void
@@ -392,4 +393,18 @@ export function addNativeBackButtonListener(cb: () => void): () => void {
   return () => {
     cleanups.forEach((fn) => fn());
   };
+}
+
+export async function getNativeFirstInstallTime(): Promise<number | null> {
+  const plugins = getCapacitorPlugins();
+  if (!plugins?.SounderNative?.getFirstInstallTime) return null;
+  try {
+    const res = await plugins.SounderNative.getFirstInstallTime();
+    if (typeof res?.firstInstallTime === 'number' && Number.isFinite(res.firstInstallTime) && res.firstInstallTime > 0) {
+      return res.firstInstallTime;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

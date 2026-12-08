@@ -1629,4 +1629,20 @@ public class SounderNativePlugin extends Plugin {
         }
         call.resolve();
     }
+
+    @PluginMethod
+    public void getFirstInstallTime(PluginCall call) {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            String pkg = getContext().getPackageName();
+            long firstInstallTime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)).firstInstallTime
+                : pm.getPackageInfo(pkg, 0).firstInstallTime;
+            JSObject ret = new JSObject();
+            ret.put("firstInstallTime", firstInstallTime);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to read firstInstallTime: " + e.getMessage());
+        }
+    }
 }
