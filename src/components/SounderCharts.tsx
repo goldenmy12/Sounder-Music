@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { animate, AnimatePresence, motion, useInView } from 'motion/react';
-import { Info, X } from 'lucide-react';
+import { Calendar, Info, X } from 'lucide-react';
 import type {
   DecadeBarItem,
   ImpressionLevel,
@@ -519,25 +519,57 @@ export function InsightCallout({ text }: { text: string }) {
 interface TimelineBarChartProps {
   timelineByFilter: Record<TimelineFilter, Array<{ day: string; value: number }>>;
   externalFilter?: TimelineFilter;
+  events?: ListeningEvent[];
 }
 
 export function TimelineBarChart({
   timelineByFilter,
   externalFilter,
+  events = [],
 }: TimelineBarChartProps) {
   const { tr } = useI18n();
   const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Hoje');
+  const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
 
   useEffect(() => {
     if (externalFilter) {
       setFilter(externalFilter);
+      setCustomDateKey(null);
       setSelectedDay(null);
     }
   }, [externalFilter]);
 
-  const data = timelineByFilter[filter];
+  const data = useMemo(() => {
+    if (!customDateKey) return timelineByFilter[filter];
+    const baseLabels = timelineByFilter.Hoje.map((d) => d.day);
+    const pickedDt = new Date(`${customDateKey}T12:00:00`);
+    if (Number.isNaN(pickedDt.getTime())) return timelineByFilter[filter];
+    // Map the week containing customDateKey (Mon..Sun)
+    const jsDay = pickedDt.getDay();
+    const diffToMon = jsDay === 0 ? -6 : 1 - jsDay;
+    const mon = new Date(pickedDt);
+    mon.setDate(pickedDt.getDate() + diffToMon);
+    const weekKeys: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      weekKeys.push(toLocalDateKey(d));
+    }
+    const counts = new Map<string, number>();
+    for (const ev of events) {
+      const dt = new Date(ev.playedAtIso);
+      if (Number.isNaN(dt.getTime())) continue;
+      const k = toLocalDateKey(dt);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return baseLabels.map((day, idx) => ({
+      day,
+      value: counts.get(weekKeys[idx]) ?? 0,
+    }));
+  }, [customDateKey, timelineByFilter, filter, events]);
+
   const rawMax = Math.max(...data.map((d) => d.value), 0);
   const scaleMax = Math.max(10, Math.ceil(rawMax / 5) * 5);
   const yTicks = [
@@ -550,6 +582,7 @@ export function TimelineBarChart({
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.22 });
+  const todayKey = toLocalDateKey(new Date());
 
   return (
     <motion.section
@@ -590,7 +623,7 @@ export function TimelineBarChart({
 
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
-          const active = filter === tab;
+          const active = !customDateKey && filter === tab;
           const label =
             tab === 'Hoje'
               ? tr('Hoje', 'Today')
@@ -603,6 +636,7 @@ export function TimelineBarChart({
               type="button"
               whileTap={{ scale: 0.93 }}
               onClick={() => {
+                setCustomDateKey(null);
                 setFilter(tab);
                 setSelectedDay(null);
               }}
@@ -616,6 +650,34 @@ export function TimelineBarChart({
             </motion.button>
           );
         })}
+
+        <label
+          className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            customDateKey
+              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+              : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {customDateKey
+              ? customDateKey.slice(5).split('-').reverse().join('/')
+              : tr('Datas', 'Dates')}
+          </span>
+          <input
+            type="date"
+            value={customDateKey ?? todayKey}
+            max={todayKey}
+            onChange={(e) => {
+              if (e.target.value) {
+                setCustomDateKey(e.target.value);
+                setSelectedDay(null);
+              }
+            }}
+            aria-label={tr('Selecionar data', 'Select date')}
+            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+          />
+        </label>
       </div>
 
       <div className="pt-2">
