@@ -227,10 +227,7 @@ export function HomeScreen({
                 <button
                   key={item.dateKey}
                   type="button"
-                  onClick={() => {
-                    setSelectedDateKey(item.dateKey);
-                    onNavigate({ type: 'stats-overview', initialDateKey: item.dateKey });
-                  }}
+                  onClick={() => setSelectedDateKey(item.dateKey)}
                   style={selected ? { backgroundColor: dayPurple } : undefined}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     selected

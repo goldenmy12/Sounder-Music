@@ -429,13 +429,55 @@ export function computeFullStats(
   // Active listening days
   const activeDateKeys = new Set(events.map((e) => toLocalDateKey(new Date(e.playedAtIso))));
   const activeDaysCount = Math.max(1, activeDateKeys.size);
+  const realActiveDaysCount = activeDateKeys.size;
+  const isCalibrating = totalPlays > 0 && (totalPlays < 40 || realActiveDaysCount < 5);
 
   const avgRepeatsPerTrack =
     uniqueTracksPlayed > 0 ? Number((totalPlays / uniqueTracksPlayed).toFixed(1)) : 0;
   const avgPlaysPerActiveDay =
     totalPlays > 0 ? Math.round(totalPlays / activeDaysCount) : 0;
 
-  // Discovery counts (first time a track appeared in events within 7d / 30d)
+  // 1. Separate Initial Library from Real Discoveries using persisted initialScanDate
+  const trackById = new Map(tracks.map((t) => [t.id, t]));
+  const INITIAL_SCAN_STORAGE_KEY = 'sounder_initial_scan_date_v1';
+  let initialScanDateMs = Date.now();
+  try {
+    const rawScan = typeof localStorage !== 'undefined' ? localStorage.getItem(INITIAL_SCAN_STORAGE_KEY) : null;
+    const parsedScan = rawScan ? Number(rawScan) : NaN;
+    if (Number.isFinite(parsedScan) && parsedScan > 0) {
+      initialScanDateMs = parsedScan;
+    } else if (tracks.length > 0) {
+      let earliest = Date.now();
+      for (const t of tracks) {
+        if (t.addedAtIso) {
+          const ts = Date.parse(t.addedAtIso);
+          if (Number.isFinite(ts) && ts < earliest) earliest = ts;
+        }
+      }
+      initialScanDateMs = earliest;
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(INITIAL_SCAN_STORAGE_KEY, String(initialScanDateMs));
+      }
+    }
+  } catch {
+    // Ignore restricted storage
+  }
+
+  const isInitialCatalogTrack = (track: Track | undefined): boolean => {
+    if (!track || !track.addedAtIso) return true;
+    const addedMs = Date.parse(track.addedAtIso);
+    if (!Number.isFinite(addedMs)) return true;
+    return addedMs <= initialScanDateMs + 60_000;
+  };
+
+  // Track artist play counts to detect habitual vs. genuinely new artists after calibration
+  const artistTotalPlaysMap = new Map<string, number>();
+  events.forEach((ev) => {
+    const primary = (extractTrackArtists(ev.artist, ev.title)[0] || ev.artist).toLowerCase();
+    artistTotalPlaysMap.set(primary, (artistTotalPlaysMap.get(primary) ?? 0) + 1);
+  });
+
+  // Discovery counts (only tracks added AFTER initialScanDate + 60s, or new artists after calibration)
   const firstPlayByTrack = new Map<string, number>();
   events.forEach((ev) => {
     const ts = new Date(ev.playedAtIso).getTime();
@@ -447,9 +489,20 @@ export function computeFullStats(
   const ms30d = 30 * 24 * 60 * 60 * 1000;
   let newTracksLast7d = 0;
   let newTracksLast30d = 0;
-  firstPlayByTrack.forEach((firstTs) => {
-    if (nowMs - firstTs <= ms7d) newTracksLast7d += 1;
-    if (nowMs - firstTs <= ms30d) newTracksLast30d += 1;
+  let realDiscoveryPlays = 0;
+
+  firstPlayByTrack.forEach((firstTs, trackId) => {
+    const t = trackById.get(trackId);
+    const addedAfterInitial = !isInitialCatalogTrack(t);
+    const primaryArt = t ? (extractTrackArtists(t.artist, t.title)[0] || t.artist).toLowerCase() : '';
+    const artistCount = primaryArt ? (artistTotalPlaysMap.get(primaryArt) ?? 0) : 0;
+    const isNewArtistAfterCalibration = !isCalibrating && artistCount > 0 && artistCount <= 2;
+
+    if (addedAfterInitial || isNewArtistAfterCalibration) {
+      realDiscoveryPlays += 1;
+      if (nowMs - firstTs <= ms7d) newTracksLast7d += 1;
+      if (nowMs - firstTs <= ms30d) newTracksLast30d += 1;
+    }
   });
 
   // Top tracks ordered by real plays
@@ -466,7 +519,6 @@ export function computeFullStats(
   const peakHour = maxHourCount > 0 ? hourlyCounts.indexOf(maxHourCount) : null;
 
   // Decade bars computed from played events (using live track releaseYear) or imported catalog if 0 plays yet
-  const trackById = new Map(tracks.map((t) => [t.id, t]));
   const mapYearToDecadeKey = (rawYear: number): string | null => {
     const y = Number(rawYear);
     if (!Number.isFinite(y) || y < 1900 || y > 2099) return null;
@@ -522,6 +574,7 @@ export function computeFullStats(
       Introspectivo: 'Introspective',
       Explorador: 'Explorer',
       Focado: 'Focused',
+      Calibrando: 'Calibrating',
       Aguardando: 'Waiting',
     };
     return map[raw] ?? raw;
@@ -533,10 +586,19 @@ export function computeFullStats(
     diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
     dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
   } else if (totalPlays > 0) {
-    if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMoodRaw = 'Noturno';
-    else if (avgRepeatsPerTrack >= 2.5) dominantMoodRaw = 'Introspectivo';
-    else if (uniqueArtistsPlayed >= 4) dominantMoodRaw = 'Explorador';
-    else dominantMoodRaw = 'Focado';
+    if (isCalibrating) {
+      if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMoodRaw = 'Noturno';
+      else if (avgRepeatsPerTrack >= 2.2) dominantMoodRaw = 'Introspectivo';
+      else dominantMoodRaw = 'Focado';
+    } else if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) {
+      dominantMoodRaw = 'Noturno';
+    } else if (avgRepeatsPerTrack >= 2.5) {
+      dominantMoodRaw = 'Introspectivo';
+    } else if (realDiscoveryPlays >= 4 && uniqueArtistsPlayed >= 4) {
+      dominantMoodRaw = 'Explorador';
+    } else {
+      dominantMoodRaw = 'Focado';
+    }
   }
   const dominantMood = translateMood(dominantMoodRaw);
 
@@ -545,10 +607,14 @@ export function computeFullStats(
     totalPlays === 0
       ? 0
       : Math.min(100, Math.round(((avgRepeatsPerTrack - 1) / 3.5) * 100 + 25));
+  const rawDiscoveryRatio =
+    totalPlays === 0 ? 0 : Math.round((realDiscoveryPlays / Math.max(1, uniqueTracksPlayed)) * 100);
   const discoveryScore =
     totalPlays === 0
       ? 0
-      : Math.min(100, Math.round((uniqueTracksPlayed / Math.max(1, totalPlays)) * 100));
+      : isCalibrating
+        ? Math.min(35, Math.round(rawDiscoveryRatio * 0.4))
+        : Math.min(100, rawDiscoveryRatio);
   const moodWarmthScore =
     totalPlays === 0
       ? 0
@@ -611,7 +677,8 @@ export function computeFullStats(
       radarTraits.push(isEn ? 'Afternoon' : 'Vespertino');
     }
 
-    if (repeatScore >= 65) radarTraits.push(isEn ? 'Loop lover' : 'Fiel ao loop');
+    if (isCalibrating) radarTraits.push(isEn ? 'Calibrating' : 'Calibrando');
+    else if (repeatScore >= 65) radarTraits.push(isEn ? 'Loop lover' : 'Fiel ao loop');
     else if (discoveryScore >= 70) radarTraits.push(isEn ? 'Curious' : 'Curioso');
     else radarTraits.push(isEn ? 'Consistent' : 'Consistente');
   }
@@ -711,7 +778,11 @@ export function computeFullStats(
     ? 'Radar standing by: import your tracks and press play — your sonic profile takes shape with every song.'
     : 'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil ganha forma a cada música escutada.';
   if (totalPlays > 0) {
-    if (repeatScore >= 72 && discoveryScore < 45) {
+    if (isCalibrating) {
+      radarInsight = isEn
+        ? `Calibrating your musical profile: ${totalPlays} plays across ${realActiveDaysCount} day(s) recorded so far — keep playing your library to refine your radar.`
+        : `Calibrando seu perfil musical: ${totalPlays} reproduções em ${realActiveDaysCount} dia(s) registradas até agora — continue ouvindo suas faixas para refinar o radar.`;
+    } else if (repeatScore >= 72 && discoveryScore < 45) {
       radarInsight = isEn
         ? `Emotional return: you come back to favorite tracks like rereading a beloved chapter${
             obsessedTrack ? ` — "${obsessedTrack.title}" has become your safe anchor.` : '.'
@@ -840,7 +911,14 @@ export function computeFullStats(
     : 'Assinatura comportamental: a Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
 
   if (totalPlays > 0) {
-    if (consistenciaScore >= 67 && focoScore >= 67) {
+    if (isCalibrating) {
+      impressionLeadText = isEn
+        ? 'Initial library rhythm: calibrating your listening signature.'
+        : 'Ritmo inicial da sua biblioteca: calibrando seu perfil.';
+      impressionInsight = isEn
+        ? `Based on your most-played tracks so far (${totalPlays}/40 plays across ${realActiveDaysCount}/5 active days).`
+        : `Com base nas suas faixas mais tocadas até agora (${totalPlays}/40 reproduções em ${realActiveDaysCount}/5 dias ativos).`;
+    } else if (consistenciaScore >= 67 && focoScore >= 67) {
       impressionLeadText = isEn
         ? 'Steady consistency with laser-sharp focus.'
         : 'Consistência firme com foco quase cirúrgico.';

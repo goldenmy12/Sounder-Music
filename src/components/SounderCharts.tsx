@@ -526,7 +526,7 @@ export function TimelineBarChart({
   externalFilter,
 }: TimelineBarChartProps) {
   const { tr } = useI18n();
-  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Tudo');
+  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Hoje');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
 
