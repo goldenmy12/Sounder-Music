@@ -140,13 +140,7 @@ export function HomeScreen({
   }, [stats.tagCloud, tracks]);
 
   return (
-    <div
-      className="px-4 pt-5 pb-40 space-y-7"
-      style={{
-        background:
-          'radial-gradient(ellipse 95% 38% at 50% 0%, rgba(124,108,246,0.16) 0%, rgba(232,117,100,0.06) 42%, transparent 74%)',
-      }}
-    >
+    <div className="px-4 pt-5 pb-40 space-y-7">
       {/* Top Bar: Home + Avatar + Settings */}
       <header className="flex items-center justify-between">
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>

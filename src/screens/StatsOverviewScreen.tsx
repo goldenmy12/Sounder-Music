@@ -110,36 +110,34 @@ export function StatsOverviewScreen({
 
   type SectionFilterValue =
     | { mode: 'today' }
-    | { mode: '7d' }
+    | { mode: 'yesterday' }
     | { mode: 'all' }
     | { mode: 'date'; dateKey: string };
 
-  type FilterableSection = 'radar' | 'coef' | 'peak' | 'decade' | 'ranking' | 'impression';
+  type FilterableSection = 'coef' | 'peak';
 
   const [sectionFilters, setSectionFilters] = useState<
     Record<FilterableSection, SectionFilterValue>
   >({
-    radar: { mode: 'today' },
     coef: { mode: 'today' },
     peak: { mode: 'today' },
-    decade: { mode: 'today' },
-    ranking: { mode: 'today' },
-    impression: { mode: 'today' },
   });
-  const [openFilterMenu, setOpenFilterMenu] = useState<FilterableSection | null>(null);
 
   const setFilterFor = (sec: FilterableSection, val: SectionFilterValue) => {
     setSectionFilters((prev) => ({ ...prev, [sec]: val }));
-    setOpenFilterMenu(null);
   };
 
   const todayKey = toLocalDateKey(new Date());
+  const yesterdayKey = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return toLocalDateKey(d);
+  }, []);
 
   const computeForFilter = useMemo(() => {
     const cache = new Map<string, { sectionStats: FullListeningStats; sectionEvents: ListeningEvent[] }>();
     return (filter: SectionFilterValue) => {
-      const key =
-        filter.mode === 'date' ? `date:${filter.dateKey}` : filter.mode;
+      const key = filter.mode === 'date' ? `date:${filter.dateKey}` : filter.mode;
       const hit = cache.get(key);
       if (hit) return hit;
 
@@ -149,14 +147,16 @@ export function StatsOverviewScreen({
         return res;
       }
 
-      const nowMs = Date.now();
-      const ms7d = 7 * 24 * 60 * 60 * 1000;
+      const targetKey =
+        filter.mode === 'today'
+          ? todayKey
+          : filter.mode === 'yesterday'
+            ? yesterdayKey
+            : filter.dateKey;
+
       const filteredEvents = events.filter((ev) => {
         const dt = new Date(ev.playedAtIso);
-        if (Number.isNaN(dt.getTime())) return false;
-        if (filter.mode === 'today') return toLocalDateKey(dt) === todayKey;
-        if (filter.mode === 'date') return toLocalDateKey(dt) === filter.dateKey;
-        return nowMs - dt.getTime() <= ms7d;
+        return !Number.isNaN(dt.getTime()) && toLocalDateKey(dt) === targetKey;
       });
 
       const countByTrack = new Map<string, number>();
@@ -172,91 +172,78 @@ export function StatsOverviewScreen({
       cache.set(key, res);
       return res;
     };
-  }, [stats, events, tracks, diaryEntries, lang, todayKey]);
+  }, [stats, events, tracks, diaryEntries, lang, todayKey, yesterdayKey]);
 
-  const radarData = computeForFilter(sectionFilters.radar);
   const coefData = computeForFilter(sectionFilters.coef);
   const peakData = computeForFilter(sectionFilters.peak);
-  const decadeData = computeForFilter(sectionFilters.decade);
-  const rankingData = computeForFilter(sectionFilters.ranking);
-  const impressionData = computeForFilter(sectionFilters.impression);
 
   const renderSectionFilter = (sec: FilterableSection) => {
     const current = sectionFilters[sec];
-    const isOpen = openFilterMenu === sec;
-    const badgeLabel =
-      current.mode === 'today'
-        ? tr('Hoje', 'Today')
-        : current.mode === '7d'
-          ? tr('7 dias', '7d')
-          : current.mode === 'all'
-            ? tr('Início', 'All')
-            : current.dateKey.slice(5).split('-').reverse().join('/');
-
     return (
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setOpenFilterMenu((prev) => (prev === sec ? null : sec))}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#151520] border border-white/[0.06] text-[11px] font-medium text-[#A9ABC0] hover:text-white hover:border-[#7C6CF6]/45 transition-colors"
-          aria-label={tr('Filtrar período desta estatística', 'Filter period for this stat')}
-        >
-          <Calendar className="w-3 h-3 text-[#9C8FFF]" />
-          <span>{badgeLabel}</span>
-        </button>
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        {(
+          [
+            { mode: 'today', label: tr('Hoje', 'Today') },
+            { mode: 'yesterday', label: tr('Ontem', 'Yesterday') },
+            { mode: 'all', label: tr('Desde o início', 'All time') },
+          ] as const
+        ).map((opt) => {
+          const active = current.mode === opt.mode;
+          return (
+            <button
+              key={opt.mode}
+              type="button"
+              onClick={() => setFilterFor(sec, { mode: opt.mode })}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                  : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
 
-        {isOpen && (
-          <div className="absolute right-0 mt-1.5 w-44 rounded-2xl bg-[#161624] border border-white/[0.1] shadow-2xl p-1.5 z-30 space-y-1">
-            {(
-              [
-                { mode: 'today', label: tr('Hoje', 'Today') },
-                { mode: '7d', label: tr('Últimos 7 dias', 'Last 7 days') },
-                { mode: 'all', label: tr('Desde o início', 'All time') },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.mode}
-                type="button"
-                onClick={() => setFilterFor(sec, { mode: opt.mode })}
-                className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
-                  current.mode === opt.mode
-                    ? 'bg-[#7C6CF6] text-white font-medium'
-                    : 'text-[#C8C9DA] hover:bg-white/[0.06]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] text-[11px] text-[#C8C9DA] cursor-pointer">
-              <Calendar className="w-3 h-3 text-[#9C8FFF] shrink-0" />
-              <input
-                type="date"
-                value={current.mode === 'date' ? current.dateKey : todayKey}
-                max={todayKey}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setFilterFor(sec, { mode: 'date', dateKey: e.target.value });
-                  }
-                }}
-                className="bg-transparent text-[11px] text-white w-full focus:outline-none [color-scheme:dark]"
-              />
-            </label>
-          </div>
-        )}
+        <label
+          className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            current.mode === 'date'
+              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+              : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <span>
+            {current.mode === 'date'
+              ? current.dateKey.slice(5).split('-').reverse().join('/')
+              : tr('Datas', 'Dates')}
+          </span>
+          <input
+            type="date"
+            value={current.mode === 'date' ? current.dateKey : todayKey}
+            max={todayKey}
+            onChange={(e) => {
+              if (e.target.value) {
+                setFilterFor(sec, { mode: 'date', dateKey: e.target.value });
+              }
+            }}
+            aria-label={tr('Selecionar data', 'Select date')}
+            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+          />
+        </label>
       </div>
     );
   };
 
-  const rankingStats = rankingData.sectionStats;
-  const topPlayedTracks = rankingStats.topTracks.filter((t) => t.plays > 0);
-  const topPlayedArtists = rankingStats.derivedArtists.filter((a) => a.totalPlays > 0);
-  const topPlayedAlbums = rankingStats.derivedAlbums.filter((a) => a.totalPlays > 0);
+  const topPlayedTracks = stats.topTracks.filter((t) => t.plays > 0);
+  const topPlayedArtists = stats.derivedArtists.filter((a) => a.totalPlays > 0);
+  const topPlayedAlbums = stats.derivedAlbums.filter((a) => a.totalPlays > 0);
 
   const renderRankingSection = () => {
     const limit = showAllRanking ? 10 : 5;
 
     if (rankingTab === 'Músicas') {
-      const list = topPlayedTracks.length > 0 ? topPlayedTracks : rankingStats.topTracks;
+      const list = topPlayedTracks.length > 0 ? topPlayedTracks : stats.topTracks;
       const leader = list[0];
       const rest = list.slice(1, limit);
 
@@ -337,7 +324,7 @@ export function StatsOverviewScreen({
     }
 
     if (rankingTab === 'Artistas') {
-      const list = topPlayedArtists.length > 0 ? topPlayedArtists : rankingStats.derivedArtists;
+      const list = topPlayedArtists.length > 0 ? topPlayedArtists : stats.derivedArtists;
       const leader = list[0];
       const rest = list.slice(1, limit);
 
@@ -400,7 +387,7 @@ export function StatsOverviewScreen({
     }
 
     // Álbum tab
-    const list = topPlayedAlbums.length > 0 ? topPlayedAlbums : rankingStats.derivedAlbums;
+    const list = topPlayedAlbums.length > 0 ? topPlayedAlbums : stats.derivedAlbums;
     const leader = list[0];
     const rest = list.slice(1, limit);
 
@@ -787,18 +774,17 @@ export function StatsOverviewScreen({
       </div>
 
       {/* RADAR MUSICAL */}
-      <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
-        <div className="flex justify-end">{renderSectionFilter('radar')}</div>
+      <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
         <MusicalRadarChart
-          profile={radarData.sectionStats.radarProfile}
-          traits={radarData.sectionStats.radarTraits}
-          insight={radarData.sectionStats.radarInsight}
+          profile={stats.radarProfile}
+          traits={stats.radarTraits}
+          insight={stats.radarInsight}
         />
       </div>
 
       {/* COEFICIENTE MUSICAL (3 Concentric Rings) */}
-      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
-        <div className="flex justify-end">{renderSectionFilter('coef')}</div>
+      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-3">
+        {renderSectionFilter('coef')}
         <MusicalCoefficientChart
           score={coefData.sectionStats.coefficientScore}
           tracksCount={coefData.sectionStats.uniqueTracksPlayed}
@@ -810,8 +796,8 @@ export function StatsOverviewScreen({
       </div>
 
       {/* HORÁRIO DE PICO (24h Polar Clock) */}
-      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
-        <div className="flex justify-end">{renderSectionFilter('peak')}</div>
+      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-3">
+        {renderSectionFilter('peak')}
         <PeakHourClockChart
           hourlyValues={peakData.sectionStats.hourlyCounts}
           peakHour={peakData.sectionStats.peakHour}
@@ -823,16 +809,12 @@ export function StatsOverviewScreen({
 
       {/* LINHA DO TEMPO */}
       <div className="pt-2 border-t border-white/[0.06]">
-        <TimelineBarChart timelineByFilter={stats.timelineByFilter} />
+        <TimelineBarChart timelineByFilter={stats.timelineByFilter} events={events} />
       </div>
 
       {/* MÚSICA POR DÉCADA */}
-      <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
-        <div className="flex justify-end">{renderSectionFilter('decade')}</div>
-        <DecadeBarsChart
-          decades={decadeData.sectionStats.decadeBars}
-          insight={decadeData.sectionStats.decadeInsight}
-        />
+      <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+        <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} />
       </div>
 
       {/* RANKING (Músicas | Artistas | Álbum) */}
@@ -844,12 +826,9 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.5, ease: CARD_EASE }}
           className="space-y-4"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-              RANKING
-            </h3>
-            {renderSectionFilter('ranking')}
-          </div>
+          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+            RANKING
+          </h3>
 
           <div className="flex items-center gap-2">
             {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
@@ -905,13 +884,12 @@ export function StatsOverviewScreen({
       </div>
 
       {/* IMPRESSÃO MUSICAL */}
-      <div ref={impressionRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
-        <div className="flex justify-end">{renderSectionFilter('impression')}</div>
+      <div ref={impressionRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
         <MusicalImpressionChart
-          axes={impressionData.sectionStats.impressionAxes}
-          cards={impressionData.sectionStats.impressionCards}
-          leadText={impressionData.sectionStats.impressionLeadText}
-          insight={impressionData.sectionStats.impressionInsight}
+          axes={stats.impressionAxes}
+          cards={stats.impressionCards}
+          leadText={stats.impressionLeadText}
+          insight={stats.impressionInsight}
         />
       </div>
     </div>
