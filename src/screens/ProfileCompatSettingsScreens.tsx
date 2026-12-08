@@ -650,8 +650,6 @@ interface SettingsScreenProps {
   onOpenOnboarding: () => void;
   billing?: BillingState;
   onOpenPaywall?: () => void;
-  onRestorePurchases?: () => Promise<{ ok: boolean; isUnlimited: boolean; message: string }>;
-  onOpenCustomerCenter?: () => Promise<{ supported: boolean; message?: string }>;
 }
 
 export function SettingsScreen({
@@ -674,15 +672,11 @@ export function SettingsScreen({
   onOpenOnboarding,
   billing,
   onOpenPaywall,
-  onRestorePurchases,
-  onOpenCustomerCenter,
 }: SettingsScreenProps) {
   const { tr } = useI18n();
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
-  const [billingBusy, setBillingBusy] = useState(false);
-  const [billingMessage, setBillingMessage] = useState<string | null>(null);
   const [showBlacklistManager, setShowBlacklistManager] = useState(false);
   const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -945,35 +939,19 @@ export function SettingsScreen({
 
         <div className="rounded-2xl border border-purple-500/25 bg-[#12121B] p-4 space-y-3">
           {billing?.isUnlimited ? (
-            <>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
-                  <Crown className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white">Sounder Unlimited ativo</p>
-                  <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    Licença vitalícia desbloqueada nesta conta.
-                  </p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                disabled={billingBusy}
-                onClick={async () => {
-                  if (!onOpenCustomerCenter || billingBusy) return;
-                  setBillingBusy(true);
-                  setBillingMessage(null);
-                  const res = await onOpenCustomerCenter();
-                  setBillingBusy(false);
-                  if (res.message) setBillingMessage(res.message);
-                }}
-                className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-medium text-white flex items-center justify-between active:scale-[0.99] transition-transform disabled:opacity-60"
-              >
-                <span>Gerenciar licença e suporte (Customer Center)</span>
-                <ChevronRight className="w-4 h-4 text-[#8E8FA6]" />
-              </button>
-            </>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-white">
+                  Sounder Unlimited ativo (Licença Fundador)
+                </p>
+                <p className="text-xs text-[#8E8FA6] mt-0.5 font-mono">
+                  ID: {billing.deviceId} · Chave: {billing.activatedKey ?? 'PRO-ATIVO'}
+                </p>
+              </div>
+            </div>
           ) : (
             <>
               <div className="flex items-center gap-3">
@@ -989,43 +967,20 @@ export function SettingsScreen({
                       : 'Período de teste de 14 dias encerrado'}
                   </p>
                   <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    Desbloqueie Estatísticas e Backup para sempre com compra única.
+                    ID do aparelho:{' '}
+                    <span className="font-mono text-white/90">{billing?.deviceId}</span>
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenPaywall?.()}
-                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
-                >
-                  <Crown className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Desbloquear Vitalício</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={billingBusy}
-                  onClick={async () => {
-                    if (!onRestorePurchases || billingBusy) return;
-                    setBillingBusy(true);
-                    setBillingMessage(null);
-                    const res = await onRestorePurchases();
-                    setBillingBusy(false);
-                    setBillingMessage(res.message);
-                  }}
-                  className="py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-medium text-white/85 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-60"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{billingBusy ? 'Restaurando...' : 'Restaurar'}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenPaywall?.()}
+                className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <span>Desbloquear / Inserir Chave Fundador</span>
+              </button>
             </>
-          )}
-
-          {billingMessage && (
-            <p className="text-xs text-purple-200 bg-purple-500/15 border border-purple-400/25 rounded-xl px-3 py-2">
-              {billingMessage}
-            </p>
           )}
         </div>
 
