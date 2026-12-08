@@ -945,10 +945,10 @@ export function SettingsScreen({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-white">
-                  Sounder Unlimited ativo (Licença Fundador)
+                  {tr('Sounder Unlimited ativo (Licença Fundador)', 'Sounder Unlimited Active (Founder License)')}
                 </p>
                 <p className="text-xs text-[#8E8FA6] mt-0.5 font-mono">
-                  ID: {billing.deviceId} · Chave: {billing.activatedKey ?? 'PRO-ATIVO'}
+                  ID: {billing.deviceId} · {tr('Chave', 'Key')}: {billing.activatedKey ?? 'PRO-ACTIVE'}
                 </p>
               </div>
             </div>
@@ -961,13 +961,18 @@ export function SettingsScreen({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">
                     {billing?.trial.isInTrial
-                      ? `Teste grátis: ${billing.trial.daysRemaining} ${
-                          billing.trial.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
-                        }`
-                      : 'Período de teste de 14 dias encerrado'}
+                      ? tr(
+                          `Teste grátis: ${billing.trial.daysRemaining} ${
+                            billing.trial.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                          }`,
+                          `Free trial: ${billing.trial.daysRemaining} ${
+                            billing.trial.daysRemaining === 1 ? 'day left' : 'days left'
+                          }`
+                        )
+                      : tr('Período de teste de 14 dias encerrado', '14-day free trial ended')}
                   </p>
                   <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    ID do aparelho:{' '}
+                    {tr('ID do aparelho:', 'Device ID:')}{' '}
                     <span className="font-mono text-white/90">{billing?.deviceId}</span>
                   </p>
                 </div>
@@ -978,45 +983,10 @@ export function SettingsScreen({
                 className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
               >
                 <Crown className="w-3.5 h-3.5 text-amber-300" />
-                <span>Desbloquear / Inserir Chave Fundador</span>
+                <span>{tr('Desbloquear / Inserir Chave Fundador', 'Unlock / Enter Founder Key')}</span>
               </button>
             </>
           )}
-        </div>
-
-        {/* Modo Vitrine (Screenshots) */}
-        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#5EE0B5] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-white">
-                {tr('Modo Vitrine (Screenshots)', 'Showcase Mode (Screenshots)')}
-              </p>
-              <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                {tr(
-                  'Ativa 32 dias seguidos e gráficos completos para fotos (seus dados reais ficam salvos)',
-                  'Shows 32-day streak & full demo charts for screenshots (real data stays safe)'
-                )}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(settings.demoShowcaseMode)}
-            onClick={() => onUpdateSettings({ demoShowcaseMode: !settings.demoShowcaseMode })}
-            className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-              settings.demoShowcaseMode ? 'bg-[#7C6CF6]' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                settings.demoShowcaseMode ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
         </div>
       </section>
 
@@ -1866,7 +1836,10 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">Exportar backup das estatísticas</p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
-                    ? 'Disponível no Sounder Unlimited · Toque para desbloquear'
+                    ? tr(
+                        'Disponível no Sounder Unlimited · Toque para desbloquear',
+                        'Available in Sounder Unlimited · Tap to unlock'
+                      )
                     : `Salva histórico (${playsCount} plays), diário (${diaryCount}) e preferências em JSON`}
                 </p>
               </div>
@@ -1901,7 +1874,10 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">Importar e restaurar backup</p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
-                    ? 'Disponível no Sounder Unlimited · Toque para desbloquear'
+                    ? tr(
+                        'Disponível no Sounder Unlimited · Toque para desbloquear',
+                        'Available in Sounder Unlimited · Tap to unlock'
+                      )
                     : 'Valida o arquivo .json antes de substituir seus dados atuais'}
                 </p>
               </div>

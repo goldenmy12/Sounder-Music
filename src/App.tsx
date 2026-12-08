@@ -16,7 +16,6 @@ import {
   type SounderStatsBackup,
 } from './analytics/statsBackup';
 import { computeFullStats, type FullListeningStats } from './analytics/statsEngine';
-import { buildDemoShowcaseData } from './analytics/demoShowcaseStats';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import {
   activateFounderKey,
@@ -409,9 +408,7 @@ export default function App() {
   const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(
     () => saved?.profileBannerUrl ?? null
   );
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(
-    () => saved?.hasCompletedOnboarding ?? (saved?.tracks?.length ?? 0) > 0
-  );
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(true);
   const [settings, setSettings] = useState<AppSettings>(() => {
     let persistedLang: 'pt' | 'en' | undefined;
     let persistedTheme: 'dark' | 'light' | undefined;
@@ -431,7 +428,7 @@ export default function App() {
       autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
       replayGain: saved?.settings?.replayGain ?? true,
       theme: persistedTheme ?? saved?.settings?.theme ?? 'dark',
-      language: persistedLang ?? saved?.settings?.language ?? 'pt',
+      language: persistedLang ?? saved?.settings?.language ?? 'en',
       playCountThresholdPct: saved?.settings?.playCountThresholdPct ?? 90,
       ignoredFolders: saved?.settings?.ignoredFolders ?? [],
       minTrackDurationSec: saved?.settings?.minTrackDurationSec ?? 0,
@@ -461,7 +458,7 @@ export default function App() {
   }, []);
 
   const activeTheme = settings.theme ?? 'dark';
-  const activeLanguage = settings.language ?? 'pt';
+  const activeLanguage = settings.language ?? 'en';
   const i18nValue = useMemo(() => createI18nValue(activeLanguage), [activeLanguage]);
 
   useEffect(() => {
@@ -488,12 +485,8 @@ export default function App() {
   const [queueToast, setQueueToast] = useState<string | null>(null);
   const queueToastTimerRef = useRef<number | null>(null);
 
-  // Android Navigation Stack (shows Onboarding on fresh launch before first setup)
-  const [navStack, setNavStack] = useState<AppScreen[]>(() =>
-    saved?.hasCompletedOnboarding || (saved?.tracks?.length ?? 0) > 0
-      ? [{ type: 'home' }]
-      : [{ type: 'onboarding' }]
-  );
+  // Android Navigation Stack (opens directly on Home after launch splash)
+  const [navStack, setNavStack] = useState<AppScreen[]>(() => [{ type: 'home' }]);
   const currentScreen = navStack[navStack.length - 1];
   const currentScreenRef = useRef<AppScreen>(currentScreen);
   currentScreenRef.current = currentScreen;
@@ -507,7 +500,7 @@ export default function App() {
 
   // Keep-alive mount registry for the 4 root tabs (lazily mounted on first visit, never destroyed)
   const [visitedRootTabs, setVisitedRootTabs] = useState<Record<RootTabKey, boolean>>(() => ({
-    home: saved?.hasCompletedOnboarding || (saved?.tracks?.length ?? 0) > 0,
+    home: true,
     library: false,
     'stats-overview': false,
     search: false,
@@ -695,47 +688,29 @@ export default function App() {
     return resolved.length > 0 ? resolved : defaultSorted;
   }, [visibleTracks, playbackQueueIds]);
 
-  const demoShowcase = useMemo(
-    () => (settings.demoShowcaseMode ? buildDemoShowcaseData(visibleTracks) : null),
-    [settings.demoShowcaseMode, visibleTracks]
-  );
-  const displayTracks = demoShowcase ? demoShowcase.tracks : visibleTracks;
-  const displayEvents = demoShowcase ? demoShowcase.events : events;
-  const displayDiaryEntries = demoShowcase ? demoShowcase.diaryEntries : diaryEntries;
-
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
-    computeFullStats(displayTracks, displayEvents, displayDiaryEntries, activeLanguage)
+    computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
   );
   const isFirstStatsEffectRef = useRef(true);
   const prevLangRef = useRef(activeLanguage);
-  const prevDemoModeRef = useRef(Boolean(settings.demoShowcaseMode));
   useEffect(() => {
     if (isFirstStatsEffectRef.current) {
       isFirstStatsEffectRef.current = false;
       return;
     }
-    if (
-      prevLangRef.current !== activeLanguage ||
-      prevDemoModeRef.current !== Boolean(settings.demoShowcaseMode)
-    ) {
+    if (prevLangRef.current !== activeLanguage) {
       prevLangRef.current = activeLanguage;
-      prevDemoModeRef.current = Boolean(settings.demoShowcaseMode);
-      setStats(computeFullStats(displayTracks, displayEvents, displayDiaryEntries, activeLanguage));
+      setStats(computeFullStats(visibleTracks, events, diaryEntries, activeLanguage));
       return;
     }
     return scheduleIdleWork(() => {
-      const nextStats = computeFullStats(
-        displayTracks,
-        displayEvents,
-        displayDiaryEntries,
-        activeLanguage
-      );
+      const nextStats = computeFullStats(visibleTracks, events, diaryEntries, activeLanguage);
       startTransition(() => {
         setStats(nextStats);
       });
     }, 600);
-  }, [displayTracks, displayEvents, displayDiaryEntries, activeLanguage, settings.demoShowcaseMode]);
+  }, [visibleTracks, events, diaryEntries, activeLanguage]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
@@ -2891,8 +2866,8 @@ export default function App() {
               className={getRootTabClass('home')}
             >
               <MemoHomeScreen
-                tracks={displayTracks}
-                events={displayEvents}
+                tracks={visibleTracks}
+                events={events}
                 stats={stats}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
@@ -2970,9 +2945,9 @@ export default function App() {
             >
               <MemoStatsOverviewScreen
                 stats={stats}
-                tracks={displayTracks}
-                events={displayEvents}
-                diaryEntries={displayDiaryEntries}
+                tracks={visibleTracks}
+                events={events}
+                diaryEntries={diaryEntries}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
                 initialTab={statsTabReq.initialTab}
@@ -2982,8 +2957,8 @@ export default function App() {
                 onNavigate={navigate}
                 onPlayTrack={handlePlayTrack}
                 onTriggerImport={triggerImportFiles}
-                isUnlimited={billing.isUnlimited || Boolean(settings.demoShowcaseMode)}
-                hasFullAccess={billing.hasFullAccess || Boolean(settings.demoShowcaseMode)}
+                isUnlimited={billing.isUnlimited}
+                hasFullAccess={billing.hasFullAccess}
                 onOpenPaywall={handleOpenPaywall}
               />
             </div>
@@ -3161,9 +3136,9 @@ export default function App() {
                   <ProfileScreen
                     key={`profile-${currentScreen.initialTab ?? 'Diário'}`}
                     initialTab={currentScreen.initialTab}
-                    events={displayEvents}
-                    diaryEntries={displayDiaryEntries}
-                    tracks={displayTracks}
+                    events={events}
+                    diaryEntries={diaryEntries}
+                    tracks={visibleTracks}
                     stats={stats}
                     bannerUrl={profileBannerUrl}
                     onUpdateBannerUrl={setProfileBannerUrl}
@@ -3172,7 +3147,7 @@ export default function App() {
                     onBack={goBack}
                     onPlayTrack={handlePlayTrack}
                     onNavigate={navigate}
-                    isUnlimited={billing.isUnlimited || Boolean(settings.demoShowcaseMode)}
+                    isUnlimited={billing.isUnlimited}
                   />
                 )}
 

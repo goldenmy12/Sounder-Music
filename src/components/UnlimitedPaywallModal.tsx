@@ -5,7 +5,7 @@ import {
   Crown,
   ExternalLink,
   KeyRound,
-  MessageCircle,
+  Mail,
   X,
 } from 'lucide-react';
 import {
@@ -84,7 +84,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label="Close"
             className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/75 active:scale-95 transition-transform"
           >
             <X size={16} />
@@ -97,10 +97,10 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
           </h2>
           <p className="mt-1 text-xs text-white/70 leading-relaxed">
             {billing.trial.isInTrial
-              ? `Você ainda tem ${billing.trial.daysRemaining} ${
-                  billing.trial.daysRemaining === 1 ? 'dia' : 'dias'
-                } de teste grátis. Ative sua Chave Fundador vitalícia.`
-              : 'Seu teste grátis de 14 dias terminou. Player, pastas, playlists e letras continuam 100% livres.'}
+              ? `You have ${billing.trial.daysRemaining} ${
+                  billing.trial.daysRemaining === 1 ? 'day' : 'days'
+                } left in your free trial. Activate your lifetime Founder Key.`
+              : 'Your 14-day free trial has ended. Player, folders, playlists, and lyrics remain 100% free.'}
           </p>
         </div>
 
@@ -109,7 +109,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
           <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-wider text-white/60">
-                ID do Dispositivo
+                Device ID
               </span>
               <button
                 type="button"
@@ -117,14 +117,11 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/30 text-[11px] font-semibold text-purple-200 active:scale-95 transition-transform"
               >
                 {copiedId ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copiedId ? 'Copiado!' : 'Copiar ID'}</span>
+                <span>{copiedId ? 'Copied!' : 'Copy ID'}</span>
               </button>
             </div>
             <p className="font-mono text-base font-bold tracking-widest text-white select-all">
               {billing.deviceId}
-            </p>
-            <p className="text-[11px] text-white/60 leading-snug">
-              Sua chave é vinculada a este aparelho e funciona 100% offline mesmo ao atualizar o APK.
             </p>
           </div>
 
@@ -137,7 +134,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-purple-900/30 active:scale-[0.98] transition-transform"
             >
               <Crown size={15} className="text-amber-300 shrink-0" />
-              <span>1. Adquirir Licença Fundador (itch.io)</span>
+              <span>1. Get Founder License (itch.io)</span>
               <ExternalLink size={14} className="opacity-80 shrink-0" />
             </a>
 
@@ -147,8 +144,8 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               rel="noopener noreferrer"
               className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] border border-white/10 text-white/90 text-xs font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             >
-              <MessageCircle size={14} className="text-[#5EE0B5] shrink-0" />
-              <span>2. Já paguei — Enviar meu ID</span>
+              <Mail size={14} className="text-[#5EE0B5] shrink-0" />
+              <span>2. Already paid — Send my ID</span>
             </a>
           </div>
 
@@ -158,7 +155,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               htmlFor="founder-key-input"
               className="block text-[11px] font-medium uppercase tracking-wider text-white/65"
             >
-              3. Cole sua Chave de Ativação
+              3. Paste your Activation Key
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -182,7 +179,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
                 disabled={busy || !keyInput.trim()}
                 className="px-4 py-2.5 rounded-xl bg-[#7C6CF6] text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
               >
-                {busy ? '...' : 'Ativar'}
+                {busy ? '...' : 'Activate'}
               </button>
             </div>
           </form>

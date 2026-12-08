@@ -6,7 +6,7 @@ import { getNativeDeviceId, getNativeFirstInstallTime } from './nativeBridge';
  * Edite estas constantes com o link real do seu projeto e seu número/e-mail de contato.
  */
 export const ITCH_STORE_URL = 'https://goldenmy12.itch.io/sounder-music';
-export const CONTACT_BASE_URL = 'https://wa.me/SEUNUMERO'; // Ex: https://wa.me/5511999999999 ou mailto:seu-email@exemplo.com
+export const CONTACT_BASE_URL = 'mailto:maurovemba3@gmail.com';
 
 /**
  * Salt secreto compartilhado com `scripts/generate-key.mjs`.
@@ -209,12 +209,12 @@ function writeStoredLicense(deviceId: string, key: string): void {
 }
 
 export function buildSendIdUrl(deviceId: string): string {
-  const msg = `Olá! Acabei de adquirir a Licença Fundador do Sounder Music no itch.io. Meu ID do dispositivo é: ${deviceId}`;
+  const msg = `Hi! I just purchased the Sounder Music Founder License on itch.io. My device ID is: ${deviceId}`;
   const encoded = encodeURIComponent(msg);
   if (CONTACT_BASE_URL.startsWith('mailto:')) {
     const sep = CONTACT_BASE_URL.includes('?') ? '&' : '?';
     return `${CONTACT_BASE_URL}${sep}subject=${encodeURIComponent(
-      `Licença Fundador Sounder Music (${deviceId})`
+      `Sounder Music Founder License (${deviceId})`
     )}&body=${encoded}`;
   }
   const sep = CONTACT_BASE_URL.includes('?') ? '&' : '?';
@@ -342,7 +342,7 @@ export async function activateFounderKey(rawKey: string): Promise<{
     return {
       ok: false,
       isUnlimited: currentState.isUnlimited,
-      message: 'Formato inválido. Use o padrão PRO-XXXX-XXXX.',
+      message: 'Invalid format. Please use PRO-XXXX-XXXX.',
     };
   }
 
@@ -352,7 +352,7 @@ export async function activateFounderKey(rawKey: string): Promise<{
     return {
       ok: false,
       isUnlimited: currentState.isUnlimited,
-      message: 'Chave não corresponde a este dispositivo. Confira o ID enviado.',
+      message: 'This key does not match your device. Please double-check the ID you sent.',
     };
   }
 
@@ -365,6 +365,6 @@ export async function activateFounderKey(rawKey: string): Promise<{
   return {
     ok: true,
     isUnlimited: true,
-    message: 'Licença Fundador ativada! Sounder Unlimited desbloqueado.',
+    message: 'Founder License activated! Sounder Unlimited is now unlocked.',
   };
 }
