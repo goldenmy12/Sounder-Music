@@ -783,8 +783,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* COEFICIENTE MUSICAL (3 Concentric Rings) */}
-      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-3">
-        {renderSectionFilter('coef')}
+      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
         <MusicalCoefficientChart
           score={coefData.sectionStats.coefficientScore}
           tracksCount={coefData.sectionStats.uniqueTracksPlayed}
@@ -792,18 +791,18 @@ export function StatsOverviewScreen({
           albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
           rings={coefData.sectionStats.coefficientRings}
           insight={coefData.sectionStats.coefficientInsight}
+          filterControls={renderSectionFilter('coef')}
         />
       </div>
 
       {/* HORÁRIO DE PICO (24h Polar Clock) */}
-      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-3">
-        {renderSectionFilter('peak')}
+      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
         <PeakHourClockChart
-          hourlyValues={peakData.sectionStats.hourlyCounts}
-          peakHour={peakData.sectionStats.peakHour}
-          avgPerDay={peakData.sectionStats.avgTracksPerDay}
-          insight={peakData.sectionStats.peakHourInsight}
-          events={peakData.sectionEvents}
+          hourlyValues={stats.hourlyCounts}
+          peakHour={stats.peakHour}
+          avgPerDay={stats.avgTracksPerDay}
+          insight={stats.peakHourInsight}
+          events={events}
         />
       </div>
 
