@@ -1389,16 +1389,10 @@ export function ArtistDetailScreen({
   const [showAllRanking, setShowAllRanking] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
 
   useBackHandler(menuOpen, () => setMenuOpen(false));
-  useBackHandler(compareOpen, () => setCompareOpen(false));
   useBackHandler(artistFilterMenuOpen, () => setArtistFilterMenuOpen(false));
   const trackLongPress = useListLongPress(onOpenTrackMenu);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [friendCodeInput, setFriendCodeInput] = useState('');
-  const [friendCompare, setFriendCompare] = useState<ArtistComparePayload | null>(null);
-  const [friendCodeError, setFriendCodeError] = useState(false);
 
   const [artistProfile, setArtistProfile] = useState<CachedArtistProfile | null>(() =>
     artist ? (getCachedArtistProfileSync(artist.name) ?? null) : null
@@ -1659,28 +1653,6 @@ export function ArtistDetailScreen({
     topTrack: rankedTracks[0]?.title ?? '—',
     peakHour: peakClock.peakHour,
   };
-  const myShareCode = encodeArtistShareCode(mySharePayload);
-
-  const handleCopyShareCode = async () => {
-    if (!myShareCode) return;
-    try {
-      await navigator.clipboard.writeText(myShareCode);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      // Clipboard fallback ignored silently
-    }
-  };
-
-  const handleApplyFriendCode = () => {
-    const parsed = decodeArtistShareCode(friendCodeInput);
-    if (!parsed) {
-      setFriendCodeError(true);
-      return;
-    }
-    setFriendCodeError(false);
-    setFriendCompare(parsed);
-  };
 
   const statsBlock = (
     <motion.div
@@ -1879,17 +1851,6 @@ export function ArtistDetailScreen({
                   <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
                   <span>{refreshingMeta ? 'Baixando dados...' : 'Atualizar foto e bio'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setCompareOpen(true);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <CompareFriendIcon className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                  <span>Comparar com amigo</span>
-                </button>
               </motion.div>
             )}
           </AnimatePresence>
@@ -2000,15 +1961,6 @@ export function ArtistDetailScreen({
             aria-label={tr('Aleatório', 'Shuffle')}
           >
             <Shuffle className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCompareOpen(true)}
-            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6]/25 text-[#B5B6C9] hover:text-[#A497FF] flex items-center justify-center transition-colors"
-            aria-label="Comparar artista com um amigo"
-            title={tr('Comparar com amigo', 'Compare with friend')}
-          >
-            <CompareFriendIcon className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -2382,168 +2334,6 @@ export function ArtistDetailScreen({
         )}
       </section>
 
-      {/* FRIEND ARTIST COMPARISON SHEET */}
-      <AnimatePresence>
-        {compareOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center"
-            onClick={() => setCompareOpen(false)}
-          >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[412px] bg-[#0F0F18] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-5 pb-10 space-y-5 max-h-[82vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 text-[#9B8EFF] flex items-center justify-center">
-                    <CompareFriendIcon className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-white">Duelo de Artista</h3>
-                    <p className="text-[11px] text-[#7E7F96]">Compare {artist.name} com um amigo</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white"
-                  aria-label="Fechar comparação"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Your snapshot card */}
-              <div className="bg-[#151522] border border-white/[0.06] rounded-2xl p-3.5 flex items-center gap-3">
-                <CoverArt
-                  src={heroPhotoSrc ?? ''}
-                  alt={artist.name}
-                  sizeClass="w-12 h-12"
-                  roundedClass="rounded-xl"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-white truncate">Seu resumo · {artist.name}</p>
-                  <p className="text-[11px] text-[#8E8FA6] font-mono tabular-nums mt-0.5">
-                    {totalPlays} plays · {totalMinutes} min · Top: {rankedTracks[0]?.title ?? '—'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Copy your Artist Code */}
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
-                  1. Envie seu código deste artista
-                </p>
-                <button
-                  type="button"
-                  onClick={handleCopyShareCode}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Código copiado!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copiar código de {artist.name}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Paste Friend's Code */}
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
-                  2. Cole o código do seu amigo
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={friendCodeInput}
-                    onChange={(e) => {
-                      setFriendCodeInput(e.target.value);
-                      setFriendCodeError(false);
-                    }}
-                    placeholder="SNDR-..."
-                    className="flex-1 bg-[#151522] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#5E6075] outline-none focus:border-[#7C6CF6]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyFriendCode}
-                    className="px-4 py-2 rounded-xl bg-[#1E1E30] hover:bg-[#2A2A42] text-xs font-medium text-white transition-colors shrink-0"
-                  >
-                    Comparar
-                  </button>
-                </div>
-                {friendCodeError && (
-                  <p className="text-[11px] text-[#E87564]">
-                    Código inválido. Peça para seu amigo copiar o código de artista no Sounder.
-                  </p>
-                )}
-              </div>
-
-              {/* Side-by-side result when friend code is loaded */}
-              {friendCompare && (
-                <div className="bg-[#151522] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#A599FF]">Você ({totalPlays})</span>
-                    <span className="text-[11px] text-[#7E7F96]">Reproduções</span>
-                    <span className="font-semibold text-[#5EE0B5]">
-                      Amigo ({friendCompare.plays})
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full rounded-full bg-[#5EE0B5] overflow-hidden">
-                    <div
-                      className="w-full h-full bg-[#7C6CF6] origin-left will-change-transform transition-transform duration-300"
-                      style={{
-                        transform: `scale3d(${
-                          totalPlays / Math.max(1, totalPlays + friendCompare.plays)
-                        }, 1, 1)`,
-                      }}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                    <div className="bg-black/25 rounded-xl p-2.5">
-                      <p className="text-[#7E7F96]">Sua #1</p>
-                      <p className="text-white font-medium truncate mt-0.5">
-                        {rankedTracks[0]?.title ?? '—'}
-                      </p>
-                    </div>
-                    <div className="bg-black/25 rounded-xl p-2.5">
-                      <p className="text-[#7E7F96]">#1 do amigo</p>
-                      <p className="text-white font-medium truncate mt-0.5">
-                        {friendCompare.topTrack}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Shortcut to full Compatibility Screen */}
-              <button
-                type="button"
-                onClick={() => {
-                  setCompareOpen(false);
-                  onNavigate({ type: 'compatibility' });
-                }}
-                className="w-full py-2.5 rounded-xl bg-[#161624] hover:bg-[#1E1E30] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                <span>Abrir Compatibilidade completa</span>
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }

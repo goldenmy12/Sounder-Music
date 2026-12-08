@@ -1,7 +1,6 @@
 import { isNativeAndroidApp, saveTextFileNative } from '../audio/nativeBridge';
 import type {
   AppSettings,
-  CompatibilityRecord,
   DiaryEntry,
   ListeningEvent,
   Track,
@@ -32,7 +31,6 @@ export interface SounderStatsBackup {
   };
   events: ListeningEvent[];
   diaryEntries: DiaryEntry[];
-  compatibilityList: CompatibilityRecord[];
   trackStats: BackupTrackStat[];
   playlists: UserPlaylist[];
   settings?: Partial<
@@ -74,7 +72,6 @@ export function createStatsBackupPayload(input: {
   tracks: Track[];
   events: ListeningEvent[];
   diaryEntries: DiaryEntry[];
-  compatibilityList: CompatibilityRecord[];
   playlists: UserPlaylist[];
   settings: AppSettings;
 }): SounderStatsBackup {
@@ -104,7 +101,6 @@ export function createStatsBackupPayload(input: {
     },
     events: input.events,
     diaryEntries: input.diaryEntries,
-    compatibilityList: input.compatibilityList,
     trackStats,
     playlists: input.playlists,
     settings: {
@@ -290,52 +286,6 @@ export function validateStatsBackupJson(rawText: string): StatsBackupValidationR
     });
   }
 
-  if (parsed.compatibilityList !== undefined && !Array.isArray(parsed.compatibilityList)) {
-    return { ok: false, error: 'Campo "compatibilityList" inválido no arquivo de backup.' };
-  }
-  const sanitizedCompat: CompatibilityRecord[] = [];
-  for (const item of Array.isArray(parsed.compatibilityList) ? parsed.compatibilityList : []) {
-    if (
-      !isRecord(item) ||
-      typeof item.id !== 'string' ||
-      typeof item.peerName !== 'string' ||
-      typeof item.scorePct !== 'number'
-    ) {
-      continue;
-    }
-    const rawCats = Array.isArray(item.categories) ? item.categories : [];
-    const categories: CompatibilityRecord['categories'] = [];
-    for (const c of rawCats) {
-      if (isRecord(c) && typeof c.label === 'string' && typeof c.pct === 'number') {
-        categories.push({
-          label: c.label,
-          pct: Math.min(100, Math.max(0, Math.round(c.pct))),
-          color: typeof c.color === 'string' ? c.color : '#7C6CF6',
-        });
-      }
-    }
-    sanitizedCompat.push({
-      id: item.id,
-      userInitial: typeof item.userInitial === 'string' && item.userInitial ? item.userInitial : 'V',
-      peerInitial:
-        typeof item.peerInitial === 'string' && item.peerInitial
-          ? item.peerInitial
-          : item.peerName.charAt(0).toUpperCase(),
-      label: typeof item.label === 'string' ? item.label : `Você & ${item.peerName}`,
-      peerName: item.peerName,
-      methodLabel: typeof item.methodLabel === 'string' ? item.methodLabel : 'Backup',
-      scorePct: Math.min(100, Math.max(0, Math.round(item.scorePct))),
-      verdict: typeof item.verdict === 'string' ? item.verdict : 'Sintonia restaurada',
-      categories,
-      sharedTags: Array.isArray(item.sharedTags)
-        ? item.sharedTags.filter((x): x is string => typeof x === 'string')
-        : [],
-      insights: Array.isArray(item.insights)
-        ? item.insights.filter((x): x is string => typeof x === 'string')
-        : [],
-    });
-  }
-
   if (parsed.playlists !== undefined && !Array.isArray(parsed.playlists)) {
     return { ok: false, error: 'Campo "playlists" inválido no arquivo de backup.' };
   }
@@ -399,7 +349,6 @@ export function validateStatsBackupJson(rawText: string): StatsBackupValidationR
     },
     events: sanitizedEvents.sort((a, b) => Date.parse(b.playedAtIso) - Date.parse(a.playedAtIso)),
     diaryEntries: sanitizedDiary,
-    compatibilityList: sanitizedCompat,
     trackStats: sanitizedTrackStats,
     playlists: sanitizedPlaylists,
     settings: sanitizedSettings,

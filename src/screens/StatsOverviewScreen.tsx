@@ -476,14 +476,6 @@ export function StatsOverviewScreen({
             {isUnlimited && <UnlimitedBadge compact />}
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigate({ type: 'compatibility' })}
-          className="px-3.5 py-1.5 rounded-full bg-[#151522] border border-white/[0.06] text-[11px] font-medium text-[#9A9BB2] hover:text-white transition-colors whitespace-nowrap shrink-0"
-        >
-          {tr('Compatibilidade', 'Compatibility')}
-        </button>
       </header>
 
       {!hasFullAccess ? (

@@ -7,7 +7,7 @@ export const UnlimitedBadge: React.FC<{ className?: string; compact?: boolean }>
   compact = false,
 }) => (
   <span
-    className={`inline-flex items-center gap-1 rounded-full border border-purple-400/50 bg-gradient-to-r from-purple-500/20 via-fuchsia-500/15 to-amber-400/20 text-purple-100 font-semibold tracking-wider uppercase select-none ${
+    className={`unlimited-badge inline-flex items-center gap-1 rounded-full border border-purple-400/50 bg-gradient-to-r from-purple-500/20 via-fuchsia-500/15 to-amber-400/20 text-purple-100 font-semibold tracking-wider uppercase select-none ${
       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[10.5px]'
     } ${className}`}
   >
@@ -69,7 +69,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
         className="w-full max-w-md rounded-3xl border border-purple-500/30 bg-[#13111c] text-white shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative px-5 pt-5 pb-4 bg-gradient-to-br from-purple-900/50 via-[#191426] to-[#13111c] border-b border-white/10">
+        <div className="unlimited-paywall-header relative px-5 pt-5 pb-4 bg-gradient-to-br from-purple-900/50 via-[#191426] to-[#13111c] border-b border-white/10">
           <button
             type="button"
             onClick={onClose}
