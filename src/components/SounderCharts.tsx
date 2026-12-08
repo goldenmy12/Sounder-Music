@@ -783,6 +783,7 @@ interface MusicalCoefficientChartProps {
     artistsPct: number;
   };
   insight: string;
+  filterControls?: React.ReactNode;
 }
 
 export function MusicalCoefficientChart({
@@ -792,6 +793,7 @@ export function MusicalCoefficientChart({
   albumsCount,
   rings,
   insight,
+  filterControls,
 }: MusicalCoefficientChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
@@ -828,6 +830,7 @@ export function MusicalCoefficientChart({
         chartKey="coefficient"
         onClose={() => setExplainOpen(false)}
       />
+      {filterControls}
 
       <div
         className="flex justify-center cursor-pointer"
@@ -967,14 +970,17 @@ export function PeakHourClockChart({
   externalPeriod,
 }: PeakHourClockChartProps) {
   const { tr } = useI18n();
-  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Desde o início');
+  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Hoje');
+  const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
   const gradScope = useId().replace(/:/g, '');
+  const todayKey = toLocalDateKey(new Date());
 
   useEffect(() => {
     if (externalPeriod) {
       setPeriod(externalPeriod);
+      setCustomDateKey(null);
       setActiveHour(null);
     }
   }, [externalPeriod]);
@@ -994,17 +1000,18 @@ export function PeakHourClockChart({
     }
 
     const now = new Date();
-    const todayKey = toLocalDateKey(now);
+    const curTodayKey = toLocalDateKey(now);
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     const yesterdayKey = toLocalDateKey(yesterday);
 
-    const filteredEvents =
-      period === 'Desde o início'
+    const filteredEvents = customDateKey
+      ? events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === customDateKey)
+      : period === 'Desde o início'
         ? events
         : events.filter((ev) => {
             const key = toLocalDateKey(new Date(ev.playedAtIso));
-            return period === 'Hoje' ? key === todayKey : key === yesterdayKey;
+            return period === 'Hoje' ? key === curTodayKey : key === yesterdayKey;
           });
 
     const buckets: ListeningEvent[][] = Array.from({ length: 24 }, () => []);
@@ -1170,11 +1177,11 @@ export function PeakHourClockChart({
         onClose={() => setExplainOpen(false)}
       />
 
-      {/* Period Filters: Hoje | Ontem | Desde o início */}
+      {/* Period Filters: Hoje | Ontem | Desde o início | Datas */}
       {events && (
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {PEAK_PERIOD_TABS.map((tab) => {
-            const active = period === tab;
+            const active = !customDateKey && period === tab;
             const tabLabel =
               tab === 'Hoje'
                 ? tr('Hoje', 'Today')
@@ -1187,6 +1194,7 @@ export function PeakHourClockChart({
                 type="button"
                 whileTap={{ scale: 0.93 }}
                 onClick={() => {
+                  setCustomDateKey(null);
                   setPeriod(tab);
                   setActiveHour(null);
                 }}
@@ -1200,6 +1208,34 @@ export function PeakHourClockChart({
               </motion.button>
             );
           })}
+
+          <label
+            className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              customDateKey
+                ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {customDateKey
+                ? customDateKey.slice(5).split('-').reverse().join('/')
+                : tr('Datas', 'Dates')}
+            </span>
+            <input
+              type="date"
+              value={customDateKey ?? todayKey}
+              max={todayKey}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setCustomDateKey(e.target.value);
+                  setActiveHour(null);
+                }
+              }}
+              aria-label={tr('Selecionar data', 'Select date')}
+              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+            />
+          </label>
         </div>
       )}
 
