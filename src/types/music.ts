@@ -179,4 +179,6 @@ export interface AppSettings {
   ignoredFolders?: string[];
   /** Optional minimum audio duration in seconds to show in library (0 = disabled, e.g. 15, 30, 60) */
   minTrackDurationSec?: number;
+  /** Showcase mode with rich demo stats (32-day streak, full charts) for screenshots */
+  demoShowcaseMode?: boolean;
 }
