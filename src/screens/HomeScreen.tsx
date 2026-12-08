@@ -7,7 +7,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  formatMixRemainingTime,
+  clearPersistedDailyMix,
   resolveDailyMix,
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
@@ -73,12 +73,13 @@ export function HomeScreen({
       : defaultDateKey;
 
   const [mixClockMs, setMixClockMs] = useState(() => Date.now());
+  const [mixRefreshSalt, setMixRefreshSalt] = useState(0);
   const [mixLockHint, setMixLockHint] = useState<string | null>(null);
   const [spinRefresh, setSpinRefresh] = useState(false);
 
   const dailyMix = useMemo(
-    () => resolveDailyMix(tracks, events, stats, mixClockMs),
-    [tracks, events, stats, mixClockMs]
+    () => resolveDailyMix(tracks, events, stats, mixClockMs, mixRefreshSalt),
+    [tracks, events, stats, mixClockMs, mixRefreshSalt]
   );
   const dailyMixTracks = dailyMix.tracks;
 
@@ -93,21 +94,13 @@ export function HomeScreen({
   const handleRefreshMix = () => {
     if (tracks.length === 0) return;
     const now = Date.now();
-    if (now < dailyMix.nextRefreshAtMs) {
-      const remainingText = formatMixRemainingTime(dailyMix.nextRefreshAtMs - now);
-      setMixLockHint(
-        tr(
-          `Mix fixo por 24h · atualiza em ${remainingText}`,
-          `Locked for 24h · refreshes in ${remainingText}`
-        )
-      );
-      window.setTimeout(() => setMixLockHint(null), 2600);
-      return;
-    }
+    clearPersistedDailyMix();
     setSpinRefresh(true);
     setMixClockMs(now);
-    setMixLockHint(null);
+    setMixRefreshSalt((s) => s + 1);
+    setMixLockHint(tr('Mix atualizado agora', 'Mix refreshed now'));
     window.setTimeout(() => setSpinRefresh(false), 380);
+    window.setTimeout(() => setMixLockHint(null), 2000);
   };
 
   const statCells = [
@@ -147,7 +140,13 @@ export function HomeScreen({
   }, [stats.tagCloud, tracks]);
 
   return (
-    <div className="px-4 pt-5 pb-40 space-y-7">
+    <div
+      className="px-4 pt-5 pb-40 space-y-7"
+      style={{
+        background:
+          'radial-gradient(ellipse 95% 38% at 50% 0%, rgba(124,108,246,0.16) 0%, rgba(232,117,100,0.06) 42%, transparent 74%)',
+      }}
+    >
       {/* Top Bar: Home + Avatar + Settings */}
       <header className="flex items-center justify-between">
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>
@@ -228,7 +227,10 @@ export function HomeScreen({
                 <button
                   key={item.dateKey}
                   type="button"
-                  onClick={() => setSelectedDateKey(item.dateKey)}
+                  onClick={() => {
+                    setSelectedDateKey(item.dateKey);
+                    onNavigate({ type: 'stats-overview', initialDateKey: item.dateKey });
+                  }}
                   style={selected ? { backgroundColor: dayPurple } : undefined}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     selected

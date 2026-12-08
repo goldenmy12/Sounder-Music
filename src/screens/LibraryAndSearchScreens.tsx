@@ -2,12 +2,16 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import {
   ArrowDownWideNarrow,
   Check,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   FileUp,
   Folder,
   FolderUp,
+  Heart,
   ImagePlus,
+  ListMusic,
+  ListPlus,
   MoreHorizontal,
   Play,
   Plus,
@@ -84,6 +88,9 @@ interface LibraryTrackRowProps {
   track: Track;
   isCurrent: boolean;
   isPlaying: boolean;
+  selectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (track: Track) => void;
   onPlay: (track: Track) => void;
   onOpenStats: (trackId: string) => void;
   onLongPress: (track: Track) => void;
@@ -94,6 +101,9 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
   track,
   isCurrent,
   isPlaying,
+  selectionMode = false,
+  isSelected = false,
+  onToggleSelect,
   onPlay,
   onOpenStats,
   onLongPress,
@@ -114,9 +124,10 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
   useEffect(() => cancelLongPress, []);
 
   return (
-    <SwipeToQueueRow onQueueNext={onQueueNext ? () => onQueueNext(track) : undefined}>
+    <SwipeToQueueRow onQueueNext={!selectionMode && onQueueNext ? () => onQueueNext(track) : undefined}>
       <div
         onPointerDown={(e) => {
+          if (selectionMode) return;
           longPressTriggeredRef.current = false;
           cancelLongPress();
           longPressOriginRef.current = { x: e.clientX, y: e.clientY };
@@ -142,17 +153,34 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
         onContextMenu={(e) => {
           e.preventDefault();
           cancelLongPress();
-          onLongPress(track);
+          if (!selectionMode) onLongPress(track);
         }}
         onClick={() => {
+          if (selectionMode) {
+            onToggleSelect?.(track);
+            return;
+          }
           if (longPressTriggeredRef.current) {
             longPressTriggeredRef.current = false;
             return;
           }
           onPlay(track);
         }}
-        className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
+        className={`track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none rounded-xl transition-colors ${
+          selectionMode && isSelected ? 'bg-[#7C6CF6]/14 px-2 -mx-2' : ''
+        }`}
       >
+        {selectionMode && (
+          <span
+            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+              isSelected
+                ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+                : 'border-white/25 bg-white/[0.04] text-transparent'
+            }`}
+          >
+            <Check className="w-3.5 h-3.5" />
+          </span>
+        )}
         <CoverArt
           src={track.coverUrl}
           alt={track.title}
@@ -208,6 +236,9 @@ interface LibraryScreenProps {
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
   onQueueTrackNext?: (track: Track) => void;
+  onBatchQueueNext?: (tracks: Track[]) => void;
+  onBatchAddToQueueEnd?: (tracks: Track[]) => void;
+  onBatchToggleLike?: (trackIds: string[]) => void;
   onOpenTrackMenu?: (track: Track) => void;
   onRefreshLibrary?: () => Promise<void> | void;
   onTriggerImportFiles: () => void;
@@ -253,6 +284,9 @@ export function LibraryScreen({
   onNavigate,
   onPlayTrack,
   onQueueTrackNext,
+  onBatchQueueNext,
+  onBatchAddToQueueEnd,
+  onBatchToggleLike,
   onOpenTrackMenu,
   onRefreshLibrary,
   onTriggerImportFiles,
@@ -270,6 +304,9 @@ export function LibraryScreen({
   const [sortMode, setSortMode] = useState<'A-Z' | 'Plays'>('A-Z');
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedPersonalizedIds, setSavedPersonalizedIds] = useState<Record<string, boolean>>({});
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
 
   // Sync deep-link tab & genre filter when LibraryScreen is kept mounted in keep-alive
   const lastNavRequestIdRef = useRef(navRequestId);
@@ -902,20 +939,45 @@ export function LibraryScreen({
         </span>
 
         {tracks.length > 0 && !(tab === 'Pastas' && activeFolderGroup) && (
-          <button
-            type="button"
-            onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.05] text-xs text-[#B5B6C9] hover:text-white transition-colors"
-          >
-            <ArrowDownWideNarrow className="w-3.5 h-3.5" />
-            <span>
-              {sortMode === 'A-Z'
-                ? 'A-Z'
-                : tab === 'Playlist' || tab === 'Gêneros' || tab === 'Pastas'
-                  ? 'Mais faixas'
-                  : 'Mais ouvidos'}
-            </span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {tab === 'Músicas' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionMode((prev) => {
+                    const next = !prev;
+                    if (!next) {
+                      setSelectedTrackIds([]);
+                      setConfirmBatchDelete(false);
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${
+                  selectionMode
+                    ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+                    : 'bg-[#151520] border-white/[0.05] text-[#B5B6C9] hover:text-white'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>{selectionMode ? tr('Concluir', 'Done') : tr('Selecionar', 'Select')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.05] text-xs text-[#B5B6C9] hover:text-white transition-colors"
+            >
+              <ArrowDownWideNarrow className="w-3.5 h-3.5" />
+              <span>
+                {sortMode === 'A-Z'
+                  ? 'A-Z'
+                  : tab === 'Playlist' || tab === 'Gêneros' || tab === 'Pastas'
+                    ? 'Mais faixas'
+                    : 'Mais ouvidos'}
+              </span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -949,12 +1011,136 @@ export function LibraryScreen({
         <div className="relative">
           {tab === 'Músicas' && (
             <div className="space-y-3">
+              {selectionMode && (
+                <div className="rounded-2xl bg-[#161624] border border-[#7C6CF6]/35 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-white">
+                      {selectedTrackIds.length}{' '}
+                      {selectedTrackIds.length === 1
+                        ? tr('selecionada', 'selected')
+                        : tr('selecionadas', 'selected')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedTrackIds(
+                            selectedTrackIds.length === sortedTracks.length
+                              ? []
+                              : sortedTracks.map((t) => t.id)
+                          )
+                        }
+                        className="text-[11px] font-medium text-[#A599FF] hover:text-white"
+                      >
+                        {selectedTrackIds.length === sortedTracks.length
+                          ? tr('Limpar', 'Clear')
+                          : tr('Todas', 'Select all')}
+                      </button>
+                    </div>
+                  </div>
+                  {selectedTrackIds.length > 0 && (() => {
+                    const selectedSet = new Set(selectedTrackIds);
+                    const selectedTracks = sortedTracks.filter((t) => selectedSet.has(t.id));
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {onBatchQueueNext && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onBatchQueueNext(selectedTracks);
+                              setSelectionMode(false);
+                              setSelectedTrackIds([]);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#7C6CF6] text-white text-[11px] font-semibold"
+                          >
+                            <ListMusic className="w-3.5 h-3.5" />
+                            <span>{tr('Tocar a seguir', 'Play next')}</span>
+                          </button>
+                        )}
+                        {onBatchAddToQueueEnd && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onBatchAddToQueueEnd(selectedTracks);
+                              setSelectionMode(false);
+                              setSelectedTrackIds([]);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-white text-[11px] font-medium"
+                          >
+                            <ListPlus className="w-3.5 h-3.5" />
+                            <span>{tr('Fila', 'Queue')}</span>
+                          </button>
+                        )}
+                        {onBatchToggleLike && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onBatchToggleLike(selectedTrackIds);
+                              setSelectionMode(false);
+                              setSelectedTrackIds([]);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-[#FF9B8D] text-[11px] font-medium"
+                          >
+                            <Heart className="w-3.5 h-3.5" />
+                            <span>{tr('Amar', 'Like')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const name = `Seleção (${selectedTracks.length})`;
+                            onCreatePlaylist(name, selectedTrackIds);
+                            setSelectionMode(false);
+                            setSelectedTrackIds([]);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-[#5EE0B5] text-[11px] font-medium"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Playlist</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!confirmBatchDelete) {
+                              setConfirmBatchDelete(true);
+                              return;
+                            }
+                            selectedTrackIds.forEach((id) => onDeleteTrack(id));
+                            setConfirmBatchDelete(false);
+                            setSelectionMode(false);
+                            setSelectedTrackIds([]);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium ${
+                            confirmBatchDelete
+                              ? 'bg-[#E87564] text-white'
+                              : 'bg-[#E87564]/15 text-[#FF9B8D]'
+                          }`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>
+                            {confirmBatchDelete
+                              ? tr('Confirmar?', 'Confirm?')
+                              : tr('Excluir', 'Delete')}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
               {sortedTracks.slice(0, tracksRenderLimit).map((track) => (
                 <LibraryTrackRow
                   key={track.id}
                   track={track}
                   isCurrent={track.id === currentTrackId}
                   isPlaying={isPlaying}
+                  selectionMode={selectionMode}
+                  isSelected={selectedTrackIds.includes(track.id)}
+                  onToggleSelect={(t) =>
+                    setSelectedTrackIds((prev) =>
+                      prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id]
+                    )
+                  }
                   onPlay={handlePlayLibraryTrack}
                   onOpenStats={handleOpenTrackStats}
                   onLongPress={handleOpenTrackOptions}

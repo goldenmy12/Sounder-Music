@@ -11,6 +11,7 @@ import {
   Gauge,
   Heart,
   ImagePlus,
+  ListMusic,
   ListPlus,
   Loader2,
   Minus,
@@ -97,6 +98,8 @@ interface PlayerMorphIslandProps {
   onAutoFetchLyrics?: (track: Track, forceRefresh?: boolean) => Promise<boolean>;
   onSaveDiary?: (entry: Omit<DiaryEntry, 'id'>) => void;
   onDeleteTrack: (trackId: string) => void;
+  onQueueTrackNext?: (track: Track) => void;
+  onAddToQueueEnd?: (track: Track) => void;
   onSwitchMode?: (mode: Exclude<PlayerIslandMode, null>) => void;
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
@@ -804,7 +807,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                     opacity,
                     textShadow: isActive ? '0 0 18px rgba(165, 153, 255, 0.32)' : 'none',
                   }}
-                  className={`block w-full origin-left text-left text-[20px] sm:text-[22px] leading-[1.24] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
+                  className={`block w-full origin-left text-left text-[25px] sm:text-[27px] leading-[1.26] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
                     isActive ? 'text-white' : 'text-[#D7D8EA] hover:text-white'
                   }`}
                 >
@@ -1395,6 +1398,8 @@ export function PlayerMorphIsland({
   onAutoFetchLyrics,
   onSaveDiary,
   onDeleteTrack,
+  onQueueTrackNext,
+  onAddToQueueEnd,
   onSwitchMode,
   onNavigate,
   onClose,
@@ -1834,6 +1839,36 @@ export function PlayerMorphIsland({
       {/* Body: Primary Vertical List + 2x2 Grid OR Inline Tag Editor */}
       {!tagViewOpen ? (
         <div className="overflow-y-auto no-scrollbar pt-2 pb-1 space-y-1">
+          {onQueueTrackNext && (
+            <button
+              type="button"
+              onClick={() => {
+                onQueueTrackNext(track);
+                onClose();
+              }}
+              className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            >
+              <ListMusic className="w-4 h-4 text-[#A599FF] shrink-0" />
+              <span className="text-[14.5px] font-medium text-white/95 truncate">
+                {tr('Tocar a seguir', 'Play next')}
+              </span>
+            </button>
+          )}
+          {onAddToQueueEnd && (
+            <button
+              type="button"
+              onClick={() => {
+                onAddToQueueEnd(track);
+                onClose();
+              }}
+              className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            >
+              <ListPlus className="w-4 h-4 text-white/75 shrink-0" />
+              <span className="text-[14.5px] font-medium text-white/95 truncate">
+                {tr('Adicionar à fila', 'Add to queue')}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

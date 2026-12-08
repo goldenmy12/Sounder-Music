@@ -11,6 +11,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Repeat1,
   Rewind,
   Shuffle,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ interface PlayerScreenProps {
   isPlaying: boolean;
   duration: number;
   shuffle: boolean;
+  repeatOne?: boolean;
   eqEnabled: boolean;
   isFetchingLyrics?: boolean;
   activeIslandMode: PlayerIslandMode;
@@ -40,6 +42,7 @@ interface PlayerScreenProps {
   onPrev: () => void;
   onSeek: (sec: number) => void;
   onToggleShuffle: () => void;
+  onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
 }
 
@@ -283,6 +286,7 @@ export function PlayerScreen({
   isPlaying,
   duration,
   shuffle,
+  repeatOne = false,
   eqEnabled,
   isFetchingLyrics = false,
   activeIslandMode,
@@ -292,6 +296,7 @@ export function PlayerScreen({
   onPrev,
   onSeek,
   onToggleShuffle,
+  onBack,
   onNavigate,
 }: PlayerScreenProps) {
   const { tr } = useI18n();
@@ -554,7 +559,7 @@ export function PlayerScreen({
     dragOffsetYRef.current = 0;
     applyRootDrag(0, true);
     if (shouldDismiss) {
-      onNavigate({ type: 'library', initialTab: 'Músicas' });
+      onBack();
     }
   };
 
@@ -570,29 +575,30 @@ export function PlayerScreen({
       style={{ touchAction: activeIslandMode !== null ? 'auto' : 'none' }}
       className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
     >
-      {/* Poweramp-inspired dual-zone smooth ambient gradient (0ms blur, zero cover edges) */}
+      {/* Poweramp-inspired dual-zone smooth ambient gradient extending past mid-screen */}
       <div
         className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{ contain: 'strict' }}
         aria-hidden="true"
       >
         <div
-          className="absolute -top-24 inset-x-[-24%] h-[58%] opacity-[0.62]"
+          className="absolute -top-20 inset-x-[-24%] h-[68%] opacity-[0.68]"
           style={{
-            background: `radial-gradient(ellipse 95% 75% at 50% 10%, ${ambientPalette.top} 0%, transparent 78%)`,
+            background: `radial-gradient(ellipse 98% 82% at 50% 14%, ${ambientPalette.top} 0%, transparent 80%)`,
           }}
         />
         <div
-          className="absolute top-[22%] inset-x-[-22%] h-[56%] opacity-[0.42]"
+          className="absolute top-[28%] inset-x-[-22%] h-[60%] opacity-[0.52]"
           style={{
-            background: `radial-gradient(ellipse 92% 70% at 50% 42%, ${ambientPalette.mid} 0%, transparent 76%)`,
+            background: `radial-gradient(ellipse 95% 78% at 50% 48%, ${ambientPalette.mid} 0%, transparent 78%)`,
           }}
         />
-        {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed clean bottom */}
+        {/* Smooth vertical scrim: extends color past mid-screen -> clean bottom */}
         <div
           className="player-ambient-scrim absolute inset-0"
           style={{
-            background: 'var(--player-scrim)',
+            background:
+              'linear-gradient(to bottom, transparent 0%, rgba(8,8,12,0.14) 48%, rgba(8,8,12,0.68) 74%, #08080C 93%)',
           }}
         />
       </div>
@@ -1019,13 +1025,21 @@ export function PlayerScreen({
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              shuffle
-                ? 'bg-[#7C6CF6]/25 text-[#9C8FFF] border border-[#7C6CF6]/40'
-                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12]'
+              repeatOne
+                ? 'bg-[#5EE0B5]/20 text-[#5EE0B5] border border-[#5EE0B5]/45'
+                : shuffle
+                  ? 'bg-[#7C6CF6]/25 text-[#9C8FFF] border border-[#7C6CF6]/40'
+                  : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12]'
             }`}
-            aria-label="Ordem aleatória"
+            aria-label={
+              repeatOne
+                ? tr('Repetir música atual', 'Repeat current track')
+                : shuffle
+                  ? tr('Ordem aleatória ativa', 'Shuffle active')
+                  : tr('Ativar ordem aleatória / repetir', 'Toggle shuffle / repeat')
+            }
           >
-            <Shuffle className="w-4 h-4" />
+            {repeatOne ? <Repeat1 className="w-4 h-4" /> : <Shuffle className="w-4 h-4" />}
           </motion.button>
         </div>
       </div>
