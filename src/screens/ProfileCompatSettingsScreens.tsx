@@ -1028,6 +1028,41 @@ export function SettingsScreen({
             </p>
           )}
         </div>
+
+        {/* Modo Vitrine (Screenshots) */}
+        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">
+                {tr('Modo Vitrine (Screenshots)', 'Showcase Mode (Screenshots)')}
+              </p>
+              <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                {tr(
+                  'Ativa 32 dias seguidos e gráficos completos para fotos (seus dados reais ficam salvos)',
+                  'Shows 32-day streak & full demo charts for screenshots (real data stays safe)'
+                )}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.demoShowcaseMode)}
+            onClick={() => onUpdateSettings({ demoShowcaseMode: !settings.demoShowcaseMode })}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+              settings.demoShowcaseMode ? 'bg-[#7C6CF6]' : 'bg-white/15'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                settings.demoShowcaseMode ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
       </section>
 
       {/* APARÊNCIA: Tema Claro / Escuro + Idioma */}

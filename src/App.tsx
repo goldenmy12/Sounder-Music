@@ -16,6 +16,7 @@ import {
   type SounderStatsBackup,
 } from './analytics/statsBackup';
 import { computeFullStats, type FullListeningStats } from './analytics/statsEngine';
+import { buildDemoShowcaseData } from './analytics/demoShowcaseStats';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import {
   getBillingState,
@@ -696,29 +697,47 @@ export default function App() {
     return resolved.length > 0 ? resolved : defaultSorted;
   }, [visibleTracks, playbackQueueIds]);
 
+  const demoShowcase = useMemo(
+    () => (settings.demoShowcaseMode ? buildDemoShowcaseData(visibleTracks) : null),
+    [settings.demoShowcaseMode, visibleTracks]
+  );
+  const displayTracks = demoShowcase ? demoShowcase.tracks : visibleTracks;
+  const displayEvents = demoShowcase ? demoShowcase.events : events;
+  const displayDiaryEntries = demoShowcase ? demoShowcase.diaryEntries : diaryEntries;
+
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
-    computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
+    computeFullStats(displayTracks, displayEvents, displayDiaryEntries, activeLanguage)
   );
   const isFirstStatsEffectRef = useRef(true);
   const prevLangRef = useRef(activeLanguage);
+  const prevDemoModeRef = useRef(Boolean(settings.demoShowcaseMode));
   useEffect(() => {
     if (isFirstStatsEffectRef.current) {
       isFirstStatsEffectRef.current = false;
       return;
     }
-    if (prevLangRef.current !== activeLanguage) {
+    if (
+      prevLangRef.current !== activeLanguage ||
+      prevDemoModeRef.current !== Boolean(settings.demoShowcaseMode)
+    ) {
       prevLangRef.current = activeLanguage;
-      setStats(computeFullStats(visibleTracks, events, diaryEntries, activeLanguage));
+      prevDemoModeRef.current = Boolean(settings.demoShowcaseMode);
+      setStats(computeFullStats(displayTracks, displayEvents, displayDiaryEntries, activeLanguage));
       return;
     }
     return scheduleIdleWork(() => {
-      const nextStats = computeFullStats(visibleTracks, events, diaryEntries, activeLanguage);
+      const nextStats = computeFullStats(
+        displayTracks,
+        displayEvents,
+        displayDiaryEntries,
+        activeLanguage
+      );
       startTransition(() => {
         setStats(nextStats);
       });
     }, 600);
-  }, [visibleTracks, events, diaryEntries, activeLanguage]);
+  }, [displayTracks, displayEvents, displayDiaryEntries, activeLanguage, settings.demoShowcaseMode]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
@@ -2874,8 +2893,8 @@ export default function App() {
               className={getRootTabClass('home')}
             >
               <MemoHomeScreen
-                tracks={visibleTracks}
-                events={events}
+                tracks={displayTracks}
+                events={displayEvents}
                 stats={stats}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
@@ -2953,9 +2972,9 @@ export default function App() {
             >
               <MemoStatsOverviewScreen
                 stats={stats}
-                tracks={visibleTracks}
-                events={events}
-                diaryEntries={diaryEntries}
+                tracks={displayTracks}
+                events={displayEvents}
+                diaryEntries={displayDiaryEntries}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
                 initialTab={statsTabReq.initialTab}
@@ -2965,8 +2984,8 @@ export default function App() {
                 onNavigate={navigate}
                 onPlayTrack={handlePlayTrack}
                 onTriggerImport={triggerImportFiles}
-                isUnlimited={billing.isUnlimited}
-                hasFullAccess={billing.hasFullAccess}
+                isUnlimited={billing.isUnlimited || Boolean(settings.demoShowcaseMode)}
+                hasFullAccess={billing.hasFullAccess || Boolean(settings.demoShowcaseMode)}
                 onOpenPaywall={handleOpenPaywall}
               />
             </div>
@@ -3144,9 +3163,9 @@ export default function App() {
                   <ProfileScreen
                     key={`profile-${currentScreen.initialTab ?? 'Diário'}`}
                     initialTab={currentScreen.initialTab}
-                    events={events}
-                    diaryEntries={diaryEntries}
-                    tracks={visibleTracks}
+                    events={displayEvents}
+                    diaryEntries={displayDiaryEntries}
+                    tracks={displayTracks}
                     stats={stats}
                     bannerUrl={profileBannerUrl}
                     onUpdateBannerUrl={setProfileBannerUrl}
@@ -3155,7 +3174,7 @@ export default function App() {
                     onBack={goBack}
                     onPlayTrack={handlePlayTrack}
                     onNavigate={navigate}
-                    isUnlimited={billing.isUnlimited}
+                    isUnlimited={billing.isUnlimited || Boolean(settings.demoShowcaseMode)}
                   />
                 )}
 
