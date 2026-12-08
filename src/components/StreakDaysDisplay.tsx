@@ -56,19 +56,11 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
 
   return (
     <div className={`streak-tier-${tier} relative inline-flex items-start gap-1.5`}>
-      {/* Lightweight static radial ambient aura (zero blur filter, zero continuous repaint) */}
-      {isHeated && (
-        <span
-          aria-hidden="true"
-          className="streak-glow-aura pointer-events-none absolute -inset-x-5 -inset-y-3 rounded-full opacity-90"
-        />
-      )}
-
-      {/* Streak Number */}
+      {/* Streak Number (no background glow, smooth animated gradient like Mood) */}
       <span
         className={`relative font-mono text-[56px] leading-none font-medium tracking-tight tabular-nums ${
           isHeated
-            ? 'streak-number-heated'
+            ? 'streak-number-heated animate-gradient-text'
             : 'text-white group-hover:text-[#A497FF] transition-colors'
         }`}
       >

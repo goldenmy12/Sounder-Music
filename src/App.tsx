@@ -19,12 +19,10 @@ import { computeFullStats, type FullListeningStats } from './analytics/statsEngi
 import { buildDemoShowcaseData } from './analytics/demoShowcaseStats';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import {
+  activateFounderKey,
   getBillingState,
   initializeBilling,
-  presentCustomerCenter,
   presentPaywall,
-  purchaseLifetimeFallback,
-  restorePurchases,
   subscribeBillingState,
   type BillingState,
 } from './audio/billingService';
@@ -3200,8 +3198,6 @@ export default function App() {
                     onOpenOnboarding={() => navigate({ type: 'onboarding' })}
                     billing={billing}
                     onOpenPaywall={handleOpenPaywall}
-                    onRestorePurchases={restorePurchases}
-                    onOpenCustomerCenter={presentCustomerCenter}
                   />
                 )}
               </AnimatePresence>
@@ -3548,8 +3544,7 @@ export default function App() {
       open={paywallFallbackOpen}
       billing={billing}
       onClose={() => setPaywallFallbackOpen(false)}
-      onPurchaseLifetime={purchaseLifetimeFallback}
-      onRestorePurchases={restorePurchases}
+      onActivateKey={activateFounderKey}
     />
     </I18nContext.Provider>
   );

@@ -939,9 +939,9 @@ html[data-theme="light"] [role="switch"] > span.bg-white {
 
 .streak-number-heated {
   background-image: linear-gradient(
-    110deg,
+    90deg,
     var(--streak-c1) 0%,
-    var(--streak-c2) 48%,
+    var(--streak-c2) 50%,
     var(--streak-c3) 100%
   );
   -webkit-background-clip: text;

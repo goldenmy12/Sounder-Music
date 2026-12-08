@@ -43,6 +43,11 @@ jobs:
             if (!xml.includes("xmlns:tools=")) {
               xml = xml.replace("<manifest ", "<manifest xmlns:tools=\"http://schemas.android.com/tools\" ");
             }
+            if (xml.includes("android:allowBackup=\"true\"")) {
+              xml = xml.replace("android:allowBackup=\"true\"", "android:allowBackup=\"false\"");
+            } else if (!xml.includes("android:allowBackup=")) {
+              xml = xml.replace("<application ", "<application android:allowBackup=\"false\" ");
+            }
             const perms = [
               "    <uses-permission android:name=\"android.permission.INTERNET\" />",
               "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
