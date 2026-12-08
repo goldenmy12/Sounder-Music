@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Calendar, ChevronLeft, Pause, Play, Upload } from 'lucide-react';
+import { Calendar, ChevronLeft, Crown, Lock, Pause, Play, Upload } from 'lucide-react';
 import { computeFullStats, type FullListeningStats } from '../analytics/statsEngine';
 import { toLocalDateKey } from '../data/musicData';
 import { CoverArt } from '../components/CoverArt';
+import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import {
   AnimatedNumber,
   DecadeBarsChart,
@@ -42,6 +43,9 @@ interface StatsOverviewScreenProps {
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
   onTriggerImport: () => void;
+  isUnlimited?: boolean;
+  hasFullAccess?: boolean;
+  onOpenPaywall?: () => void;
 }
 
 const STATS_SECTION_TABS: StatsSectionTab[] = [
@@ -68,6 +72,9 @@ export function StatsOverviewScreen({
   onNavigate,
   onPlayTrack,
   onTriggerImport,
+  isUnlimited = false,
+  hasFullAccess = true,
+  onOpenPaywall,
 }: StatsOverviewScreenProps) {
   const { tr, lang } = useI18n();
   const [activeTab, setActiveTab] = useState<StatsSectionTab>(initialTab);
@@ -462,9 +469,12 @@ export function StatsOverviewScreen({
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <h1 className="text-2xl font-medium tracking-tight text-white">
-            {tr('Seu Stats', 'Your Stats')}
-          </h1>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="text-2xl font-medium tracking-tight text-white truncate">
+              {tr('Seu Stats', 'Your Stats')}
+            </h1>
+            {isUnlimited && <UnlimitedBadge compact />}
+          </div>
         </div>
 
         <button
@@ -476,6 +486,33 @@ export function StatsOverviewScreen({
         </button>
       </header>
 
+      {!hasFullAccess ? (
+        <div className="rounded-3xl border border-purple-500/30 bg-[#13111c] p-6 space-y-4">
+          <div className="w-11 h-11 rounded-2xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-white">
+              {tr('Estatísticas bloqueadas após o teste', 'Stats locked after trial')}
+            </h2>
+            <p className="text-xs text-[#9A9BB2] leading-relaxed">
+              {tr(
+                'Seu período de teste grátis de 14 dias terminou. Seu histórico continua sendo salvo em segundo plano — desbloqueie o Sounder Unlimited (compra única) para visualizar todos os gráficos e insights.',
+                'Your 14-day free trial has ended. Your listening history continues recording in the background — unlock Sounder Unlimited (one-time purchase) to view all charts and insights.'
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenPaywall?.()}
+            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+          >
+            <Crown className="w-4 h-4 text-amber-300" />
+            <span>{tr('Desbloquear Sounder Unlimited', 'Unlock Sounder Unlimited')}</span>
+          </button>
+        </div>
+      ) : (
+        <>
       {/* Top Shortcut Pills: Jump directly to any statistic section */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {STATS_SECTION_TABS.map((tab) => {
@@ -891,6 +928,8 @@ export function StatsOverviewScreen({
           insight={stats.impressionInsight}
         />
       </div>
+        </>
+      )}
     </div>
   );
 }

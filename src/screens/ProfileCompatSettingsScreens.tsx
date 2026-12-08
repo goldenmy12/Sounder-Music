@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Crown,
   Download,
   EyeOff,
   FastForward,
@@ -20,6 +21,7 @@ import {
   FolderUp,
   Globe,
   Lightbulb,
+  Lock,
   MessageSquarePlus,
   Moon,
   Play,
@@ -27,6 +29,7 @@ import {
   QrCode,
   RefreshCw,
   Reply,
+  RotateCcw,
   Send,
   ShieldCheck,
   Sliders,
@@ -36,6 +39,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { BillingState } from '../audio/billingService';
+import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import {
   validateStatsBackupJson,
   type SounderStatsBackup,
@@ -407,6 +412,7 @@ interface ProfileScreenProps {
   onBack: () => void;
   onPlayTrack: (track: Track) => void;
   onNavigate: (screen: AppScreen) => void;
+  isUnlimited?: boolean;
 }
 
 export function ProfileScreen({
@@ -422,6 +428,7 @@ export function ProfileScreen({
   onBack,
   onPlayTrack,
   onNavigate,
+  isUnlimited = false,
 }: ProfileScreenProps) {
   const [tab, setTab] = useState<'Histórico' | 'Diário' | 'Memórias'>(initialTab);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
@@ -603,6 +610,7 @@ export function ProfileScreen({
           <ChevronLeft className="w-4 h-4" />
         </button>
         <h1 className="text-xl font-semibold tracking-wide text-white uppercase">PERFIL</h1>
+        {isUnlimited && <UnlimitedBadge compact />}
       </header>
 
       <input
@@ -618,7 +626,13 @@ export function ProfileScreen({
       />
 
       {/* Clean Rounded Profile Banner with Illustration */}
-      <div className="relative w-full h-[192px] rounded-[24px] overflow-hidden border border-white/[0.06] bg-[#14141E]">
+      <div
+        className={`relative w-full h-[192px] rounded-[24px] overflow-hidden bg-[#14141E] ${
+          isUnlimited
+            ? 'border-2 border-purple-400/70 ring-2 ring-amber-400/50 shadow-lg shadow-purple-900/25'
+            : 'border border-white/[0.06]'
+        }`}
+      >
         {bannerUrl ? (
           <img
             key={bannerUrl.slice(0, 64)}
@@ -957,6 +971,10 @@ interface SettingsScreenProps {
   onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
   onOpenOnboarding: () => void;
+  billing?: BillingState;
+  onOpenPaywall?: () => void;
+  onRestorePurchases?: () => Promise<{ ok: boolean; isUnlimited: boolean; message: string }>;
+  onOpenCustomerCenter?: () => Promise<{ supported: boolean; message?: string }>;
 }
 
 export function SettingsScreen({
@@ -977,11 +995,17 @@ export function SettingsScreen({
   onImportStatsBackup,
   onClearStats,
   onOpenOnboarding,
+  billing,
+  onOpenPaywall,
+  onRestorePurchases,
+  onOpenCustomerCenter,
 }: SettingsScreenProps) {
   const { tr } = useI18n();
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingMessage, setBillingMessage] = useState<string | null>(null);
   const [showBlacklistManager, setShowBlacklistManager] = useState(false);
   const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -1230,6 +1254,7 @@ export function SettingsScreen({
         <h1 className="text-xl font-semibold tracking-wide text-white uppercase">
           {tr('DEFINIÇÕES', 'SETTINGS')}
         </h1>
+        {billing?.isUnlimited && <UnlimitedBadge compact />}
       </header>
 
       {/* APARÊNCIA: Tema Claro / Escuro + Idioma */}
@@ -2010,6 +2035,102 @@ export function SettingsScreen({
         </div>
       </section>
 
+      {/* SOUNDER UNLIMITED & LICENÇA */}
+      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <div className="flex items-center justify-between gap-2 pb-0.5">
+          <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96]">
+            SOUNDER UNLIMITED
+          </h2>
+          {billing?.isUnlimited && <UnlimitedBadge compact />}
+        </div>
+
+        <div className="rounded-2xl border border-purple-500/25 bg-[#12121B] p-4 space-y-3">
+          {billing?.isUnlimited ? (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">Sounder Unlimited ativo</p>
+                  <p className="text-xs text-[#8E8FA6] mt-0.5">
+                    Licença vitalícia desbloqueada nesta conta.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={billingBusy}
+                onClick={async () => {
+                  if (!onOpenCustomerCenter || billingBusy) return;
+                  setBillingBusy(true);
+                  setBillingMessage(null);
+                  const res = await onOpenCustomerCenter();
+                  setBillingBusy(false);
+                  if (res.message) setBillingMessage(res.message);
+                }}
+                className="w-full py-2.5 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-medium text-white flex items-center justify-between active:scale-[0.99] transition-transform disabled:opacity-60"
+              >
+                <span>Gerenciar licença e suporte (Customer Center)</span>
+                <ChevronRight className="w-4 h-4 text-[#8E8FA6]" />
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">
+                    {billing?.trial.isInTrial
+                      ? `Teste grátis: ${billing.trial.daysRemaining} ${
+                          billing.trial.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                        }`
+                      : 'Período de teste de 14 dias encerrado'}
+                  </p>
+                  <p className="text-xs text-[#8E8FA6] mt-0.5">
+                    Desbloqueie Estatísticas e Backup para sempre com compra única.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenPaywall?.()}
+                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                >
+                  <Crown className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Desbloquear Vitalício</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={billingBusy}
+                  onClick={async () => {
+                    if (!onRestorePurchases || billingBusy) return;
+                    setBillingBusy(true);
+                    setBillingMessage(null);
+                    const res = await onRestorePurchases();
+                    setBillingBusy(false);
+                    setBillingMessage(res.message);
+                  }}
+                  className="py-2.5 px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-medium text-white/85 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-60"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{billingBusy ? 'Restaurando...' : 'Restaurar'}</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {billingMessage && (
+            <p className="text-xs text-purple-200 bg-purple-500/15 border border-purple-400/25 rounded-xl px-3 py-2">
+              {billingMessage}
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* BACKUP E RESTAURAÇÃO DE ESTATÍSTICAS */}
       <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
@@ -2057,40 +2178,72 @@ export function SettingsScreen({
         <div className="divide-y divide-white/[0.05]">
           <button
             type="button"
-            onClick={handleExportClick}
+            onClick={() => {
+              if (billing && !billing.hasFullAccess) {
+                onOpenPaywall?.();
+                return;
+              }
+              void handleExportClick();
+            }}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
-                <Download className="w-4 h-4" />
+                {billing && !billing.hasFullAccess ? (
+                  <Lock className="w-4 h-4 text-amber-300" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">Exportar backup das estatísticas</p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                  Salva histórico ({playsCount} plays), diário ({diaryCount}) e preferências em JSON
+                  {billing && !billing.hasFullAccess
+                    ? 'Disponível no Sounder Unlimited · Toque para desbloquear'
+                    : `Salva histórico (${playsCount} plays), diário (${diaryCount}) e preferências em JSON`}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            {billing && !billing.hasFullAccess ? (
+              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            )}
           </button>
 
           <button
             type="button"
-            onClick={() => backupFileInputRef.current?.click()}
+            onClick={() => {
+              if (billing && !billing.hasFullAccess) {
+                onOpenPaywall?.();
+                return;
+              }
+              backupFileInputRef.current?.click();
+            }}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#8E7FF9] flex items-center justify-center shrink-0">
-                <FileUp className="w-4 h-4" />
+                {billing && !billing.hasFullAccess ? (
+                  <Lock className="w-4 h-4 text-amber-300" />
+                ) : (
+                  <FileUp className="w-4 h-4" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">Importar e restaurar backup</p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                  Valida o arquivo .json antes de substituir seus dados atuais
+                  {billing && !billing.hasFullAccess
+                    ? 'Disponível no Sounder Unlimited · Toque para desbloquear'
+                    : 'Valida o arquivo .json antes de substituir seus dados atuais'}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            {billing && !billing.hasFullAccess ? (
+              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            )}
           </button>
 
           <button

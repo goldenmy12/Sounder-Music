@@ -8,6 +8,7 @@
 
 import type { FullListeningStats } from './statsEngine';
 import { isNativeAndroidApp, shareImageNative } from '../audio/nativeBridge';
+import { getBillingState } from '../audio/billingService';
 
 export type ShareCardKind = 'mood' | 'era' | 'ranking' | 'streak';
 export type ShareRankingTab = 'Músicas' | 'Artistas' | 'Álbum';
@@ -171,12 +172,13 @@ function drawHeaderAndFooter(
   ctx.stroke();
 
   // Mini soundwave bars emblem
+  const isUnlimited = getBillingState().isUnlimited;
   const bars = [14, 26, 36, 22, 30, 16];
   const barW = 5;
   const barGap = 5;
   const iconW = bars.length * barW + (bars.length - 1) * barGap;
   ctx.font = `600 30px ${FONT_SANS}`;
-  const label = 'Sounder Music';
+  const label = isUnlimited ? 'Sounder Unlimited' : 'Sounder Music';
   const labelW = ctx.measureText(label).width;
   const totalW = iconW + 18 + labelW;
   const startX = (CARD_W - totalW) / 2;
@@ -185,11 +187,17 @@ function drawHeaderAndFooter(
     const bx = startX + idx * (barW + barGap);
     const by = footerY - h / 2;
     drawRoundedRect(ctx, bx, by, barW, h, 3);
-    ctx.fillStyle = idx % 2 === 0 ? '#7C6CF6' : '#A99BFF';
+    ctx.fillStyle = isUnlimited
+      ? idx % 2 === 0
+        ? '#F6C453'
+        : '#A99BFF'
+      : idx % 2 === 0
+      ? '#7C6CF6'
+      : '#A99BFF';
     ctx.fill();
   });
 
-  ctx.fillStyle = 'rgba(228, 229, 245, 0.72)';
+  ctx.fillStyle = isUnlimited ? 'rgba(248, 233, 195, 0.92)' : 'rgba(228, 229, 245, 0.72)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, startX + iconW + 18, footerY + 1);
