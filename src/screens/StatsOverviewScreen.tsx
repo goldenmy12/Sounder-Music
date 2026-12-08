@@ -108,49 +108,155 @@ export function StatsOverviewScreen({
     }
   }, [initialTab, navRequestId]);
 
-  const recordedDays = stats.recordedDays;
-  const maxDayPlays = Math.max(...recordedDays.map((d) => d.count), 1);
-  const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
-  const [statsScope, setStatsScope] = useState<'day' | 'all'>('day');
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(initialDateKey || todayKey);
-  const activeDateKey = selectedDateKey || todayKey;
+  type SectionFilterValue =
+    | { mode: 'today' }
+    | { mode: '7d' }
+    | { mode: 'all' }
+    | { mode: 'date'; dateKey: string };
 
-  useEffect(() => {
-    if (initialDateKey) {
-      setStatsScope('day');
-      setSelectedDateKey(initialDateKey);
-    }
-  }, [initialDateKey, navRequestId]);
+  type FilterableSection = 'radar' | 'coef' | 'peak' | 'decade' | 'ranking' | 'impression';
 
-  const { scopedStats, scopedEvents } = useMemo(() => {
-    if (statsScope === 'all') {
-      return { scopedStats: stats, scopedEvents: events };
-    }
-    const dayEvents = events.filter((ev) => {
-      const ts = new Date(ev.playedAtIso);
-      return !Number.isNaN(ts.getTime()) && toLocalDateKey(ts) === activeDateKey;
-    });
-    const dayCountByTrack = new Map<string, number>();
-    for (const ev of dayEvents) {
-      dayCountByTrack.set(ev.trackId, (dayCountByTrack.get(ev.trackId) ?? 0) + 1);
-    }
-    const dayTracks = tracks.map((t) => ({
-      ...t,
-      plays: dayCountByTrack.get(t.id) ?? 0,
-    }));
-    const computed = computeFullStats(dayTracks, dayEvents, diaryEntries, lang);
-    return { scopedStats: computed, scopedEvents: dayEvents };
-  }, [statsScope, stats, events, activeDateKey, tracks, diaryEntries, lang]);
+  const [sectionFilters, setSectionFilters] = useState<
+    Record<FilterableSection, SectionFilterValue>
+  >({
+    radar: { mode: 'today' },
+    coef: { mode: 'today' },
+    peak: { mode: 'today' },
+    decade: { mode: 'today' },
+    ranking: { mode: 'today' },
+    impression: { mode: 'today' },
+  });
+  const [openFilterMenu, setOpenFilterMenu] = useState<FilterableSection | null>(null);
 
-  const topPlayedTracks = scopedStats.topTracks.filter((t) => t.plays > 0);
-  const topPlayedArtists = scopedStats.derivedArtists.filter((a) => a.totalPlays > 0);
-  const topPlayedAlbums = scopedStats.derivedAlbums.filter((a) => a.totalPlays > 0);
+  const setFilterFor = (sec: FilterableSection, val: SectionFilterValue) => {
+    setSectionFilters((prev) => ({ ...prev, [sec]: val }));
+    setOpenFilterMenu(null);
+  };
+
+  const todayKey = toLocalDateKey(new Date());
+
+  const computeForFilter = useMemo(() => {
+    const cache = new Map<string, { sectionStats: FullListeningStats; sectionEvents: ListeningEvent[] }>();
+    return (filter: SectionFilterValue) => {
+      const key =
+        filter.mode === 'date' ? `date:${filter.dateKey}` : filter.mode;
+      const hit = cache.get(key);
+      if (hit) return hit;
+
+      if (filter.mode === 'all') {
+        const res = { sectionStats: stats, sectionEvents: events };
+        cache.set(key, res);
+        return res;
+      }
+
+      const nowMs = Date.now();
+      const ms7d = 7 * 24 * 60 * 60 * 1000;
+      const filteredEvents = events.filter((ev) => {
+        const dt = new Date(ev.playedAtIso);
+        if (Number.isNaN(dt.getTime())) return false;
+        if (filter.mode === 'today') return toLocalDateKey(dt) === todayKey;
+        if (filter.mode === 'date') return toLocalDateKey(dt) === filter.dateKey;
+        return nowMs - dt.getTime() <= ms7d;
+      });
+
+      const countByTrack = new Map<string, number>();
+      for (const ev of filteredEvents) {
+        countByTrack.set(ev.trackId, (countByTrack.get(ev.trackId) ?? 0) + 1);
+      }
+      const filteredTracks = tracks.map((t) => ({
+        ...t,
+        plays: countByTrack.get(t.id) ?? 0,
+      }));
+      const computed = computeFullStats(filteredTracks, filteredEvents, diaryEntries, lang);
+      const res = { sectionStats: computed, sectionEvents: filteredEvents };
+      cache.set(key, res);
+      return res;
+    };
+  }, [stats, events, tracks, diaryEntries, lang, todayKey]);
+
+  const radarData = computeForFilter(sectionFilters.radar);
+  const coefData = computeForFilter(sectionFilters.coef);
+  const peakData = computeForFilter(sectionFilters.peak);
+  const decadeData = computeForFilter(sectionFilters.decade);
+  const rankingData = computeForFilter(sectionFilters.ranking);
+  const impressionData = computeForFilter(sectionFilters.impression);
+
+  const renderSectionFilter = (sec: FilterableSection) => {
+    const current = sectionFilters[sec];
+    const isOpen = openFilterMenu === sec;
+    const badgeLabel =
+      current.mode === 'today'
+        ? tr('Hoje', 'Today')
+        : current.mode === '7d'
+          ? tr('7 dias', '7d')
+          : current.mode === 'all'
+            ? tr('Início', 'All')
+            : current.dateKey.slice(5).split('-').reverse().join('/');
+
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpenFilterMenu((prev) => (prev === sec ? null : sec))}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#151520] border border-white/[0.06] text-[11px] font-medium text-[#A9ABC0] hover:text-white hover:border-[#7C6CF6]/45 transition-colors"
+          aria-label={tr('Filtrar período desta estatística', 'Filter period for this stat')}
+        >
+          <Calendar className="w-3 h-3 text-[#9C8FFF]" />
+          <span>{badgeLabel}</span>
+        </button>
+
+        {isOpen && (
+          <div className="absolute right-0 mt-1.5 w-44 rounded-2xl bg-[#161624] border border-white/[0.1] shadow-2xl p-1.5 z-30 space-y-1">
+            {(
+              [
+                { mode: 'today', label: tr('Hoje', 'Today') },
+                { mode: '7d', label: tr('Últimos 7 dias', 'Last 7 days') },
+                { mode: 'all', label: tr('Desde o início', 'All time') },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.mode}
+                type="button"
+                onClick={() => setFilterFor(sec, { mode: opt.mode })}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
+                  current.mode === opt.mode
+                    ? 'bg-[#7C6CF6] text-white font-medium'
+                    : 'text-[#C8C9DA] hover:bg-white/[0.06]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] text-[11px] text-[#C8C9DA] cursor-pointer">
+              <Calendar className="w-3 h-3 text-[#9C8FFF] shrink-0" />
+              <input
+                type="date"
+                value={current.mode === 'date' ? current.dateKey : todayKey}
+                max={todayKey}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setFilterFor(sec, { mode: 'date', dateKey: e.target.value });
+                  }
+                }}
+                className="bg-transparent text-[11px] text-white w-full focus:outline-none [color-scheme:dark]"
+              />
+            </label>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const rankingStats = rankingData.sectionStats;
+  const topPlayedTracks = rankingStats.topTracks.filter((t) => t.plays > 0);
+  const topPlayedArtists = rankingStats.derivedArtists.filter((a) => a.totalPlays > 0);
+  const topPlayedAlbums = rankingStats.derivedAlbums.filter((a) => a.totalPlays > 0);
 
   const renderRankingSection = () => {
     const limit = showAllRanking ? 10 : 5;
 
     if (rankingTab === 'Músicas') {
-      const list = topPlayedTracks.length > 0 ? topPlayedTracks : scopedStats.topTracks;
+      const list = topPlayedTracks.length > 0 ? topPlayedTracks : rankingStats.topTracks;
       const leader = list[0];
       const rest = list.slice(1, limit);
 
@@ -231,7 +337,7 @@ export function StatsOverviewScreen({
     }
 
     if (rankingTab === 'Artistas') {
-      const list = topPlayedArtists.length > 0 ? topPlayedArtists : scopedStats.derivedArtists;
+      const list = topPlayedArtists.length > 0 ? topPlayedArtists : rankingStats.derivedArtists;
       const leader = list[0];
       const rest = list.slice(1, limit);
 
@@ -294,7 +400,7 @@ export function StatsOverviewScreen({
     }
 
     // Álbum tab
-    const list = topPlayedAlbums.length > 0 ? topPlayedAlbums : scopedStats.derivedAlbums;
+    const list = topPlayedAlbums.length > 0 ? topPlayedAlbums : rankingStats.derivedAlbums;
     const leader = list[0];
     const rest = list.slice(1, limit);
 
@@ -357,13 +463,7 @@ export function StatsOverviewScreen({
   };
 
   return (
-    <div
-      className="px-4 pt-5 pb-40 space-y-7"
-      style={{
-        background:
-          'radial-gradient(ellipse 95% 42% at 50% 0%, rgba(124,108,246,0.18) 0%, rgba(94,224,181,0.06) 40%, transparent 72%)',
-      }}
-    >
+    <div className="px-4 pt-5 pb-40 space-y-7">
       {/* Top Header matching image_2ef002d2.png */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -463,89 +563,6 @@ export function StatsOverviewScreen({
           <p className="text-sm text-[#8E8FA6]">
             {tr('Dias ouvindo música sem parar', 'Days listening to music nonstop')}
           </p>
-
-          {recordedDays.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-              {recordedDays.map((item) => {
-                const selected = statsScope === 'day' && activeDateKey === item.dateKey;
-                const intensity =
-                  item.count <= 1 || maxDayPlays <= 1
-                    ? 0
-                    : Math.min(1, (item.count - 1) / Math.max(1, maxDayPlays - 1));
-                const dayPurple = getPurpleShadeByIntensity(intensity);
-                return (
-                  <motion.button
-                    key={item.dateKey}
-                    type="button"
-                    whileTap={{ scale: 0.93 }}
-                    onClick={() => {
-                      setStatsScope('day');
-                      setSelectedDateKey(item.dateKey);
-                    }}
-                    style={selected ? { backgroundColor: dayPurple } : undefined}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      selected
-                        ? 'text-white'
-                        : 'bg-[#151520] text-[#7E7F96] hover:text-white'
-                    }`}
-                    title={`${item.fullLabel} · ${item.count} ${
-                      item.count === 1 ? 'reprodução' : 'reproduções'
-                    }`}
-                  >
-                    {selected || item.isToday ? item.fullLabel : item.shortLabel}
-                  </motion.button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Filtro de Data (Hoje por padrão + calendário + Desde o início) */}
-          <div className="flex items-center gap-2 flex-wrap pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setStatsScope('day');
-                setSelectedDateKey(todayKey);
-              }}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                statsScope === 'day' && activeDateKey === todayKey
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
-              }`}
-            >
-              {tr('Hoje', 'Today')}
-            </button>
-
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.07] text-xs text-[#C7C8DA] cursor-pointer hover:border-[#7C6CF6]/50 transition-colors">
-              <Calendar className="w-3.5 h-3.5 text-[#9C8FFF] shrink-0" />
-              <input
-                type="date"
-                value={activeDateKey}
-                max={todayKey}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val) {
-                    setSelectedDateKey(val);
-                    setStatsScope('day');
-                  }
-                }}
-                aria-label={tr('Filtrar por data', 'Filter by date')}
-                className="bg-transparent text-xs text-white focus:outline-none [color-scheme:dark]"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setStatsScope('all')}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                statsScope === 'all'
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
-              }`}
-            >
-              {tr('Desde o início', 'All time')}
-            </button>
-          </div>
         </motion.section>
 
         {/* INFORMAÇÕES RÁPIDAS (compact label-to-value spacing with fluid reveal) */}
@@ -566,7 +583,7 @@ export function StatsOverviewScreen({
                 {tr('Repetição por música', 'Repeats per song')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                <AnimatedNumber value={scopedStats.avgRepeatsPerTrack} decimals={1} duration={0.7} />
+                <AnimatedNumber value={stats.avgRepeatsPerTrack} decimals={1} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   {tr('/Vezes', '/Times')}
                 </span>
@@ -584,7 +601,7 @@ export function StatsOverviewScreen({
                 {tr('Músicas por dia', 'Songs per day')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                <AnimatedNumber value={scopedStats.avgPlaysPerActiveDay} duration={0.7} />
+                <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   {tr('/dia', '/day')}
                 </span>
@@ -602,7 +619,7 @@ export function StatsOverviewScreen({
                 {tr('Descobertas na semana', 'Weekly discoveries')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                <AnimatedNumber value={scopedStats.newTracksLast7d} duration={0.7} />
+                <AnimatedNumber value={stats.newTracksLast7d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   {tr('/Faixas', '/Tracks')}
                 </span>
@@ -620,7 +637,7 @@ export function StatsOverviewScreen({
                 {tr('Músicas novas no mês', 'New songs this month')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
-                <AnimatedNumber value={scopedStats.newTracksLast30d} duration={0.7} />
+                <AnimatedNumber value={stats.newTracksLast30d} duration={0.7} />
                 <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
                   {tr('/mês', '/mo')}
                 </span>
@@ -638,7 +655,7 @@ export function StatsOverviewScreen({
                 {tr('Mood Musical', 'Musical Mood')}
               </p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
-                {scopedStats.dominantMood}
+                {stats.dominantMood}
               </p>
             </motion.div>
 
@@ -653,14 +670,14 @@ export function StatsOverviewScreen({
                 {tr('Era favorita', 'Favorite Era')}
               </p>
               <p className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text truncate leading-snug">
-                {scopedStats.favoriteEra}
+                {stats.favoriteEra}
               </p>
             </motion.div>
           </div>
 
           {/* Full-width "Você não vive sem" Highlight Card — Click to listen immediately */}
           {(() => {
-            const obsessed = scopedStats.obsessedTrack;
+            const obsessed = stats.obsessedTrack;
             const isObsessedCurrent = Boolean(obsessed && obsessed.id === currentTrackId);
             const isObsessedPlaying = isObsessedCurrent && isPlaying;
             const handlePlayObsessed = () => {
@@ -668,7 +685,7 @@ export function StatsOverviewScreen({
                 if (isObsessedPlaying) {
                   onNavigate({ type: 'player' });
                 } else {
-                  onPlayTrack(obsessed, scopedStats.topTracks);
+                  onPlayTrack(obsessed, stats.topTracks);
                 }
               } else if (tracks.length > 0) {
                 onPlayTrack(tracks[0], tracks);
@@ -745,7 +762,7 @@ export function StatsOverviewScreen({
                     whileTap={{ scale: 0.86 }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onPlayTrack(obsessed, scopedStats.topTracks);
+                      onPlayTrack(obsessed, stats.topTracks);
                     }}
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isObsessedPlaying
@@ -770,45 +787,52 @@ export function StatsOverviewScreen({
       </div>
 
       {/* RADAR MUSICAL */}
-      <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
+        <div className="flex justify-end">{renderSectionFilter('radar')}</div>
         <MusicalRadarChart
-          profile={scopedStats.radarProfile}
-          traits={scopedStats.radarTraits}
-          insight={scopedStats.radarInsight}
+          profile={radarData.sectionStats.radarProfile}
+          traits={radarData.sectionStats.radarTraits}
+          insight={radarData.sectionStats.radarInsight}
         />
       </div>
 
       {/* COEFICIENTE MUSICAL (3 Concentric Rings) */}
-      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
+        <div className="flex justify-end">{renderSectionFilter('coef')}</div>
         <MusicalCoefficientChart
-          score={scopedStats.coefficientScore}
-          tracksCount={scopedStats.uniqueTracksPlayed}
-          artistsCount={scopedStats.uniqueArtistsPlayed}
-          albumsCount={scopedStats.uniqueAlbumsPlayed}
-          rings={scopedStats.coefficientRings}
-          insight={scopedStats.coefficientInsight}
+          score={coefData.sectionStats.coefficientScore}
+          tracksCount={coefData.sectionStats.uniqueTracksPlayed}
+          artistsCount={coefData.sectionStats.uniqueArtistsPlayed}
+          albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
+          rings={coefData.sectionStats.coefficientRings}
+          insight={coefData.sectionStats.coefficientInsight}
         />
       </div>
 
       {/* HORÁRIO DE PICO (24h Polar Clock) */}
-      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
+        <div className="flex justify-end">{renderSectionFilter('peak')}</div>
         <PeakHourClockChart
-          hourlyValues={scopedStats.hourlyCounts}
-          peakHour={scopedStats.peakHour}
-          avgPerDay={scopedStats.avgTracksPerDay}
-          insight={scopedStats.peakHourInsight}
-          events={scopedEvents}
+          hourlyValues={peakData.sectionStats.hourlyCounts}
+          peakHour={peakData.sectionStats.peakHour}
+          avgPerDay={peakData.sectionStats.avgTracksPerDay}
+          insight={peakData.sectionStats.peakHourInsight}
+          events={peakData.sectionEvents}
         />
       </div>
 
       {/* LINHA DO TEMPO */}
       <div className="pt-2 border-t border-white/[0.06]">
-        <TimelineBarChart timelineByFilter={scopedStats.timelineByFilter} />
+        <TimelineBarChart timelineByFilter={stats.timelineByFilter} />
       </div>
 
       {/* MÚSICA POR DÉCADA */}
-      <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
-        <DecadeBarsChart decades={scopedStats.decadeBars} insight={scopedStats.decadeInsight} />
+      <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
+        <div className="flex justify-end">{renderSectionFilter('decade')}</div>
+        <DecadeBarsChart
+          decades={decadeData.sectionStats.decadeBars}
+          insight={decadeData.sectionStats.decadeInsight}
+        />
       </div>
 
       {/* RANKING (Músicas | Artistas | Álbum) */}
@@ -820,9 +844,12 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.5, ease: CARD_EASE }}
           className="space-y-4"
         >
-          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-            RANKING
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+              RANKING
+            </h3>
+            {renderSectionFilter('ranking')}
+          </div>
 
           <div className="flex items-center gap-2">
             {(['Músicas', 'Artistas', 'Álbum'] as const).map((tab) => {
@@ -870,7 +897,7 @@ export function StatsOverviewScreen({
       {/* NUVEM DE ETIQUETAS */}
       <div className="pt-2 border-t border-white/[0.06]">
         <TagCloudChart
-          tags={scopedStats.tagCloud}
+          tags={stats.tagCloud}
           onSelectGenre={(genre) =>
             onNavigate({ type: 'library', initialTab: 'Músicas', genreFilter: genre })
           }
@@ -878,12 +905,13 @@ export function StatsOverviewScreen({
       </div>
 
       {/* IMPRESSÃO MUSICAL */}
-      <div ref={impressionRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={impressionRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06] space-y-1">
+        <div className="flex justify-end">{renderSectionFilter('impression')}</div>
         <MusicalImpressionChart
-          axes={scopedStats.impressionAxes}
-          cards={scopedStats.impressionCards}
-          leadText={scopedStats.impressionLeadText}
-          insight={scopedStats.impressionInsight}
+          axes={impressionData.sectionStats.impressionAxes}
+          cards={impressionData.sectionStats.impressionCards}
+          leadText={impressionData.sectionStats.impressionLeadText}
+          insight={impressionData.sectionStats.impressionInsight}
         />
       </div>
     </div>
