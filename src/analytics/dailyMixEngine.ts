@@ -218,11 +218,20 @@ function computeMetricBasedMix(
   };
 }
 
+export function clearPersistedDailyMix(): void {
+  try {
+    window.localStorage.removeItem(DAILY_MIX_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function resolveDailyMix(
   tracks: Track[],
   events: ListeningEvent[],
   stats: FullListeningStats,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  refreshSalt = 0
 ): ResolvedDailyMix {
   if (tracks.length === 0) {
     return {
@@ -236,7 +245,7 @@ export function resolveDailyMix(
   }
 
   const trackById = new Map(tracks.map((t) => [t.id, t]));
-  const persisted = readPersistedMix();
+  const persisted = refreshSalt > 0 ? null : readPersistedMix();
   const desiredCount = Math.min(4, tracks.length);
 
   if (persisted) {
@@ -261,13 +270,28 @@ export function resolveDailyMix(
 
   // Generate fresh metric-based mix and lock it for 24h
   const fresh = computeMetricBasedMix(tracks, events, stats, nowMs);
+  let chosenIds = fresh.trackIds;
+  if (refreshSalt > 0 && tracks.length > desiredCount) {
+    const pool = [...tracks]
+      .sort((a, b) => (b.plays + (b.liked ? 5 : 0)) - (a.plays + (a.liked ? 5 : 0)))
+      .slice(0, Math.min(tracks.length, 16));
+    const offset = (refreshSalt * desiredCount) % pool.length;
+    const rotated = [...pool.slice(offset), ...pool.slice(0, offset)];
+    const picked: string[] = [];
+    for (const t of rotated) {
+      if (!picked.includes(t.id)) picked.push(t.id);
+      if (picked.length >= desiredCount) break;
+    }
+    if (picked.length === desiredCount) chosenIds = picked;
+  }
+
   writePersistedMix({
-    trackIds: fresh.trackIds,
+    trackIds: chosenIds,
     generatedAtMs: nowMs,
     reason: fresh.reason,
   });
 
-  const resolvedFreshTracks = fresh.trackIds
+  const resolvedFreshTracks = chosenIds
     .map((id) => trackById.get(id))
     .filter((t): t is Track => Boolean(t));
 

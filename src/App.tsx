@@ -10,12 +10,6 @@ import {
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  enqueueLastFmScrobble,
-  initLastFmAutoSync,
-  shouldScrobbleTrack,
-  updateLastFmNowPlaying,
-} from './analytics/lastFmScrobbler';
-import {
   createStatsBackupPayload,
   normalizeTrackMatchKey,
   triggerStatsBackupDownload,
@@ -31,12 +25,14 @@ import {
   saveLibraryStateToDb,
 } from './audio/libraryStore';
 import {
+  abandonAudioFocusNative,
   addNativeBackButtonListener,
   addNativePluginListener,
   isNativeAndroidApp,
   minimizeNativeApp,
   pickAndScanFolderNative,
   prepareNativeAudioUrl,
+  requestAudioFocusNative,
   rescanSavedFolderNative,
   saveTextFileNative,
   updateNativeMediaNotification,
@@ -508,6 +504,7 @@ export default function App() {
   const [statsTabReq, setStatsTabReq] = useState<{
     id: number;
     initialTab?: StatsSectionTab;
+    initialDateKey?: string;
   }>({ id: 0 });
   const [searchTabReq, setSearchTabReq] = useState<{
     id: number;
@@ -612,6 +609,9 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
+  const [repeatOne, setRepeatOne] = useState<boolean>(false);
+  const repeatOneRef = useRef<boolean>(false);
+  repeatOneRef.current = repeatOne;
   const [playbackQueueIds, setPlaybackQueueIds] = useState<string[] | null>(null);
   const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
   const [contextMenuTrackId, setContextMenuTrackId] = useState<string | null>(null);
@@ -855,14 +855,16 @@ export default function App() {
     };
   }, [currentTrack]);
 
-  // Update Android native Media Notification + Scrobble Broadcasts whenever track or playstate changes
+  // Update Android native Media Notification & AudioFocus whenever track or playstate changes
   useEffect(() => {
     if (!currentTrack) return;
-    let broadcastEnabled = true;
-    try {
-      broadcastEnabled = localStorage.getItem('sounder_app_scrobble_broadcast') !== '0';
-    } catch {
-      broadcastEnabled = true;
+    if (isPlaying && isNativeAndroidApp()) {
+      void requestAudioFocusNative();
+    } else if (!isPlaying && isNativeAndroidApp()) {
+      // Only abandon focus if not paused by transient focus loss (e.g. another video)
+      if (!pausedByAudioFocusRef.current) {
+        abandonAudioFocusNative();
+      }
     }
     updateNativeMediaNotification({
       title: currentTrack.title,
@@ -872,7 +874,6 @@ export default function App() {
       isPlaying,
       durationSec: currentTrack.durationSec,
       positionSec: soundEngine.getCurrentTime(),
-      scrobbleBroadcastEnabled: broadcastEnabled,
     });
   }, [currentTrack, isPlaying]);
 
@@ -884,10 +885,14 @@ export default function App() {
         genreFilter: screen.genreFilter,
       }));
       tabScrollPositions.current.library = 0;
-    } else if (screen.type === 'stats-overview' && screen.initialTab !== undefined) {
+    } else if (
+      screen.type === 'stats-overview' &&
+      (screen.initialTab !== undefined || screen.initialDateKey !== undefined)
+    ) {
       setStatsTabReq((prev) => ({
         id: prev.id + 1,
         initialTab: screen.initialTab,
+        initialDateKey: screen.initialDateKey,
       }));
     } else if (screen.type === 'search' && screen.initialQuery !== undefined) {
       setSearchTabReq((prev) => ({
@@ -1099,47 +1104,13 @@ export default function App() {
     setPlayerIslandMode((prev) => (prev === target ? null : target));
   }, []);
 
-  const lastNowPlayingTrackIdRef = useRef<string | null>(null);
-  const lastScrobbledTrackIdRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    return initLastFmAutoSync();
-  }, []);
-
-  useEffect(() => {
-    if (!isPlaying || !currentTrack) return;
-    if (lastNowPlayingTrackIdRef.current === currentTrack.id) return;
-    lastNowPlayingTrackIdRef.current = currentTrack.id;
-    lastScrobbledTrackIdRef.current = null;
-    void updateLastFmNowPlaying({
-      artist: currentTrack.artist,
-      track: currentTrack.title,
-      album: currentTrack.album,
-      durationSec: currentTrack.durationSec,
-    });
-  }, [isPlaying, currentTrack]);
+  const pausedByAudioFocusRef = useRef(false);
 
   const recordRealPlay = useCallback((track: Track, listenedSec: number) => {
     const nowIso = new Date().toISOString();
     const shouldCountOutcome = recordedOutcomeSessionRef.current !== track.id;
     if (shouldCountOutcome) {
       recordedOutcomeSessionRef.current = track.id;
-    }
-    if (
-      lastScrobbledTrackIdRef.current !== track.id &&
-      shouldScrobbleTrack(track.durationSec, listenedSec)
-    ) {
-      lastScrobbledTrackIdRef.current = track.id;
-      const startedAtUnixSec = Math.floor(
-        (Date.now() - Math.max(30, Math.round(listenedSec)) * 1000) / 1000
-      );
-      enqueueLastFmScrobble({
-        artist: track.artist,
-        track: track.title,
-        album: track.album,
-        durationSec: track.durationSec,
-        startedAtUnixSec,
-      });
     }
     const ratio = track.durationSec > 0 ? listenedSec / track.durationSec : 1;
     const newEvent: ListeningEvent = {
@@ -1452,6 +1423,92 @@ export default function App() {
     }, 2200);
   }, []);
 
+  const handleAddTrackToQueueEnd = useCallback((track: Track) => {
+    const baseQueue =
+      activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const baseIds = baseQueue.map((t) => t.id).filter((id) => id !== track.id);
+    setPlaybackQueueIds([...baseIds, track.id]);
+    setQueueToast(`Adicionada à fila: ${track.title}`);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, 2200);
+  }, []);
+
+  const handleBatchQueueNext = useCallback((selectedTracks: Track[]) => {
+    if (selectedTracks.length === 0) return;
+    const selectedSet = new Set(selectedTracks.map((t) => t.id));
+    const baseQueue =
+      activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const baseIds = baseQueue.map((t) => t.id).filter((id) => !selectedSet.has(id));
+    const curId = currentTrackRef.current?.id;
+    const curIdx = curId ? baseIds.indexOf(curId) : -1;
+    const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+    const nextIds = [
+      ...baseIds.slice(0, insertAt),
+      ...selectedTracks.map((t) => t.id),
+      ...baseIds.slice(insertAt),
+    ];
+    setPlaybackQueueIds(nextIds);
+    setQueueToast(`${selectedTracks.length} para tocar a seguir`);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, 2200);
+  }, []);
+
+  const handleBatchAddToQueueEnd = useCallback((selectedTracks: Track[]) => {
+    if (selectedTracks.length === 0) return;
+    const selectedSet = new Set(selectedTracks.map((t) => t.id));
+    const baseQueue =
+      activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+    const baseIds = baseQueue.map((t) => t.id).filter((id) => !selectedSet.has(id));
+    setPlaybackQueueIds([...baseIds, ...selectedTracks.map((t) => t.id)]);
+    setQueueToast(`${selectedTracks.length} adicionadas à fila`);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, 2200);
+  }, []);
+
+  const handleBatchToggleLike = useCallback((trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    const idSet = new Set(trackIds);
+    setTracks((prev) =>
+      prev.map((t) => (idSet.has(t.id) ? { ...t, liked: true } : t))
+    );
+    setQueueToast(`${trackIds.length} marcadas como amadas`);
+    if (queueToastTimerRef.current !== null) {
+      window.clearTimeout(queueToastTimerRef.current);
+    }
+    queueToastTimerRef.current = window.setTimeout(() => {
+      queueToastTimerRef.current = null;
+      setQueueToast(null);
+    }, 2200);
+  }, []);
+
+  const handleToggleShuffleCycle = useCallback(() => {
+    if (!shuffle && !repeatOne) {
+      setShuffle(true);
+      setRepeatOne(false);
+    } else if (shuffle) {
+      setShuffle(false);
+      setRepeatOne(true);
+    } else {
+      setShuffle(false);
+      setRepeatOne(false);
+    }
+  }, [shuffle, repeatOne]);
+
   const showBriefToast = useCallback((message: string, durationMs = 2400) => {
     setQueueToast(message);
     if (queueToastTimerRef.current !== null) {
@@ -1737,6 +1794,14 @@ export default function App() {
 
       if (handleSleepTimerTrackEnded()) return;
 
+      if (repeatOneRef.current && currentTrackRef.current) {
+        recordedPlaySessionRef.current = null;
+        recordedOutcomeSessionRef.current = null;
+        soundEngine.seek(0);
+        soundEngine.play();
+        return;
+      }
+
       handleNextTrack();
     });
 
@@ -1816,6 +1881,32 @@ export default function App() {
         })
       : () => undefined;
 
+    // 1b. Native Android AudioFocus (pause when another video/audio plays, resume when it stops)
+    const unsubAudioFocus = isNativeAndroidApp()
+      ? addNativePluginListener('audioFocusChanged', (data) => {
+          const state = String(data.state ?? '');
+          if (state === 'loss_transient') {
+            if (soundEngine.isPlaying()) {
+              pausedByAudioFocusRef.current = true;
+              soundEngine.pause();
+            }
+          } else if (state === 'duck') {
+            soundEngine.setVolume(0.2);
+          } else if (state === 'loss') {
+            pausedByAudioFocusRef.current = false;
+            if (soundEngine.isPlaying()) {
+              soundEngine.pause();
+            }
+          } else if (state === 'gain') {
+            soundEngine.setVolume(0.8);
+            if (pausedByAudioFocusRef.current && currentTrackRef.current && !soundEngine.isPlaying()) {
+              pausedByAudioFocusRef.current = false;
+              soundEngine.play();
+            }
+          }
+        })
+      : () => undefined;
+
     // 2. Web / PWA fallback via MediaDevices devicechange
     let cleanupWeb = () => undefined;
     if (
@@ -1883,6 +1974,7 @@ export default function App() {
 
     return () => {
       unsubNativeAudio();
+      unsubAudioFocus();
       cleanupWeb();
     };
   }, [showBriefToast]);
@@ -2898,6 +2990,9 @@ export default function App() {
                   onNavigate={navigate}
                   onPlayTrack={handlePlayTrack}
                   onQueueTrackNext={handleQueueTrackNext}
+                  onBatchQueueNext={handleBatchQueueNext}
+                  onBatchAddToQueueEnd={handleBatchAddToQueueEnd}
+                  onBatchToggleLike={handleBatchToggleLike}
                   onOpenTrackMenu={handleOpenTrackMenu}
                   onRefreshLibrary={handleRefreshLibrary}
                   onTriggerImportFiles={triggerImportFiles}
@@ -2935,6 +3030,7 @@ export default function App() {
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
                 initialTab={statsTabReq.initialTab}
+                initialDateKey={statsTabReq.initialDateKey}
                 navRequestId={statsTabReq.id}
                 onBack={goBack}
                 onNavigate={navigate}
@@ -3040,6 +3136,7 @@ export default function App() {
                     isPlaying={isPlaying}
                     duration={duration}
                     shuffle={shuffle}
+                    repeatOne={repeatOne}
                     eqEnabled={eqState.enabled}
                     isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
                     activeIslandMode={playerIslandMode}
@@ -3048,7 +3145,8 @@ export default function App() {
                     onNext={handleNextTrack}
                     onPrev={handlePrevTrack}
                     onSeek={(sec) => soundEngine.seek(sec)}
-                    onToggleShuffle={() => setShuffle((s) => !s)}
+                    onToggleShuffle={handleToggleShuffleCycle}
+                    onBack={goBack}
                     onNavigate={navigate}
                   />
                 )}
@@ -3210,6 +3308,8 @@ export default function App() {
                   onTogglePlaylist={handleTogglePlaylistTrack}
                   onUpdateTrackMeta={handleUpdateTrackMeta}
                   onDeleteTrack={handleDeleteTrack}
+                  onQueueTrackNext={handleQueueTrackNext}
+                  onAddToQueueEnd={handleAddTrackToQueueEnd}
                   onNavigate={navigate}
                   onClose={() => setContextMenuTrackId(null)}
                 />

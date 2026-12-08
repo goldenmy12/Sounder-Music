@@ -25,7 +25,7 @@ export interface EqualizerState {
 export type AppScreen =
   | { type: 'onboarding' }
   | { type: 'home' }
-  | { type: 'stats-overview'; initialTab?: StatsSectionTab }
+  | { type: 'stats-overview'; initialTab?: StatsSectionTab; initialDateKey?: string }
   | {
       type: 'library';
       initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';

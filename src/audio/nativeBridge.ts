@@ -70,16 +70,9 @@ interface SounderNativePluginApi {
     isPlaying: boolean;
     durationSec?: number;
     positionSec?: number;
-    scrobbleBroadcastEnabled?: boolean;
   }) => Promise<void>;
-  getInstalledScrobblerApps?: () => Promise<{
-    apps?: Array<{ packageName: string; label: string }>;
-  }>;
-  openScrobblerApp?: (opts?: { packageName?: string }) => Promise<{
-    opened?: boolean;
-    openedStore?: boolean;
-    packageName?: string;
-  }>;
+  requestAudioFocus?: () => Promise<{ granted?: boolean }>;
+  abandonAudioFocus?: () => Promise<void>;
   addListener: (
     eventName: string,
     cb: (data: Record<string, unknown>) => void
@@ -299,35 +292,27 @@ export function updateNativeMediaNotification(opts: {
   isPlaying: boolean;
   durationSec?: number;
   positionSec?: number;
-  scrobbleBroadcastEnabled?: boolean;
 }): void {
   const plugin = getSounderNativePlugin();
   if (!plugin) return;
   void plugin.updateMediaNotification(opts).catch(() => undefined);
 }
 
-export async function getInstalledScrobblerAppsNative(): Promise<
-  Array<{ packageName: string; label: string }>
-> {
+export async function requestAudioFocusNative(): Promise<boolean> {
   const plugin = getSounderNativePlugin();
-  if (!plugin?.getInstalledScrobblerApps) return [];
+  if (!plugin?.requestAudioFocus) return true;
   try {
-    const res = await plugin.getInstalledScrobblerApps();
-    return Array.isArray(res?.apps) ? res.apps : [];
+    const res = await plugin.requestAudioFocus();
+    return Boolean(res?.granted);
   } catch {
-    return [];
+    return true;
   }
 }
 
-export async function openScrobblerAppNative(packageName?: string): Promise<boolean> {
+export function abandonAudioFocusNative(): void {
   const plugin = getSounderNativePlugin();
-  if (!plugin?.openScrobblerApp) return false;
-  try {
-    const res = await plugin.openScrobblerApp(packageName ? { packageName } : undefined);
-    return Boolean(res?.opened || res?.openedStore);
-  } catch {
-    return false;
-  }
+  if (!plugin?.abandonAudioFocus) return;
+  void plugin.abandonAudioFocus().catch(() => undefined);
 }
 
 export function addNativePluginListener(
