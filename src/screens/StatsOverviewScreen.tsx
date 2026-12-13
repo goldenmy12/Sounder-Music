@@ -495,7 +495,9 @@ export function StatsOverviewScreen({
       </div>
     ) : (
       <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
-        <p className="text-xs text-[#8E8FA6]">Nenhum álbum importado ainda.</p>
+        <p className="text-xs text-[#8E8FA6]">
+          {tr('Nenhum álbum importado ainda.', 'No albums imported yet.')}
+        </p>
       </div>
     );
   };
@@ -781,13 +783,16 @@ export function StatsOverviewScreen({
                 }`}
                 aria-label={
                   obsessed
-                    ? `Ouvir ${obsessed.title} de ${obsessed.artist}`
-                    : 'Importar ou ouvir sua primeira música'
+                    ? tr(
+                        `Ouvir ${obsessed.title} de ${obsessed.artist}`,
+                        `Play ${obsessed.title} by ${obsessed.artist}`
+                      )
+                    : tr('Importar ou ouvir sua primeira música', 'Import or play your first song')
                 }
               >
                 <CoverArt
                   src={obsessed?.coverUrl ?? ''}
-                  alt={obsessed?.title ?? 'Sem faixa favorita'}
+                  alt={obsessed?.title ?? tr('Sem faixa favorita', 'No favorite track')}
                   accentColor={obsessed?.accentColor ?? '#7C6CF6'}
                   sizeClass="w-14 h-14"
                   roundedClass="rounded-xl"

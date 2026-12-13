@@ -710,3 +710,109 @@ export async function fetchOnlineCoverAsDataUrl(url: string): Promise<string | u
   }
 }
 
+export interface OnlineAlbumCoverCandidate {
+  id: string;
+  title: string;
+  artist: string;
+  year: string;
+  thumbUrl: string;
+  fullUrl: string;
+  source: 'itunes' | 'musicbrainz';
+}
+
+/**
+ * Interactive online album cover search for AlbumDetailScreen.
+ * Queries iTunes Albums API first (high-res 600x600) with MusicBrainz CoverArtArchive fallback.
+ */
+export async function searchOnlineAlbumCovers(
+  query: string
+): Promise<OnlineAlbumCoverCandidate[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const results: OnlineAlbumCoverCandidate[] = [];
+  const seen = new Set<string>();
+
+  try {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&media=music&entity=album&limit=12`,
+      { signal: ctrl.signal }
+    );
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        results?: Array<{
+          collectionId?: number;
+          collectionName?: string;
+          artistName?: string;
+          releaseDate?: string;
+          artworkUrl100?: string;
+        }>;
+      };
+      for (const item of json.results ?? []) {
+        const thumb = item.artworkUrl100 || '';
+        if (!thumb) continue;
+        const full = thumb.replace(/100x100bb/i, '600x600bb');
+        if (seen.has(full)) continue;
+        seen.add(full);
+        results.push({
+          id: `it-alb-${item.collectionId ?? results.length}`,
+          title: (item.collectionName || clean).trim(),
+          artist: (item.artistName || '').trim(),
+          year: item.releaseDate ? item.releaseDate.slice(0, 4) : '',
+          thumbUrl: thumb,
+          fullUrl: full,
+          source: 'itunes',
+        });
+      }
+    }
+  } catch {
+    // Ignore transient network failures
+  }
+
+  if (results.length < 4) {
+    try {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(
+        `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(clean)}&fmt=json&limit=6`,
+        { signal: ctrl.signal, headers: { Accept: 'application/json' } }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          releases?: Array<{
+            id?: string;
+            title?: string;
+            date?: string;
+            'cover-art-archive'?: { front?: boolean };
+            'artist-credit'?: Array<{ name?: string }>;
+          }>;
+        };
+        for (const rel of json.releases ?? []) {
+          if (!rel.id || !rel['cover-art-archive']?.front) continue;
+          const full = `https://coverartarchive.org/release/${rel.id}/front-500`;
+          if (seen.has(full)) continue;
+          seen.add(full);
+          results.push({
+            id: `mb-alb-${rel.id}`,
+            title: (rel.title || clean).trim(),
+            artist: rel['artist-credit']?.[0]?.name?.trim() || '',
+            year: rel.date ? rel.date.slice(0, 4) : '',
+            thumbUrl: `https://coverartarchive.org/release/${rel.id}/front-250`,
+            fullUrl: full,
+            source: 'musicbrainz',
+          });
+        }
+      }
+    } catch {
+      // Ignore transient fallback failures
+    }
+  }
+
+  return results.slice(0, 12);
+}
+
+

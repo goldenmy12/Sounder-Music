@@ -72,24 +72,38 @@ export const ArtistPortrait = memo(function ArtistPortrait({
       }
     })();
 
+    const onProfileUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ artistName?: string; photoDataUrl?: string | null }>).detail;
+      if (!detail?.artistName) return;
+      if (detail.artistName.trim().toLowerCase() !== cacheKey) return;
+      const nextUrl = detail.photoDataUrl ?? null;
+      portraitMemoryCache.set(cacheKey, nextUrl);
+      if (active) {
+        setImgError(false);
+        setPhotoUrl(nextUrl);
+      }
+    };
+    window.addEventListener('sounder-artist-profile-updated', onProfileUpdated);
+
     return () => {
       active = false;
+      window.removeEventListener('sounder-artist-profile-updated', onProfileUpdated);
     };
   }, [artistName, cacheKey]);
 
   const showImg = Boolean(photoUrl && !imgError);
 
   return (
-    <div className={`relative shrink-0 ${sizeClass}`}>
+    <div className={`relative shrink-0 ${sizeClass} ${isPlaying ? 'p-[3px]' : ''}`}>
       {isPlaying && (
         <div
-          className={`artist-playing-ring pointer-events-none absolute -inset-1 ${roundedClass} border-2 border-[#7C6CF6]/75`}
+          className={`artist-playing-ring pointer-events-none absolute inset-0 ${roundedClass} border-2 border-[#7C6CF6]`}
           aria-hidden="true"
         />
       )}
       <div
         className={`relative overflow-hidden bg-[#151521] border w-full h-full flex items-center justify-center ${roundedClass} ${
-          isPlaying ? 'border-[#7C6CF6]/80' : 'border-white/[0.06]'
+          isPlaying ? 'border-transparent' : 'border-white/[0.06]'
         } ${className}`}
       >
         {showImg ? (

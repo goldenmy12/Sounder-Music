@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { motion } from 'motion/react';
+import { useI18n } from '../i18n/translations';
 
 interface AppSplashOverlayProps {
   onFinish: () => void;
@@ -10,6 +11,7 @@ interface AppSplashOverlayProps {
  * every time the application opens (matches image_1aa0ee22.png).
  */
 export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
+  const { tr } = useI18n();
   useEffect(() => {
     const timer = window.setTimeout(onFinish, 1950);
     return () => window.clearTimeout(timer);
@@ -22,8 +24,8 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.03 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="absolute inset-0 z-50 bg-[#07070C] flex items-center justify-center px-6 text-left cursor-pointer focus:outline-none"
-      aria-label="Sounder Music — Entrar"
+      className="theme-keep-dark absolute inset-0 z-50 bg-[#07070C] flex items-center justify-center px-6 text-left cursor-pointer focus:outline-none"
+      aria-label={tr('Sounder Music — Entrar', 'Sounder Music — Enter')}
     >
       <div className="flex items-center gap-4">
         {/* Animated Glowing Concentric Play Orb */}
@@ -81,7 +83,7 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
             transition={{ duration: 0.5, delay: 0.42, ease: [0.16, 1, 0.3, 1] }}
             className="text-[13px] text-[#C6C7D6]/85 mt-1.5"
           >
-            Ouça música como nunca
+            {tr('Ouça música como nunca', 'Hear music like never before')}
           </motion.p>
         </div>
       </div>

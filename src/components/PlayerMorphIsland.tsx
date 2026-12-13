@@ -365,6 +365,7 @@ function TimerIslandPanel({
   isPlaying: boolean;
   onClose: () => void;
 }) {
+  const { tr } = useI18n();
   const sleepTimer = useSleepTimerState();
   const [showTracksStepper, setShowTracksStepper] = useState(sleepTimer.mode === 'tracks');
   const [trackCountDraft, setTrackCountDraft] = useState(
@@ -416,10 +417,12 @@ function TimerIslandPanel({
         ? formatCountdown(sleepTimer.remainingSec)
         : `${sleepTimer.minutes} min`
       : sleepTimer.mode === 'end-of-track'
-        ? 'Fim da música'
+        ? tr('Fim da música', 'End of track')
         : sleepTimer.mode === 'tracks'
-          ? `${sleepTimer.remainingTracks} ${sleepTimer.remainingTracks === 1 ? 'faixa' : 'faixas'}`
-          : 'Desativado';
+          ? `${sleepTimer.remainingTracks} ${
+              sleepTimer.remainingTracks === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')
+            }`
+          : tr('Desativado', 'Off');
 
   const activeDialMinutes =
     sleepTimer.mode === 'minutes' ? sleepTimer.minutes : TIMER_MINUTE_STEPS[0];
@@ -428,7 +431,9 @@ function TimerIslandPanel({
     <div className="px-5 pt-4 pb-2">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[18px] font-bold tracking-tight text-white">Temporizador</h3>
+        <h3 className="text-[18px] font-bold tracking-tight text-white">
+          {tr('Temporizador', 'Sleep timer')}
+        </h3>
 
         <div className="flex items-center gap-2">
           {sleepTimer.mode !== 'off' && (
@@ -441,7 +446,7 @@ function TimerIslandPanel({
               }}
               className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white/85"
             >
-              Desativar
+              {tr('Desativar', 'Turn off')}
             </motion.button>
           )}
           <motion.button
@@ -449,7 +454,7 @@ function TimerIslandPanel({
             whileTap={{ scale: 0.86 }}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
-            aria-label="Recolher temporizador"
+            aria-label={tr('Recolher temporizador', 'Collapse timer')}
           >
             <ChevronDown className="w-4 h-4" />
           </motion.button>
@@ -463,7 +468,10 @@ function TimerIslandPanel({
         </p>
         {sleepTimer.mode === 'minutes' && (
           <p className="text-[11px] text-white/50 mt-0.5">
-            Pausa automática após {sleepTimer.minutes} min
+            {tr(
+              `Pausa automática após ${sleepTimer.minutes} min`,
+              `Auto-pause after ${sleepTimer.minutes} min`
+            )}
           </p>
         )}
       </div>
@@ -544,7 +552,7 @@ function TimerIslandPanel({
           animate={{ opacity: 1, y: 0 }}
           className="mb-3 px-3.5 py-2.5 rounded-2xl bg-white/[0.08] border border-white/[0.08] flex items-center justify-between"
         >
-          <span className="text-xs font-medium text-white/80">Parar após</span>
+          <span className="text-xs font-medium text-white/80">{tr('Parar após', 'Stop after')}</span>
           <div className="flex items-center gap-3">
             <motion.button
               type="button"
@@ -555,12 +563,12 @@ function TimerIslandPanel({
                 setSleepTimerState({ mode: 'tracks', remainingTracks: next });
               }}
               className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
-              aria-label="Menos faixas"
+              aria-label={tr('Menos faixas', 'Fewer tracks')}
             >
               <Minus className="w-3.5 h-3.5" />
             </motion.button>
             <span className="font-mono text-sm font-semibold text-white min-w-[64px] text-center tabular-nums">
-              {trackCountDraft} {trackCountDraft === 1 ? 'faixa' : 'faixas'}
+              {trackCountDraft} {trackCountDraft === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')}
             </span>
             <motion.button
               type="button"
@@ -571,7 +579,7 @@ function TimerIslandPanel({
                 setSleepTimerState({ mode: 'tracks', remainingTracks: next });
               }}
               className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-white"
-              aria-label="Mais faixas"
+              aria-label={tr('Mais faixas', 'More tracks')}
             >
               <Plus className="w-3.5 h-3.5" />
             </motion.button>
@@ -598,7 +606,7 @@ function TimerIslandPanel({
               : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
           }`}
         >
-          Fim da música
+          {tr('Fim da música', 'End of track')}
         </motion.button>
 
         <motion.button
@@ -617,7 +625,7 @@ function TimerIslandPanel({
               : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
           }`}
         >
-          Definir faixas
+          {tr('Definir faixas', 'Set tracks')}
         </motion.button>
       </div>
 
@@ -628,6 +636,7 @@ function TimerIslandPanel({
 
 /** Isolated 1Hz live elapsed timestamp for Diary inside the morphing island */
 const IslandDiaryTimestamp = memo(function IslandDiaryTimestamp() {
+  const { tr } = useI18n();
   const [sec, setSec] = useState(() => Math.floor(soundEngine.getCurrentTime()));
   useEffect(() => {
     const update = () => {
@@ -637,7 +646,7 @@ const IslandDiaryTimestamp = memo(function IslandDiaryTimestamp() {
     update();
     return soundEngine.subscribe('timeupdate', update);
   }, []);
-  return <>{formatDuration(sec)} · Agora</>;
+  return <>{formatDuration(sec)} · {tr('Agora', 'Now')}</>;
 });
 
 /** Clean, compact Diário Musical panel inside the morphing Player Island */
@@ -656,6 +665,7 @@ function DiaryIslandPanel({
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
 }) {
+  const { tr } = useI18n();
   const [selectedMood, setSelectedMood] = useState<DiaryMood>('Nostálgico');
   const [noteText, setNoteText] = useState('');
   const [privateOnly, setPrivateOnly] = useState(true);
@@ -671,13 +681,16 @@ function DiaryIslandPanel({
     const liveTime = soundEngine.getCurrentTime();
     const cleanNote =
       noteText.trim() ||
-      `Ouvindo ${track.title} no momento ${formatDuration(liveTime)} — atmosfera marcante.`;
-    const timestamp = `${formatDuration(liveTime)} - Agora`;
+      tr(
+        `Ouvindo ${track.title} no momento ${formatDuration(liveTime)} — atmosfera marcante.`,
+        `Listening to ${track.title} at ${formatDuration(liveTime)} — unforgettable vibe.`
+      );
+    const timestamp = `${formatDuration(liveTime)} - ${tr('Agora', 'Now')}`;
     const entry: Omit<DiaryEntry, 'id'> = {
       trackId: track.id,
       trackTitle: track.title,
       timestampLabel: timestamp,
-      createdAtLabel: 'Hoje - Agora',
+      createdAtLabel: tr('Hoje - Agora', 'Today - Now'),
       mood: selectedMood,
       note: cleanNote,
       privateOnly,
@@ -686,10 +699,27 @@ function DiaryIslandPanel({
     setSavedEntry(entry);
   };
 
+  const diaryMoodLabel = (mood: DiaryMood) => {
+    switch (mood) {
+      case 'Nostálgico':
+        return tr('Nostálgico', 'Nostalgic');
+      case 'Calmo':
+        return tr('Calmo', 'Calm');
+      case 'Melancólico':
+        return tr('Melancólico', 'Melancholic');
+      case 'Energético':
+        return tr('Energético', 'Energetic');
+      default:
+        return mood;
+    }
+  };
+
   return (
     <div className="px-4 pt-4 pb-2 flex flex-col max-h-[60vh]">
       <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
-        <h3 className="text-[18px] font-bold tracking-tight text-white">Diário Musical</h3>
+        <h3 className="text-[18px] font-bold tracking-tight text-white">
+          {tr('Diário Musical', 'Music Diary')}
+        </h3>
         <div className="flex items-center gap-2">
           {!savedEntry && (
             <button
@@ -697,7 +727,7 @@ function DiaryIslandPanel({
               onClick={handleSave}
               className="px-3 py-1 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-[11.5px] font-semibold text-white"
             >
-              Guardar
+              {tr('Guardar', 'Save')}
             </button>
           )}
           <motion.button
@@ -705,7 +735,7 @@ function DiaryIslandPanel({
             whileTap={{ scale: 0.86 }}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
-            aria-label="Recolher diário musical"
+            aria-label={tr('Recolher diário musical', 'Collapse music diary')}
           >
             <ChevronDown className="w-4 h-4" />
           </motion.button>
@@ -720,7 +750,7 @@ function DiaryIslandPanel({
                 type="button"
                 onClick={onTogglePlay}
                 className="w-9 h-9 rounded-full bg-[#0A0A12] flex items-center justify-center text-[#A599FF] shrink-0"
-                aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                aria-label={isPlaying ? tr('Pausar', 'Pause') : tr('Tocar', 'Play')}
               >
                 {isPlaying ? (
                   <Pause className="w-3.5 h-3.5" fill="currentColor" />
@@ -750,7 +780,7 @@ function DiaryIslandPanel({
                         : 'bg-white/[0.06] border border-transparent text-white/65 hover:text-white'
                     }`}
                   >
-                    {mood}
+                    {diaryMoodLabel(mood)}
                   </button>
                 );
               })}
@@ -760,7 +790,10 @@ function DiaryIslandPanel({
               rows={3}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Escreve o que esta música te lembra ou faz sentir..."
+              placeholder={tr(
+                'Escreve o que esta música te lembra ou faz sentir...',
+                'Write what this song reminds you of or makes you feel...'
+              )}
               className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none resize-none leading-relaxed"
             />
 
@@ -778,7 +811,7 @@ function DiaryIslandPanel({
               >
                 <Check className="w-3.5 h-3.5" strokeWidth={3} />
               </button>
-              <span className="text-xs text-white/65">Apenas para mim</span>
+              <span className="text-xs text-white/65">{tr('Apenas para mim', 'Only for me')}</span>
             </label>
           </>
         ) : (
@@ -788,7 +821,9 @@ function DiaryIslandPanel({
                 <Check className="w-5 h-5" strokeWidth={3} />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#5EE0B5]">Nota guardada</p>
+                <p className="text-sm font-semibold text-[#5EE0B5]">
+                  {tr('Nota guardada', 'Note saved')}
+                </p>
                 <p className="text-[11px] text-[#8BA39B] truncate">
                   {savedEntry.trackTitle} · {savedEntry.timestampLabel.split(' - ')[0]}
                 </p>
@@ -803,7 +838,7 @@ function DiaryIslandPanel({
               className="w-full py-2.5 px-3.5 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] flex items-center justify-center gap-2 text-xs font-medium text-white/85"
             >
               <Pencil className="w-3.5 h-3.5" />
-              <span>Ver todos os diários</span>
+              <span>{tr('Ver todos os diários', 'View all diary notes')}</span>
             </button>
           </div>
         )}
@@ -836,6 +871,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   onSeek?: (sec: number) => void;
   onActiveLineChange?: (text: string) => void;
 }) {
+  const { tr } = useI18n();
   const computeActiveIndex = useCallback(
     (audioTime: number): number => {
       if (lines.length === 0) return 0;
@@ -1081,7 +1117,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
           }}
           className="absolute right-2 bottom-2 z-10 px-3 py-1.5 rounded-full bg-[#1E1C36]/95 border border-[#7C6CF6]/55 text-[11px] font-semibold text-white shadow-lg"
         >
-          Seguir letra
+          {tr('Seguir letra', 'Follow lyrics')}
         </button>
       )}
     </div>
@@ -1108,6 +1144,7 @@ function LyricsIslandPanel({
   onAutoFetchLyrics?: (track: Track, forceRefresh?: boolean) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const { tr } = useI18n();
   const [subView, setSubView] = useState<'lyrics' | 'sync' | 'search' | 'edit'>('lyrics');
   const [cachedRecord, setCachedRecord] = useState<CachedLyricsRecord | null>(null);
   const [syncSettings, setSyncSettings] = useState<LyricsSyncSettings>(() =>
@@ -1167,7 +1204,9 @@ function LyricsIslandPanel({
 
   const runSearch = async (artistQ: string, titleQ: string) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setSearchError('Sem conexão. Conecte-se para buscar novas letras.');
+      setSearchError(
+        tr('Sem conexão. Conecte-se para buscar novas letras.', 'Offline. Connect to search for lyrics.')
+      );
       setCandidates([]);
       return;
     }
@@ -1177,10 +1216,15 @@ function LyricsIslandPanel({
       const found = await searchOnlineLyricsCandidates(artistQ, titleQ, track.durationSec);
       setCandidates(found);
       if (found.length === 0) {
-        setSearchError('Nenhuma letra encontrada. Tente simplificar título ou artista.');
+        setSearchError(
+          tr(
+            'Nenhuma letra encontrada. Tente simplificar título ou artista.',
+            'No lyrics found. Try simplifying title or artist.'
+          )
+        );
       }
     } catch {
-      setSearchError('Erro ao consultar a API de letras.');
+      setSearchError(tr('Erro ao consultar a API de letras.', 'Failed to query lyrics API.'));
     } finally {
       setSearchingOnline(false);
     }
@@ -1224,7 +1268,7 @@ function LyricsIslandPanel({
       onSaveLyrics?.(track.id, text, 'local');
       setSubView('lyrics');
     } catch {
-      setSearchError('Não foi possível ler o arquivo .lrc.');
+      setSearchError(tr('Não foi possível ler o arquivo .lrc.', 'Could not read the .lrc file.'));
     }
   };
 
@@ -1260,12 +1304,12 @@ function LyricsIslandPanel({
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-[18px] font-bold tracking-tight text-white shrink-0">
             {subView === 'sync'
-              ? 'Sincronização'
+              ? tr('Sincronização', 'Lyrics Sync')
               : subView === 'search'
-                ? 'Buscar letra'
+                ? tr('Buscar letra', 'Search lyrics')
                 : subView === 'edit'
-                  ? 'Editar letra'
-                  : 'Letras'}
+                  ? tr('Editar letra', 'Edit lyrics')
+                  : tr('Letras', 'Lyrics')}
           </h3>
           {subView === 'lyrics' && lines.length > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-[#7C6CF6]/20 border border-[#7C6CF6]/35 text-[9.5px] font-semibold uppercase tracking-wide text-[#C4BAFF] shrink-0">
@@ -1285,8 +1329,8 @@ function LyricsIslandPanel({
                   ? 'bg-[#7C6CF6]/30 border-[#9B8EFF]/55 text-white'
                   : 'bg-white/[0.08] border-transparent text-white/80 hover:bg-white/[0.14]'
               }`}
-              aria-label="Velocidade e sincronização da letra"
-              title="Velocidade da letra"
+              aria-label={tr('Velocidade e sincronização da letra', 'Lyrics speed & sync')}
+              title={tr('Velocidade da letra', 'Lyrics speed')}
             >
               <Gauge className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono tabular-nums">{syncSettings.speed.toFixed(2)}x</span>
@@ -1302,8 +1346,8 @@ function LyricsIslandPanel({
                 ? 'bg-[#7C6CF6]/30 border-[#9B8EFF]/55 text-white'
                 : 'bg-white/[0.08] border-transparent text-white/80 hover:bg-white/[0.14]'
             }`}
-            aria-label="Buscar letra online"
-            title="Buscar letra (.lrc) online"
+            aria-label={tr('Buscar letra online', 'Search lyrics online')}
+            title={tr('Buscar letra (.lrc) online', 'Search (.lrc) lyrics online')}
           >
             <CloudDownload className="w-3.5 h-3.5" />
           </motion.button>
@@ -1313,7 +1357,7 @@ function LyricsIslandPanel({
             whileTap={{ scale: 0.86 }}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80 shrink-0"
-            aria-label="Recolher letras"
+            aria-label={tr('Recolher letras', 'Collapse lyrics')}
           >
             <ChevronDown className="w-4 h-4" />
           </motion.button>
@@ -1325,7 +1369,9 @@ function LyricsIslandPanel({
         <div className="overflow-y-auto no-scrollbar space-y-3 pb-1 min-w-0">
           {activeLinePreview && (
             <div className="rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2">
-              <p className="text-[10px] uppercase tracking-wider text-white/45">Linha atual</p>
+              <p className="text-[10px] uppercase tracking-wider text-white/45">
+                {tr('Linha atual', 'Current line')}
+              </p>
               <p className="text-xs font-bold text-white truncate mt-0.5">{activeLinePreview}</p>
             </div>
           )}
@@ -1333,7 +1379,9 @@ function LyricsIslandPanel({
           {/* Speed Slider + Grid Buttons */}
           <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] p-3 space-y-2.5 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/75">Velocidade da letra</span>
+              <span className="text-xs font-medium text-white/75">
+                {tr('Velocidade da letra', 'Lyrics speed')}
+              </span>
               <span className="font-mono text-xs font-bold text-white tabular-nums">
                 {syncSettings.speed.toFixed(2)}x
               </span>
@@ -1346,7 +1394,7 @@ function LyricsIslandPanel({
               step={0.01}
               value={syncSettings.speed}
               onChange={(e) => updateSync({ speed: Number(e.target.value) })}
-              aria-label="Velocidade da letra"
+              aria-label={tr('Velocidade da letra', 'Lyrics speed')}
               className="block w-full min-w-0 accent-[#7C6CF6] h-1.5 cursor-pointer"
             />
 
@@ -1387,7 +1435,9 @@ function LyricsIslandPanel({
           {/* Offset Delay / Advance */}
           <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] p-3 space-y-2 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/75">Adiantar / Atrasar</span>
+              <span className="text-xs font-medium text-white/75">
+                {tr('Adiantar / Atrasar', 'Offset (Earlier / Later)')}
+              </span>
               <span className="font-mono text-xs font-bold text-white tabular-nums">
                 {syncSettings.offsetSec > 0 ? '+' : ''}
                 {syncSettings.offsetSec.toFixed(1)}s
@@ -1417,7 +1467,7 @@ function LyricsIslandPanel({
                 className="px-3 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-[#C8C0FF] flex items-center gap-1.5 shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Resetar
+                {tr('Resetar', 'Reset')}
               </button>
             )}
             <button
@@ -1425,7 +1475,7 @@ function LyricsIslandPanel({
               onClick={() => setSubView('lyrics')}
               className="flex-1 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
             >
-              Ver letra
+              {tr('Ver letra', 'View lyrics')}
             </button>
           </div>
         </div>
@@ -1444,14 +1494,14 @@ function LyricsIslandPanel({
                 type="text"
                 value={searchTitle}
                 onChange={(e) => setSearchTitle(e.target.value)}
-                placeholder="Música"
+                placeholder={tr('Música', 'Song')}
                 className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none"
               />
               <input
                 type="text"
                 value={searchArtist}
                 onChange={(e) => setSearchArtist(e.target.value)}
-                placeholder="Artista"
+                placeholder={tr('Artista', 'Artist')}
                 className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none"
               />
             </div>
@@ -1466,7 +1516,7 @@ function LyricsIslandPanel({
                 ) : (
                   <Search className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span className="truncate">Buscar API</span>
+                <span className="truncate">{tr('Buscar API', 'Search API')}</span>
               </button>
               <button
                 type="button"
@@ -1482,7 +1532,7 @@ function LyricsIslandPanel({
                 className="px-2.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white/85 flex items-center gap-1 shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                Editar
+                {tr('Editar', 'Edit')}
               </button>
             </div>
           </form>
@@ -1491,7 +1541,9 @@ function LyricsIslandPanel({
             {searchingOnline ? (
               <div className="py-7 flex flex-col items-center gap-2 text-white/60">
                 <Loader2 className="w-5 h-5 text-[#A599FF] animate-spin" />
-                <span className="text-xs">Procurando arquivos .lrc...</span>
+                <span className="text-xs">
+                  {tr('Procurando arquivos .lrc...', 'Searching for .lrc files...')}
+                </span>
               </div>
             ) : searchError ? (
               <div className="py-6 text-center space-y-1.5">
@@ -1520,7 +1572,7 @@ function LyricsIslandPanel({
                           : 'bg-white/[0.08] text-white/65'
                       }`}
                     >
-                      {cand.synced ? 'LRC' : 'Texto'}
+                      {cand.synced ? 'LRC' : tr('Texto', 'Text')}
                     </span>
                   </div>
                   <p className="text-[11px] text-white/55 truncate">
@@ -1539,7 +1591,10 @@ function LyricsIslandPanel({
             rows={7}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
-            placeholder="[00:12.50] Cole a letra ou conteúdo .lrc aqui..."
+            placeholder={tr(
+              '[00:12.50] Cole a letra ou conteúdo .lrc aqui...',
+              '[00:12.50] Paste lyrics or .lrc content here...'
+            )}
             className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3 py-2.5 text-xs font-mono text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none leading-relaxed resize-none"
           />
           <div className="flex items-center justify-between gap-2">
@@ -1548,7 +1603,7 @@ function LyricsIslandPanel({
               onClick={() => setSubView('lyrics')}
               className="px-3.5 py-2 rounded-full bg-white/[0.08] text-xs font-medium text-white/80"
             >
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
             <button
               type="button"
@@ -1558,7 +1613,7 @@ function LyricsIslandPanel({
               }}
               className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
             >
-              Salvar offline
+              {tr('Salvar offline', 'Save offline')}
             </button>
           </div>
         </div>
@@ -1568,13 +1623,16 @@ function LyricsIslandPanel({
           {isFetchingLyrics || quickFetching ? (
             <div className="py-3 flex flex-col items-center gap-2">
               <Loader2 className="w-6 h-6 text-[#A599FF] animate-spin" />
-              <p className="text-xs font-medium text-white/85">Buscando letra sincronizada...</p>
+              <p className="text-xs font-medium text-white/85">
+                {tr('Buscando letra sincronizada...', 'Fetching synced lyrics...')}
+              </p>
             </div>
           ) : (
             <>
               <p className="text-xs text-white/65 leading-relaxed">
-                Nenhuma letra salva ainda. Baixe um arquivo <span className="font-mono">.lrc</span>{' '}
-                online para rodar offline.
+                {tr('Nenhuma letra salva ainda. Baixe um arquivo', 'No lyrics saved yet. Download an')}{' '}
+                <span className="font-mono">.lrc</span>{' '}
+                {tr('online para rodar offline.', 'file online to run offline.')}
               </p>
               <button
                 type="button"
@@ -1582,7 +1640,7 @@ function LyricsIslandPanel({
                 className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
               >
                 <CloudDownload className="w-3.5 h-3.5" />
-                Buscar letra (.lrc)
+                {tr('Buscar letra (.lrc)', 'Fetch lyrics (.lrc)')}
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1591,7 +1649,7 @@ function LyricsIslandPanel({
                   className="py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white/85 flex items-center justify-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Importar .lrc
+                  {tr('Importar .lrc', 'Import .lrc')}
                 </button>
                 <button
                   type="button"
@@ -1599,7 +1657,7 @@ function LyricsIslandPanel({
                   className="py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white/85 flex items-center justify-center gap-1.5"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  Colar texto
+                  {tr('Colar texto', 'Paste text')}
                 </button>
               </div>
             </>
@@ -2045,13 +2103,15 @@ export function PlayerMorphIsland({
     <div className="px-5 pt-4 pb-2 flex flex-col max-h-[60vh]">
       {/* Title Header */}
       <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
-        <h3 className="text-[19px] font-bold tracking-tight text-white">Dados da música</h3>
+        <h3 className="text-[19px] font-bold tracking-tight text-white">
+          {tr('Dados da música', 'Track details')}
+        </h3>
         <motion.button
           type="button"
           whileTap={{ scale: 0.86 }}
           onClick={onClose}
           className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
-          aria-label="Recolher dados da música"
+          aria-label={tr('Recolher dados da música', 'Collapse track details')}
         >
           <ChevronDown className="w-4 h-4" />
         </motion.button>
@@ -2092,7 +2152,11 @@ export function PlayerMorphIsland({
               ? 'bg-[#E87564]/20 text-[#E87564]'
               : 'bg-white/[0.08] hover:bg-white/[0.14] text-white/75'
           }`}
-          aria-label={track.liked ? 'Remover dos favoritos' : 'Favoritar música'}
+          aria-label={
+            track.liked
+              ? tr('Remover dos favoritos', 'Remove from favorites')
+              : tr('Favoritar música', 'Favorite track')
+          }
         >
           <Heart className="w-4 h-4" fill={track.liked ? 'currentColor' : 'none'} />
         </motion.button>
@@ -2140,7 +2204,9 @@ export function PlayerMorphIsland({
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
             <Music2 className="w-4 h-4 text-[#A599FF] shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">Ir para música</span>
+            <span className="text-[14.5px] font-medium text-white/95 truncate">
+              {tr('Ir para música', 'Go to song')}
+            </span>
           </button>
 
           <button
@@ -2152,7 +2218,9 @@ export function PlayerMorphIsland({
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
             <User className="w-4 h-4 text-[#5EE0B5] shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">Artista</span>
+            <span className="text-[14.5px] font-medium text-white/95 truncate">
+              {tr('Artista', 'Artist')}
+            </span>
           </button>
 
           <button
@@ -2164,7 +2232,9 @@ export function PlayerMorphIsland({
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
             <Disc3 className="w-4 h-4 text-[#7C6CF6] shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">Álbum</span>
+            <span className="text-[14.5px] font-medium text-white/95 truncate">
+              {tr('Álbum', 'Album')}
+            </span>
           </button>
 
           <button
@@ -2177,7 +2247,9 @@ export function PlayerMorphIsland({
                 className={`w-4 h-4 shrink-0 ${inPlaylist ? 'text-[#5EE0B5]' : 'text-white/75'}`}
               />
               <span className="text-[14.5px] font-medium text-white/95 truncate">
-                {inPlaylist ? 'Na lista de reprodução' : 'Adicionar à lista de reprodução'}
+                {inPlaylist
+                  ? tr('Na lista de reprodução', 'In playlist')
+                  : tr('Adicionar à lista de reprodução', 'Add to playlist')}
               </span>
             </span>
             {inPlaylist && <Check className="w-4 h-4 text-[#5EE0B5] shrink-0" />}
@@ -2198,7 +2270,9 @@ export function PlayerMorphIsland({
               className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
             >
               <Sparkles className="w-4 h-4 text-white/65 shrink-0" />
-              <span className="text-[14px] font-medium text-white/90 truncate">Gêneros</span>
+              <span className="text-[14px] font-medium text-white/90 truncate">
+                {tr('Gêneros', 'Genres')}
+              </span>
             </button>
 
             <button
@@ -2218,7 +2292,9 @@ export function PlayerMorphIsland({
                   track.lyrics.length > 0 ? 'text-[#A599FF]' : 'text-white/65'
                 }`}
               />
-              <span className="text-[14px] font-medium text-white/90 truncate">Letras</span>
+              <span className="text-[14px] font-medium text-white/90 truncate">
+                {tr('Letras', 'Lyrics')}
+              </span>
             </button>
 
             <button

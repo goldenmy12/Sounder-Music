@@ -378,7 +378,6 @@ html[data-theme="light"] .missing-tracks-fade {
 
 .artist-playing-ring {
   will-change: transform, opacity;
-  box-shadow: 0 0 24px rgba(124, 108, 246, 0.34);
   animation: artistGlowPulse 2.4s ease-in-out infinite;
 }
 
@@ -1073,6 +1072,47 @@ html[data-theme="light"] .bg-gradient-to-r.from-purple-600.to-fuchsia-600 * {
 }
 html[data-theme="light"] .bg-gradient-to-r.from-purple-600.to-fuchsia-600 .text-amber-300 {
   color: #fde68a;
+}
+
+/* Additional Light Mode Surfaces, Genre Cloud Circle & Contrast Tweaks */
+html[data-theme="light"] .bg-\[\#0D0D14\] {
+  background-color: #f1f3fa;
+}
+html[data-theme="light"] .bg-\[\#181826\] {
+  background-color: #eef0f8;
+}
+html[data-theme="light"] .bg-\[\#12121B\]\/55,
+html[data-theme="light"] .bg-\[\#12121B\]\/60 {
+  background-color: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.055);
+}
+html[data-theme="light"] .text-\[\#73758D\] {
+  color: #64748b;
+}
+html[data-theme="light"] .bg-emerald-500\/15,
+html[data-theme="light"] .bg-emerald-500\/20 {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+html[data-theme="light"] .text-emerald-200,
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-300\/95 {
+  color: #047857;
+}
+html[data-theme="light"] .border-emerald-400\/30,
+html[data-theme="light"] .border-emerald-400\/40,
+html[data-theme="light"] .border-emerald-400\/45,
+html[data-theme="light"] .border-\[\#5EE0B5\]\/25,
+html[data-theme="light"] .border-\[\#5EE0B5\]\/35,
+html[data-theme="light"] .border-\[\#5EE0B5\]\/45 {
+  border-color: rgba(16, 185, 129, 0.36);
+}
+html[data-theme="light"] .theme-keep-dark .bg-black\/45,
+html[data-theme="light"] .theme-keep-dark .bg-black\/55,
+html[data-theme="light"] .theme-keep-dark .bg-black\/65,
+html[data-theme="light"] .theme-keep-dark.bg-black\/45,
+html[data-theme="light"] .theme-keep-dark.bg-black\/55,
+html[data-theme="light"] .theme-keep-dark.bg-black\/65 {
+  background-color: rgba(10, 10, 18, 0.68);
 }
 
 /* Auto-scrolling marquee for overflowing titles & metadata */

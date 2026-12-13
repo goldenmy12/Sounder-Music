@@ -1993,12 +1993,143 @@ interface TagCloudChartProps {
 export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
-  const tierClasses: Record<TagCloudItem['tier'], string> = {
-    primary: 'text-[28px] sm:text-[32px] font-medium text-[#56CEB2] leading-[1.05]',
-    secondary: 'text-[19px] sm:text-[21px] font-normal text-[#F2F3F8] leading-[1.15]',
-    muted: 'text-[13px] font-normal text-[#8E8FA6] leading-[1.2]',
-    subtle: 'text-[11px] font-normal text-[#5E6075] leading-[1.2]',
+
+  const tierStyle: Record<
+    TagCloudItem['tier'],
+    { fontSize: number; fontWeight: number; colorClass: string }
+  > = {
+    primary: {
+      fontSize: 34,
+      fontWeight: 700,
+      colorClass: 'text-[#56CEB2]',
+    },
+    secondary: {
+      fontSize: 23,
+      fontWeight: 600,
+      colorClass: 'text-[#F2F3F8]',
+    },
+    muted: {
+      fontSize: 16.5,
+      fontWeight: 500,
+      colorClass: 'text-[#9A9BB2]',
+    },
+    subtle: {
+      fontSize: 13.5,
+      fontWeight: 500,
+      colorClass: 'text-[#73758D]',
+    },
   };
+
+  // Arrange words along an Archimedean spiral constrained inside a circle
+  // so the genre cloud forms a dense, balanced circular cluster without overlap.
+  const packedTags = useMemo(() => {
+    if (tags.length === 0) return [];
+    const SIZE = 320;
+    const CX = SIZE / 2;
+    const CY = SIZE / 2;
+    const RADIUS = 146;
+
+    const tryPack = (scale: number) => {
+      const placed: Array<{
+        item: TagCloudItem;
+        x: number;
+        y: number;
+        fontSize: number;
+        fontWeight: number;
+        colorClass: string;
+        halfW: number;
+        halfH: number;
+      }> = [];
+
+      for (let i = 0; i < tags.length; i++) {
+        const item = tags[i];
+        const cfg = tierStyle[item.tier];
+        const fontSize = Math.max(11, cfg.fontSize * scale);
+        const estW = Math.min(RADIUS * 1.65, item.genre.length * fontSize * 0.56 + 12);
+        const estH = fontSize * 1.16 + 6;
+        const halfW = estW / 2;
+        const halfH = estH / 2;
+
+        let chosenX = CX;
+        let chosenY = CY;
+        let found = false;
+
+        // Deterministic starting angle offset per word index
+        const startAngle = i * 2.39996;
+        const maxSteps = 900;
+
+        for (let step = 0; step < maxSteps; step++) {
+          const theta = startAngle + step * 0.24;
+          const r = step === 0 && i === 0 ? 0 : 3.1 * Math.sqrt(step);
+          const x = CX + r * Math.cos(theta);
+          const y = CY + r * Math.sin(theta) * 0.96;
+
+          // Ensure all 4 corners fit strictly inside the circular radius
+          const dx = Math.abs(x - CX) + halfW;
+          const dy = Math.abs(y - CY) + halfH;
+          if (dx * dx + dy * dy > RADIUS * RADIUS) {
+            continue;
+          }
+
+          let overlaps = false;
+          for (let j = 0; j < placed.length; j++) {
+            const p = placed[j];
+            if (
+              Math.abs(x - p.x) < halfW + p.halfW + 3 &&
+              Math.abs(y - p.y) < halfH + p.halfH + 2
+            ) {
+              overlaps = true;
+              break;
+            }
+          }
+
+          if (!overlaps) {
+            chosenX = x;
+            chosenY = y;
+            found = true;
+            break;
+          }
+        }
+
+        if (!found) {
+          return null;
+        }
+
+        placed.push({
+          item,
+          x: chosenX,
+          y: chosenY,
+          fontSize,
+          fontWeight: cfg.fontWeight,
+          colorClass: cfg.colorClass,
+          halfW,
+          halfH,
+        });
+      }
+
+      return placed;
+    };
+
+    const scales = [1, 0.9, 0.8, 0.72];
+    for (const s of scales) {
+      const res = tryPack(s);
+      if (res) {
+        return res.map((p) => ({
+          ...p,
+          leftPct: (p.x / SIZE) * 100,
+          topPct: (p.y / SIZE) * 100,
+        }));
+      }
+    }
+
+    // Fallback: pack as many as fit at 0.68 scale
+    const fallback = tryPack(0.68) ?? [];
+    return fallback.map((p) => ({
+      ...p,
+      leftPct: (p.x / SIZE) * 100,
+      topPct: (p.y / SIZE) * 100,
+    }));
+  }, [tags]);
 
   return (
     <motion.section
@@ -2022,27 +2153,64 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
       {tags.length === 0 ? (
         <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">
-            Os gêneros das suas faixas importadas formarão sua nuvem sonora aqui.
+            {tr(
+              'Os gêneros das suas faixas importadas formarão sua nuvem sonora aqui.',
+              'Genres from your imported tracks will shape your sound cloud here.'
+            )}
           </p>
         </div>
+      ) : packedTags.length > 0 ? (
+        <div className="py-1 flex justify-center">
+          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 border border-white/[0.06] overflow-hidden">
+            {packedTags.map((node, idx) => (
+              <motion.button
+                key={node.item.genre}
+                type="button"
+                initial={{ opacity: 0, scale: 0.78 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={STAT_VIEWPORT}
+                transition={{ duration: 0.38, delay: Math.min(0.45, idx * 0.028), ease: STAT_EASE }}
+                whileTap={{ scale: 0.92 }}
+                onClick={() => onSelectGenre(node.item.genre)}
+                style={{
+                  left: `${node.leftPct}%`,
+                  top: `${node.topPct}%`,
+                  fontSize: `${node.fontSize}px`,
+                  fontWeight: node.fontWeight,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute whitespace-nowrap leading-none tracking-tight hover:text-[#7C6CF6] transition-colors ${node.colorClass}`}
+                title={`${node.item.genre} (${node.item.count})`}
+              >
+                {node.item.genre}
+              </motion.button>
+            ))}
+          </div>
+        </div>
       ) : (
-        <div className="flex flex-wrap items-baseline justify-center gap-x-3.5 gap-y-2 py-3 px-2">
-          {tags.map((item, idx) => (
-            <motion.button
-              key={item.genre}
-              type="button"
-              initial={{ opacity: 0, y: 10, scale: 0.92 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={STAT_VIEWPORT}
-              transition={{ duration: 0.38, delay: Math.min(0.45, idx * 0.032), ease: STAT_EASE }}
-              whileTap={{ scale: 0.92 }}
-              onClick={() => onSelectGenre(item.genre)}
-              className={`${tierClasses[item.tier]} hover:text-[#7C6CF6] transition-colors tracking-tight`}
-              title={`${item.genre} (${item.count})`}
-            >
-              {item.genre}
-            </motion.button>
-          ))}
+        <div className="py-1 flex justify-center">
+          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 border border-white/[0.06] flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
+            {tags.slice(0, 14).map((item, idx) => {
+              const cfg = tierStyle[item.tier];
+              return (
+                <motion.button
+                  key={item.genre}
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={STAT_VIEWPORT}
+                  transition={{ duration: 0.34, delay: Math.min(0.4, idx * 0.03), ease: STAT_EASE }}
+                  whileTap={{ scale: 0.92 }}
+                  onClick={() => onSelectGenre(item.genre)}
+                  style={{ fontSize: `${Math.round(cfg.fontSize * 0.88)}px`, fontWeight: cfg.fontWeight }}
+                  className={`leading-none tracking-tight hover:text-[#7C6CF6] transition-colors ${cfg.colorClass}`}
+                  title={`${item.genre} (${item.count})`}
+                >
+                  {item.genre}
+                </motion.button>
+              );
+            })}
+          </div>
         </div>
       )}
     </motion.section>

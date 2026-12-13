@@ -107,6 +107,7 @@ export function ProfileScreen({
   onNavigate,
   isUnlimited = false,
 }: ProfileScreenProps) {
+  const { tr } = useI18n();
   const [tab, setTab] = useState<'Histórico' | 'Diário' | 'Memórias'>(initialTab);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -143,9 +144,9 @@ export function ProfileScreen({
     const hourStr = `${String(now.getHours()).padStart(2, '0')}h`;
     onSaveDiary({
       trackId: chosen?.id ?? '',
-      trackTitle: chosen?.title ?? 'Nota livre',
-      timestampLabel: '0:00 - Agora',
-      createdAtLabel: `Hoje - ${hourStr}`,
+      trackTitle: chosen?.title ?? tr('Nota livre', 'Free note'),
+      timestampLabel: tr('0:00 - Agora', '0:00 - Now'),
+      createdAtLabel: tr(`Hoje - ${hourStr}`, `Today - ${hourStr}`),
       mood: diaryMood,
       note: clean,
       privateOnly: true,
@@ -176,49 +177,74 @@ export function ProfileScreen({
 
   const historyInsight = useMemo(() => {
     if (events.length === 0) {
-      return 'Assim que você ouvir suas primeiras músicas importadas, seu histórico e padrões diários aparecem aqui.';
+      return tr(
+        'Assim que você ouvir suas primeiras músicas importadas, seu histórico e padrões diários aparecem aqui.',
+        'As soon as you play your imported tracks, your listening history and daily patterns will appear here.'
+      );
     }
     if (todayEvents.length > 0 && stats.peakHour !== null) {
-      return `Você ouviu ${todayEvents.length} ${
-        todayEvents.length === 1 ? 'música' : 'músicas'
-      } hoje — seu horário mais forte continua próximo das ${String(stats.peakHour).padStart(
-        2,
-        '0'
-      )}h.`;
+      const hFmt = String(stats.peakHour).padStart(2, '0');
+      return tr(
+        `Você ouviu ${todayEvents.length} ${
+          todayEvents.length === 1 ? 'música' : 'músicas'
+        } hoje — seu horário mais forte continua próximo das ${hFmt}h.`,
+        `You played ${todayEvents.length} ${
+          todayEvents.length === 1 ? 'song' : 'songs'
+        } today — your peak listening hour remains around ${hFmt}h.`
+      );
     }
-    return `Já são ${stats.totalPlays} reproduções registradas em ${stats.uniqueTracksPlayed} faixas distintas da sua coleção.`;
-  }, [events.length, todayEvents.length, stats.peakHour, stats.totalPlays, stats.uniqueTracksPlayed]);
+    return tr(
+      `Já são ${stats.totalPlays} reproduções registradas em ${stats.uniqueTracksPlayed} faixas distintas da sua coleção.`,
+      `${stats.totalPlays} plays recorded across ${stats.uniqueTracksPlayed} distinct tracks in your collection.`
+    );
+  }, [events.length, todayEvents.length, stats.peakHour, stats.totalPlays, stats.uniqueTracksPlayed, tr]);
 
   const dynamicMemories = useMemo(() => {
     const items: Array<{ title: string; desc: string; track: Track | null }> = [];
     if (stats.obsessedTrack) {
       items.push({
-        title: 'Faixa Inseparável',
-        desc: `"${stats.obsessedTrack.title}" de ${stats.obsessedTrack.artist} lidera sua biblioteca com ${stats.obsessedTrack.plays} ${
-          stats.obsessedTrack.plays === 1 ? 'reprodução' : 'reproduções'
-        }.`,
+        title: tr('Faixa Inseparável', 'On-Repeat Obsession'),
+        desc: tr(
+          `"${stats.obsessedTrack.title}" de ${stats.obsessedTrack.artist} lidera sua biblioteca com ${stats.obsessedTrack.plays} ${
+            stats.obsessedTrack.plays === 1 ? 'reprodução' : 'reproduções'
+          }.`,
+          `"${stats.obsessedTrack.title}" by ${stats.obsessedTrack.artist} leads your library with ${stats.obsessedTrack.plays} ${
+            stats.obsessedTrack.plays === 1 ? 'play' : 'plays'
+          }.`
+        ),
         track: stats.obsessedTrack,
       });
     }
     if (stats.peakHour !== null) {
       const hFmt = `${String(stats.peakHour).padStart(2, '0')}h`;
       items.push({
-        title: stats.peakHour >= 19 || stats.peakHour <= 4 ? 'Ritual Noturno' : 'Pulso do Dia',
-        desc: `Seu pico real de audição acontece às ${hFmt}, com média de ${stats.avgTracksPerDay} ${
-          stats.avgTracksPerDay === 1 ? 'faixa' : 'faixas'
-        } por dia ativo.`,
+        title:
+          stats.peakHour >= 19 || stats.peakHour <= 4
+            ? tr('Ritual Noturno', 'Night Ritual')
+            : tr('Pulso do Dia', 'Daily Pulse'),
+        desc: tr(
+          `Seu pico real de audição acontece às ${hFmt}, com média de ${stats.avgTracksPerDay} ${
+            stats.avgTracksPerDay === 1 ? 'faixa' : 'faixas'
+          } por dia ativo.`,
+          `Your real listening peak happens at ${hFmt}, averaging ${stats.avgTracksPerDay} ${
+            stats.avgTracksPerDay === 1 ? 'track' : 'tracks'
+          } per active day.`
+        ),
         track: stats.topTracks[0] ?? null,
       });
     }
-    if (stats.favoriteEra !== 'Sem era') {
+    if (stats.favoriteEra !== 'Sem era' && stats.favoriteEra !== 'No era') {
       items.push({
-        title: `Estante dos ${stats.favoriteEra}`,
-        desc: `Os ${stats.favoriteEra} dominam o seu acervo atual, guiando o clima da sua escuta.`,
+        title: tr(`Estante dos ${stats.favoriteEra}`, `${stats.favoriteEra} Shelf`),
+        desc: tr(
+          `Os ${stats.favoriteEra} dominam o seu acervo atual, guiando o clima da sua escuta.`,
+          `The ${stats.favoriteEra} dominate your current collection, shaping your listening vibe.`
+        ),
         track: stats.topTracks[1] ?? stats.topTracks[0] ?? null,
       });
     }
     return items;
-  }, [stats]);
+  }, [stats, tr]);
 
   const moodBadgeStyle = (mood: DiaryEntry['mood'], index: number) => {
     if (mood === 'Nostálgico') return 'bg-[#1D1B3B] text-[#8E7FF9]';
@@ -232,7 +258,10 @@ export function ProfileScreen({
   };
 
   const moodLabelPt = (mood: DiaryEntry['mood']) => {
-    if (mood === 'Nostálgico') return 'Nostalgia';
+    if (mood === 'Nostálgico') return tr('Nostalgia', 'Nostalgia');
+    if (mood === 'Calmo') return tr('Calmo', 'Calm');
+    if (mood === 'Melancólico') return tr('Melancólico', 'Melancholic');
+    if (mood === 'Energético') return tr('Energético', 'Energetic');
     return mood;
   };
 
@@ -340,11 +369,15 @@ export function ProfileScreen({
             onClick={() => setTab(item)}
             className={`px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
               tab === item
-                ? 'bg-[#7C6CF6] text-white'
+                ? 'theme-keep-dark bg-[#7C6CF6] text-white'
                 : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
             }`}
           >
-            {item}
+            {item === 'Histórico'
+              ? tr('Histórico', 'History')
+              : item === 'Diário'
+                ? tr('Diário', 'Diary')
+                : tr('Memórias', 'Memories')}
           </button>
         ))}
       </div>
@@ -353,9 +386,14 @@ export function ProfileScreen({
         <div className="space-y-6">
           {events.length === 0 ? (
             <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
-              <p className="text-sm font-medium text-white">Nenhuma reprodução registrada</p>
+              <p className="text-sm font-medium text-white">
+                {tr('Nenhuma reprodução registrada', 'No plays recorded')}
+              </p>
               <p className="text-xs text-[#8E8FA6]">
-                Reproduza suas músicas até atingir a porcentagem configurada nas Definições (padrão 90%) para registrar aqui.
+                {tr(
+                  'Reproduza suas músicas até atingir a porcentagem configurada nas Definições (padrão 90%) para registrar aqui.',
+                  'Listen to your songs until reaching the threshold configured in Settings (default 90%) to record them here.'
+                )}
               </p>
             </div>
           ) : (
@@ -363,7 +401,7 @@ export function ProfileScreen({
               {todayEvents.length > 0 && (
                 <section className="space-y-3">
                   <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
-                    HOJE
+                    {tr('HOJE', 'TODAY')}
                   </h2>
                   <div className="space-y-3">{todayEvents.slice(0, 12).map(renderEventRow)}</div>
                 </section>
@@ -372,7 +410,7 @@ export function ProfileScreen({
               {yesterdayEvents.length > 0 && (
                 <section className="space-y-3">
                   <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
-                    ONTEM
+                    {tr('ONTEM', 'YESTERDAY')}
                   </h2>
                   <div className="space-y-3">
                     {yesterdayEvents.slice(0, 12).map(renderEventRow)}
@@ -383,7 +421,7 @@ export function ProfileScreen({
               {olderEvents.length > 0 && (
                 <section className="space-y-3">
                   <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
-                    ANTERIORES
+                    {tr('ANTERIORES', 'EARLIER')}
                   </h2>
                   <div className="space-y-3">{olderEvents.slice(0, 12).map(renderEventRow)}</div>
                 </section>
@@ -396,7 +434,7 @@ export function ProfileScreen({
             onClick={() => onNavigate({ type: 'stats-overview' })}
             className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
           >
-            Ver estatísticas completas
+            {tr('Ver estatísticas completas', 'View full statistics')}
           </button>
 
           <InsightCallout text={historyInsight} />
@@ -407,17 +445,22 @@ export function ProfileScreen({
         <div className="space-y-4">
           {diaryEntries.length === 0 ? (
             <div className="bg-[#12131B] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
-              <p className="text-sm font-medium text-white">Seu Diário Musical está vazio</p>
+              <p className="text-sm font-medium text-white">
+                {tr('Seu Diário Musical está vazio', 'Your Music Diary is empty')}
+              </p>
               <p className="text-xs text-[#8E8FA6] leading-relaxed">
-                Registre o que uma música te fez sentir enquanto ouve no Player ou escreva uma nota agora.
+                {tr(
+                  'Registre o que uma música te fez sentir enquanto ouve no Player ou escreva uma nota agora.',
+                  'Capture how a song makes you feel while listening in the Player or write a note now.'
+                )}
               </p>
               <button
                 type="button"
                 onClick={() => setComposerOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                className="theme-keep-dark inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Escrever primeira nota</span>
+                <span>{tr('Escrever primeira nota', 'Write first note')}</span>
               </button>
             </div>
           ) : (
@@ -488,7 +531,7 @@ export function ProfileScreen({
                 className="w-full py-3 rounded-full bg-[#151520] hover:bg-[#1D1D2D] border border-white/[0.06] text-xs font-medium text-[#A497FF] inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Nova entrada no diário</span>
+                <span>{tr('Nova entrada no diário', 'New diary entry')}</span>
               </button>
             </>
           )}
@@ -503,12 +546,14 @@ export function ProfileScreen({
                 className="w-full max-w-[364px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-white">Diário Musical</h3>
+                  <h3 className="text-base font-semibold text-white">
+                    {tr('Diário Musical', 'Music Diary')}
+                  </h3>
                   <button
                     type="button"
                     onClick={() => setComposerOpen(false)}
                     className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
-                    aria-label="Fechar"
+                    aria-label={tr('Fechar', 'Close')}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -523,7 +568,7 @@ export function ProfileScreen({
                         onClick={() => setDiaryMood(m)}
                         className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                           diaryMood === m
-                            ? 'bg-[#7C6CF6] text-white'
+                            ? 'theme-keep-dark bg-[#7C6CF6] text-white'
                             : 'bg-[#1A1A28] text-[#8E8FA6]'
                         }`}
                       >
@@ -535,7 +580,9 @@ export function ProfileScreen({
 
                 {tracks.length > 0 && (
                   <div>
-                    <label className="text-[11px] text-[#8E8FA6] block mb-1">Música</label>
+                    <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                      {tr('Música', 'Song')}
+                    </label>
                     <select
                       value={diaryTrackId}
                       onChange={(e) => setDiaryTrackId(e.target.value)}
@@ -554,7 +601,10 @@ export function ProfileScreen({
                   rows={3}
                   value={diaryNote}
                   onChange={(e) => setDiaryNote(e.target.value)}
-                  placeholder="Esta música faz-me lembrar..."
+                  placeholder={tr(
+                    'Esta música faz-me lembrar...',
+                    'This song reminds me of...'
+                  )}
                   className="w-full bg-[#0B0B11] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none"
                 />
 
@@ -562,9 +612,9 @@ export function ProfileScreen({
                   type="button"
                   onClick={handleCreateDiaryNote}
                   disabled={!diaryNote.trim()}
-                  className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
+                  className="theme-keep-dark w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
                 >
-                  Salvar no Diário
+                  {tr('Salvar no Diário', 'Save to Diary')}
                 </button>
               </div>
             </div>
@@ -576,9 +626,14 @@ export function ProfileScreen({
         <div className="space-y-3.5">
           {dynamicMemories.length === 0 ? (
             <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
-              <p className="text-sm font-medium text-white">Sem memórias formadas ainda</p>
+              <p className="text-sm font-medium text-white">
+                {tr('Sem memórias formadas ainda', 'No memories formed yet')}
+              </p>
               <p className="text-xs text-[#8E8FA6]">
-                Conforme você escuta suas músicas, o Sounder cria marcos reais sobre seus hábitos.
+                {tr(
+                  'Conforme você escuta suas músicas, o Sounder cria marcos reais sobre seus hábitos.',
+                  'As you listen to your songs, Sounder creates real milestones about your habits.'
+                )}
               </p>
             </div>
           ) : (
@@ -1109,9 +1164,13 @@ export function SettingsScreen({
                 <Upload className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Importar arquivos de música</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Importar arquivos de música', 'Import music files')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5">
-                  {songCount} {songCount === 1 ? 'música importada' : 'músicas importadas'} (MP3, FLAC, WAV)
+                  {songCount}{' '}
+                  {songCount === 1 ? tr('música importada', 'song imported') : tr('músicas importadas', 'songs imported')}{' '}
+                  (MP3, FLAC, WAV)
                 </p>
               </div>
             </div>
@@ -1128,9 +1187,13 @@ export function SettingsScreen({
                 <FolderUp className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Pastas de música</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Pastas de música', 'Music folders')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5">
-                  {settings.foldersCount} {settings.foldersCount === 1 ? 'importação' : 'importações'} · importar pasta inteira
+                  {settings.foldersCount}{' '}
+                  {settings.foldersCount === 1 ? tr('importação', 'import') : tr('importações', 'imports')} ·{' '}
+                  {tr('importar pasta inteira', 'import entire folder')}
                 </p>
               </div>
             </div>
@@ -1315,21 +1378,28 @@ export function SettingsScreen({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white">
-                    Lista negra de pastas e áudios curtos
+                    {tr('Lista negra de pastas e áudios curtos', 'Folder blacklist & short audio filter')}
                   </p>
                   <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                     {ignoredFolders.length === 0 && minTrackDurationSec === 0
-                      ? 'Oculte WhatsApp Audio, gravações ou faixas muito curtas'
+                      ? tr(
+                          'Oculte WhatsApp Audio, gravações ou faixas muito curtas',
+                          'Hide WhatsApp Audio, voice recordings, or very short clips'
+                        )
                       : [
                           ignoredFolders.length > 0
                             ? `${ignoredFolders.length} ${
-                                ignoredFolders.length === 1 ? 'pasta oculta' : 'pastas ocultas'
+                                ignoredFolders.length === 1
+                                  ? tr('pasta oculta', 'hidden folder')
+                                  : tr('pastas ocultas', 'hidden folders')
                               }`
                             : null,
-                          minTrackDurationSec > 0 ? `ignorar < ${minTrackDurationSec}s` : null,
+                          minTrackDurationSec > 0 ? `${tr('ignorar', 'ignore')} < ${minTrackDurationSec}s` : null,
                           hiddenByFilterCount > 0
                             ? `${hiddenByFilterCount} ${
-                                hiddenByFilterCount === 1 ? 'faixa filtrada' : 'faixas filtradas'
+                                hiddenByFilterCount === 1
+                                  ? tr('faixa filtrada', 'filtered track')
+                                  : tr('faixas filtradas', 'filtered tracks')
                               }`
                             : null,
                         ]
@@ -1350,9 +1420,13 @@ export function SettingsScreen({
                 {/* 1. Filtro de duração mínima */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-white">Ignorar áudios curtos</p>
+                    <p className="text-xs font-medium text-white">
+                      {tr('Ignorar áudios curtos', 'Ignore short audio clips')}
+                    </p>
                     <span className="text-[11px] text-[#7E7F96]">
-                      {minTrackDurationSec > 0 ? `Mínimo ${minTrackDurationSec}s` : 'Desativado'}
+                      {minTrackDurationSec > 0
+                        ? tr(`Mínimo ${minTrackDurationSec}s`, `Min ${minTrackDurationSec}s`)
+                        : tr('Desativado', 'Off')}
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -1449,7 +1523,7 @@ export function SettingsScreen({
                                   : 'bg-[#1D2B27] text-[#5EE0B5] border border-[#5EE0B5]/25'
                               }`}
                             >
-                              {ignored ? 'Oculta' : 'Incluída'}
+                              {ignored ? tr('Oculta', 'Hidden') : tr('Incluída', 'Included')}
                             </button>
                           </div>
                         );
@@ -1460,7 +1534,9 @@ export function SettingsScreen({
 
                 {/* 4. Adicionar pasta personalizada */}
                 <div className="space-y-2 pt-2 border-t border-white/[0.05]">
-                  <p className="text-xs font-medium text-white">Ignorar pasta por nome</p>
+                  <p className="text-xs font-medium text-white">
+                    {tr('Ignorar pasta por nome', 'Ignore folder by name')}
+                  </p>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
@@ -1472,7 +1548,7 @@ export function SettingsScreen({
                           handleAddCustomIgnoredFolder();
                         }
                       }}
-                      placeholder="Ex: Telegram Audio, Podcasts..."
+                      placeholder={tr('Ex: Telegram Audio, Podcasts...', 'E.g. Telegram Audio, Podcasts...')}
                       className="flex-1 min-w-0 bg-[#171723] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-[#5F6075] outline-none focus:border-[#7C6CF6]/60"
                     />
                     <button
@@ -1480,7 +1556,7 @@ export function SettingsScreen({
                       onClick={handleAddCustomIgnoredFolder}
                       disabled={!customIgnoredFolder.trim()}
                       className="w-9 h-9 rounded-xl bg-[#7C6CF6] theme-keep-dark text-white flex items-center justify-center shrink-0 disabled:opacity-40"
-                      aria-label="Adicionar pasta à lista negra"
+                      aria-label={tr('Adicionar pasta à lista negra', 'Add folder to blacklist')}
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -1499,7 +1575,7 @@ export function SettingsScreen({
                             type="button"
                             onClick={() => toggleIgnoredFolder(name)}
                             className="hover:text-white"
-                            aria-label={`Remover ${name} da lista negra`}
+                            aria-label={tr(`Remover ${name} da lista negra`, `Remove ${name} from blacklist`)}
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1518,9 +1594,14 @@ export function SettingsScreen({
                 <Clock className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Auto atualização</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Auto atualização', 'Auto update')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                  Atualiza estatísticas em tempo real ao reproduzir
+                  {tr(
+                    'Atualiza estatísticas em tempo real ao reproduzir',
+                    'Updates stats in real time while playing'
+                  )}
                 </p>
               </div>
             </div>
@@ -1533,7 +1614,7 @@ export function SettingsScreen({
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 settings.autoUpdate ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
-              aria-label="Alternar auto atualização"
+              aria-label={tr('Alternar auto atualização', 'Toggle auto update')}
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-white transition-transform ${
@@ -1547,7 +1628,7 @@ export function SettingsScreen({
 
       <section className="space-y-2 pt-2 border-t border-white/[0.06]">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
-          REPRODUÇÕES
+          {tr('REPRODUÇÕES', 'PLAYBACK')}
         </h2>
 
         <div className="divide-y divide-white/[0.05]">
@@ -1616,11 +1697,19 @@ export function SettingsScreen({
                 <FastForward className="w-4 h-4" fill="currentColor" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Reprodução sem pausas (Gapless)</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Reprodução sem pausas (Gapless)', 'Gapless playback')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                   {(settings.gaplessPlayback ?? true)
-                    ? `Pré-carregamento ativo · ${songCount} ${songCount === 1 ? 'faixa' : 'faixas'}`
-                    : 'Desativado · pequena pausa natural entre faixas'}
+                    ? tr(
+                        `Pré-carregamento ativo · ${songCount} ${songCount === 1 ? 'faixa' : 'faixas'}`,
+                        `Preloading active · ${songCount} ${songCount === 1 ? 'track' : 'tracks'}`
+                      )
+                    : tr(
+                        'Desativado · pequena pausa natural entre faixas',
+                        'Off · subtle natural pause between tracks'
+                      )}
                 </p>
               </div>
             </div>
@@ -1635,7 +1724,7 @@ export function SettingsScreen({
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 (settings.gaplessPlayback ?? true) ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
-              aria-label="Alternar reprodução sem pausas (Gapless)"
+              aria-label={tr('Alternar reprodução sem pausas (Gapless)', 'Toggle gapless playback')}
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-white transition-transform ${
@@ -1652,11 +1741,19 @@ export function SettingsScreen({
                   <Sliders className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white">Crossfade entre faixas</p>
+                  <p className="text-sm font-medium text-white">
+                    {tr('Crossfade entre faixas', 'Track crossfade')}
+                  </p>
                   <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                     {settings.fadeSeconds === 0
-                      ? 'Desativado (usa Gapless quando ativo)'
-                      : `Mistura suave de ${settings.fadeSeconds}s entre músicas`}
+                      ? tr(
+                          'Desativado (usa Gapless quando ativo)',
+                          'Off (uses Gapless when enabled)'
+                        )
+                      : tr(
+                          `Mistura suave de ${settings.fadeSeconds}s entre músicas`,
+                          `Smooth ${settings.fadeSeconds}s blend between songs`
+                        )}
                   </p>
                 </div>
               </div>
@@ -1679,7 +1776,7 @@ export function SettingsScreen({
                         : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
                     }`}
                   >
-                    {sec === 0 ? 'Desativado' : `${sec}s`}
+                    {sec === 0 ? tr('Desativado', 'Off') : `${sec}s`}
                   </button>
                 );
               })}
@@ -1693,10 +1790,13 @@ export function SettingsScreen({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">
-                  Tocar ao conectar Bluetooth / fone
+                  {tr('Tocar ao conectar Bluetooth / fone', 'Play on Bluetooth / headset connect')}
                 </p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                  Retoma ao conectar fone ou Bluetooth (pausa automática ao desconectar sempre ativa)
+                  {tr(
+                    'Retoma ao conectar fone ou Bluetooth (pausa automática ao desconectar sempre ativa)',
+                    'Resumes when headset or Bluetooth connects (auto-pause on disconnect always active)'
+                  )}
                 </p>
               </div>
             </div>
@@ -1713,7 +1813,10 @@ export function SettingsScreen({
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 settings.autoPlayOnBluetoothConnect ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
-              aria-label="Alternar tocar automaticamente ao conectar Bluetooth ou fone"
+              aria-label={tr(
+                'Alternar tocar automaticamente ao conectar Bluetooth ou fone',
+                'Toggle auto-play on Bluetooth or headset connect'
+              )}
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-white transition-transform ${
@@ -1730,9 +1833,14 @@ export function SettingsScreen({
                   <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white">Contabilizar reprodução</p>
+                  <p className="text-sm font-medium text-white">
+                    {tr('Contabilizar reprodução', 'Play count threshold')}
+                  </p>
                   <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                    Conta nas estatísticas ao atingir {settings.playCountThresholdPct ?? 90}% da música
+                    {tr(
+                      `Conta nas estatísticas ao atingir ${settings.playCountThresholdPct ?? 90}% da música`,
+                      `Counts towards stats once ${settings.playCountThresholdPct ?? 90}% of track is played`
+                    )}
                   </p>
                 </div>
               </div>
@@ -1771,7 +1879,10 @@ export function SettingsScreen({
                 onChange={(e) =>
                   onUpdateSettings({ playCountThresholdPct: Number(e.target.value) })
                 }
-                aria-label="Porcentagem mínima para contabilizar reprodução"
+                aria-label={tr(
+                  'Porcentagem mínima para contabilizar reprodução',
+                  'Minimum percentage to count playback'
+                )}
                 className="w-full accent-[#7C6CF6] h-1.5 bg-[#222234] rounded-full cursor-pointer"
               />
             </div>
@@ -1785,7 +1896,10 @@ export function SettingsScreen({
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">Replay gain</p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                  Normaliza o volume entre faixas automaticamente
+                  {tr(
+                    'Normaliza o volume entre faixas automaticamente',
+                    'Automatically normalizes loudness across tracks'
+                  )}
                 </p>
               </div>
             </div>
@@ -1798,7 +1912,7 @@ export function SettingsScreen({
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 settings.replayGain ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
-              aria-label="Alternar Replay gain"
+              aria-label={tr('Alternar Replay gain', 'Toggle Replay gain')}
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-white transition-transform ${
@@ -1818,9 +1932,11 @@ export function SettingsScreen({
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Ver introdução e permissões</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Ver introdução e permissões', 'View intro & permissions')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5">
-                  Reabrir boas-vindas e configuração inicial
+                  {tr('Reabrir boas-vindas e configuração inicial', 'Reopen welcome & initial setup')}
                 </p>
               </div>
             </div>
@@ -1834,7 +1950,7 @@ export function SettingsScreen({
       {/* BACKUP E RESTAURAÇÃO DE ESTATÍSTICAS */}
       <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
-          ESTATÍSTICAS E BACKUP
+          {tr('ESTATÍSTICAS E BACKUP', 'STATISTICS & BACKUP')}
         </h2>
 
         <input
@@ -1868,7 +1984,7 @@ export function SettingsScreen({
               type="button"
               onClick={() => setBackupNotice(null)}
               className="opacity-70 hover:opacity-100 shrink-0"
-              aria-label="Fechar aviso"
+              aria-label={tr('Fechar aviso', 'Close notice')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1896,14 +2012,19 @@ export function SettingsScreen({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Exportar backup das estatísticas</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Exportar backup das estatísticas', 'Export statistics backup')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
                     ? tr(
                         'Disponível no Sounder Unlimited · Toque para desbloquear',
                         'Available in Sounder Unlimited · Tap to unlock'
                       )
-                    : `Salva histórico (${playsCount} plays), diário (${diaryCount}) e preferências em JSON`}
+                    : tr(
+                        `Salva histórico (${playsCount} plays), diário (${diaryCount}) e preferências em JSON`,
+                        `Saves history (${playsCount} plays), diary (${diaryCount}), and preferences as JSON`
+                      )}
                 </p>
               </div>
             </div>
@@ -1934,14 +2055,19 @@ export function SettingsScreen({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white">Importar e restaurar backup</p>
+                <p className="text-sm font-medium text-white">
+                  {tr('Importar e restaurar backup', 'Import & restore backup')}
+                </p>
                 <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
                     ? tr(
                         'Disponível no Sounder Unlimited · Toque para desbloquear',
                         'Available in Sounder Unlimited · Tap to unlock'
                       )
-                    : 'Valida o arquivo .json antes de substituir seus dados atuais'}
+                    : tr(
+                        'Valida o arquivo .json antes de substituir seus dados atuais',
+                        'Validates the .json file before replacing your current data'
+                      )}
                 </p>
               </div>
             </div>
@@ -2230,7 +2356,9 @@ export function SettingsScreen({
                   <ShieldCheck className="w-4.5 h-4.5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-white">Backup validado</h3>
+                  <h3 className="text-base font-semibold text-white">
+                    {tr('Backup validado', 'Backup validated')}
+                  </h3>
                   <p className="text-[11px] text-[#7E7F96] truncate">{pendingRestore.filename}</p>
                 </div>
               </div>
@@ -2238,7 +2366,7 @@ export function SettingsScreen({
                 type="button"
                 onClick={() => setPendingRestore(null)}
                 className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
-                aria-label="Fechar"
+                aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2249,19 +2377,19 @@ export function SettingsScreen({
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalEvents}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">Reproduções</p>
+                <p className="text-[11px] text-[#7E7F96]">{tr('Reproduções', 'Plays')}</p>
               </div>
               <div className="rounded-xl bg-[#191927] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalDiaryEntries}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">Notas no Diário</p>
+                <p className="text-[11px] text-[#7E7F96]">{tr('Notas no Diário', 'Diary notes')}</p>
               </div>
               <div className="rounded-xl bg-[#191927] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalTracksWithStats}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">Faixas com dados</p>
+                <p className="text-[11px] text-[#7E7F96]">{tr('Faixas com dados', 'Tracks with data')}</p>
               </div>
               <div className="rounded-xl bg-[#191927] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
@@ -2272,18 +2400,23 @@ export function SettingsScreen({
             </div>
 
             <p className="text-xs text-[#9A9BB2] leading-relaxed">
-              Exportado em{' '}
+              {tr('Exportado em ', 'Exported on ')}
               <strong className="text-white font-medium">
-                {new Date(pendingRestore.preview.exportedAtIso).toLocaleString('pt-BR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {new Date(pendingRestore.preview.exportedAtIso).toLocaleString(
+                  tr('pt-BR', 'en-US'),
+                  {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }
+                )}
               </strong>
-              . Ao aplicar, suas estatísticas e histórico atuais serão substituídos pelos dados
-              deste backup. Suas músicas locais serão mantidas.
+              {tr(
+                '. Ao aplicar, suas estatísticas e histórico atuais serão substituídos pelos dados deste backup. Suas músicas locais serão mantidas.',
+                '. Applying will replace your current stats and history with this backup. Your local music files will be kept.'
+              )}
             </p>
 
             <div className="flex items-center gap-2.5 pt-1">
@@ -2292,14 +2425,14 @@ export function SettingsScreen({
                 onClick={() => setPendingRestore(null)}
                 className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#B8B9CC] transition-colors"
               >
-                Cancelar
+                {tr('Cancelar', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRestore}
                 className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white transition-colors"
               >
-                Aplicar backup
+                {tr('Aplicar backup', 'Apply backup')}
               </button>
             </div>
           </motion.div>
