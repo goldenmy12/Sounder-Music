@@ -4,14 +4,17 @@ import {
   Check,
   ChevronLeft,
   Copy,
+  Globe,
   Heart,
   ImagePlus,
   MoreHorizontal,
   Play,
   RefreshCw,
+  Search,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Upload,
   UserRound,
   X,
 } from 'lucide-react';
@@ -27,14 +30,267 @@ import {
 import {
   getCachedArtistProfileSync,
   resolveArtistProfileOfflineFirst,
+  saveCustomArtistPhoto,
+  searchOnlineArtistPhotos,
   type CachedArtistProfile,
+  type OnlineArtistPhotoCandidate,
 } from '../audio/artistMetadataStore';
+import {
+  fetchOnlineCoverAsDataUrl,
+  searchOnlineAlbumCovers,
+  type OnlineAlbumCoverCandidate,
+} from '../audio/trackEnrichmentStore';
 import {
   extractTrackArtists,
   optimizeCoverBlobToDataUrl,
   trackBelongsToArtist,
 } from '../audio/metadataParser';
 import { CoverArt } from '../components/CoverArt';
+
+interface CoverPhotoPickerModalProps {
+  open: boolean;
+  mode: 'album' | 'artist';
+  subjectTitle: string;
+  initialQuery: string;
+  onClose: () => void;
+  onPickDevice: () => void;
+  onSelectOnlineUrl: (url: string) => Promise<void>;
+}
+
+function CoverPhotoPickerModal({
+  open,
+  mode,
+  subjectTitle,
+  initialQuery,
+  onClose,
+  onPickDevice,
+  onSelectOnlineUrl,
+}: CoverPhotoPickerModalProps) {
+  const { tr } = useI18n();
+  const [query, setQuery] = useState(initialQuery);
+  const [searching, setSearching] = useState(false);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [albumCandidates, setAlbumCandidates] = useState<OnlineAlbumCoverCandidate[]>([]);
+  const [artistCandidates, setArtistCandidates] = useState<OnlineArtistPhotoCandidate[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useBackHandler(open, onClose);
+
+  const runSearch = async (searchText: string) => {
+    const clean = searchText.trim();
+    if (!clean) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg(tr('Sem ligação à internet no momento.', 'No internet connection right now.'));
+      return;
+    }
+    setSearching(true);
+    setErrorMsg(null);
+    try {
+      if (mode === 'album') {
+        const res = await searchOnlineAlbumCovers(clean);
+        setAlbumCandidates(res);
+        if (res.length === 0) {
+          setErrorMsg(tr('Nenhuma capa encontrada para esta busca.', 'No covers found for this query.'));
+        }
+      } else {
+        const res = await searchOnlineArtistPhotos(clean);
+        setArtistCandidates(res);
+        if (res.length === 0) {
+          setErrorMsg(tr('Nenhuma foto encontrada para este artista.', 'No photos found for this artist.'));
+        }
+      }
+    } catch {
+      setErrorMsg(tr('Falha ao buscar imagens online.', 'Failed to search images online.'));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery(initialQuery);
+    setAlbumCandidates([]);
+    setArtistCandidates([]);
+    setErrorMsg(null);
+    setApplyingId(null);
+    if (initialQuery.trim() && (typeof navigator === 'undefined' || navigator.onLine)) {
+      void runSearch(initialQuery);
+    }
+  }, [open, initialQuery, mode]);
+
+  if (!open) return null;
+
+  const isAlbum = mode === 'album';
+  const items = isAlbum
+    ? albumCandidates.map((c) => ({
+        id: c.id,
+        thumb: c.thumbUrl || c.fullUrl,
+        full: c.fullUrl,
+        label: c.title,
+        sub: [c.artist, c.year].filter(Boolean).join(' · ') || c.source.toUpperCase(),
+      }))
+    : artistCandidates.map((c) => ({
+        id: c.id,
+        thumb: c.imageUrl,
+        full: c.imageUrl,
+        label: c.name,
+        sub: c.source.toUpperCase(),
+      }));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.98 }}
+        transition={{ duration: 0.18 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl bg-[#13131E] border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[86vh]"
+      >
+        {/* Header */}
+        <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-white truncate">
+              {isAlbum
+                ? tr('Alterar capa do álbum', 'Change album cover')
+                : tr('Alterar foto do artista', 'Change artist photo')}
+            </h3>
+            <p className="text-[11px] text-[#8E8FA6] truncate mt-0.5">{subjectTitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#B8B9CC]"
+            aria-label={tr('Fechar', 'Close')}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-4 space-y-4 overflow-y-auto">
+          {/* Device Upload Button */}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onPickDevice();
+            }}
+            className="w-full py-3 px-4 rounded-2xl bg-[#7C6CF6]/16 hover:bg-[#7C6CF6]/24 border border-[#7C6CF6]/35 flex items-center justify-between gap-3 transition-colors text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#7C6CF6]/25 flex items-center justify-center text-[#B4A9FF] shrink-0">
+                <Upload className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">
+                  {tr('Escolher do dispositivo', 'Choose from device')}
+                </p>
+                <p className="text-[11px] text-[#9E9FB8] truncate">
+                  {tr('Galeria, fotos ou arquivos locais', 'Gallery, photos, or local files')}
+                </p>
+              </div>
+            </div>
+            <ImagePlus className="w-4 h-4 text-[#A599FF] shrink-0" />
+          </button>
+
+          {/* Online Search */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#8E8FA6]">
+              <Globe className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <span>{tr('Ou selecionar uma imagem online', 'Or pick an image online')}</span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runSearch(query);
+              }}
+              className="flex items-center gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-[#75768C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={
+                    isAlbum
+                      ? tr('Nome do álbum ou artista...', 'Album or artist name...')
+                      : tr('Nome do artista ou banda...', 'Artist or band name...')
+                  }
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0D0D14] border border-white/[0.08] text-xs text-white placeholder:text-[#5E6075] focus:outline-none focus:border-[#7C6CF6]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={searching || !query.trim()}
+                className="px-3.5 py-2 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white disabled:opacity-50 transition-colors shrink-0"
+              >
+                {searching ? tr('Buscando...', 'Searching...') : tr('Buscar', 'Search')}
+              </button>
+            </form>
+
+            {searching && items.length === 0 ? (
+              <div className="grid grid-cols-3 gap-2.5 pt-1">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="aspect-square rounded-2xl bg-white/[0.05] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : errorMsg && items.length === 0 ? (
+              <p className="text-xs text-[#8E8FA6] text-center py-6 px-3">{errorMsg}</p>
+            ) : items.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2.5 pt-1">
+                {items.map((item) => {
+                  const busy = applyingId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={Boolean(applyingId)}
+                      onClick={async () => {
+                        setApplyingId(item.id);
+                        try {
+                          await onSelectOnlineUrl(item.full);
+                          onClose();
+                        } finally {
+                          setApplyingId(null);
+                        }
+                      }}
+                      className="group relative aspect-square rounded-2xl overflow-hidden bg-[#181826] border border-white/[0.08] hover:border-[#7C6CF6] transition-all text-left disabled:opacity-60"
+                    >
+                      <img
+                        src={item.thumb}
+                        alt={item.label}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
+                        <p className="text-[10px] font-medium text-white truncate">{item.label}</p>
+                        <p className="text-[9px] text-white/65 truncate">{item.sub}</p>
+                      </div>
+                      {busy && (
+                        <div className="theme-keep-dark absolute inset-0 bg-black/65 flex items-center justify-center">
+                          <RefreshCw className="w-4 h-4 text-[#7C6CF6] animate-spin" />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
 import {
   AlbumDonutChart,
   AnimatedNumber,
@@ -82,7 +338,8 @@ function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 function buildPeakClockData(
   events: ListeningEvent[],
-  subjectName?: string
+  subjectName?: string,
+  isEn = false
 ): {
   hourlyCounts: number[];
   peakHour: number | null;
@@ -104,20 +361,32 @@ function buildPeakClockData(
   const avgPerDay =
     events.length > 0 ? Math.max(1, Math.round(events.length / Math.max(1, activeDates.size))) : 0;
 
-  const target = subjectName ? subjectName : 'esta seleção';
+  const target = subjectName ? subjectName : isEn ? 'this selection' : 'esta seleção';
   let insight = subjectName
-    ? `Ouça ${subjectName} para revelar em quais horas do dia você mais escuta esse artista.`
-    : 'Toque esta seleção algumas vezes para mapear seus horários de pico reais.';
+    ? isEn
+      ? `Play ${subjectName} to reveal which hours of the day you listen most.`
+      : `Ouça ${subjectName} para revelar em quais horas do dia você mais escuta esse artista.`
+    : isEn
+      ? 'Play this selection a few times to map your real peak listening hours.'
+      : 'Toque esta seleção algumas vezes para mapear seus horários de pico reais.';
   if (peakHour !== null) {
     const hFmt = `${String(peakHour).padStart(2, '0')}h`;
     if (peakHour >= 0 && peakHour <= 5) {
-      insight = `Presença de madrugada: às ${hFmt} você costuma ouvir ${target} com mais força nos fones.`;
+      insight = isEn
+        ? `Late-night presence: at ${hFmt} you listen to ${target} strongest on headphones.`
+        : `Presença de madrugada: às ${hFmt} você costuma ouvir ${target} com mais força nos fones.`;
     } else if (peakHour >= 6 && peakHour <= 11) {
-      insight = `Companhia matinal: pico às ${hFmt}, quando ${target} abre o ritmo do seu dia.`;
+      insight = isEn
+        ? `Morning companion: peaks at ${hFmt}, when ${target} sets your daily pace.`
+        : `Companhia matinal: pico às ${hFmt}, quando ${target} abre o ritmo do seu dia.`;
     } else if (peakHour >= 12 && peakHour <= 17) {
-      insight = `Energia da tarde: às ${hFmt} ${target} domina sua rotação diária.`;
+      insight = isEn
+        ? `Afternoon energy: around ${hFmt}, ${target} dominates your daily rotation.`
+        : `Energia da tarde: às ${hFmt} ${target} domina sua rotação diária.`;
     } else {
-      insight = `Clima noturno confirmado: pico às ${hFmt}, horário em que você mais mergulha no som de ${target}.`;
+      insight = isEn
+        ? `Confirmed night vibe: peaks at ${hFmt}, when you dive deepest into ${target}.`
+        : `Clima noturno confirmado: pico às ${hFmt}, horário em que você mais mergulha no som de ${target}.`;
     }
   }
 
@@ -127,38 +396,53 @@ function buildPeakClockData(
 function buildRadarInsightForSubject(
   name: string,
   plays: number,
-  profile: AudioProfile
+  profile: AudioProfile,
+  isEn = false
 ): { traits: string[]; insight: string } {
   const traits: string[] = [];
   const isMelancholic = profile.melancolia >= 56 && profile.melancolia >= profile.alegria;
   const isJoyful = profile.alegria >= 62 && profile.alegria > profile.melancolia + 8;
 
-  if (isMelancholic) traits.push('Melancólico');
-  else if (isJoyful) traits.push('Alegre & Vibrante');
-  else traits.push('Equilibrado');
+  if (isMelancholic) traits.push(isEn ? 'Melancholic' : 'Melancólico');
+  else if (isJoyful) traits.push(isEn ? 'Joyful & Vibrant' : 'Alegre & Vibrante');
+  else traits.push(isEn ? 'Balanced' : 'Equilibrado');
 
-  if (profile.energia >= 70) traits.push('Energético');
-  else if (profile.atmosfera >= 60) traits.push('Atmosférico');
-  else traits.push('Melódico');
+  if (profile.energia >= 70) traits.push(isEn ? 'Energetic' : 'Energético');
+  else if (profile.atmosfera >= 60) traits.push(isEn ? 'Atmospheric' : 'Atmosférico');
+  else traits.push(isEn ? 'Melodic' : 'Melódico');
 
-  if (profile.dancabilidade >= 68) traits.push('Pulsante');
-  else if (profile.melancolia >= 50) traits.push('Introspectivo');
-  else traits.push('Fluido');
+  if (profile.dancabilidade >= 68) traits.push(isEn ? 'Groovy' : 'Pulsante');
+  else if (profile.melancolia >= 50) traits.push(isEn ? 'Introspective' : 'Introspectivo');
+  else traits.push(isEn ? 'Fluid' : 'Fluido');
 
   const moodSummary = isMelancholic
-    ? 'clima mais melancólico e introspectivo'
+    ? isEn
+      ? 'a more melancholic and introspective mood'
+      : 'clima mais melancólico e introspectivo'
     : isJoyful
-      ? 'sonoridade alegre, positiva e envolvente'
+      ? isEn
+        ? 'an upbeat, joyful and engaging sound'
+        : 'sonoridade alegre, positiva e envolvente'
       : profile.energia >= 70
-        ? 'alta energia e ritmo intenso'
-        : 'textura equilibrada e atmosférica';
+        ? isEn
+          ? 'high energy and intense rhythm'
+          : 'alta energia e ritmo intenso'
+        : isEn
+          ? 'balanced and atmospheric texture'
+          : 'textura equilibrada e atmosférica';
 
   const insight =
     plays === 0
-      ? `Perfil sonoro analisado para "${name}": ${moodSummary} — dê o primeiro play para cruzar com seu histórico.`
+      ? isEn
+        ? `Sound profile analyzed for "${name}": ${moodSummary} — press play to cross-reference with your history.`
+        : `Perfil sonoro analisado para "${name}": ${moodSummary} — dê o primeiro play para cruzar com seu histórico.`
       : plays >= 5
-        ? `"${name}" soma ${plays} reproduções com ${moodSummary} e assinatura bem marcada.`
-        : `"${name}" traz ${moodSummary} (${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}).`;
+        ? isEn
+          ? `"${name}" counts ${plays} plays with ${moodSummary} and a distinct signature.`
+          : `"${name}" soma ${plays} reproduções com ${moodSummary} e assinatura bem marcada.`
+        : isEn
+          ? `"${name}" brings ${moodSummary} (${plays} ${plays === 1 ? 'play' : 'plays'}).`
+          : `"${name}" traz ${moodSummary} (${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}).`;
 
   return { traits, insight };
 }
@@ -461,6 +745,8 @@ export function TrackStatsScreen({
   onPlayTrack,
   onNavigate,
 }: TrackStatsScreenProps) {
+  const { tr } = useI18n();
+  const isEn = tr('pt', 'en') === 'en';
   const [menuOpen, setMenuOpen] = useState(false);
 
   useBackHandler(menuOpen, () => setMenuOpen(false));
@@ -476,8 +762,8 @@ export function TrackStatsScreen({
 
   const timelineByFilter = useMemo(() => buildTimelineForEvents(trackEvents), [trackEvents]);
   const peakClock = useMemo(
-    () => buildPeakClockData(trackEvents, track.title),
-    [trackEvents, track.title]
+    () => buildPeakClockData(trackEvents, track.title, isEn),
+    [trackEvents, track.title, isEn]
   );
   const totalMinutes = Math.round(
     trackEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60
@@ -487,7 +773,12 @@ export function TrackStatsScreen({
 
   const liveProfile: AudioProfile = trackSummary.radarProfile;
 
-  const radarMeta = buildRadarInsightForSubject(track.title, track.plays, liveProfile);
+  const radarMeta = buildRadarInsightForSubject(
+    track.title,
+    track.plays,
+    liveProfile,
+    isEn
+  );
 
   return (
     <motion.div
@@ -512,7 +803,7 @@ export function TrackStatsScreen({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
-            aria-label="Opções da música"
+            aria-label={tr('Opções da música', 'Song options')}
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -542,7 +833,7 @@ export function TrackStatsScreen({
                   }}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
                 >
-                  Ir para o álbum
+                  {tr('Ir para o álbum', 'Go to album')}
                 </button>
                 <button
                   type="button"
@@ -552,7 +843,7 @@ export function TrackStatsScreen({
                   }}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
                 >
-                  Ir para o artista
+                  {tr('Ir para o artista', 'Go to artist')}
                 </button>
                 <button
                   type="button"
@@ -562,7 +853,7 @@ export function TrackStatsScreen({
                   }}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
                 >
-                  Ver letra
+                  {tr('Ver letra', 'View lyrics')}
                 </button>
               </motion.div>
             )}
@@ -576,7 +867,7 @@ export function TrackStatsScreen({
           type="button"
           onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
           className="shrink-0 group"
-          aria-label={`Abrir álbum ${track.album}`}
+          aria-label={tr(`Abrir álbum ${track.album}`, `Open album ${track.album}`)}
         >
           <CoverArt
             src={track.coverUrl}
@@ -723,6 +1014,7 @@ export function AlbumDetailScreen({
   onUpdateAlbumCover,
 }: AlbumDetailScreenProps) {
   const { tr } = useI18n();
+  const isEn = tr('pt', 'en') === 'en';
   const album = albums.find((a) => a.id === albumId) ?? albums[0];
 
   const [viewMode, setViewMode] = useState<'Músicas' | 'Stats'>('Músicas');
@@ -744,6 +1036,7 @@ export function AlbumDetailScreen({
     () => (album ? (getCachedAlbumTracklistSync(album.artist, album.title) ?? null) : null)
   );
   const [refreshingAlbumMeta, setRefreshingAlbumMeta] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const albumCoverInputRef = useRef<HTMLInputElement | null>(null);
 
   const displayTracks = useMemo(
@@ -831,8 +1124,19 @@ export function AlbumDetailScreen({
       });
     }
 
+    const onArtistUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ artistName?: string; photoDataUrl?: string }>).detail;
+      if (!detail?.photoDataUrl || !album?.artist) return;
+      if (detail.artistName && album.artist.toLowerCase().includes(detail.artistName.toLowerCase())) {
+        setArtistAvatarFailed(false);
+        setArtistAvatarUrl(detail.photoDataUrl);
+      }
+    };
+    window.addEventListener('sounder-artist-profile-updated', onArtistUpdated);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('sounder-artist-profile-updated', onArtistUpdated);
     };
   }, [album?.id, album?.artist, album?.title]);
 
@@ -875,9 +1179,11 @@ export function AlbumDetailScreen({
           className="inline-flex items-center gap-2 text-sm text-white"
         >
           <ChevronLeft className="w-4 h-4" />
-          <span>Voltar</span>
+          <span>{tr('Voltar', 'Back')}</span>
         </button>
-        <p className="text-sm text-[#8E8FA6]">Nenhum álbum encontrado na sua biblioteca.</p>
+        <p className="text-sm text-[#8E8FA6]">
+          {tr('Nenhum álbum encontrado na sua biblioteca.', 'No album found in your library.')}
+        </p>
       </div>
     );
   }
@@ -932,8 +1238,8 @@ export function AlbumDetailScreen({
     [displayTracks]
   );
   const albumPeakClock = useMemo(
-    () => buildPeakClockData(albumEvents, album.title),
-    [albumEvents, album.title]
+    () => buildPeakClockData(albumEvents, album.title, isEn),
+    [albumEvents, album.title, isEn]
   );
   const isListeningToAlbum =
     isPlaying && Boolean(currentTrackId) && displayTracks.some((t) => t.id === currentTrackId);
@@ -941,7 +1247,12 @@ export function AlbumDetailScreen({
     displayTracks.length === 0
       ? { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 }
       : albumSummary.radarProfile;
-  const radarMeta = buildRadarInsightForSubject(album.title, totalPlays, albumRadarProfile);
+  const radarMeta = buildRadarInsightForSubject(
+    album.title,
+    totalPlays,
+    albumRadarProfile,
+    isEn
+  );
 
   const statsBlock = (
     <motion.div
@@ -989,7 +1300,7 @@ export function AlbumDetailScreen({
           <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
             <ChevronLeft className="w-4 h-4" />
           </span>
-          <span>Voltar</span>
+          <span>{tr('Voltar', 'Back')}</span>
         </button>
 
         <div className="relative">
@@ -997,7 +1308,7 @@ export function AlbumDetailScreen({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Opções do álbum"
+            aria-label={tr('Opções do álbum', 'Album options')}
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -1017,7 +1328,7 @@ export function AlbumDetailScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-56 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+                className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
               >
                 <button
                   type="button"
@@ -1028,19 +1339,19 @@ export function AlbumDetailScreen({
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
                   <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                  <span>Ir para {album.artist}</span>
+                  <span className="truncate">{tr(`Ir para ${album.artist}`, `Go to ${album.artist}`)}</span>
                 </button>
                 {onUpdateAlbumCover && (
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      albumCoverInputRef.current?.click();
+                      setCoverPickerOpen(true);
                     }}
                     className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                   >
                     <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
-                    <span>Alterar capa do álbum</span>
+                    <span>{tr('Alterar capa do álbum', 'Change album cover')}</span>
                   </button>
                 )}
                 <button
@@ -1055,7 +1366,9 @@ export function AlbumDetailScreen({
                     }`}
                   />
                   <span>
-                    {refreshingAlbumMeta ? 'Atualizando álbum...' : 'Atualizar faixas offline'}
+                    {refreshingAlbumMeta
+                      ? tr('Atualizando álbum...', 'Updating album...')
+                      : tr('Atualizar faixas offline', 'Refresh offline tracklist')}
                   </span>
                 </button>
               </motion.div>
@@ -1081,11 +1394,26 @@ export function AlbumDetailScreen({
         }}
       />
 
+      {onUpdateAlbumCover && (
+        <CoverPhotoPickerModal
+          open={coverPickerOpen}
+          mode="album"
+          subjectTitle={`${album.title} · ${album.artist}`}
+          initialQuery={`${album.artist} ${album.title}`}
+          onClose={() => setCoverPickerOpen(false)}
+          onPickDevice={() => albumCoverInputRef.current?.click()}
+          onSelectOnlineUrl={async (url) => {
+            const offlineDataUrl = await fetchOnlineCoverAsDataUrl(url);
+            onUpdateAlbumCover(album.id, offlineDataUrl ?? url);
+          }}
+        />
+      )}
+
       {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
-      <div className="relative">
+      <div className={`relative ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
         {isListeningToAlbum && (
           <div
-            className="artist-playing-ring pointer-events-none absolute -inset-1 rounded-[28px] border-2 border-[#7C6CF6]/70"
+            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-[#7C6CF6]/75"
             aria-hidden="true"
           />
         )}
@@ -1376,11 +1704,11 @@ export function AlbumDetailScreen({
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                    MÚSICAS QUE FALTAM
+                    {tr('MÚSICAS QUE FALTAM', 'MISSING TRACKS')}
                   </h3>
                   <span className="font-mono text-[10px] text-[#6F7085] tabular-nums">
                     {missingTracks.length === 0
-                      ? 'Completo'
+                      ? tr('Completo', 'Complete')
                       : `${displayTracks.length}/${cachedAlbumTracklist.officialTracks.length}`}
                   </span>
                 </div>
@@ -1417,15 +1745,23 @@ export function AlbumDetailScreen({
                         className="px-3.5 py-1.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.06] text-[11px] font-medium text-[#A599FF] hover:text-white transition-colors"
                       >
                         {showAllMissing
-                          ? 'Mostrar menos'
-                          : `Mostrar mais (+${missingTracks.length - 3})`}
+                          ? tr('Mostrar menos', 'Show less')
+                          : tr(
+                              `Mostrar mais (+${missingTracks.length - 3})`,
+                              `Show more (+${missingTracks.length - 3})`
+                            )}
                       </button>
                     )}
                   </div>
                 ) : (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#121D1B] border border-[#5EE0B5]/25 text-[10px] text-[#5EE0B5]">
                     <Check className="w-3 h-3" />
-                    <span>Você já tem todas as faixas oficiais deste álbum</span>
+                    <span>
+                      {tr(
+                        'Você já tem todas as faixas oficiais deste álbum',
+                        'You already have all official tracks from this album'
+                      )}
+                    </span>
                   </div>
                 )}
               </section>
@@ -1576,6 +1912,7 @@ export function ArtistDetailScreen({
   onNavigate,
 }: ArtistDetailScreenProps) {
   const { tr } = useI18n();
+  const isEn = tr('pt', 'en') === 'en';
   const artist = useMemo(() => {
     const exact = artists.find((a) => a.id === artistId);
     if (exact) return exact;
@@ -1615,6 +1952,8 @@ export function ArtistDetailScreen({
   );
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
   const [refreshingMeta, setRefreshingMeta] = useState(false);
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const artistPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Include ALL tracks where this artist participates (primary credit OR split collaboration/feat.)
   const displayTracks = useMemo(() => {
@@ -1659,8 +1998,21 @@ export function ArtistDetailScreen({
     setArtistTrackFilter('all');
     setSelectedAlbumFilterId(null);
 
+    const onArtistUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ artistName?: string; photoDataUrl?: string }>).detail;
+      if (!detail?.photoDataUrl) return;
+      const refreshed = getCachedArtistProfileSync(artist.name);
+      if (refreshed) {
+        setHeroImgFailed(false);
+        setArtistProfile(refreshed);
+      }
+    };
+    window.addEventListener('sounder-artist-profile-updated', onArtistUpdated);
+
     if (syncCached && (syncCached.photoDataUrl || syncCached.biography)) {
-      return;
+      return () => {
+        window.removeEventListener('sounder-artist-profile-updated', onArtistUpdated);
+      };
     }
 
     const existingTitles = artistAlbums.map((a) => a.title);
@@ -1677,6 +2029,7 @@ export function ArtistDetailScreen({
 
     return () => {
       cancelled = true;
+      window.removeEventListener('sounder-artist-profile-updated', onArtistUpdated);
     };
   }, [artist?.id, artist?.name]);
 
@@ -1705,8 +2058,8 @@ export function ArtistDetailScreen({
 
   const timelineByFilter = useMemo(() => buildTimelineForEvents(artistEvents), [artistEvents]);
   const peakClock = useMemo(
-    () => buildPeakClockData(artistEvents, artist?.name),
-    [artistEvents, artist?.name]
+    () => buildPeakClockData(artistEvents, artist?.name, isEn),
+    [artistEvents, artist?.name, isEn]
   );
 
   // Real time-filtered ranking for this artist (Hoje / Ontem / Tudo)
@@ -1792,15 +2145,27 @@ export function ArtistDetailScreen({
     displayTracks.length === 0
       ? { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 }
       : artistSummary.radarProfile;
-  const radarMeta = buildRadarInsightForSubject(artist.name, totalPlays, artistRadarProfile);
+  const radarMeta = buildRadarInsightForSubject(
+    artist.name,
+    totalPlays,
+    artistRadarProfile,
+    isEn
+  );
 
   // Strictly use verified person/group portrait photo (NEVER fall back to an album cover)
   const heroPhotoSrc = !heroImgFailed ? artistProfile?.photoDataUrl ?? null : null;
-  const fallbackBio = `${artist.name} reúne ${displayTracks.length} ${
-    displayTracks.length === 1 ? 'faixa' : 'faixas'
-  } em ${artistAlbums.length} ${
-    artistAlbums.length === 1 ? 'álbum' : 'álbuns'
-  } na sua biblioteca local, com predominância de ${artist.primaryGenre}.`;
+  const fallbackBio = tr(
+    `${artist.name} reúne ${displayTracks.length} ${
+      displayTracks.length === 1 ? 'faixa' : 'faixas'
+    } em ${artistAlbums.length} ${
+      artistAlbums.length === 1 ? 'álbum' : 'álbuns'
+    } na sua biblioteca local, com predominância de ${artist.primaryGenre}.`,
+    `${artist.name} brings ${displayTracks.length} ${
+      displayTracks.length === 1 ? 'track' : 'tracks'
+    } across ${artistAlbums.length} ${
+      artistAlbums.length === 1 ? 'album' : 'albums'
+    } in your local library, primarily in ${artist.primaryGenre}.`
+  );
   const displayBio = artistProfile?.biography || fallbackBio;
 
   // Appearances list: strictly albums present on the user's device
@@ -1857,8 +2222,8 @@ export function ArtistDetailScreen({
       <AlbumDonutChart
         total={totalPlays}
         segments={donutSegments}
-        title="DISTRIBUIÇÃO DE ESCUTA"
-        subtitle="Fatia mais ouvida do artista"
+        title={tr('DISTRIBUIÇÃO DE ESCUTA', 'LISTENING DISTRIBUTION')}
+        subtitle={tr('Fatia mais ouvida do artista', 'Most played share of artist')}
       />
 
       {/* Artist Ranking (matching Seu Stats: Hoje / Ontem / Tudo + 1:1 square #1 cover) */}
@@ -1881,7 +2246,11 @@ export function ArtistDetailScreen({
                   : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
               }`}
             >
-              {tab === 'Tudo' ? 'Desde o início' : tab}
+              {tab === 'Tudo'
+                ? tr('Desde o início', 'All time')
+                : tab === 'Hoje'
+                  ? tr('Hoje', 'Today')
+                  : tr('Ontem', 'Yesterday')}
             </button>
           ))}
         </div>
@@ -2036,7 +2405,7 @@ export function ArtistDetailScreen({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Opções do artista"
+            aria-label={tr('Opções do artista', 'Artist options')}
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -2056,8 +2425,19 @@ export function ArtistDetailScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-52 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+                className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setPhotoPickerOpen(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+                >
+                  <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
+                  <span>{tr('Alterar foto do artista', 'Change artist photo')}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleRefreshArtistMeta}
@@ -2065,7 +2445,11 @@ export function ArtistDetailScreen({
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
-                  <span>{refreshingMeta ? 'Baixando dados...' : 'Atualizar foto e bio'}</span>
+                  <span>
+                    {refreshingMeta
+                      ? tr('Baixando dados...', 'Downloading data...')
+                      : tr('Atualizar foto e bio', 'Refresh photo & bio')}
+                  </span>
                 </button>
               </motion.div>
             )}
@@ -2073,11 +2457,48 @@ export function ArtistDetailScreen({
         </div>
       </header>
 
+      <input
+        ref={artistPhotoInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (f && artist) {
+            const optimized = await optimizeCoverBlobToDataUrl(f);
+            if (optimized) {
+              const saved = await saveCustomArtistPhoto(artist.name, optimized);
+              if (saved) {
+                setHeroImgFailed(false);
+                setArtistProfile(saved);
+              }
+            }
+          }
+          e.target.value = '';
+        }}
+      />
+
+      <CoverPhotoPickerModal
+        open={photoPickerOpen}
+        mode="artist"
+        subjectTitle={artist.name}
+        initialQuery={artist.name}
+        onClose={() => setPhotoPickerOpen(false)}
+        onPickDevice={() => artistPhotoInputRef.current?.click()}
+        onSelectOnlineUrl={async (url) => {
+          const saved = await saveCustomArtistPhoto(artist.name, url);
+          if (saved) {
+            setHeroImgFailed(false);
+            setArtistProfile(saved);
+          }
+        }}
+      />
+
       {/* Square Artist Portrait (Strictly photo of the person/group, never an album cover) */}
-      <div className="relative">
+      <div className={`relative ${isListeningToArtist ? 'p-[3px]' : ''}`}>
         {isListeningToArtist && (
           <div
-            className="artist-playing-ring pointer-events-none absolute -inset-1 rounded-[28px] border-2 border-[#7C6CF6]/70"
+            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-[#7C6CF6]/75"
             aria-hidden="true"
           />
         )}
@@ -2116,13 +2537,22 @@ export function ArtistDetailScreen({
                 {artist.name}
               </p>
               {!loadingArtistPhoto && !refreshingMeta && (
-                <button
-                  type="button"
-                  onClick={handleRefreshArtistMeta}
-                  className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
-                >
-                  {tr('Buscar foto do artista', 'Fetch artist photo')}
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPhotoPickerOpen(true)}
+                    className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6]/25 hover:bg-[#7C6CF6]/35 border border-[#7C6CF6]/40 text-[11px] font-medium text-white transition-colors"
+                  >
+                    {tr('Escolher foto', 'Choose photo')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRefreshArtistMeta}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
+                  >
+                    {tr('Buscar automático', 'Auto fetch')}
+                  </button>
+                </div>
               )}
             </div>
           )}

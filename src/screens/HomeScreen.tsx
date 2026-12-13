@@ -157,7 +157,7 @@ export function HomeScreen({
               <img
                 key={profileBannerUrl.slice(0, 64)}
                 src={profileBannerUrl}
-                alt="Foto de perfil"
+                alt={tr('Foto de perfil', 'Profile photo')}
                 className="w-full h-full object-cover object-center"
               />
             ) : (
@@ -168,7 +168,7 @@ export function HomeScreen({
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
             className="w-9 h-9 rounded-full bg-[#171722] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
-            aria-label="Abrir definições"
+            aria-label={tr('Abrir definições', 'Open settings')}
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -206,7 +206,9 @@ export function HomeScreen({
             previousPlays={stats.previousDayPlaysCount}
             animatedCount={false}
           />
-          <p className="text-sm text-[#9A9BB2] mt-1">Dias ouvindo música sem parar</p>
+          <p className="text-sm text-[#9A9BB2] mt-1">
+            {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
+          </p>
         </button>
 
         {recordedDays.length > 0 && (
@@ -243,13 +245,16 @@ export function HomeScreen({
         <section className="bg-[#13131C] border border-[#7C6CF6]/35 rounded-3xl p-6 space-y-5">
           <div className="space-y-1.5">
             <p className="text-xs font-medium uppercase tracking-wider text-[#7C6CF6]">
-              Sua biblioteca pessoal
+              {tr('Sua biblioteca pessoal', 'Your personal library')}
             </p>
             <h2 className="text-xl font-semibold text-white leading-snug">
-              Importe suas músicas para começar
+              {tr('Importe suas músicas para começar', 'Import your music to get started')}
             </h2>
             <p className="text-xs text-[#8E8FA6] leading-relaxed">
-              Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.
+              {tr(
+                'Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.',
+                'Add your MP3, FLAC, WAV, or M4A files. We automatically read covers, artist, album, year, and genre to generate your real stats.'
+              )}
             </p>
           </div>
 
@@ -257,10 +262,10 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onTriggerImportFiles}
-              className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+              className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
             >
               <Upload className="w-4 h-4" />
-              <span>Importar arquivos de música</span>
+              <span>{tr('Importar arquivos de música', 'Import music files')}</span>
             </button>
 
             <button
@@ -269,7 +274,7 @@ export function HomeScreen({
               className="w-full py-3 rounded-full bg-[#191926] hover:bg-[#222234] border border-white/[0.06] text-[#C8C9DA] hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
               <FolderUp className="w-4 h-4 text-[#5EE0B5]" />
-              <span>Importar pasta inteira</span>
+              <span>{tr('Importar pasta inteira', 'Import entire folder')}</span>
             </button>
           </div>
         </section>
@@ -302,7 +307,7 @@ export function HomeScreen({
                 type="button"
                 onClick={handleRefreshMix}
                 className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
-                aria-label="Status do Mix Diário"
+                aria-label={tr('Status do Mix Diário', 'Daily Mix status')}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
@@ -336,7 +341,7 @@ export function HomeScreen({
                   onClick={() =>
                     dailyMixTracks[0] && onPlayTrack(dailyMixTracks[0], dailyMixTracks)
                   }
-                  className="inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
+                  className="theme-keep-dark inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
                 >
                   <Play className="w-3.5 h-3.5" fill="currentColor" />
                   <span>Play</span>
@@ -350,11 +355,11 @@ export function HomeScreen({
                   onNavigate({ type: 'album-detail', albumId: dailyMixTracks[0].albumId })
                 }
                 className="shrink-0"
-                aria-label="Ver álbum do Mix Diário"
+                aria-label={tr('Ver álbum do Mix Diário', 'View Daily Mix album')}
               >
                 <CoverArt
                   src={dailyMixTracks[0]?.coverUrl ?? ''}
-                  alt="Capa do Mix Diário"
+                  alt={tr('Capa do Mix Diário', 'Daily Mix cover')}
                   accentColor={dailyMixTracks[0]?.accentColor}
                   sizeClass="w-[116px] h-[116px]"
                   roundedClass="rounded-xl"
@@ -369,28 +374,31 @@ export function HomeScreen({
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                ÚLTIMAS FAIXAS
+                {tr('ÚLTIMAS FAIXAS', 'RECENT TRACKS')}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate({ type: 'profile', initialTab: 'Histórico' })}
                 className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
               >
-                Ver tudo
+                {tr('Ver tudo', 'See all')}
               </button>
             </div>
 
             {events.length === 0 ? (
               <div className="bg-[#13131C] border border-white/[0.04] rounded-2xl p-4 flex items-center justify-between gap-3">
                 <p className="text-xs text-[#8E8FA6]">
-                  Dê play em uma faixa para registrar suas reproduções recentes.
+                  {tr(
+                    'Dê play em uma faixa para registrar suas reproduções recentes.',
+                    'Play a track to log your recent listens.'
+                  )}
                 </p>
                 <button
                   type="button"
                   onClick={() => tracks[0] && onPlayTrack(tracks[0])}
-                  className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6] text-white text-xs font-medium shrink-0"
+                  className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6] theme-keep-dark text-white text-xs font-medium shrink-0"
                 >
-                  Ouvir agora
+                  {tr('Ouvir agora', 'Listen now')}
                 </button>
               </div>
             ) : (
@@ -475,7 +483,7 @@ export function HomeScreen({
                 </button>
               </div>
 
-              <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+              <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
                 {stats.derivedArtists.slice(0, 6).map((artist) => {
                   const isArtistPlaying =
                     isPlaying && Boolean(currentTrackId) && artist.trackIds.includes(currentTrackId!);
@@ -522,7 +530,7 @@ export function HomeScreen({
                 </button>
               </div>
 
-              <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+              <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
                 {stats.derivedAlbums.slice(0, 6).map((album) => {
                   const isAlbumPlaying =
                     isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);

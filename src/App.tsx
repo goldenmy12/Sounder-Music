@@ -208,6 +208,37 @@ const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
 });
 
 const STORAGE_KEY = 'sounder_android_library_v2';
+const LAST_PLAYBACK_KEY = 'sounder_last_playback_v1';
+
+interface LastPlaybackSnapshot {
+  trackId: string;
+  positionSec: number;
+  queueIds?: string[] | null;
+}
+
+function loadLastPlayback(): LastPlaybackSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_PLAYBACK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LastPlaybackSnapshot;
+    if (!parsed || typeof parsed.trackId !== 'string' || !parsed.trackId) return null;
+    return {
+      trackId: parsed.trackId,
+      positionSec: Number.isFinite(Number(parsed.positionSec)) ? Math.max(0, Number(parsed.positionSec)) : 0,
+      queueIds: Array.isArray(parsed.queueIds) ? parsed.queueIds : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLastPlayback(snap: LastPlaybackSnapshot): void {
+  try {
+    window.localStorage.setItem(LAST_PLAYBACK_KEY, JSON.stringify(snap));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface SavedLibraryState {
   tracks: Omit<Track, 'localObjectUrl'>[];
@@ -218,6 +249,9 @@ interface SavedLibraryState {
   hasCompletedOnboarding?: boolean;
   equalizer?: EqualizerState;
   settings: AppSettings;
+  lastTrackId?: string | null;
+  lastPositionSec?: number;
+  lastQueueIds?: string[] | null;
 }
 
 function loadSavedLibrary(): SavedLibraryState | null {
@@ -620,17 +654,33 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Playback state (null when library is empty)
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(
-    () => saved?.tracks?.[0]?.id ?? null
+  const initialLastPlaybackRef = useRef<LastPlaybackSnapshot | null>(loadLastPlayback());
+  const pendingRestoreSeekRef = useRef<{ trackId: string; sec: number } | null>(
+    initialLastPlaybackRef.current && initialLastPlaybackRef.current.positionSec > 1
+      ? {
+          trackId: initialLastPlaybackRef.current.trackId,
+          sec: initialLastPlaybackRef.current.positionSec,
+        }
+      : null
   );
+
+  // Playback state (restores last played track if still in library)
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(() => {
+    const lastId = initialLastPlaybackRef.current?.trackId;
+    if (lastId && saved?.tracks?.some((t) => t.id === lastId)) {
+      return lastId;
+    }
+    return lastId ?? saved?.tracks?.[0]?.id ?? null;
+  });
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(0);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeatOne, setRepeatOne] = useState<boolean>(false);
   const repeatOneRef = useRef<boolean>(false);
   repeatOneRef.current = repeatOne;
-  const [playbackQueueIds, setPlaybackQueueIds] = useState<string[] | null>(null);
+  const [playbackQueueIds, setPlaybackQueueIds] = useState<string[] | null>(
+    () => initialLastPlaybackRef.current?.queueIds ?? null
+  );
   const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
   const [contextMenuTrackId, setContextMenuTrackId] = useState<string | null>(null);
 
@@ -702,6 +752,26 @@ export default function App() {
     return () => window.removeEventListener('sounder-audio-analysis-updated', onUpdated);
   }, []);
 
+  const [dayRolloverKey, setDayRolloverKey] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  });
+  useEffect(() => {
+    const syncDay = () => {
+      const now = new Date();
+      const next = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+      setDayRolloverKey((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(syncDay, 60_000);
+    document.addEventListener('visibilitychange', syncDay);
+    window.addEventListener('focus', syncDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncDay);
+      window.removeEventListener('focus', syncDay);
+    };
+  }, []);
+
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
     computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
@@ -724,7 +794,7 @@ export default function App() {
         setStats(nextStats);
       });
     }, 600);
-  }, [visibleTracks, events, diaryEntries, activeLanguage, analysisTick]);
+  }, [visibleTracks, events, diaryEntries, activeLanguage, analysisTick, dayRolloverKey]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
@@ -761,8 +831,22 @@ export default function App() {
             ? dbState.tracks.map((t) => applyManualOverrideIfPresent(t))
             : dbState.tracks;
         setTracks(hydrated);
-        if (!currentTrackRef.current && hydrated[0]) {
+        const preferredId = initialLastPlaybackRef.current?.trackId ?? dbState.lastTrackId ?? null;
+        const preferredTrack = preferredId ? hydrated.find((t) => t.id === preferredId) : null;
+        if (preferredTrack) {
+          setCurrentTrackId(preferredTrack.id);
+          const restorePos =
+            initialLastPlaybackRef.current?.trackId === preferredTrack.id
+              ? initialLastPlaybackRef.current.positionSec
+              : (dbState.lastPositionSec ?? 0);
+          if (restorePos > 1) {
+            pendingRestoreSeekRef.current = { trackId: preferredTrack.id, sec: restorePos };
+          }
+        } else if (!currentTrackRef.current && hydrated[0]) {
           setCurrentTrackId(hydrated[0].id);
+        }
+        if (!initialLastPlaybackRef.current?.queueIds && dbState.lastQueueIds?.length) {
+          setPlaybackQueueIds(dbState.lastQueueIds);
         }
       } else if (overrides.size > 0 && tracksRef.current.length > 0) {
         setTracks((prev) => {
@@ -848,6 +932,11 @@ export default function App() {
         loadedTrackIdRef.current = currentTrack.id;
         setDuration(currentTrack.durationSec);
         soundEngine.loadTrack(currentTrack, false);
+        const pending = pendingRestoreSeekRef.current;
+        if (pending && pending.trackId === currentTrack.id) {
+          pendingRestoreSeekRef.current = null;
+          soundEngine.seek(Math.min(Math.max(0, currentTrack.durationSec - 1), pending.sec));
+        }
       }
       return;
     }
@@ -871,6 +960,11 @@ export default function App() {
             loadedTrackIdRef.current = currentTrack.id;
             setDuration(currentTrack.durationSec);
             soundEngine.loadTrack({ ...currentTrack, localObjectUrl: undefined }, false);
+            const pending = pendingRestoreSeekRef.current;
+            if (pending && pending.trackId === currentTrack.id) {
+              pendingRestoreSeekRef.current = null;
+              soundEngine.seek(Math.min(Math.max(0, currentTrack.durationSec - 1), pending.sec));
+            }
           }
           return;
         }
@@ -1828,9 +1922,44 @@ export default function App() {
     };
   }, [handleNextTrack, handlePrevTrack, applyTrackEnrichment]);
 
+  // Persist active track ID & queue immediately whenever user picks or advances a track
+  useEffect(() => {
+    if (!currentTrack?.id) return;
+    saveLastPlayback({
+      trackId: currentTrack.id,
+      positionSec: soundEngine.getCurrentTime(),
+      queueIds: playbackQueueIds,
+    });
+  }, [currentTrack?.id, playbackQueueIds]);
+
+  // Flush exact position on pause / background / close
+  useEffect(() => {
+    const flushNow = () => {
+      const active = currentTrackRef.current;
+      if (!active) return;
+      saveLastPlayback({
+        trackId: active.id,
+        positionSec: soundEngine.getCurrentTime(),
+        queueIds: activeQueueRef.current.map((t) => t.id),
+      });
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+    };
+  }, []);
+
   // Subscribe to real audio playback events (without setCurrentTime on App root!)
   useEffect(() => {
     soundEngine.setVolume(0.8);
+    let lastSavedPosMs = 0;
 
     const unsubTime = soundEngine.subscribe('timeupdate', () => {
       const t = soundEngine.getCurrentTime();
@@ -1839,6 +1968,15 @@ export default function App() {
 
       const active = currentTrackRef.current;
       if (!active) return;
+      const nowMs = Date.now();
+      if (nowMs - lastSavedPosMs >= 2500) {
+        lastSavedPosMs = nowMs;
+        saveLastPlayback({
+          trackId: active.id,
+          positionSec: t,
+          queueIds: activeQueueRef.current.map((q) => q.id),
+        });
+      }
       const effectiveDur = d > 0 ? d : active.durationSec;
       const pct = Math.min(100, Math.max(10, settingsRef.current.playCountThresholdPct ?? 90));
       const thresholdSec = effectiveDur > 0 ? effectiveDur * (pct / 100) : Infinity;
@@ -1850,7 +1988,15 @@ export default function App() {
     });
 
     const unsubPlay = soundEngine.subscribe('playstate', () => {
-      setIsPlaying(soundEngine.isPlaying());
+      const playingNow = soundEngine.isPlaying();
+      setIsPlaying(playingNow);
+      if (!playingNow && currentTrackRef.current) {
+        saveLastPlayback({
+          trackId: currentTrackRef.current.id,
+          positionSec: soundEngine.getCurrentTime(),
+          queueIds: activeQueueRef.current.map((q) => q.id),
+        });
+      }
     });
 
     const unsubEnded = soundEngine.subscribe('ended', () => {
@@ -2074,6 +2220,9 @@ export default function App() {
           hasCompletedOnboarding,
           equalizer: eqState,
           settings,
+          lastTrackId: currentTrackRef.current?.id ?? null,
+          lastPositionSec: soundEngine.getCurrentTime(),
+          lastQueueIds: playbackQueueIds,
         };
         void saveLibraryStateToDb(payload);
       }, 2500);
@@ -2091,6 +2240,8 @@ export default function App() {
     hasCompletedOnboarding,
     eqState,
     settings,
+    currentTrackId,
+    playbackQueueIds,
   ]);
 
   // Real-time concurrent audio file & folder importer (scalable to 1000+ songs without freezing or stopping)
@@ -2801,8 +2952,8 @@ export default function App() {
     }
 
     // Recompute stats cleanly after refresh
-    setStats(computeFullStats(visibleTracksRef.current, events, diaryEntries));
-  }, [events, diaryEntries]);
+    setStats(computeFullStats(visibleTracksRef.current, events, diaryEntries, activeLanguage));
+  }, [events, diaryEntries, activeLanguage]);
 
   const showBottomChrome = currentScreen.type !== 'onboarding';
 
@@ -3450,8 +3601,6 @@ export default function App() {
                         accentColor={currentTrack.accentColor}
                         sizeClass="w-10 h-10"
                         roundedClass="rounded-[9px]"
-                        isPlaying={isPlaying}
-                        showEqualizer={isPlaying}
                       />
                       <div className="min-w-0 flex-1 pr-1">
                         <MarqueeText

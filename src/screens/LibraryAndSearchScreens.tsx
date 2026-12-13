@@ -1210,7 +1210,7 @@ export function LibraryScreen({
                     {tr('PRINCIPAIS ARTISTAS', 'TOP ARTISTS')}
                   </h2>
 
-                  <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+                  <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
                     {topArtists.slice(0, 6).map((artist, idx) => {
                       const isArtistPlaying =
                         isPlaying &&
@@ -1524,7 +1524,7 @@ export function LibraryScreen({
                         className="text-[21px] font-medium text-white group-hover:text-[#A59BFF] leading-tight transition-colors"
                       />
                       <p className="text-xs text-[#8E8FA6] mt-0.5">
-                        {item.count} {item.count === 1 ? 'Música' : 'Músicas'}
+                        {item.count} {item.count === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')}
                       </p>
                     </div>
 
@@ -1537,7 +1537,7 @@ export function LibraryScreen({
                       className="self-start inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white text-xs font-medium transition-colors active:scale-95"
                     >
                       <Play className="w-3.5 h-3.5" fill="currentColor" />
-                      <span>Tocar</span>
+                      <span>{tr('Tocar', 'Play')}</span>
                     </button>
                   </div>
 
@@ -1591,7 +1591,7 @@ export function LibraryScreen({
                           className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] transition-colors"
                         />
                         <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
-                          {group.count} {group.count === 1 ? 'música' : 'músicas'} · {totalMins} min
+                          {group.count} {group.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')} · {totalMins} min
                         </p>
                       </div>
 
@@ -1603,7 +1603,7 @@ export function LibraryScreen({
                             if (group.tracks[0]) onPlayTrack(group.tracks[0], group.tracks);
                           }}
                           className="w-9 h-9 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors active:scale-90"
-                          aria-label={`Tocar pasta ${group.folder}`}
+                          aria-label={tr(`Tocar pasta ${group.folder}`, `Play folder ${group.folder}`)}
                         >
                           <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
                         </button>
@@ -1621,21 +1621,21 @@ export function LibraryScreen({
                         type="button"
                         onClick={() => setSelectedFolderName(null)}
                         className="w-9 h-9 rounded-full bg-[#1A1A26] border border-white/[0.07] flex items-center justify-center text-white/85 hover:text-white shrink-0"
-                        aria-label="Voltar para pastas"
+                        aria-label={tr('Voltar para pastas', 'Back to folders')}
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-[#5EE0B5] font-semibold">
                           <Folder className="w-3 h-3 shrink-0" />
-                          <span>Pasta</span>
+                          <span>{tr('Pasta', 'Folder')}</span>
                         </div>
                         <h3 className="text-base font-semibold text-white truncate">
                           {activeFolderGroup.folder}
                         </h3>
                         <p className="text-xs text-[#8E8FA6]">
                           {activeFolderGroup.count}{' '}
-                          {activeFolderGroup.count === 1 ? 'faixa' : 'faixas'} ·{' '}
+                          {activeFolderGroup.count === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
                           {Math.max(1, Math.round(activeFolderGroup.totalSec / 60))} min
                         </p>
                       </div>
@@ -1649,10 +1649,10 @@ export function LibraryScreen({
                             onPlayTrack(activeFolderGroup.tracks[0], activeFolderGroup.tracks);
                           }
                         }}
-                        className="py-2.5 px-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                        className="theme-keep-dark py-2.5 px-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                       >
                         <Play className="w-3.5 h-3.5" fill="currentColor" />
-                        <span>Tocar tudo</span>
+                        <span>{tr('Tocar tudo', 'Play all')}</span>
                       </button>
                       <button
                         type="button"
@@ -1665,7 +1665,7 @@ export function LibraryScreen({
                         className="py-2.5 px-3 rounded-full bg-[#1C1C2A] hover:bg-[#252538] border border-white/[0.06] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
                       >
                         <Shuffle className="w-3.5 h-3.5 text-[#A599FF]" />
-                        <span>Aleatório</span>
+                        <span>{tr('Aleatório', 'Shuffle')}</span>
                       </button>
                     </div>
                   </div>
@@ -1799,12 +1799,14 @@ export function LibraryScreen({
             className="w-full max-w-[360px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">Editar informações</h3>
+              <h3 className="text-base font-semibold text-white">
+                {tr('Editar informações', 'Edit info')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingTrack(null)}
                 className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
-                aria-label="Fechar"
+                aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1838,7 +1840,7 @@ export function LibraryScreen({
                   className="px-3 py-1.5 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 text-xs font-medium text-[#B9B0FF] hover:bg-[#7C6CF6]/30 inline-flex items-center gap-1.5"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
-                  <span>Adicionar / alterar capa</span>
+                  <span>{tr('Adicionar / alterar capa', 'Add / change cover')}</span>
                 </button>
                 <label className="flex items-center gap-2 text-[11px] text-[#8E8FA6] cursor-pointer">
                   <input
@@ -1859,7 +1861,9 @@ export function LibraryScreen({
 
             <div className="space-y-3">
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">Título</label>
+                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                  {tr('Título', 'Title')}
+                </label>
                 <input
                   type="text"
                   value={editTitle}
@@ -1868,7 +1872,9 @@ export function LibraryScreen({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">Artista</label>
+                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                  {tr('Artista', 'Artist')}
+                </label>
                 <input
                   type="text"
                   value={editArtist}
@@ -1877,7 +1883,9 @@ export function LibraryScreen({
                 />
               </div>
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">Álbum</label>
+                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                  {tr('Álbum', 'Album')}
+                </label>
                 <input
                   type="text"
                   value={editAlbum}
@@ -1887,17 +1895,21 @@ export function LibraryScreen({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-[#8E8FA6] block mb-1">Gênero</label>
+                  <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                    {tr('Gênero', 'Genre')}
+                  </label>
                   <input
                     type="text"
                     value={editGenre}
                     onChange={(e) => setEditGenre(e.target.value)}
-                    placeholder="Ex: Rock, Jazz..."
+                    placeholder={tr('Ex: Rock, Jazz...', 'E.g. Rock, Jazz...')}
                     className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-[#7C6CF6]"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#8E8FA6] block mb-1">Ano</label>
+                  <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                    {tr('Ano', 'Year')}
+                  </label>
                   <input
                     type="number"
                     value={editYear}
@@ -1964,6 +1976,7 @@ export function SearchScreen({
   onOpenTrackMenu,
   onTriggerImportFiles,
 }: SearchScreenProps) {
+  const { tr } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [scope, setScope] = useState<'Tudo' | 'Músicas' | 'Artistas' | 'Álbuns' | 'Gêneros'>('Tudo');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -2086,17 +2099,17 @@ export function SearchScreen({
             type="button"
             onClick={onBack}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Voltar"
+            aria-label={tr('Voltar', 'Back')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <h1 className="text-xl font-semibold text-white">Pesquisa</h1>
+          <h1 className="text-xl font-semibold text-white">{tr('Pesquisa', 'Search')}</h1>
         </div>
         <button
           type="button"
           onClick={() => onNavigate({ type: 'settings' })}
           className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-          aria-label="Definições"
+          aria-label={tr('Definições', 'Settings')}
         >
           <MoreHorizontal className="w-4 h-4" />
         </button>
@@ -2118,7 +2131,10 @@ export function SearchScreen({
           spellCheck={false}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar músicas, artistas, álbuns ou gêneros..."
+          placeholder={tr(
+            'Buscar músicas, artistas, álbuns ou gêneros...',
+            'Search songs, artists, albums, or genres...'
+          )}
           className="w-full bg-[#13131C] border border-[#7C6CF6]/70 rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-[#6F7085] focus:border-[#7C6CF6] focus:outline-none"
         />
         {query && (
@@ -2130,7 +2146,7 @@ export function SearchScreen({
               searchInputRef.current?.focus();
             }}
             className="w-6 h-6 rounded-full bg-[#242434] flex items-center justify-center text-[#9A9BB2] hover:text-white absolute right-3"
-            aria-label="Limpar busca"
+            aria-label={tr('Limpar busca', 'Clear search')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -2145,29 +2161,41 @@ export function SearchScreen({
             onClick={() => setScope(item)}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               scope === item
-                ? 'bg-[#7C6CF6] text-white'
+                ? 'theme-keep-dark bg-[#7C6CF6] text-white'
                 : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
             }`}
           >
-            {item}
+            {item === 'Tudo'
+              ? tr('Tudo', 'All')
+              : item === 'Músicas'
+                ? tr('Músicas', 'Songs')
+                : item === 'Artistas'
+                  ? tr('Artistas', 'Artists')
+                  : item === 'Álbuns'
+                    ? tr('Álbuns', 'Albums')
+                    : tr('Gêneros', 'Genres')}
           </button>
         ))}
       </div>
 
       <p className="text-xs text-[#7E7F96]">
-        <span className="text-[#7C6CF6] font-medium">{totalCount} resultados</span>{' '}
-        {query ? `para "${query}"` : 'na sua biblioteca'}
+        <span className="text-[#7C6CF6] font-medium">
+          {totalCount} {tr('resultados', 'results')}
+        </span>{' '}
+        {query ? tr(`para "${query}"`, `for "${query}"`) : tr('na sua biblioteca', 'in your library')}
       </p>
 
       {tracks.length === 0 ? (
         <div className="bg-[#13131C] rounded-2xl p-6 text-center space-y-3">
-          <p className="text-sm text-white font-medium">Nenhuma música importada ainda</p>
+          <p className="text-sm text-white font-medium">
+            {tr('Nenhuma música importada ainda', 'No music imported yet')}
+          </p>
           <button
             type="button"
             onClick={onTriggerImportFiles}
-            className="px-4 py-2 rounded-full bg-[#7C6CF6] text-white text-xs font-semibold"
+            className="theme-keep-dark px-4 py-2 rounded-full bg-[#7C6CF6] text-white text-xs font-semibold"
           >
-            Importar minhas músicas
+            {tr('Importar minhas músicas', 'Import my music')}
           </button>
         </div>
       ) : (
@@ -2175,13 +2203,13 @@ export function SearchScreen({
           {(scope === 'Tudo' || scope === 'Artistas') && matchingArtists.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-[#9A9BB2]">Artistas</h2>
+                <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Artistas', 'Artists')}</h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
                   className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
               <div className="space-y-2.5">
@@ -2214,7 +2242,7 @@ export function SearchScreen({
                           }`}
                         />
                         <p className="text-xs text-[#7E7F96] truncate">
-                          {art.count} {art.count === 1 ? 'música' : 'músicas'}
+                          {art.count} {art.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')}
                         </p>
                       </div>
                     </button>
@@ -2227,13 +2255,13 @@ export function SearchScreen({
           {(scope === 'Tudo' || scope === 'Álbuns') && matchingAlbums.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-[#9A9BB2]">Álbuns</h2>
+                <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Álbuns', 'Albums')}</h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
                   className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
               <div className="space-y-3">
@@ -2272,7 +2300,9 @@ export function SearchScreen({
                         />
                       </div>
                       <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
-                        {alb.year >= 1900 ? `${alb.year} | álbum` : 'álbum'}
+                        {alb.year >= 1900
+                          ? `${alb.year} | ${tr('álbum', 'album')}`
+                          : tr('álbum', 'album')}
                       </span>
                     </button>
                   );
@@ -2283,7 +2313,7 @@ export function SearchScreen({
 
           {(scope === 'Tudo' || scope === 'Gêneros') && matchingGenres.length > 0 && (
             <section className="space-y-2.5">
-              <h2 className="text-sm font-medium text-[#9A9BB2]">Gêneros</h2>
+              <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Gêneros', 'Genres')}</h2>
               <div className="flex flex-wrap gap-2">
                 {matchingGenres.slice(0, 12).map((g) => (
                   <button
@@ -2303,10 +2333,12 @@ export function SearchScreen({
 
           {(scope === 'Tudo' || scope === 'Músicas') && (
             <section className="space-y-3">
-              <h2 className="text-sm font-medium text-[#9A9BB2]">Músicas</h2>
+              <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Músicas', 'Songs')}</h2>
               {matchingTracks.length === 0 ? (
                 <div className="bg-[#13131C] rounded-2xl p-6 text-center">
-                  <p className="text-sm text-white font-medium">Nenhum resultado encontrado</p>
+                  <p className="text-sm text-white font-medium">
+                    {tr('Nenhum resultado encontrado', 'No results found')}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -2353,7 +2385,7 @@ export function SearchScreen({
                                 onOpenTrackMenu(track);
                               }}
                               className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
-                              aria-label={`Opções de ${track.title}`}
+                              aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
                             >
                               <MoreHorizontal className="w-4 h-4" />
                             </button>

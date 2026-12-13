@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, RotateCcw, Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { CoverArt } from '../components/CoverArt';
+import { useI18n } from '../i18n/translations';
 import type { EqualizerState, Track } from '../types/music';
 
 interface EqualizerScreenProps {
@@ -17,22 +18,23 @@ const BAND_LABELS = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'] as const;
 interface EqPreset {
   id: string;
   label: string;
+  labelEn: string;
   bands: [number, number, number, number, number];
   bassBoost: number;
   trebleBoost: number;
 }
 
 const EQ_PRESETS: EqPreset[] = [
-  { id: 'flat', label: 'Flat', bands: [0, 0, 0, 0, 0], bassBoost: 0, trebleBoost: 0 },
-  { id: 'bass', label: 'Grave Profundo', bands: [7, 5, 1, -1, 1], bassBoost: 55, trebleBoost: 10 },
-  { id: 'pop', label: 'Pop', bands: [-1, 3, 5, 3, -1], bassBoost: 20, trebleBoost: 25 },
-  { id: 'rock', label: 'Rock', bands: [5, 2, -2, 3, 6], bassBoost: 30, trebleBoost: 35 },
-  { id: 'jazz', label: 'Jazz', bands: [3, 2, -1, 2, 4], bassBoost: 15, trebleBoost: 20 },
-  { id: 'classic', label: 'Clássica', bands: [4, 2, -1, 3, 5], bassBoost: 10, trebleBoost: 30 },
-  { id: 'acoustic', label: 'Acústico', bands: [3, 4, 2, 4, 3], bassBoost: 15, trebleBoost: 25 },
-  { id: 'electronic', label: 'Eletrônica', bands: [6, 4, 0, 3, 6], bassBoost: 45, trebleBoost: 40 },
-  { id: 'night', label: 'Noturno', bands: [3, 1, -3, -2, 1], bassBoost: 25, trebleBoost: 0 },
-  { id: 'vocal', label: 'Vocal', bands: [-2, 1, 6, 4, 1], bassBoost: 0, trebleBoost: 15 },
+  { id: 'flat', label: 'Flat', labelEn: 'Flat', bands: [0, 0, 0, 0, 0], bassBoost: 0, trebleBoost: 0 },
+  { id: 'bass', label: 'Grave Profundo', labelEn: 'Deep Bass', bands: [7, 5, 1, -1, 1], bassBoost: 55, trebleBoost: 10 },
+  { id: 'pop', label: 'Pop', labelEn: 'Pop', bands: [-1, 3, 5, 3, -1], bassBoost: 20, trebleBoost: 25 },
+  { id: 'rock', label: 'Rock', labelEn: 'Rock', bands: [5, 2, -2, 3, 6], bassBoost: 30, trebleBoost: 35 },
+  { id: 'jazz', label: 'Jazz', labelEn: 'Jazz', bands: [3, 2, -1, 2, 4], bassBoost: 15, trebleBoost: 20 },
+  { id: 'classic', label: 'Clássica', labelEn: 'Classical', bands: [4, 2, -1, 3, 5], bassBoost: 10, trebleBoost: 30 },
+  { id: 'acoustic', label: 'Acústico', labelEn: 'Acoustic', bands: [3, 4, 2, 4, 3], bassBoost: 15, trebleBoost: 25 },
+  { id: 'electronic', label: 'Eletrônica', labelEn: 'Electronic', bands: [6, 4, 0, 3, 6], bassBoost: 45, trebleBoost: 40 },
+  { id: 'night', label: 'Noturno', labelEn: 'Night', bands: [3, 1, -3, -2, 1], bassBoost: 25, trebleBoost: 0 },
+  { id: 'vocal', label: 'Vocal', labelEn: 'Vocal', bands: [-2, 1, 6, 4, 1], bassBoost: 0, trebleBoost: 15 },
 ];
 
 export function EqualizerScreen({
@@ -42,6 +44,7 @@ export function EqualizerScreen({
   onChangeEq,
   onBack,
 }: EqualizerScreenProps) {
+  const { tr } = useI18n();
   const handleSelectPreset = (preset: EqPreset) => {
     onChangeEq({
       ...eqState,
@@ -118,16 +121,16 @@ export function EqualizerScreen({
             type="button"
             onClick={onBack}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Voltar"
+            aria-label={tr('Voltar', 'Back')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <h1 className="text-xl font-semibold text-white">Equalizador</h1>
+          <h1 className="text-xl font-semibold text-white">{tr('Equalizador', 'Equalizer')}</h1>
         </div>
 
         {/* Master Toggle Switch */}
         <div className="flex items-center gap-2.5">
-          <span className="text-xs text-[#8E8FA6]">{eqState.enabled ? 'Ativo' : 'Off'}</span>
+          <span className="text-xs text-[#8E8FA6]">{eqState.enabled ? tr('Ativo', 'On') : 'Off'}</span>
           <button
             type="button"
             role="switch"
@@ -136,7 +139,7 @@ export function EqualizerScreen({
             className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
               eqState.enabled ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
             }`}
-            aria-label="Ativar ou desativar equalizador"
+            aria-label={tr('Ativar ou desativar equalizador', 'Toggle equalizer')}
           >
             <span
               className={`block w-5 h-5 rounded-full bg-white transition-transform ${
@@ -182,7 +185,7 @@ export function EqualizerScreen({
           <div className="flex items-center gap-2">
             <Sliders className="w-3.5 h-3.5 text-[#7C6CF6]" />
             <span className="text-[11px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-              CURVA DE FREQUÊNCIA
+              {tr('CURVA DE FREQUÊNCIA', 'FREQUENCY CURVE')}
             </span>
           </div>
           <button
@@ -191,7 +194,7 @@ export function EqualizerScreen({
             className="inline-flex items-center gap-1 text-[11px] text-[#8E8FA6] hover:text-white transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Resetar</span>
+            <span>{tr('Resetar', 'Reset')}</span>
           </button>
         </div>
 
@@ -263,10 +266,12 @@ export function EqualizerScreen({
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-[12px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-            PREDEFINIÇÕES
+            {tr('PREDEFINIÇÕES', 'PRESETS')}
           </h2>
           {eqState.presetId === 'custom' && (
-            <span className="text-[11px] font-medium text-[#7C6CF6]">Personalizado</span>
+            <span className="text-[11px] font-medium text-[#7C6CF6]">
+              {tr('Personalizado', 'Custom')}
+            </span>
           )}
         </div>
 
@@ -280,11 +285,11 @@ export function EqualizerScreen({
                 onClick={() => handleSelectPreset(preset)}
                 className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'bg-[#7C6CF6] text-white shadow-[0_4px_14px_rgba(124,108,246,0.35)]'
+                    ? 'theme-keep-dark bg-[#7C6CF6] text-white shadow-[0_4px_14px_rgba(124,108,246,0.35)]'
                     : 'bg-[#151520] text-[#8E8FA6] hover:text-white border border-white/[0.04]'
                 }`}
               >
-                {preset.label}
+                {tr(preset.label, preset.labelEn)}
               </button>
             );
           })}
@@ -354,7 +359,7 @@ export function EqualizerScreen({
       {/* Reforço de Áudio: Bass Boost, Treble Boost, Preamp */}
       <section className="space-y-3">
         <h2 className="text-[12px] font-medium tracking-wider uppercase text-[#8E8FA6]">
-          REFORÇO DE ÁUDIO
+          {tr('REFORÇO DE ÁUDIO', 'AUDIO BOOST')}
         </h2>
 
         <div className="space-y-3">
@@ -363,7 +368,7 @@ export function EqualizerScreen({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-white">
                 <Volume2 className="w-3.5 h-3.5 text-[#7C6CF6]" />
-                <span>Reforço de Graves (Bass Boost)</span>
+                <span>{tr('Reforço de Graves (Bass Boost)', 'Bass Boost')}</span>
               </span>
               <span className="font-mono text-xs text-[#A598FF] tabular-nums">
                 {eqState.bassBoost}%
@@ -383,7 +388,7 @@ export function EqualizerScreen({
                   bassBoost: Number(e.target.value),
                 })
               }
-              aria-label="Reforço de graves"
+              aria-label={tr('Reforço de graves', 'Bass boost')}
               className="sounder-scrubber w-full"
               style={{
                 background: `linear-gradient(to right, #7C6CF6 ${eqState.bassBoost}%, #1F2030 ${eqState.bassBoost}%)`,
@@ -398,7 +403,7 @@ export function EqualizerScreen({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-white">
                 <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                <span>Brilho &amp; Clareza (Agudos)</span>
+                <span>{tr('Brilho & Clareza (Agudos)', 'Clarity & Treble Boost')}</span>
               </span>
               <span className="font-mono text-xs text-[#5EE0B5] tabular-nums">
                 {eqState.trebleBoost}%
@@ -418,7 +423,7 @@ export function EqualizerScreen({
                   trebleBoost: Number(e.target.value),
                 })
               }
-              aria-label="Brilho e agudos"
+              aria-label={tr('Brilho e agudos', 'Treble boost')}
               className="sounder-scrubber w-full"
               style={{
                 background: `linear-gradient(to right, #5EE0B5 ${eqState.trebleBoost}%, #1F2030 ${eqState.trebleBoost}%)`,
@@ -431,7 +436,7 @@ export function EqualizerScreen({
           {/* Preamp */}
           <div className="bg-[#12131B] border border-white/[0.05] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-white">Pré-amplificador</span>
+              <span className="text-xs font-medium text-white">{tr('Pré-amplificador', 'Preamp')}</span>
               <span className="font-mono text-xs text-[#E88565] tabular-nums">
                 {eqState.preampDb > 0 ? `+${eqState.preampDb}` : eqState.preampDb} dB
               </span>
@@ -449,7 +454,7 @@ export function EqualizerScreen({
                   preampDb: Number(e.target.value),
                 })
               }
-              aria-label="Pré-amplificador"
+              aria-label={tr('Pré-amplificador', 'Preamp')}
               className="sounder-scrubber w-full"
               style={{
                 background: `linear-gradient(to right, #E88565 ${((eqState.preampDb + 6) / 12) * 100}%, #1F2030 ${((eqState.preampDb + 6) / 12) * 100}%)`,
