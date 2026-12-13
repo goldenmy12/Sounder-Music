@@ -78,6 +78,7 @@ import {
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
+import { MarqueeText } from './components/MarqueeText';
 import { MiniPlayerSwipeCard } from './components/MiniPlayerSwipeCard';
 import {
   PlayerMorphIsland,
@@ -692,6 +693,13 @@ export default function App() {
     return resolved.length > 0 ? resolved : defaultSorted;
   }, [visibleTracks, playbackQueueIds]);
 
+  const [analysisTick, setAnalysisTick] = useState(0);
+  useEffect(() => {
+    const onUpdated = () => setAnalysisTick((n) => n + 1);
+    window.addEventListener('sounder-audio-analysis-updated', onUpdated);
+    return () => window.removeEventListener('sounder-audio-analysis-updated', onUpdated);
+  }, []);
+
   // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
   const [stats, setStats] = useState<FullListeningStats>(() =>
     computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
@@ -714,7 +722,7 @@ export default function App() {
         setStats(nextStats);
       });
     }, 600);
-  }, [visibleTracks, events, diaryEntries, activeLanguage]);
+  }, [visibleTracks, events, diaryEntries, activeLanguage, analysisTick]);
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
@@ -3397,12 +3405,16 @@ export default function App() {
                         showEqualizer={isPlaying}
                       />
                       <div className="min-w-0 flex-1 pr-1">
-                        <p className="text-[14px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
-                          {currentTrack.title}
-                        </p>
-                        <p className="text-[11.5px] text-[#8E8FA6] mt-0.5 truncate">
-                          {currentTrack.artist} · {currentTrack.album}
-                        </p>
+                        <MarqueeText
+                          as="p"
+                          text={currentTrack.title}
+                          className="text-[14px] font-semibold text-[#F4F4F8] leading-tight group-hover:text-[#9688FF] transition-colors"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={`${currentTrack.artist} · ${currentTrack.album}`}
+                          className="text-[11.5px] text-[#8E8FA6] mt-0.5"
+                        />
                       </div>
                     </MiniPlayerSwipeCard>
 

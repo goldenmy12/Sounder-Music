@@ -14,6 +14,7 @@ import type { FullListeningStats } from '../analytics/statsEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getPurpleShadeByIntensity } from '../components/SounderCharts';
@@ -396,6 +397,7 @@ export function HomeScreen({
               <div className="space-y-2.5">
                 {events.slice(0, 3).map((ev) => {
                   const matched = tracks.find((t) => t.id === ev.trackId);
+                  const rowPlaying = Boolean(matched && isPlaying && currentTrackId === matched.id);
                   return (
                     <div
                       key={ev.id}
@@ -417,12 +419,24 @@ export function HomeScreen({
                           accentColor={matched?.accentColor}
                           sizeClass="w-11 h-11"
                           roundedClass="rounded-lg"
+                          isPlaying={rowPlaying}
+                          showEqualizer={rowPlaying}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-white group-hover:text-[#7C6CF6] transition-colors truncate">
-                            {ev.title}
-                          </p>
-                          <p className="text-xs text-[#7E7F96] truncate">{ev.album}</p>
+                          <MarqueeText
+                            as="p"
+                            text={ev.title}
+                            className={`text-sm font-medium transition-colors ${
+                              rowPlaying
+                                ? 'text-[#7C6CF6]'
+                                : 'text-white group-hover:text-[#7C6CF6]'
+                            }`}
+                          />
+                          <MarqueeText
+                            as="p"
+                            text={ev.album}
+                            className="text-xs text-[#7E7F96]"
+                          />
                         </div>
                       </button>
                       <span className="text-[11px] text-[#6F7085] whitespace-nowrap shrink-0">
@@ -450,35 +464,44 @@ export function HomeScreen({
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ARTISTAS RECENTES
+                  {tr('ARTISTAS RECENTES', 'RECENT ARTISTS')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
                   className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
 
               <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-                {stats.derivedArtists.slice(0, 6).map((artist) => (
-                  <button
-                    key={artist.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                    className="flex flex-col items-center gap-2 shrink-0 w-[96px] group"
-                  >
-                    <ArtistPortrait
-                      artistName={artist.name}
-                      sizeClass="w-[92px] h-[92px]"
-                      roundedClass="rounded-full"
-                    />
-                    <span className="text-xs font-medium text-[#E4E5F0] truncate w-full text-center">
-                      {artist.name}
-                    </span>
-                  </button>
-                ))}
+                {stats.derivedArtists.slice(0, 6).map((artist) => {
+                  const isArtistPlaying =
+                    isPlaying && Boolean(currentTrackId) && artist.trackIds.includes(currentTrackId!);
+                  return (
+                    <button
+                      key={artist.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
+                      className="flex flex-col items-center gap-2 shrink-0 w-[96px] group"
+                    >
+                      <ArtistPortrait
+                        artistName={artist.name}
+                        sizeClass="w-[92px] h-[92px]"
+                        roundedClass="rounded-full"
+                        isPlaying={isArtistPlaying}
+                      />
+                      <MarqueeText
+                        as="span"
+                        text={artist.name}
+                        className={`text-xs font-medium w-full text-center ${
+                          isArtistPlaying ? 'text-[#7C6CF6]' : 'text-[#E4E5F0]'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -488,37 +511,53 @@ export function HomeScreen({
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ÁLBUNS RECENTES
+                  {tr('ÁLBUNS RECENTES', 'RECENT ALBUMS')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
                   className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
 
               <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-                {stats.derivedAlbums.slice(0, 6).map((album) => (
-                  <button
-                    key={album.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                    className="text-left shrink-0 w-[132px] group"
-                  >
-                    <CoverArt
-                      src={album.coverUrl}
-                      alt={album.title}
-                      sizeClass="w-[132px] h-[132px]"
-                      roundedClass="rounded-xl"
-                    />
-                    <p className="text-xs font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6] transition-colors">
-                      {album.title}
-                    </p>
-                    <p className="text-[11px] text-[#7E7F96] truncate mt-0.5">{album.artist}</p>
-                  </button>
-                ))}
+                {stats.derivedAlbums.slice(0, 6).map((album) => {
+                  const isAlbumPlaying =
+                    isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
+                  return (
+                    <button
+                      key={album.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
+                      className="text-left shrink-0 w-[132px] group"
+                    >
+                      <CoverArt
+                        src={album.coverUrl}
+                        alt={album.title}
+                        sizeClass="w-[132px] h-[132px]"
+                        roundedClass="rounded-xl"
+                        isPlaying={isAlbumPlaying}
+                        showEqualizer={isAlbumPlaying}
+                      />
+                      <MarqueeText
+                        as="p"
+                        text={album.title}
+                        className={`text-xs font-medium mt-2 transition-colors ${
+                          isAlbumPlaying
+                            ? 'text-[#7C6CF6]'
+                            : 'text-white group-hover:text-[#7C6CF6]'
+                        }`}
+                      />
+                      <MarqueeText
+                        as="p"
+                        text={album.artist}
+                        className="text-[11px] text-[#7E7F96] mt-0.5"
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}

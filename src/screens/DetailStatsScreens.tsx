@@ -159,14 +159,19 @@ function SwipeableMetricCarousel({
   totalMinutes,
   lastPlayedIso,
   tracks,
+  subjectName,
+  peakHour,
 }: {
   plays: number;
   totalMinutes: number;
   lastPlayedIso?: string;
   tracks: Track[];
+  subjectName?: string;
+  peakHour?: number | null;
 }) {
   const { tr } = useI18n();
   const [activePage, setActivePage] = useState(0);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const summary = useMemo(() => summarizeTracksAudioProfile(tracks), [tracks]);
 
   const moodLabel = useMemo(() => {
@@ -180,9 +185,56 @@ function SwipeableMetricCarousel({
     return map[summary.dominantMood] ?? summary.dominantMood;
   }, [summary.dominantMood, tr]);
 
+  const topTrack = useMemo(
+    () => [...tracks].sort((a, b) => b.plays - a.plays)[0],
+    [tracks]
+  );
+
+  const insightSentence = useMemo(() => {
+    const label = subjectName || tr('esta seleção', 'this selection');
+    if (plays === 0) {
+      return tr(
+        `Ouça ${label} para desbloquear insights de mood, BPM e horário favorito.`,
+        `Play ${label} to unlock mood, BPM, and peak listening insights.`
+      );
+    }
+    const bpmPart = summary.avgBpm ? `${summary.avgBpm} BPM` : '';
+    const peakPart =
+      peakHour !== null && peakHour !== undefined
+        ? tr(
+            ` · pico às ${String(peakHour).padStart(2, '0')}h`,
+            ` · peaks at ${String(peakHour).padStart(2, '0')}h`
+          )
+        : '';
+    if (summary.melancholySharePct >= 45) {
+      return tr(
+        `Predominância melancólica (${summary.melancholySharePct}% das faixas, ${bpmPart})${peakPart}${topTrack ? ` — destaque para "${topTrack.title}".` : '.'}`,
+        `Melancholic leaning (${summary.melancholySharePct}% of tracks, ${bpmPart})${peakPart}${topTrack ? ` — led by "${topTrack.title}".` : '.'}`
+      );
+    }
+    if (summary.avgEnergy >= 70) {
+      return tr(
+        `Som de alta energia (${summary.avgEnergy}%, ${bpmPart})${peakPart}${topTrack ? ` — carro-chefe: "${topTrack.title}".` : '.'}`,
+        `High-energy profile (${summary.avgEnergy}%, ${bpmPart})${peakPart}${topTrack ? ` — anchor track: "${topTrack.title}".` : '.'}`
+      );
+    }
+    return tr(
+      `Clima ${moodLabel.toLowerCase()} em ${bpmPart || 'ritmo estável'}${peakPart}${topTrack ? ` · favorita: "${topTrack.title}".` : '.'}`,
+      `${moodLabel} vibe at ${bpmPart || 'steady tempo'}${peakPart}${topTrack ? ` · top track: "${topTrack.title}".` : '.'}`
+    );
+  }, [subjectName, plays, summary, peakHour, topTrack, moodLabel, tr]);
+
+  const jumpToPage = (pageIdx: 0 | 1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTo({ left: pageIdx * el.clientWidth, behavior: 'smooth' });
+    setActivePage(pageIdx);
+  };
+
   return (
     <div className="space-y-2">
       <div
+        ref={scrollerRef}
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.clientWidth > 0) {
@@ -198,49 +250,48 @@ function SwipeableMetricCarousel({
             lastPlayedIso={lastPlayedIso}
           />
         </div>
-        <div className="w-full shrink-0 snap-start grid grid-cols-3 gap-2.5">
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
-            <p className="text-sm font-semibold text-[#A599FF] truncate">
-              {moodLabel}
-            </p>
-            <p className="text-[11px] text-[#6F7085] mt-1">
-              {tr('Mood musical', 'Musical mood')}
-            </p>
-          </div>
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
-            <p className="font-mono text-lg font-semibold text-white tabular-nums">
-              {summary.avgBpm || '—'}
-              <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">
-                BPM
+        <div className="w-full shrink-0 snap-start bg-[#13131C] border border-[#7C6CF6]/25 rounded-2xl p-3 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-2 py-0.5 rounded-full bg-[#1C1B33] text-[10.5px] font-semibold text-[#B7A9FF] shrink-0">
+                {moodLabel}
               </span>
-            </p>
-            <p className="text-[11px] text-[#6F7085] mt-0.5">
-              {tr('Ritmo médio', 'Avg tempo')}
-            </p>
+              <span className="px-2 py-0.5 rounded-full bg-[#181826] font-mono text-[10.5px] text-[#5EE0B5] tabular-nums shrink-0">
+                {summary.avgBpm || '—'} BPM
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#181826] font-mono text-[10.5px] text-white/85 tabular-nums shrink-0">
+                {summary.avgEnergy}% {tr('Energia', 'Energy')}
+              </span>
+            </div>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7E7F96] shrink-0">
+              Insights
+            </span>
           </div>
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
-            <p className="font-mono text-lg font-semibold text-[#5EE0B5] tabular-nums">
-              {summary.avgEnergy}%
-            </p>
-            <p className="text-[11px] text-[#6F7085] mt-0.5">
-              {tr('Energia média', 'Avg energy')}
-            </p>
-          </div>
+          <MarqueeText
+            as="p"
+            text={insightSentence}
+            className="text-xs text-[#C6C7D6]"
+          />
         </div>
       </div>
 
       {/* 2-dot pagination indicator */}
-      <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
-        <span
-          className={`h-1.5 rounded-full transition-all duration-200 ${
-            activePage === 0 ? 'w-4 bg-[#7C6CF6]' : 'w-1.5 bg-white/20'
-          }`}
-        />
-        <span
-          className={`h-1.5 rounded-full transition-all duration-200 ${
-            activePage === 1 ? 'w-4 bg-[#7C6CF6]' : 'w-1.5 bg-white/20'
-          }`}
-        />
+      <div className="flex items-center justify-center gap-2">
+        {[0, 1].map((idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => jumpToPage(idx as 0 | 1)}
+            aria-label={
+              idx === 0
+                ? tr('Ver métricas principais', 'View main metrics')
+                : tr('Ver insights sonoros', 'View audio insights')
+            }
+            className={`h-1.5 rounded-full transition-all duration-200 ${
+              activePage === idx ? 'w-5 bg-[#7C6CF6]' : 'w-1.5 bg-white/25'
+            }`}
+          />
+        ))}
       </div>
     </div>
   );
@@ -255,6 +306,7 @@ function MetricTriplet({
   totalMinutes: number;
   lastPlayedIso?: string;
 }) {
+  const { tr } = useI18n();
   return (
     <div className="grid grid-cols-3 gap-2.5">
       <motion.div
@@ -268,19 +320,21 @@ function MetricTriplet({
           <AnimatedNumber value={totalMinutes} duration={0.7} />
           <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">min</span>
         </p>
-        <p className="text-[11px] text-[#6F7085] mt-0.5">Tempo total</p>
+        <p className="text-[11px] text-[#6F7085] mt-0.5">{tr('Tempo total', 'Total time')}</p>
       </motion.div>
       <motion.div
         initial={{ opacity: 0, y: 12, scale: 0.96 }}
         whileInView={{ opacity: 1, y: 0, scale: 1 }}
         viewport={{ once: true, amount: 0.25 }}
         transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3 min-w-0"
       >
-        <p className="text-base font-semibold text-[#5EE0B5] truncate">
-          {formatRelativeTimePt(lastPlayedIso)}
-        </p>
-        <p className="text-[11px] text-[#6F7085] mt-1">Última repro.</p>
+        <MarqueeText
+          as="p"
+          text={formatRelativeTimePt(lastPlayedIso)}
+          className="text-base font-semibold text-[#5EE0B5]"
+        />
+        <p className="text-[11px] text-[#6F7085] mt-1">{tr('Última repro.', 'Last play')}</p>
       </motion.div>
       <motion.div
         initial={{ opacity: 0, y: 12, scale: 0.96 }}
@@ -292,10 +346,10 @@ function MetricTriplet({
         <p className="font-mono text-lg font-semibold text-white tabular-nums">
           <AnimatedNumber value={plays} duration={0.7} />
           <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">
-            /Vezes
+            /{tr('Vezes', 'Plays')}
           </span>
         </p>
-        <p className="text-[11px] text-[#6F7085] mt-0.5">Repro total</p>
+        <p className="text-[11px] text-[#6F7085] mt-0.5">{tr('Repro total', 'Total plays')}</p>
       </motion.div>
     </div>
   );
@@ -305,56 +359,74 @@ function TopThreeStrip({
   tracks,
   onPlayTrack,
   onOpenTrack,
+  currentTrackId,
+  isPlaying,
 }: {
   tracks: Track[];
   onPlayTrack: (track: Track) => void;
   onOpenTrack?: (track: Track) => void;
+  currentTrackId?: string | null;
+  isPlaying?: boolean;
 }) {
+  const { tr } = useI18n();
   const top3 = [...tracks].sort((a, b) => b.plays - a.plays).slice(0, 3);
   if (top3.length === 0) return null;
 
   return (
     <section className="space-y-3">
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-        FAIXA MAIS OUVIDA
+        {tr('FAIXA MAIS OUVIDA', 'TOP PLAYED TRACKS')}
       </h3>
       <div className="grid grid-cols-3 gap-2.5">
-        {top3.map((t, idx) => (
-          <div key={t.id} className="text-left group">
-            <button
-              type="button"
-              onClick={() => onPlayTrack(t)}
-              className="relative block w-full"
-              aria-label={`Tocar ${t.title}`}
-            >
-              <CoverArt
-                src={t.coverUrl}
-                alt={t.title}
-                accentColor={t.accentColor}
-                sizeClass="w-full aspect-square"
-                roundedClass="rounded-xl"
-              />
-              <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/75 px-1.5 py-0.5 rounded-md">
-                #{idx + 1}
-              </span>
-            </button>
-            <div className="flex items-end justify-between gap-1 mt-1.5">
+        {top3.map((t, idx) => {
+          const playingNow = Boolean(isPlaying && currentTrackId === t.id);
+          return (
+            <div key={t.id} className="text-left group min-w-0">
               <button
                 type="button"
-                onClick={() => (onOpenTrack ? onOpenTrack(t) : onPlayTrack(t))}
-                className="min-w-0 text-left flex-1"
+                onClick={() => onPlayTrack(t)}
+                className="relative block w-full"
+                aria-label={`Tocar ${t.title}`}
               >
-                <p className="text-[11px] font-semibold text-white truncate hover:text-[#7C6CF6] transition-colors">
-                  {t.title}
-                </p>
-                <p className="text-[10px] text-[#7E7F96] truncate">{t.artist}</p>
+                <CoverArt
+                  src={t.coverUrl}
+                  alt={t.title}
+                  accentColor={t.accentColor}
+                  sizeClass="w-full aspect-square"
+                  roundedClass="rounded-xl"
+                  isPlaying={playingNow}
+                  showEqualizer={playingNow}
+                />
+                <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/75 px-1.5 py-0.5 rounded-md">
+                  #{idx + 1}
+                </span>
               </button>
-              <span className="font-mono text-xs text-[#9A9BB2] tabular-nums shrink-0">
-                {t.plays}
-              </span>
+              <div className="flex items-end justify-between gap-1 mt-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => (onOpenTrack ? onOpenTrack(t) : onPlayTrack(t))}
+                  className="min-w-0 text-left flex-1"
+                >
+                  <MarqueeText
+                    as="p"
+                    text={t.title}
+                    className={`text-[11px] font-semibold transition-colors ${
+                      playingNow ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#7C6CF6]'
+                    }`}
+                  />
+                  <MarqueeText
+                    as="p"
+                    text={t.artist}
+                    className="text-[10px] text-[#7E7F96]"
+                  />
+                </button>
+                <span className="font-mono text-xs text-[#9A9BB2] tabular-nums shrink-0">
+                  {t.plays}
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -402,14 +474,16 @@ export function TrackStatsScreen({
     trackEvents.reduce((sum, e) => sum + e.listenedSec, 0) / 60
   );
 
+  const trackSummary = useMemo(() => summarizeTracksAudioProfile([track]), [track]);
+
   const liveProfile: AudioProfile =
     track.plays === 0
       ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
       : {
           repeticao: Math.min(100, Math.round(24 + track.plays * 14)),
-          humor: track.audioProfile.humor,
-          energia: track.audioProfile.energia,
-          dancabilidade: track.audioProfile.dancabilidade,
+          humor: trackSummary.avgValence,
+          energia: trackSummary.avgEnergy,
+          dancabilidade: trackSummary.avgDance,
           descoberta: track.plays <= 2 ? 85 : Math.max(25, 85 - track.plays * 7),
         };
 
@@ -496,7 +570,7 @@ export function TrackStatsScreen({
         </div>
       </header>
 
-      {/* Track Hero Split Card (matching image_c4fec428.png) */}
+      {/* Track Hero Split Card */}
       <div className="flex items-start gap-4">
         <button
           type="button"
@@ -514,22 +588,32 @@ export function TrackStatsScreen({
         </button>
 
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h1 className="text-[18px] font-medium text-white uppercase leading-tight line-clamp-2">
-            {track.title}
-          </h1>
+          <MarqueeText
+            as="h1"
+            text={track.title}
+            className="text-[18px] font-medium text-white uppercase leading-tight"
+          />
           <button
             type="button"
             onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
-            className="text-[15px] font-normal text-[#7C6CF6] hover:text-[#9C8FFF] transition-colors block truncate max-w-full text-left"
+            className="block max-w-full text-left"
           >
-            {track.artist}
+            <MarqueeText
+              as="span"
+              text={track.artist}
+              className="text-[15px] font-normal text-[#7C6CF6] hover:text-[#9C8FFF] transition-colors"
+            />
           </button>
           <button
             type="button"
             onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
-            className="text-xs text-[#9A9BB2] hover:text-white transition-colors uppercase block truncate max-w-full text-left"
+            className="block max-w-full text-left"
           >
-            {track.album}
+            <MarqueeText
+              as="span"
+              text={track.album}
+              className="text-xs text-[#9A9BB2] hover:text-white transition-colors uppercase"
+            />
           </button>
 
           <div className="font-mono text-[10.5px] text-[#7E7F96] leading-[1.45] pt-1.5 tabular-nums">
@@ -551,11 +635,14 @@ export function TrackStatsScreen({
         </div>
       </div>
 
-      {/* 3 Quick Stat Cards */}
-      <MetricTriplet
+      {/* 3 Quick Stat Cards + Swipeable Insights */}
+      <SwipeableMetricCarousel
         plays={track.plays}
         totalMinutes={totalMinutes}
         lastPlayedIso={track.lastPlayedIso}
+        tracks={[track]}
+        subjectName={track.title}
+        peakHour={peakClock.peakHour}
       />
 
       {/* LINHA DO TEMPO (Track-only events) */}
@@ -579,6 +666,8 @@ export function TrackStatsScreen({
           profile={liveProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
+          avgBpm={trackSummary.avgBpm}
+          dominantMoodLabel={trackSummary.dominantMood}
         />
       </div>
 
@@ -839,7 +928,17 @@ export function AlbumDetailScreen({
       color: albumDonutColors[idx % albumDonutColors.length],
     }));
 
-  // Real behavioral Radar Musical computed specifically for this album
+  // Real behavioral + hybrid BPM/Mood Radar Musical computed specifically for this album
+  const albumSummary = useMemo(
+    () => summarizeTracksAudioProfile(displayTracks),
+    [displayTracks]
+  );
+  const albumPeakClock = useMemo(
+    () => buildPeakClockData(albumEvents, album.title),
+    [albumEvents, album.title]
+  );
+  const isListeningToAlbum =
+    isPlaying && Boolean(currentTrackId) && displayTracks.some((t) => t.id === currentTrackId);
   const uniqueTracksPlayed = new Set(albumEvents.map((e) => e.trackId)).size;
   const avgRepeatsForAlbum = uniqueTracksPlayed > 0 ? totalPlays / uniqueTracksPlayed : 0;
   const albumRadarProfile: AudioProfile =
@@ -851,27 +950,9 @@ export function AlbumDetailScreen({
             100,
             Math.round((uniqueTracksPlayed / Math.max(1, displayTracks.length)) * 100)
           ),
-          humor: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.humor, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
-          energia: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.energia, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
-          dancabilidade: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.dancabilidade, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
+          humor: albumSummary.avgValence,
+          energia: albumSummary.avgEnergy,
+          dancabilidade: albumSummary.avgDance,
         };
   const radarMeta = buildRadarInsightForSubject(album.title, totalPlays, albumRadarProfile);
 
@@ -890,6 +971,8 @@ export function AlbumDetailScreen({
           profile={albumRadarProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
+          avgBpm={albumSummary.avgBpm}
+          dominantMoodLabel={albumSummary.dominantMood}
         />
       </div>
 
@@ -897,8 +980,8 @@ export function AlbumDetailScreen({
         <AlbumDonutChart
           total={totalPlays}
           segments={donutSegments}
-          title="DISTRIBUIÇÃO DO ÁLBUM"
-          subtitle="Participação por faixa"
+          title={tr('DISTRIBUIÇÃO DO ÁLBUM', 'ALBUM DISTRIBUTION')}
+          subtitle={tr('Participação por faixa', 'Share per track')}
         />
       </div>
     </motion.div>
@@ -1015,12 +1098,34 @@ export function AlbumDetailScreen({
 
       {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
       <div className="relative">
+        {isListeningToAlbum && (
+          <div
+            className="artist-playing-ring pointer-events-none absolute -inset-1 rounded-[28px] border-2 border-[#7C6CF6]/70"
+            aria-hidden="true"
+          />
+        )}
         <CoverArt
           src={album.coverUrl}
           alt={album.title}
           sizeClass="w-full aspect-square"
           roundedClass="rounded-[24px]"
+          isPlaying={isListeningToAlbum}
         />
+
+        {isListeningToAlbum && (
+          <div className="theme-keep-dark pointer-events-none absolute top-3.5 right-3.5">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15">
+              <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '0ms' }} />
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#7C6CF6]" style={{ animationDelay: '160ms' }} />
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#B7A9FF]" style={{ animationDelay: '320ms' }} />
+              </span>
+              <span className="text-[11px] font-semibold tracking-wide text-white">
+                {tr('Ouvindo agora', 'Listening now')}
+              </span>
+            </div>
+          </div>
+        )}
 
         <button
           type="button"
@@ -1047,14 +1152,21 @@ export function AlbumDetailScreen({
 
       {/* Album Title + Subtitle + Play / Shuffle */}
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-white tracking-tight truncate">
-            {album.title}
-          </h1>
-          <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
-            {displayTracks.length} {displayTracks.length === 1 ? 'Música' : 'Músicas'} |{' '}
-            {formatDuration(totalSec)} min | Ano: {album.year >= 1900 ? album.year : '—'}
-          </p>
+        <div className="min-w-0 flex-1">
+          <MarqueeText
+            as="h1"
+            text={album.title}
+            className="text-xl font-semibold text-white tracking-tight"
+          />
+          <MarqueeText
+            as="p"
+            text={`${displayTracks.length} ${
+              displayTracks.length === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')
+            } | ${formatDuration(totalSec)} min | ${tr('Ano', 'Year')}: ${
+              album.year >= 1900 ? album.year : '—'
+            }`}
+            className="text-xs text-[#7E7F96] mt-0.5"
+          />
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -1064,7 +1176,7 @@ export function AlbumDetailScreen({
               displayTracks[0] && onPlayTrack(displayTracks[0], artistContinuousQueue)
             }
             className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
-            aria-label="Tocar álbum"
+            aria-label={tr('Tocar álbum', 'Play album')}
           >
             <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
           </button>
@@ -1075,7 +1187,7 @@ export function AlbumDetailScreen({
               if (rand) onPlayTrack(rand, artistContinuousQueue);
             }}
             className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#232336] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
-            aria-label="Tocar álbum aleatoriamente"
+            aria-label={tr('Tocar álbum aleatoriamente', 'Shuffle album')}
           >
             <Shuffle className="w-4 h-4" />
           </button>
@@ -1088,6 +1200,8 @@ export function AlbumDetailScreen({
         totalMinutes={totalMinutes}
         lastPlayedIso={lastPlayedIso}
         tracks={displayTracks}
+        subjectName={album.title}
+        peakHour={albumPeakClock.peakHour}
       />
 
       {/* Top 3 Most Listened Tracks in Album */}
@@ -1095,6 +1209,8 @@ export function AlbumDetailScreen({
         tracks={displayTracks}
         onPlayTrack={(t) => onPlayTrack(t, artistContinuousQueue)}
         onOpenTrack={(t) => onNavigate({ type: 'track-stats', trackId: t.id })}
+        currentTrackId={currentTrackId}
+        isPlaying={isPlaying}
       />
 
       {/* MÚSICAS / STATS Dynamic Filter Bar (mirrors Artist page) */}
@@ -1231,16 +1347,17 @@ export function AlbumDetailScreen({
                         sizeClass="w-10 h-10"
                         roundedClass="rounded-lg"
                         isPlaying={isCurrent && isPlaying}
+                        showEqualizer={isCurrent && isPlaying}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <p
-                            className={`text-sm font-semibold truncate ${
+                          <MarqueeText
+                            as="p"
+                            text={track.title}
+                            className={`text-sm font-semibold min-w-0 flex-1 ${
                               isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                             }`}
-                          >
-                            {track.title}
-                          </p>
+                          />
                           {track.liked && (
                             <Heart
                               className="w-3 h-3 text-[#E87564] shrink-0"
@@ -1249,7 +1366,11 @@ export function AlbumDetailScreen({
                             />
                           )}
                         </div>
-                        <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
+                        <MarqueeText
+                          as="p"
+                          text={track.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <div className="text-right font-mono tabular-nums">
@@ -1354,25 +1475,37 @@ export function AlbumDetailScreen({
                   {tr(`OUTROS ÁLBUNS DE ${album.artist}`, `MORE ALBUMS BY ${album.artist}`)}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
-                  {relatedAlbums.map((rel) => (
-                    <button
-                      key={rel.id}
-                      type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: rel.id })}
-                      className="grid-card-opt text-left group"
-                    >
-                      <CoverArt
-                        src={rel.coverUrl}
-                        alt={rel.title}
-                        sizeClass="w-full aspect-square"
-                        roundedClass="rounded-2xl"
-                      />
-                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
-                        {rel.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{rel.artist}</p>
-                    </button>
-                  ))}
+                  {relatedAlbums.map((rel) => {
+                    const relPlaying =
+                      isPlaying && Boolean(currentTrackId) && rel.trackIds.includes(currentTrackId!);
+                    return (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        onClick={() => onNavigate({ type: 'album-detail', albumId: rel.id })}
+                        className="grid-card-opt text-left group min-w-0"
+                      >
+                        <CoverArt
+                          src={rel.coverUrl}
+                          alt={rel.title}
+                          sizeClass="w-full aspect-square"
+                          roundedClass="rounded-2xl"
+                          isPlaying={relPlaying}
+                          showEqualizer={relPlaying}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={rel.title}
+                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={rel.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -1665,7 +1798,11 @@ export function ArtistDetailScreen({
             color: donutColorsOrder[idx % donutColorsOrder.length],
           }));
 
-  // Real behavioral Radar Musical computed specifically for this artist
+  // Real behavioral + hybrid BPM/Mood Radar Musical computed specifically for this artist
+  const artistSummary = useMemo(
+    () => summarizeTracksAudioProfile(displayTracks),
+    [displayTracks]
+  );
   const uniqueTracksPlayedCount = new Set(artistEvents.map((e) => e.trackId)).size;
   const avgRepeatsForArtist =
     uniqueTracksPlayedCount > 0 ? totalPlays / uniqueTracksPlayedCount : 0;
@@ -1678,27 +1815,9 @@ export function ArtistDetailScreen({
             100,
             Math.round((uniqueTracksPlayedCount / Math.max(1, displayTracks.length)) * 100)
           ),
-          humor: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.humor, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
-          energia: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.energia, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
-          dancabilidade: Math.min(
-            100,
-            Math.round(
-              displayTracks.reduce((s, t) => s + t.audioProfile.dancabilidade, 0) /
-                Math.max(1, displayTracks.length)
-            )
-          ),
+          humor: artistSummary.avgValence,
+          energia: artistSummary.avgEnergy,
+          dancabilidade: artistSummary.avgDance,
         };
   const radarMeta = buildRadarInsightForSubject(artist.name, totalPlays, artistRadarProfile);
 
@@ -1807,44 +1926,73 @@ export function ArtistDetailScreen({
                 accentColor={rankingLeader.track.accentColor}
                 sizeClass="w-full h-full"
                 roundedClass="rounded-none"
+                isPlaying={isPlaying && currentTrackId === rankingLeader.track.id}
+                showEqualizer={isPlaying && currentTrackId === rankingLeader.track.id}
               />
-              <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end">
+              <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end min-w-0">
                 <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
                   #1 · {rankingLeader.periodPlays}{' '}
-                  {rankingLeader.periodPlays === 1 ? 'reprodução' : 'reproduções'}
+                  {rankingLeader.periodPlays === 1
+                    ? tr('reprodução', 'play')
+                    : tr('reproduções', 'plays')}
                 </p>
-                <p className="text-xl font-semibold text-white uppercase tracking-tight mt-0.5 truncate">
-                  {rankingLeader.track.title}
-                </p>
-                <p className="text-xs text-[#A9ABC0] truncate">
-                  {rankingLeader.track.album} - {rankingLeader.track.artist}
-                </p>
+                <MarqueeText
+                  as="p"
+                  text={rankingLeader.track.title}
+                  className="text-xl font-semibold text-white uppercase tracking-tight mt-0.5"
+                />
+                <MarqueeText
+                  as="p"
+                  text={`${rankingLeader.track.album} - ${rankingLeader.track.artist}`}
+                  className="text-xs text-[#A9ABC0]"
+                />
               </div>
             </button>
 
             {rankingRest.length > 0 && (
               <div className="divide-y divide-white/[0.05]">
-                {rankingRest.map(({ track: t, periodPlays }, idx) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onPlayTrack(t)}
-                    className="w-full flex items-center gap-3 py-2.5 text-left group"
-                  >
-                    <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
-                      #{idx + 2}
-                    </span>
-                    <span className="w-7 h-7 rounded-full bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
-                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
-                    </span>
-                    <span className="text-sm font-medium text-[#E4E5F0] uppercase truncate flex-1">
-                      {t.title}
-                    </span>
-                    <span className="font-mono text-sm text-white tabular-nums shrink-0">
-                      {periodPlays}
-                    </span>
-                  </button>
-                ))}
+                {rankingRest.map(({ track: t, periodPlays }, idx) => {
+                  const rowPlaying = isPlaying && currentTrackId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onPlayTrack(t)}
+                      className="w-full flex items-center gap-3 py-2.5 text-left group min-w-0"
+                    >
+                      <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                        #{idx + 2}
+                      </span>
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                          rowPlaying
+                            ? 'bg-[#7C6CF6] text-white'
+                            : 'bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white'
+                        }`}
+                      >
+                        {rowPlaying ? (
+                          <span className="flex items-end gap-[2px] h-3" aria-hidden="true">
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '160ms' }} />
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
+                          </span>
+                        ) : (
+                          <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                        )}
+                      </span>
+                      <MarqueeText
+                        as="span"
+                        text={t.title}
+                        className={`text-sm font-medium uppercase flex-1 min-w-0 ${
+                          rowPlaying ? 'text-[#7C6CF6]' : 'text-[#E4E5F0]'
+                        }`}
+                      />
+                      <span className="font-mono text-sm text-white tabular-nums shrink-0">
+                        {periodPlays}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -1873,6 +2021,8 @@ export function ArtistDetailScreen({
           profile={artistRadarProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
+          avgBpm={artistSummary.avgBpm}
+          dominantMoodLabel={artistSummary.dominantMood}
         />
       </div>
 
@@ -2068,6 +2218,8 @@ export function ArtistDetailScreen({
         totalMinutes={totalMinutes}
         lastPlayedIso={lastPlayedIso}
         tracks={rankedTracks}
+        subjectName={artist.name}
+        peakHour={peakClock.peakHour}
       />
 
       {/* LINHA DO TEMPO (Artist-only events) */}
@@ -2271,16 +2423,17 @@ export function ArtistDetailScreen({
                         sizeClass="w-10 h-10"
                         roundedClass="rounded-lg"
                         isPlaying={isCurrent && isPlaying}
+                        showEqualizer={isCurrent && isPlaying}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <p
-                            className={`text-sm font-semibold truncate ${
+                          <MarqueeText
+                            as="p"
+                            text={track.title}
+                            className={`text-sm font-semibold min-w-0 flex-1 ${
                               isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                             }`}
-                          >
-                            {track.title}
-                          </p>
+                          />
                           {track.liked && (
                             <Heart
                               className="w-3 h-3 text-[#E87564] shrink-0"
@@ -2289,9 +2442,11 @@ export function ArtistDetailScreen({
                             />
                           )}
                         </div>
-                        <p className="text-xs text-[#7E7F96] truncate">
-                          {track.album || track.artist}
-                        </p>
+                        <MarqueeText
+                          as="p"
+                          text={track.album || track.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
                       </div>
                       <div className="text-right font-mono tabular-nums shrink-0">
                         <p className="text-xs text-white">{track.plays}</p>
@@ -2332,29 +2487,39 @@ export function ArtistDetailScreen({
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3.5">
-                  {visibleArtistAlbums.map((alb) => (
-                    <button
-                      key={alb.id}
-                      type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                      className="grid-card-opt text-left group"
-                    >
-                      <CoverArt
-                        src={alb.coverUrl}
-                        alt={alb.title}
-                        sizeClass="w-full aspect-square"
-                        roundedClass="rounded-2xl"
-                      />
-                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
-                        {alb.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">
-                        {alb.year >= 1900 ? `${alb.year} · ` : ''}
-                        {alb.trackIds.length}{' '}
-                        {alb.trackIds.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')}
-                      </p>
-                    </button>
-                  ))}
+                  {visibleArtistAlbums.map((alb) => {
+                    const albPlaying =
+                      isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
+                    return (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
+                        className="grid-card-opt text-left group min-w-0"
+                      >
+                        <CoverArt
+                          src={alb.coverUrl}
+                          alt={alb.title}
+                          sizeClass="w-full aspect-square"
+                          roundedClass="rounded-2xl"
+                          isPlaying={albPlaying}
+                          showEqualizer={albPlaying}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.title}
+                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={`${alb.year >= 1900 ? `${alb.year} · ` : ''}${alb.trackIds.length} ${
+                            alb.trackIds.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')
+                          }`}
+                          className="text-xs text-[#7E7F96]"
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
                 {artistAlbums.length > 4 && (
                   <button
@@ -2380,25 +2545,37 @@ export function ArtistDetailScreen({
                   {tr('ÁLBUNS COM OUTROS ARTISTAS', 'ALBUMS WITH OTHER ARTISTS')}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
-                  {localAppearanceAlbums.map((alb) => (
-                    <button
-                      key={alb.id}
-                      type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                      className="grid-card-opt text-left group"
-                    >
-                      <CoverArt
-                        src={alb.coverUrl}
-                        alt={alb.title}
-                        sizeClass="w-full aspect-square"
-                        roundedClass="rounded-2xl"
-                      />
-                      <p className="text-sm font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6]">
-                        {alb.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
-                    </button>
-                  ))}
+                  {localAppearanceAlbums.map((alb) => {
+                    const albPlaying =
+                      isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
+                    return (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
+                        className="grid-card-opt text-left group min-w-0"
+                      >
+                        <CoverArt
+                          src={alb.coverUrl}
+                          alt={alb.title}
+                          sizeClass="w-full aspect-square"
+                          roundedClass="rounded-2xl"
+                          isPlaying={albPlaying}
+                          showEqualizer={albPlaying}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.title}
+                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             )}

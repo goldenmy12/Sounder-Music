@@ -56,6 +56,7 @@ import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
 import type { AppScreen, DiaryEntry, DiaryMood, LyricLine, Track } from '../types/music';
 import { CoverArt } from './CoverArt';
+import { MarqueeText } from './MarqueeText';
 
 export { formatSleepTimerBadge, type SleepTimerState };
 
@@ -1602,14 +1603,18 @@ export function PlayerMorphIsland({
           />
 
           <div className="min-w-0 flex-1">
-            <p
-              className={`text-[13.5px] font-semibold leading-tight truncate ${
+            <MarqueeText
+              as="p"
+              text={item.title}
+              className={`text-[13.5px] font-semibold leading-tight ${
                 isCurrent ? 'text-white' : 'text-white/90'
               }`}
-            >
-              {item.title}
-            </p>
-            <p className="text-[11.5px] text-white/55 truncate mt-0.5">{item.artist}</p>
+            />
+            <MarqueeText
+              as="p"
+              text={item.artist}
+              className="text-[11.5px] text-white/55 mt-0.5"
+            />
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">

@@ -59,6 +59,9 @@ function saveAnalysisEntry(trackId: string, entry: CachedAudioAnalysis): void {
   } catch {
     // ignore quota errors
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sounder-audio-analysis-updated', { detail: { trackId } }));
+  }
 }
 
 export function getCachedAudioAnalysis(trackId: string): CachedAudioAnalysis | null {
@@ -403,6 +406,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
   avgBpm: number | null;
   dominantMood: TrackMoodTag;
   avgEnergy: number;
+  avgValence: number;
+  avgDance: number;
   melancholySharePct: number;
 } {
   if (tracks.length === 0) {
@@ -410,6 +415,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
       avgBpm: null,
       dominantMood: 'Focado',
       avgEnergy: 55,
+      avgValence: 55,
+      avgDance: 55,
       melancholySharePct: 0,
     };
   }
@@ -417,6 +424,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
   let bpmSum = 0;
   let weightSum = 0;
   let energySum = 0;
+  let valenceSum = 0;
+  let danceSum = 0;
   let melancholyWeight = 0;
   const moodCounts = new Map<TrackMoodTag, number>();
 
@@ -425,8 +434,10 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
     const assessment = classifyTrackMoodAndProfile(t);
     bpmSum += assessment.estimatedBpm * w;
     energySum += assessment.energyScore * w;
+    valenceSum += assessment.valenceScore * w;
+    danceSum += assessment.danceScore * w;
     weightSum += w;
-    if (assessment.moodTag === 'Melancólico') {
+    if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 58) {
       melancholyWeight += w;
     }
     moodCounts.set(assessment.moodTag, (moodCounts.get(assessment.moodTag) ?? 0) + w);
@@ -439,6 +450,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
     avgBpm: weightSum > 0 ? Math.round(bpmSum / weightSum) : null,
     dominantMood,
     avgEnergy: weightSum > 0 ? Math.round(energySum / weightSum) : 55,
+    avgValence: weightSum > 0 ? Math.round(valenceSum / weightSum) : 55,
+    avgDance: weightSum > 0 ? Math.round(danceSum / weightSum) : 55,
     melancholySharePct: weightSum > 0 ? Math.round((melancholyWeight / weightSum) * 100) : 0,
   };
 }

@@ -44,6 +44,7 @@ import type {
 } from '../types/music';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { MarqueeText } from '../components/MarqueeText';
 import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
 
@@ -201,15 +202,21 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
               }
               onOpenStats(track.id);
             }}
-            className={`block text-left text-[15px] font-semibold truncate max-w-full hover:underline ${
-              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-            }`}
+            className="block text-left max-w-full hover:underline"
           >
-            {track.title}
+            <MarqueeText
+              as="span"
+              text={track.title}
+              className={`text-[15px] font-semibold ${
+                isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+              }`}
+            />
           </button>
-          <p className="text-[13px] text-[#8E8FA6] truncate mt-0.5">
-            {track.artist} · {track.album}
-          </p>
+          <MarqueeText
+            as="p"
+            text={`${track.artist} · ${track.album}`}
+            className="text-[13px] text-[#8E8FA6] mt-0.5"
+          />
         </div>
 
         <div className="flex items-center shrink-0">
@@ -1155,32 +1162,45 @@ export function LibraryScreen({
 
           {tab === 'Álbuns' && (
             <div className="grid grid-cols-2 gap-4">
-              {sortedAlbums.map((album) => (
-                <button
-                  key={album.id}
-                  type="button"
-                  onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                  className="grid-card-opt text-left group"
-                >
-                  <CoverArt
-                    src={album.coverUrl}
-                    alt={album.title}
-                    sizeClass="w-full aspect-square"
-                    roundedClass="rounded-2xl"
-                  />
-                  <p className="text-sm font-semibold text-white truncate mt-2 group-hover:text-[#7C6CF6]">
-                    {album.title}
-                  </p>
-                  <p className="text-xs text-[#7E7F96] truncate">
-                    {album.artist}
-                    {album.year >= 1900 ? ` · ${album.year}` : ''}
-                  </p>
-                </button>
-              ))}
+              {sortedAlbums.map((album) => {
+                const isAlbumPlaying =
+                  isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
+                return (
+                  <button
+                    key={album.id}
+                    type="button"
+                    onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
+                    className="grid-card-opt text-left group min-w-0"
+                  >
+                    <CoverArt
+                      src={album.coverUrl}
+                      alt={album.title}
+                      sizeClass="w-full aspect-square"
+                      roundedClass="rounded-2xl"
+                      isPlaying={isAlbumPlaying}
+                      showEqualizer={isAlbumPlaying}
+                    />
+                    <MarqueeText
+                      as="p"
+                      text={album.title}
+                      className={`text-sm font-semibold mt-2 ${
+                        isAlbumPlaying
+                          ? 'text-[#7C6CF6]'
+                          : 'text-white group-hover:text-[#7C6CF6]'
+                      }`}
+                    />
+                    <MarqueeText
+                      as="p"
+                      text={`${album.artist}${album.year >= 1900 ? ` · ${album.year}` : ''}`}
+                      className="text-xs text-[#7E7F96]"
+                    />
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {/* ARTISTAS TAB (Matches image_60afe9f6.png) */}
+          {/* ARTISTAS TAB */}
           {tab === 'Artistas' && (
             <div className="space-y-7">
               {/* PRINCIPAIS ARTISTAS horizontal circular carousel */}
@@ -1191,29 +1211,42 @@ export function LibraryScreen({
                   </h2>
 
                   <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-                    {topArtists.slice(0, 6).map((artist, idx) => (
-                      <button
-                        key={artist.id}
-                        type="button"
-                        onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                        className="flex flex-col items-center shrink-0 w-[154px] group"
-                      >
-                        <ArtistPortrait
-                          artistName={artist.name}
-                          sizeClass="w-[154px] h-[154px]"
-                          roundedClass="rounded-full"
-                          className="group-hover:border-[#7C6CF6]/60 transition-colors"
-                        />
-                        <div className="mt-2.5 flex items-baseline justify-center gap-1.5 max-w-full px-1">
-                          <span className="font-mono text-sm font-semibold text-[#7C6CF6] shrink-0">
-                            #{idx + 1}
-                          </span>
-                          <span className="text-sm font-medium text-[#E4E5F0] group-hover:text-white truncate">
-                            {artist.name}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
+                    {topArtists.slice(0, 6).map((artist, idx) => {
+                      const isArtistPlaying =
+                        isPlaying &&
+                        Boolean(currentTrackId) &&
+                        artist.trackIds.includes(currentTrackId!);
+                      return (
+                        <button
+                          key={artist.id}
+                          type="button"
+                          onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
+                          className="flex flex-col items-center shrink-0 w-[154px] group"
+                        >
+                          <ArtistPortrait
+                            artistName={artist.name}
+                            sizeClass="w-[154px] h-[154px]"
+                            roundedClass="rounded-full"
+                            className="group-hover:border-[#7C6CF6]/60 transition-colors"
+                            isPlaying={isArtistPlaying}
+                          />
+                          <div className="mt-2.5 flex items-baseline justify-center gap-1.5 w-full px-1 min-w-0">
+                            <span className="font-mono text-sm font-semibold text-[#7C6CF6] shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <MarqueeText
+                              as="span"
+                              text={artist.name}
+                              className={`text-sm font-medium min-w-0 ${
+                                isArtistPlaying
+                                  ? 'text-[#7C6CF6]'
+                                  : 'text-[#E4E5F0] group-hover:text-white'
+                              }`}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -1235,24 +1268,37 @@ export function LibraryScreen({
                 </div>
 
                 <div className="grid grid-cols-2 gap-x-5 gap-y-6">
-                  {sortedArtists.map((artist) => (
-                    <button
-                      key={artist.id}
-                      type="button"
-                      onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                      className="grid-card-opt flex flex-col items-center group"
-                    >
-                      <ArtistPortrait
-                        artistName={artist.name}
-                        sizeClass="w-full aspect-square"
-                        roundedClass="rounded-full"
-                        className="group-hover:border-[#7C6CF6]/60 transition-colors"
-                      />
-                      <p className="mt-2.5 text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate max-w-full text-center transition-colors">
-                        {artist.name}
-                      </p>
-                    </button>
-                  ))}
+                  {sortedArtists.map((artist) => {
+                    const isArtistPlaying =
+                      isPlaying &&
+                      Boolean(currentTrackId) &&
+                      artist.trackIds.includes(currentTrackId!);
+                    return (
+                      <button
+                        key={artist.id}
+                        type="button"
+                        onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
+                        className="grid-card-opt flex flex-col items-center group min-w-0"
+                      >
+                        <ArtistPortrait
+                          artistName={artist.name}
+                          sizeClass="w-full aspect-square"
+                          roundedClass="rounded-full"
+                          className="group-hover:border-[#7C6CF6]/60 transition-colors"
+                          isPlaying={isArtistPlaying}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={artist.name}
+                          className={`mt-2.5 text-[15px] font-semibold w-full text-center transition-colors ${
+                            isArtistPlaying
+                              ? 'text-[#7C6CF6]'
+                              : 'text-white group-hover:text-[#A59BFF]'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -1436,10 +1482,12 @@ export function LibraryScreen({
                             </button>
                           </div>
 
-                          <div className="px-3.5 pt-4 pb-3.5">
-                            <p className="text-[16px] font-semibold text-white group-hover:text-[#A59BFF] truncate transition-colors">
-                              {pl.name}
-                            </p>
+                          <div className="px-3.5 pt-4 pb-3.5 min-w-0">
+                            <MarqueeText
+                              as="p"
+                              text={pl.name}
+                              className="text-[16px] font-semibold text-white group-hover:text-[#A59BFF] transition-colors"
+                            />
                             <p className="font-mono text-[11px] text-[#7E7F96] mt-1">
                               {pl.createdAtLabel}
                             </p>
@@ -1456,7 +1504,7 @@ export function LibraryScreen({
             </div>
           )}
 
-          {/* GÊNEROS TAB (Matches image_4697f09d.png) */}
+          {/* GÊNEROS TAB */}
           {tab === 'Gêneros' && (
             <div className="space-y-3.5">
               {genreCards.map((item) => (
@@ -1470,9 +1518,11 @@ export function LibraryScreen({
                 >
                   <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
                     <div>
-                      <p className="text-[21px] font-medium text-white group-hover:text-[#A59BFF] truncate leading-tight transition-colors">
-                        {item.genre}
-                      </p>
+                      <MarqueeText
+                        as="p"
+                        text={item.genre}
+                        className="text-[21px] font-medium text-white group-hover:text-[#A59BFF] leading-tight transition-colors"
+                      />
                       <p className="text-xs text-[#8E8FA6] mt-0.5">
                         {item.count} {item.count === 1 ? 'Música' : 'Músicas'}
                       </p>
@@ -1535,9 +1585,11 @@ export function LibraryScreen({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] truncate transition-colors">
-                          {group.folder}
-                        </p>
+                        <MarqueeText
+                          as="p"
+                          text={group.folder}
+                          className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] transition-colors"
+                        />
                         <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
                           {group.count} {group.count === 1 ? 'música' : 'músicas'} · {totalMins} min
                         </p>
@@ -2133,28 +2185,41 @@ export function SearchScreen({
                 </button>
               </div>
               <div className="space-y-2.5">
-                {(scope === 'Artistas' ? matchingArtists : matchingArtists.slice(0, 4)).map((art) => (
-                  <button
-                    key={art.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
-                    className="track-row-opt w-full flex items-center gap-3 text-left group"
-                  >
-                    <ArtistPortrait
-                      artistName={art.name}
-                      sizeClass="w-11 h-11"
-                      roundedClass="rounded-full"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-white group-hover:text-[#7C6CF6] truncate">
-                        {art.name}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">
-                        {art.count} {art.count === 1 ? 'música' : 'músicas'}
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                {(scope === 'Artistas' ? matchingArtists : matchingArtists.slice(0, 4)).map((art) => {
+                  const isArtPlaying =
+                    isPlaying &&
+                    Boolean(currentTrackId) &&
+                    tracks.some((t) => t.id === currentTrackId && t.artistId === art.id);
+                  return (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
+                      className="track-row-opt w-full flex items-center gap-3 text-left group min-w-0"
+                    >
+                      <ArtistPortrait
+                        artistName={art.name}
+                        sizeClass="w-11 h-11"
+                        roundedClass="rounded-full"
+                        isPlaying={isArtPlaying}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <MarqueeText
+                          as="p"
+                          text={art.name}
+                          className={`text-sm font-semibold ${
+                            isArtPlaying
+                              ? 'text-[#7C6CF6]'
+                              : 'text-white group-hover:text-[#7C6CF6]'
+                          }`}
+                        />
+                        <p className="text-xs text-[#7E7F96] truncate">
+                          {art.count} {art.count === 1 ? 'música' : 'músicas'}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -2172,30 +2237,46 @@ export function SearchScreen({
                 </button>
               </div>
               <div className="space-y-3">
-                {(scope === 'Álbuns' ? matchingAlbums : matchingAlbums.slice(0, 3)).map((alb) => (
-                  <button
-                    key={alb.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                    className="track-row-opt w-full flex items-center gap-3 text-left group"
-                  >
-                    <CoverArt
-                      src={alb.coverUrl}
-                      alt={alb.title}
-                      sizeClass="w-11 h-11"
-                      roundedClass="rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-white group-hover:text-[#7C6CF6] truncate">
-                        {alb.title}
-                      </p>
-                      <p className="text-xs text-[#7E7F96] truncate">{alb.artist}</p>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
-                      {alb.year >= 1900 ? `${alb.year} | álbum` : 'álbum'}
-                    </span>
-                  </button>
-                ))}
+                {(scope === 'Álbuns' ? matchingAlbums : matchingAlbums.slice(0, 3)).map((alb) => {
+                  const isAlbPlaying =
+                    isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
+                  return (
+                    <button
+                      key={alb.id}
+                      type="button"
+                      onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
+                      className="track-row-opt w-full flex items-center gap-3 text-left group min-w-0"
+                    >
+                      <CoverArt
+                        src={alb.coverUrl}
+                        alt={alb.title}
+                        sizeClass="w-11 h-11"
+                        roundedClass="rounded-lg"
+                        isPlaying={isAlbPlaying}
+                        showEqualizer={isAlbPlaying}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <MarqueeText
+                          as="p"
+                          text={alb.title}
+                          className={`text-sm font-semibold ${
+                            isAlbPlaying
+                              ? 'text-[#7C6CF6]'
+                              : 'text-white group-hover:text-[#7C6CF6]'
+                          }`}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
+                      </div>
+                      <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
+                        {alb.year >= 1900 ? `${alb.year} | álbum` : 'álbum'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -2235,7 +2316,7 @@ export function SearchScreen({
                       <div
                         key={track.id}
                         {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
-                        className="track-row-opt w-full flex items-center gap-3 text-left group cursor-pointer select-none"
+                        className="track-row-opt w-full flex items-center gap-3 text-left group cursor-pointer select-none min-w-0"
                       >
                         <CoverArt
                           src={track.coverUrl}
@@ -2247,16 +2328,18 @@ export function SearchScreen({
                           showEqualizer={isCurrent && isPlaying}
                         />
                         <div className="min-w-0 flex-1">
-                          <p
-                            className={`text-sm font-semibold truncate ${
+                          <MarqueeText
+                            as="p"
+                            text={track.title}
+                            className={`text-sm font-semibold ${
                               isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                             }`}
-                          >
-                            {track.title}
-                          </p>
-                          <p className="text-xs text-[#7E7F96] truncate">
-                            {track.artist} · {track.album}
-                          </p>
+                          />
+                          <MarqueeText
+                            as="p"
+                            text={`${track.artist} · ${track.album}`}
+                            className="text-xs text-[#7E7F96]"
+                          />
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums">
