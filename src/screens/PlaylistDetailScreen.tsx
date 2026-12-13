@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
 import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
+import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import {
@@ -226,52 +227,44 @@ export function PlaylistDetailScreen({
   const radarData = useMemo(() => {
     if (playlistTracks.length === 0) {
       return {
-        profile: { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 } as AudioProfile,
+        profile: { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 } as AudioProfile,
         traits: ['Playlist vazia'],
         insight: 'Adicione músicas à playlist para analisar o perfil sonoro dela.',
       };
     }
 
-    const totalWeight = playlistTracks.reduce((s, t) => s + Math.max(1, t.plays), 0);
-    const avg = (key: keyof AudioProfile) =>
-      Math.round(
-        playlistTracks.reduce((s, t) => s + t.audioProfile[key] * Math.max(1, t.plays), 0) /
-          Math.max(1, totalWeight)
-      );
-
+    const summary = summarizeTracksAudioProfile(playlistTracks);
+    const profile = summary.radarProfile;
     const uniqueArtists = new Set(playlistTracks.map((t) => t.artistId)).size;
-    const repeatScore =
-      totalPlays > 0
-        ? Math.min(96, Math.round((totalPlays / Math.max(1, playlistTracks.length)) * 22 + 28))
-        : 20;
-
-    const profile: AudioProfile = {
-      repeticao: repeatScore,
-      humor: avg('humor'),
-      energia: avg('energia'),
-      dancabilidade: avg('dancabilidade'),
-      descoberta: Math.min(95, Math.round((uniqueArtists / Math.max(1, playlistTracks.length)) * 80 + 18)),
-    };
 
     const traits: string[] = [];
-    if (profile.energia >= 68) traits.push('Energética');
-    else if (profile.energia <= 52) traits.push('Introspectiva');
+    if (profile.melancolia >= 58 && profile.melancolia > profile.alegria) traits.push('Melancólica');
+    else if (profile.alegria >= 64) traits.push('Alegre & Vibrante');
+    else if (profile.energia >= 68) traits.push('Energética');
     else traits.push('Equilibrada');
 
-    if (profile.dancabilidade >= 66) traits.push('Groove');
-    else traits.push('Atmosférica');
+    if (profile.dancabilidade >= 66) traits.push('Dançante');
+    else if (profile.atmosfera >= 60) traits.push('Atmosférica');
+    else traits.push('Melódica');
 
     if (uniqueArtists >= 3) traits.push('Variada');
     else traits.push('Focada');
+
+    const moodHint =
+      profile.melancolia >= 58 && profile.melancolia > profile.alegria
+        ? 'clima mais melancólico e introspectivo'
+        : profile.alegria >= 64
+          ? 'clima alegre e envolvente'
+          : 'sonoridade equilibrada';
 
     const insight =
       totalPlays === 0
         ? `Esta playlist reúne ${playlistTracks.length} faixas de ${uniqueArtists} ${
             uniqueArtists === 1 ? 'artista' : 'artistas'
-          } — dê play para refinar as métricas.`
-        : `Com ${totalPlays} reproduções em ${playlistTracks.length} faixas, "${playlist?.name}" combina ${traits
+          } com ${moodHint}.`
+        : `Com ${totalPlays} reproduções em ${playlistTracks.length} faixas, "${playlist?.name}" combina ${moodHint} com ${traits
             .map((t) => t.toLowerCase())
-            .join(', ')} em uma identidade bem definida.`;
+            .join(', ')}.`;
 
     return { profile, traits, insight };
   }, [playlistTracks, totalPlays, playlist?.name]);

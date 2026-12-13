@@ -76,7 +76,6 @@ import {
   saveManualTagOverride,
 } from './audio/tagOverridesStore';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
-import { AudioPipelineModal } from './components/AudioPipelineModal';
 import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
 import { MarqueeText } from './components/MarqueeText';
@@ -364,18 +363,19 @@ function ControlNextIcon() {
   );
 }
 
-function estimateAudioProfileForGenre(genre: string, durationSec: number): Track['audioProfile'] {
+function estimateAudioProfileForGenre(genre: string, _durationSec: number): Track['audioProfile'] {
   const g = genre.toLowerCase();
   const isHighEnergy = /rock|metal|punk|eletr|dance|house|techno|rap|hip-hop|funk/.test(g);
   const isDance = /pop|dance|funk|disco|house|hip-hop|r&b|city pop|samba/.test(g);
+  const isMelancholic = /emo|blues|sad|goth|shoegaze|post-punk|slowcore|ballad|mpb/.test(g);
   const isCalm = /jazz|blues|clássic|classic|ambient|lo-fi|indie|mpb|folk|gospel/.test(g);
 
   return {
-    repeticao: 50,
-    humor: isCalm ? 62 : isDance ? 78 : 66,
     energia: isHighEnergy ? 82 : isCalm ? 44 : 64,
+    alegria: isMelancholic ? 34 : isDance ? 76 : isCalm ? 54 : 62,
+    melancolia: isMelancholic ? 78 : isDance ? 24 : isCalm ? 54 : 36,
     dancabilidade: isDance ? 80 : isHighEnergy ? 62 : 48,
-    descoberta: durationSec > 300 ? 72 : 68,
+    atmosfera: isCalm || isMelancholic ? 74 : isHighEnergy ? 32 : 52,
   };
 }
 
@@ -450,7 +450,6 @@ export default function App() {
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
   const [billing, setBilling] = useState<BillingState>(() => getBillingState());
   const [paywallFallbackOpen, setPaywallFallbackOpen] = useState<boolean>(false);
-  const [audioPipelineModalOpen, setAudioPipelineModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const unsub = subscribeBillingState(setBilling);
@@ -3146,7 +3145,6 @@ export default function App() {
                     onSeek={(sec) => soundEngine.seek(sec)}
                     onToggleShuffle={handleToggleShuffleCycle}
                     hiResDirectMode={settings.hiResDirectMode ?? true}
-                    onOpenAudioPipeline={() => setAudioPipelineModalOpen(true)}
                     onBack={goBack}
                     onNavigate={navigate}
                   />
@@ -3248,7 +3246,13 @@ export default function App() {
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}
                     onOpenOnboarding={() => navigate({ type: 'onboarding' })}
-                    onOpenAudioPipeline={() => setAudioPipelineModalOpen(true)}
+                    onOpenAudioPipeline={() => {
+                      if (!currentTrack && visibleTracks[0]) {
+                        handlePlayTrack(visibleTracks[0], visibleTracks);
+                      }
+                      navigate({ type: 'player' });
+                      setPlayerIslandMode('pipeline');
+                    }}
                     billing={billing}
                     onOpenPaywall={handleOpenPaywall}
                   />
@@ -3365,6 +3369,10 @@ export default function App() {
                     isPlaying={isPlaying}
                     inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
                     isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
+                    hiResDirectMode={settings.hiResDirectMode ?? true}
+                    onToggleHiResDirectMode={(enabled) =>
+                      setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
+                    }
                     onSelectTrack={handlePlayTrack}
                     onTogglePlay={() => soundEngine.toggle()}
                     onSeek={(sec) => soundEngine.seek(sec)}
@@ -3602,15 +3610,6 @@ export default function App() {
       billing={billing}
       onClose={() => setPaywallFallbackOpen(false)}
       onActivateKey={activateFounderKey}
-    />
-    <AudioPipelineModal
-      open={audioPipelineModalOpen}
-      track={currentTrack}
-      hiResDirectMode={settings.hiResDirectMode ?? true}
-      onToggleHiResDirectMode={(enabled) =>
-        setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
-      }
-      onClose={() => setAudioPipelineModalOpen(false)}
     />
     </I18nContext.Provider>
   );

@@ -1,14 +1,17 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AudioWaveform,
   Check,
   ChevronDown,
   Clock,
   CloudDownload,
+  Cpu,
   Disc3,
   Equal,
   FileText,
   Gauge,
+  Headphones,
   Heart,
   ImagePlus,
   ListMusic,
@@ -25,6 +28,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Usb,
   User,
   WifiOff,
 } from 'lucide-react';
@@ -39,6 +43,7 @@ import {
   type LyricsSyncSettings,
 } from '../audio/lyricsStore';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import type { NativeAudioPipelineInfo } from '../audio/nativeBridge';
 import {
   formatSleepTimerBadge,
   setSleepTimerState,
@@ -60,7 +65,7 @@ import { MarqueeText } from './MarqueeText';
 
 export { formatSleepTimerBadge, type SleepTimerState };
 
-export type PlayerIslandMode = null | 'queue' | 'timer' | 'track-info' | 'lyrics' | 'diary';
+export type PlayerIslandMode = null | 'queue' | 'timer' | 'track-info' | 'lyrics' | 'diary' | 'pipeline';
 
 const TIMER_MINUTE_STEPS = [5, 10, 15, 20, 30, 45, 60, 90, 120] as const;
 const LYRICS_SPEED_PRESETS = [0.9, 0.95, 1.0, 1.05, 1.1] as const;
@@ -73,6 +78,8 @@ interface PlayerMorphIslandProps {
   isPlaying: boolean;
   inPlaylist: boolean;
   isFetchingLyrics?: boolean;
+  hiResDirectMode?: boolean;
+  onToggleHiResDirectMode?: (enabled: boolean) => void;
   onSelectTrack: (track: Track) => void;
   onTogglePlay?: () => void;
   onSeek?: (sec: number) => void;
@@ -115,6 +122,240 @@ function formatCountdown(totalSec: number): string {
     return `${hrs}h ${String(mins).padStart(2, '0')}m`;
   }
   return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatKhz(hz: number): string {
+  if (!hz || hz <= 0) return '44.1 kHz';
+  const khz = hz / 1000;
+  return Number.isInteger(khz) ? `${khz} kHz` : `${Number(khz.toFixed(1))} kHz`;
+}
+
+function PipelineIslandPanel({
+  track,
+  hiResDirectMode,
+  onToggleHiResDirectMode,
+  onClose,
+}: {
+  track: Track;
+  hiResDirectMode: boolean;
+  onToggleHiResDirectMode?: (enabled: boolean) => void;
+  onClose: () => void;
+}) {
+  const { tr } = useI18n();
+  const [pipeline, setPipeline] = useState<NativeAudioPipelineInfo | null>(() =>
+    soundEngine.getAudioPipelineSnapshot()
+  );
+
+  useEffect(() => {
+    setPipeline(soundEngine.getAudioPipelineSnapshot());
+    void soundEngine.refreshNativePipelineStatus().then((res) => {
+      if (res) setPipeline(res);
+    });
+    const unsubPipeline = soundEngine.subscribe('pipeline', () => {
+      setPipeline(soundEngine.getAudioPipelineSnapshot());
+    });
+    const unsubPlay = soundEngine.subscribe('playstate', () => {
+      void soundEngine.refreshNativePipelineStatus().then((res) => {
+        if (res) setPipeline(res);
+      });
+    });
+    return () => {
+      unsubPipeline();
+      unsubPlay();
+    };
+  }, [track.id, hiResDirectMode]);
+
+  const info = pipeline ?? soundEngine.getAudioPipelineSnapshot();
+  const score = Math.max(0, Math.min(100, Math.round(info?.fidelityScore ?? (hiResDirectMode ? 100 : 86))));
+  const formatLabel = (info?.format ?? track.formatLabel ?? 'AUDIO').toUpperCase();
+  const bitDepth = info?.bitDepth ?? track.bitDepth ?? 16;
+  const sampleRateHz = info?.sampleRateHz ?? track.sampleRateHz ?? 44100;
+  const outputSampleRateHz = info?.outputSampleRateHz ?? sampleRateHz;
+  const bitrateKbps = info?.bitrateKbps ?? track.bitrateKbps ?? 0;
+  const pcmDataRateKbps =
+    info?.pcmDataRateKbps ?? Math.round((sampleRateHz * bitDepth * (info?.channelCount ?? track.channels ?? 2)) / 1000);
+  const channels = info?.channels ?? ((track.channels ?? 2) === 1 ? 'Mono' : 'Stereo');
+  const decoderName = info?.decoderName ?? 'android.media.AudioTrack';
+  const outputRoute = info?.outputRoute ?? (hiResDirectMode ? 'Direct AudioTrack' : 'WebAudio Mixer');
+  const deviceName = info?.deviceName ?? 'Device DAC';
+  const isBitPerfect = Boolean(info?.isBitPerfect);
+  const isUsb = outputRoute.toLowerCase().includes('usb');
+  const isHiResOrLossless =
+    formatLabel === 'FLAC' ||
+    formatLabel === 'WAV' ||
+    formatLabel === 'ALAC' ||
+    formatLabel === 'AIFF' ||
+    bitDepth >= 24 ||
+    sampleRateHz > 48000;
+
+  return (
+    <div className="px-4 pt-4 pb-2 flex flex-col max-h-[58vh]">
+      {/* Header matching Fila / Temporizador */}
+      <div className="flex items-center justify-between gap-2 pb-3 px-0.5 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h3 className="text-[19px] font-bold tracking-tight text-white">
+            {tr('Motor de Áudio', 'Audio Engine')}
+          </h3>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
+              isBitPerfect
+                ? 'bg-[#5EE0B5]/15 border-[#5EE0B5]/35 text-[#5EE0B5]'
+                : 'bg-[#7C6CF6]/20 border-[#7C6CF6]/35 text-[#C6BCFF]'
+            }`}
+          >
+            {isUsb ? <Usb className="w-2.5 h-2.5" /> : <Headphones className="w-2.5 h-2.5" />}
+            <span>{isBitPerfect ? `Bit-Perfect · ${score}%` : `${score}%`}</span>
+          </span>
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.86 }}
+          onClick={onClose}
+          className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80 shrink-0"
+          aria-label={tr('Recolher motor de áudio', 'Collapse audio engine')}
+        >
+          <ChevronDown className="w-4 h-4" />
+        </motion.button>
+      </div>
+
+      {/* Scrollable Sounder Native Cards */}
+      <div className="overflow-y-auto no-scrollbar space-y-2.5 pr-0.5 pb-1">
+        {/* Signal Chain Flow Pill */}
+        <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/50">
+              {tr('Caminho do sinal', 'Signal path')}
+            </span>
+            <span
+              className={`text-[10.5px] font-mono font-semibold ${
+                isBitPerfect ? 'text-[#5EE0B5]' : 'text-[#A599FF]'
+              }`}
+            >
+              {outputRoute}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 items-center text-center">
+            <div className="rounded-xl bg-white/[0.05] px-2 py-1.5 min-w-0">
+              <div className="flex items-center justify-center gap-1 text-[9.5px] text-white/45 uppercase">
+                <Disc3 className="w-2.5 h-2.5 shrink-0" />
+                <span>{tr('Arquivo', 'Source')}</span>
+              </div>
+              <p className="font-mono text-[10.5px] font-semibold text-white truncate mt-0.5">
+                {formatLabel} {bitDepth}b
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-white/[0.05] px-2 py-1.5 min-w-0">
+              <div className="flex items-center justify-center gap-1 text-[9.5px] text-white/45 uppercase">
+                <Cpu className="w-2.5 h-2.5 shrink-0" />
+                <span>Codec</span>
+              </div>
+              <p className="font-mono text-[10px] font-semibold text-[#C6BCFF] truncate mt-0.5">
+                {decoderName.replace(/^c2\.android\./, '').replace(/\.decoder$/, '')}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-white/[0.05] px-2 py-1.5 min-w-0">
+              <div className="flex items-center justify-center gap-1 text-[9.5px] text-white/45 uppercase">
+                <AudioWaveform className="w-2.5 h-2.5 shrink-0" />
+                <span>{tr('Saída', 'Output')}</span>
+              </div>
+              <p
+                className={`font-mono text-[10.5px] font-semibold truncate mt-0.5 ${
+                  isBitPerfect ? 'text-[#5EE0B5]' : 'text-white'
+                }`}
+              >
+                {formatKhz(outputSampleRateHz)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Spec Breakdown Grid */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
+            <p className="text-[10px] text-white/45">{tr('Formato & Bits', 'Format & Depth')}</p>
+            <p
+              className={`font-mono text-[11.5px] font-semibold mt-0.5 truncate ${
+                isHiResOrLossless ? 'text-[#5EE0B5]' : 'text-white/90'
+              }`}
+            >
+              {formatLabel} · {bitDepth}-bit
+            </p>
+          </div>
+          <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
+            <p className="text-[10px] text-white/45">{tr('Taxa de Amostragem', 'Sample Rate')}</p>
+            <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
+              {formatKhz(sampleRateHz)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
+            <p className="text-[10px] text-white/45">{tr('Fluxo PCM', 'PCM Data Rate')}</p>
+            <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
+              {pcmDataRateKbps.toLocaleString()} kbps
+            </p>
+          </div>
+          <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
+            <p className="text-[10px] text-white/45">{tr('Canais & Bitrate', 'Channels & Bitrate')}</p>
+            <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
+              {channels} · {bitrateKbps > 0 ? `${bitrateKbps}k` : 'VBR'}
+            </p>
+          </div>
+          <div className="col-span-2 rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-[10.5px] text-white/50 shrink-0">
+              {tr('Dispositivo DAC', 'Output DAC')}
+            </span>
+            <span className="font-mono text-[11px] font-medium text-white/85 truncate">
+              {deviceName}
+            </span>
+          </div>
+        </div>
+
+        {/* Direct PCM Compatibility Switch */}
+        {onToggleHiResDirectMode && (
+          <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5] shrink-0" />
+                <span>{tr('Hi-Res Direct PCM', 'Hi-Res Direct PCM')}</span>
+              </p>
+              <p className="text-[10.5px] text-white/50 mt-0.5 leading-snug">
+                {hiResDirectMode
+                  ? tr(
+                      'Decodificação nativa sem compressão direto para o AudioTrack.',
+                      'Native lossless decode directly to AudioTrack without resampling.'
+                    )
+                  : tr(
+                      'Usando mixer padrão do WebView (reamostrado).',
+                      'Using standard WebView audio mixer (resampled).'
+                    )}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hiResDirectMode}
+              onClick={() => onToggleHiResDirectMode(!hiResDirectMode)}
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                hiResDirectMode ? 'bg-[#5EE0B5]' : 'bg-white/15'
+              }`}
+              aria-label={tr('Alternar Direct PCM', 'Toggle Direct PCM')}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-[#0D0D14] shadow transition-transform ${
+                  hiResDirectMode ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-2 mx-1 h-px bg-white/[0.08] shrink-0" />
+    </div>
+  );
 }
 
 function TimerIslandPanel({
@@ -1389,6 +1630,8 @@ export function PlayerMorphIsland({
   isPlaying,
   inPlaylist,
   isFetchingLyrics = false,
+  hiResDirectMode = true,
+  onToggleHiResDirectMode,
   onSelectTrack,
   onTogglePlay,
   onSeek,
@@ -1747,6 +1990,20 @@ export function PlayerMorphIsland({
   // ---------------------------------------------------------------------------
   if (mode === 'timer') {
     return <TimerIslandPanel isPlaying={isPlaying} onClose={onClose} />;
+  }
+
+  // ---------------------------------------------------------------------------
+  // MODE 2B: MOTOR DE ÁUDIO / HI-RES DIRECT PCM
+  // ---------------------------------------------------------------------------
+  if (mode === 'pipeline') {
+    return (
+      <PipelineIslandPanel
+        track={track}
+        hiResDirectMode={hiResDirectMode}
+        onToggleHiResDirectMode={onToggleHiResDirectMode}
+        onClose={onClose}
+      />
+    );
   }
 
   // ---------------------------------------------------------------------------

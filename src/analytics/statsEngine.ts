@@ -587,7 +587,13 @@ export function computeFullStats(
   let sumEnergy = 0;
   let sumValence = 0;
   let sumDance = 0;
+  let sumMelancholy = 0;
+  let sumAtmosphere = 0;
   let sumBpm = 0;
+  let totalCompleted = 0;
+  let totalSkipped = 0;
+  let totalExpectedSec = 0;
+  let totalListenedFromEvents = 0;
   if (totalPlays > 0) {
     for (const ev of events) {
       const t = trackById.get(ev.trackId);
@@ -609,8 +615,16 @@ export function computeFullStats(
       sumEnergy += assessment.energyScore;
       sumValence += assessment.valenceScore;
       sumDance += assessment.danceScore;
+      sumMelancholy += assessment.melancholyScore;
+      sumAtmosphere += assessment.atmosphereScore;
       sumBpm += assessment.estimatedBpm;
+      totalListenedFromEvents += Math.max(0, ev.listenedSec);
+      totalExpectedSec += Math.max(60, t?.durationSec ?? 210);
     }
+    tracks.forEach((t) => {
+      totalCompleted += t.completedPlays ?? 0;
+      totalSkipped += t.skipCount ?? 0;
+    });
   }
   const melancholyShare = totalPlays > 0 ? melCount / totalPlays : 0;
   const nostalgicShare = totalPlays > 0 ? nostalgicCount / totalPlays : 0;
@@ -647,35 +661,27 @@ export function computeFullStats(
   }
   const dominantMood = translateMood(dominantMoodRaw);
 
-  // Real Radar Musical (0..100 each axis) — O(1) trackById lookups
-  const repeatScore =
-    totalPlays === 0
-      ? 0
-      : Math.min(100, Math.round(((avgRepeatsPerTrack - 1) / 3.5) * 100 + 25));
-  const rawDiscoveryRatio =
-    totalPlays === 0 ? 0 : Math.round((realDiscoveryPlays / Math.max(1, uniqueTracksPlayed)) * 100);
-  const discoveryScore =
-    totalPlays === 0
-      ? 0
-      : isCalibrating
-        ? Math.min(35, Math.round(rawDiscoveryRatio * 0.4))
-        : Math.min(100, rawDiscoveryRatio);
-  const moodWarmthScore =
-    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumValence / totalPlays));
+  // Real Sonic & Emotional Radar Musical (0..100 each axis)
   const energyScore =
     totalPlays === 0 ? 0 : Math.min(100, Math.round(sumEnergy / totalPlays));
+  const joyScore =
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumValence / totalPlays));
+  const melancholyScore =
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumMelancholy / totalPlays));
   const danceScore =
     totalPlays === 0 ? 0 : Math.min(100, Math.round(sumDance / totalPlays));
+  const atmosphereScore =
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumAtmosphere / totalPlays));
 
   const radarProfile: AudioProfile = {
-    repeticao: repeatScore,
-    humor: moodWarmthScore,
     energia: energyScore,
+    alegria: joyScore,
+    melancolia: melancholyScore,
     dancabilidade: danceScore,
-    descoberta: discoveryScore,
+    atmosfera: atmosphereScore,
   };
 
-  // Dynamic Radar Traits
+  // Dynamic Sonic Radar Traits
   const radarTraits: string[] = [];
   if (totalPlays === 0) {
     radarTraits.push(
@@ -683,19 +689,27 @@ export function computeFullStats(
       isEn ? 'Import tracks' : 'Importe faixas'
     );
   } else {
-    radarTraits.push(dominantMood);
+    if (melancholyScore >= 58 && melancholyScore > joyScore) {
+      radarTraits.push(isEn ? 'Melancholic' : 'Melancólico');
+    } else if (joyScore >= 64) {
+      radarTraits.push(isEn ? 'Bright & Upbeat' : 'Alegre & Vibrante');
+    } else {
+      radarTraits.push(dominantMood);
+    }
+
+    if (energyScore >= 68) radarTraits.push(isEn ? 'High energy' : 'Alta energia');
+    else if (atmosphereScore >= 62) radarTraits.push(isEn ? 'Atmospheric' : 'Atmosférico');
+    else radarTraits.push(isEn ? 'Balanced pulse' : 'Pulso equilibrado');
+
     if (peakHour !== null && (peakHour >= 19 || peakHour <= 4)) {
       radarTraits.push(isEn ? 'Night owl' : 'Noturno');
     } else if (peakHour !== null && peakHour >= 6 && peakHour <= 11) {
       radarTraits.push(isEn ? 'Morning' : 'Matinal');
+    } else if (danceScore >= 68) {
+      radarTraits.push(isEn ? 'Groovy' : 'Dançante');
     } else {
       radarTraits.push(isEn ? 'Afternoon' : 'Vespertino');
     }
-
-    if (isCalibrating) radarTraits.push(isEn ? 'Calibrating' : 'Calibrando');
-    else if (repeatScore >= 65) radarTraits.push(isEn ? 'Loop lover' : 'Fiel ao loop');
-    else if (discoveryScore >= 70) radarTraits.push(isEn ? 'Curious' : 'Curioso');
-    else radarTraits.push(isEn ? 'Consistent' : 'Consistente');
   }
 
   // Coeficiente Musical (real weighted score + 3 rings)
@@ -757,17 +771,68 @@ export function computeFullStats(
     return { genre, weight, count, tier };
   });
 
-  // Impressão Musical (real behavioral metrics)
+  // Impressão Musical (pure behavioral listening signature: Consistência, Exploração, Diversidade, Imersão, Repetição)
+  const repeatEventsCount = Math.max(0, totalPlays - uniqueTracksPlayed);
+  const repeatScore =
+    totalPlays === 0
+      ? 0
+      : Math.min(100, Math.round((repeatEventsCount / Math.max(1, totalPlays)) * 125));
+
+  const uniqueRatio = totalPlays > 0 ? uniqueTracksPlayed / totalPlays : 0;
+  const catalogSpread =
+    tracks.length > 0 ? uniqueTracksPlayed / Math.max(1, Math.min(tracks.length, 40)) : 0;
+  const discoveryScore =
+    totalPlays === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(
+            uniqueRatio * 62 +
+              Math.min(1, catalogSpread) * 23 +
+              Math.min(15, realDiscoveryPlays * 2.5)
+          )
+        );
+
   const consistenciaScore =
-    totalPlays === 0 ? 0 : Math.min(100, Math.round(streakDays * 14 + Math.min(40, totalPlays * 4)));
+    totalPlays === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(
+            Math.min(50, realActiveDaysCount * 10) +
+              Math.min(35, streakDays * 9) +
+              Math.min(15, totalPlays * 0.4)
+          )
+        );
+
+  const catalogGenresCount = Math.max(2, new Set(tracks.map((t) => normalizeGenreLabel(t.genre))).size);
+  const playedGenreCount = genreBuckets.size;
+  const artistSpread =
+    uniqueArtistsPlayed / Math.max(2, Math.min(12, derivedArtists.length || uniqueArtistsPlayed || 4));
   const variacaoScore =
     totalPlays === 0
       ? 0
-      : Math.min(100, Math.round((uniqueArtistsPlayed / Math.max(1, totalPlays)) * 115));
-  const topTrackShare =
-    obsessedTrack && totalPlays > 0 ? obsessedTrack.plays / totalPlays : 0;
+      : Math.min(
+          100,
+          Math.round(
+            Math.min(1, artistSpread) * 55 +
+              Math.min(1, playedGenreCount / Math.min(6, catalogGenresCount)) * 45
+          )
+        );
+
+  const trackedDecisions = totalCompleted + totalSkipped;
+  const completionRate =
+    trackedDecisions > 0
+      ? totalCompleted / trackedDecisions
+      : Math.min(1, totalListenedFromEvents / Math.max(1, totalExpectedSec));
+  const avgSecPerPlay = totalPlays > 0 ? totalListenedFromEvents / totalPlays : 0;
   const focoScore =
-    totalPlays === 0 ? 0 : Math.min(100, Math.round(topTrackShare * 110 + (1 - variacaoScore / 100) * 30));
+    totalPlays === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(completionRate * 68 + Math.min(32, (avgSecPerPlay / 180) * 32))
+        );
 
   const impressionAxes = {
     consistencia: consistenciaScore,
@@ -788,39 +853,31 @@ export function computeFullStats(
   // CREATIVE, DYNAMIC, CONTEXT-AWARE INSIGHTS GENERATOR (PT / EN)
   // =========================================================================
 
-  // 1. Radar Musical Insight
+  // 1. Radar Musical Insight (Sonic & Emotional)
   let radarInsight = isEn
     ? 'Radar standing by: import your tracks and press play — your sonic profile takes shape with every song.'
-    : 'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil ganha forma a cada música escutada.';
+    : 'Radar em espera: importe suas faixas e dê o primeiro play — seu perfil sonoro ganha forma a cada música.';
   if (totalPlays > 0) {
-    if (isCalibrating) {
+    if (melancholyScore >= 58 && melancholyScore > joyScore + 8) {
       radarInsight = isEn
-        ? `Calibrating your musical profile: ${totalPlays} plays across ${realActiveDaysCount} day(s) recorded so far — keep playing your library to refine your radar.`
-        : `Calibrando seu perfil musical: ${totalPlays} reproduções em ${realActiveDaysCount} dia(s) registradas até agora — continue ouvindo suas faixas para refinar o radar.`;
-    } else if (repeatScore >= 72 && discoveryScore < 45) {
+        ? 'Melancholic signature: introspective weight and rich emotional atmosphere lead what you listen to most.'
+        : 'Assinatura melancólica: faixas introspectivas e atmosfera emotiva dominam o centro do seu radar.';
+    } else if (joyScore >= 64 && joyScore > melancholyScore + 10) {
       radarInsight = isEn
-        ? `Emotional return: you come back to favorite tracks like rereading a beloved chapter${
-            obsessedTrack ? ` — "${obsessedTrack.title}" has become your safe anchor.` : '.'
-          }`
-        : `Retorno afetivo: você volta às mesmas faixas como quem relê um capítulo favorito${
-            obsessedTrack ? ` — "${obsessedTrack.title}" já virou ponto de retorno seguro.` : '.'
-          }`;
-    } else if (discoveryScore >= 75 && uniqueArtistsPlayed >= 3) {
-      radarInsight = isEn
-        ? 'Pure curiosity: you rarely repeat tracks and keep opening fresh sonic paths.'
-        : 'Curiosidade à flor da pele: você quase não repete faixas e está sempre abrindo novos caminhos sonoros.';
-    } else if (repeatScore >= 50 && discoveryScore >= 50) {
-      radarInsight = isEn
-        ? 'Rare balance: you explore widely while maintaining a clear identity between novelty and comfort.'
-        : 'Equilíbrio raro: você explora bastante, mas mantém uma identidade clara entre novidade e apego.';
+        ? 'Bright & uplifting radar: positive, energetic grooves shape your main listening rotation.'
+        : 'Radar luminoso e alegre: batidas positivas e clima vibrante dão o tom da sua rotação.';
     } else if (energyScore >= 72) {
       radarInsight = isEn
-        ? 'High-pulse radar: driving beats and upbeat energy dominate the center of your rotation.'
-        : 'Seu radar pulsa alto: batidas intensas e clima acelerado dominam o centro da sua rotação.';
+        ? 'High-pulse radar: driving beats and intense energy dominate the center of your rotation.'
+        : 'Seu radar pulsa alto: batidas intensas e energia elevada dominam o centro da sua escuta.';
+    } else if (atmosphereScore >= 62) {
+      radarInsight = isEn
+        ? 'Unhurried, atmospheric listening: you favor rich texture and calm depth over passing noise.'
+        : 'Escuta atmosférica e sem pressa: você prefere profundidade e textura sonora a barulho passageiro.';
     } else {
       radarInsight = isEn
-        ? 'Unhurried, contemplative listening: you favor rich atmosphere over passing noise.'
-        : 'Escuta contemplativa e sem pressa: você prefere atmosfera densa a barulho passageiro.';
+        ? 'Balanced sonic palette: your listening blends bright energy with moments of deeper reflection.'
+        : 'Paleta sonora em equilíbrio: sua escuta alterna entre energia vibrante e faixas mais reflexivas.';
     }
   }
 
@@ -966,45 +1023,45 @@ export function computeFullStats(
     ? 'Play a few tracks to uncover your behavioral listening signature.'
     : 'Ouça algumas faixas para revelar sua assinatura comportamental no radar.';
   let impressionInsight = isEn
-    ? 'Behavioral signature: Musical Impression blends consistency, focus, variety, and repeat rate into your unique listening profile.'
-    : 'Assinatura comportamental: a Impressão Musical cruza consistência, foco, variação e repetição para traduzir o seu jeito único de escutar.';
+    ? 'Behavioral signature: Musical Impression blends consistency, exploration, diversity, immersion, and replay rate into your listening profile.'
+    : 'Assinatura comportamental: a Impressão Musical cruza consistência, exploração, diversidade, imersão e repetição para traduzir seu jeito único de escutar.';
 
   if (totalPlays > 0) {
-    if (isCalibrating) {
+    if (totalPlays < 5) {
       impressionLeadText = isEn
-        ? 'Initial library rhythm: calibrating your listening signature.'
-        : 'Ritmo inicial da sua biblioteca: calibrando seu perfil.';
+        ? 'Initial listening rhythm taking shape.'
+        : 'Ritmo inicial ganhando forma na sua biblioteca.';
       impressionInsight = isEn
-        ? `Based on your most-played tracks so far (${totalPlays}/40 plays across ${realActiveDaysCount}/5 active days).`
-        : `Com base nas suas faixas mais tocadas até agora (${totalPlays}/40 reproduções em ${realActiveDaysCount}/5 dias ativos).`;
+        ? `Early behavioral reading based on ${totalPlays} plays across ${realActiveDaysCount} day(s) — every full session refines your fingerprint.`
+        : `Leitura comportamental inicial com ${totalPlays} reproduções em ${realActiveDaysCount} dia(s) — cada sessão completa refina sua impressão digital.`;
     } else if (consistenciaScore >= 67 && focoScore >= 67) {
       impressionLeadText = isEn
-        ? 'Steady consistency with laser-sharp focus.'
-        : 'Consistência firme com foco quase cirúrgico.';
+        ? 'Steady consistency with deep track immersion.'
+        : 'Consistência firme com imersão profunda.';
       impressionInsight = isEn
-        ? 'Steady consistency with razor focus: once a song earns a spot in your week, it becomes a daily ritual.'
-        : 'Consistência firme com foco cirúrgico: quando uma música conquista espaço na sua semana, ela vira ritual diário.';
-    } else if (discoveryScore >= 67) {
+        ? 'Steady consistency with deep immersion: you rarely skip halfway and turn favorite songs into daily rituals.'
+        : 'Consistência firme e alta imersão: você raramente pula faixas no meio e transforma suas músicas em ritual diário.';
+    } else if (discoveryScore >= 65 && variacaoScore >= 60) {
       impressionLeadText = isEn
-        ? 'Open exploration with a constant thirst for new tracks.'
-        : 'Exploração aberta com sede constante por novas faixas.';
+        ? 'Open exploration across diverse artists and genres.'
+        : 'Exploração aberta por vários artistas e gêneros.';
       impressionInsight = isEn
-        ? 'Open exploration and hunger for novelty: high discovery rate with no fear of shifting moods mid-session.'
-        : 'Exploração aberta e sede por novidade: alta taxa de descoberta sem medo de mudar de clima no meio da sessão.';
-    } else if (repeatScore >= 67) {
+        ? 'High exploration and diversity: you actively tour different artists, albums, and genres instead of looping one sound.'
+        : 'Alta exploração e diversidade: você passeia por múltiplos artistas e gêneros sem medo de mudar de clima.';
+    } else if (repeatScore >= 60) {
       impressionLeadText = isEn
-        ? 'Deep attachment to the tracks defining your moment.'
+        ? 'Strong loyalty to the tracks defining your moment.'
         : 'Apego sincero às faixas que definem o seu momento.';
       impressionInsight = isEn
-        ? 'True devotion to your favorite tracks: the repeat button works overtime to savor every detail.'
-        : 'Apego sincero às faixas do momento: o botão de repetir trabalha dobrado para extrair cada detalhe de poucas músicas.';
+        ? 'True devotion to your favorite tracks: your replay rate climbs as you savor every detail on repeat.'
+        : 'Fidelidade às faixas do momento: sua taxa de repetição sobe enquanto você aproveita cada detalhe no repeat.';
     } else {
       impressionLeadText = isEn
-        ? 'You explore freely while keeping a clear sonic identity.'
-        : 'Exploras bastante, mas manténs uma identidade clara.';
+        ? 'Balanced rhythm between discovery, diversity, and focus.'
+        : 'Equilíbrio claro entre exploração, diversidade e imersão.';
       impressionInsight = isEn
-        ? `Balanced identity: ${impressionCards.consistencia.label.toLowerCase()} consistency and ${impressionCards.descoberta.label.toLowerCase()} discovery moving together.`
-        : `Identidade em equilíbrio: consistência ${impressionCards.consistencia.label.toLowerCase()} e descoberta ${impressionCards.descoberta.label.toLowerCase()} caminhando juntas na sua escuta.`;
+        ? `Balanced behavioral profile: ${impressionCards.consistencia.label.toLowerCase()} consistency paired with ${impressionCards.descoberta.label.toLowerCase()} exploration.`
+        : `Identidade em equilíbrio: consistência ${impressionCards.consistencia.label.toLowerCase()} e exploração ${impressionCards.descoberta.label.toLowerCase()} caminhando juntas.`;
     }
   }
 

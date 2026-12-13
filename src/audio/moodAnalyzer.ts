@@ -14,8 +14,9 @@ export interface TrackMoodAssessment {
   estimatedBpm: number;
   melancholyScore: number; // 0..100
   energyScore: number; // 0..100
-  valenceScore: number; // 0..100
+  valenceScore: number; // 0..100 (Alegria)
   danceScore: number; // 0..100
+  atmosphereScore: number; // 0..100 (Calma / Atmosfera)
   audioProfile: AudioProfile;
 }
 
@@ -245,7 +246,20 @@ export function classifyTrackMoodAndProfile(input: {
     }
   }
 
-  // 5. Determine primary mood tag
+  // 5. Compute atmospheric / introspective depth (high for chill/ambient/acoustic/melancholic slow tracks)
+  let atmosphere = Math.round(
+    (100 - energy) * 0.56 +
+      melancholy * 0.28 +
+      (estBpm < 98 ? 18 : estBpm > 124 ? -12 : 4)
+  );
+  if (/ambient|lo-?fi|chill|shoegaze|dream pop|classical|acoustic|soundtrack|ballad|slowcore/.test(g)) {
+    atmosphere = Math.min(96, atmosphere + 14);
+  } else if (/edm|techno|punk|hardcore|metal|trap|reggaeton/.test(g)) {
+    atmosphere = Math.max(14, atmosphere - 12);
+  }
+  atmosphere = Math.max(12, Math.min(96, atmosphere));
+
+  // 6. Determine primary mood tag
   let moodTag: TrackMoodTag = 'Focado';
   if (melancholy >= 60 && valence <= 48) {
     moodTag = 'Melancólico';
@@ -264,12 +278,13 @@ export function classifyTrackMoodAndProfile(input: {
     energyScore: Math.round(energy),
     valenceScore: Math.round(valence),
     danceScore: Math.round(dance),
+    atmosphereScore: Math.round(atmosphere),
     audioProfile: {
-      repeticao: 50,
-      humor: Math.round(valence),
       energia: Math.round(energy),
+      alegria: Math.round(valence),
+      melancolia: Math.round(melancholy),
       dancabilidade: Math.round(dance),
-      descoberta: 50,
+      atmosfera: Math.round(atmosphere),
     },
   };
 }
@@ -408,16 +423,28 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
   avgEnergy: number;
   avgValence: number;
   avgDance: number;
+  avgMelancholy: number;
+  avgAtmosphere: number;
   melancholySharePct: number;
+  radarProfile: AudioProfile;
 } {
   if (tracks.length === 0) {
     return {
       avgBpm: null,
       dominantMood: 'Focado',
-      avgEnergy: 55,
-      avgValence: 55,
-      avgDance: 55,
+      avgEnergy: 0,
+      avgValence: 0,
+      avgDance: 0,
+      avgMelancholy: 0,
+      avgAtmosphere: 0,
       melancholySharePct: 0,
+      radarProfile: {
+        energia: 0,
+        alegria: 0,
+        melancolia: 0,
+        dancabilidade: 0,
+        atmosfera: 0,
+      },
     };
   }
 
@@ -426,6 +453,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
   let energySum = 0;
   let valenceSum = 0;
   let danceSum = 0;
+  let melancholySum = 0;
+  let atmosphereSum = 0;
   let melancholyWeight = 0;
   const moodCounts = new Map<TrackMoodTag, number>();
 
@@ -436,6 +465,8 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
     energySum += assessment.energyScore * w;
     valenceSum += assessment.valenceScore * w;
     danceSum += assessment.danceScore * w;
+    melancholySum += assessment.melancholyScore * w;
+    atmosphereSum += assessment.atmosphereScore * w;
     weightSum += w;
     if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 58) {
       melancholyWeight += w;
@@ -446,12 +477,27 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
   const dominantMood =
     Array.from(moodCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Focado';
 
+  const avgEnergy = weightSum > 0 ? Math.round(energySum / weightSum) : 55;
+  const avgValence = weightSum > 0 ? Math.round(valenceSum / weightSum) : 55;
+  const avgDance = weightSum > 0 ? Math.round(danceSum / weightSum) : 55;
+  const avgMelancholy = weightSum > 0 ? Math.round(melancholySum / weightSum) : 35;
+  const avgAtmosphere = weightSum > 0 ? Math.round(atmosphereSum / weightSum) : 50;
+
   return {
     avgBpm: weightSum > 0 ? Math.round(bpmSum / weightSum) : null,
     dominantMood,
-    avgEnergy: weightSum > 0 ? Math.round(energySum / weightSum) : 55,
-    avgValence: weightSum > 0 ? Math.round(valenceSum / weightSum) : 55,
-    avgDance: weightSum > 0 ? Math.round(danceSum / weightSum) : 55,
+    avgEnergy,
+    avgValence,
+    avgDance,
+    avgMelancholy,
+    avgAtmosphere,
     melancholySharePct: weightSum > 0 ? Math.round((melancholyWeight / weightSum) * 100) : 0,
+    radarProfile: {
+      energia: avgEnergy,
+      alegria: avgValence,
+      melancolia: avgMelancholy,
+      dancabilidade: avgDance,
+      atmosfera: avgAtmosphere,
+    },
   };
 }
