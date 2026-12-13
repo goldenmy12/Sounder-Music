@@ -7,10 +7,11 @@ import type {
   ImpressionLevel,
   TagCloudItem,
 } from '../analytics/statsEngine';
+import { classifyTrackMoodAndProfile } from '../audio/moodAnalyzer';
 import { toLocalDateKey } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
-import type { AudioProfile, ListeningEvent, TimelineFilter } from '../types/music';
+import type { AudioProfile, ListeningEvent, TimelineFilter, Track } from '../types/music';
 
 const STAT_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const STAT_VIEWPORT = { once: true, amount: 0.22 } as const;
@@ -1368,29 +1369,6 @@ export function PeakHourClockChart({
         </svg>
       </div>
 
-      {/* Quick-pick chips for active hours in the selected period */}
-      {activeHoursList.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {activeHoursList.map(({ hour, count }) => {
-            const selected = activeHour === hour;
-            return (
-              <button
-                key={hour}
-                type="button"
-                onClick={() => setActiveHour(selected ? null : hour)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 border ${
-                  selected
-                    ? 'bg-[#7C6CF6] border-[#7C6CF6] theme-keep-dark text-white font-semibold'
-                    : 'bg-[#151520] border-white/[0.06] text-[#9A9BB2] hover:text-white'
-                }`}
-              >
-                {String(hour).padStart(2, '0')}h · {count}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       <div className="grid grid-cols-2 gap-4 text-center pt-1">
         <div>
           <p className="font-mono text-3xl font-medium text-white tabular-nums">
@@ -1499,6 +1477,58 @@ export function PeakHourClockChart({
                     </p>
                   </div>
                 </div>
+
+                {(() => {
+                  const hourEvents = (events ?? []).filter(
+                    (ev) => new Date(ev.playedAtIso).getHours() === selectedHourDetails.hour
+                  );
+                  if (hourEvents.length === 0) return null;
+                  let mel = 0;
+                  let ene = 0;
+                  for (const ev of hourEvents) {
+                    const m = classifyTrackMoodAndProfile({
+                      id: ev.trackId,
+                      title: ev.title,
+                      artist: ev.artist,
+                      genre: ev.genre,
+                      releaseYear: ev.year,
+                    });
+                    if (m.moodTag === 'Melancólico' || m.melancholyScore >= 60) mel += 1;
+                    ene += m.energyScore;
+                  }
+                  const melPct = mel / hourEvents.length;
+                  const avgEne = ene / hourEvents.length;
+                  const isLateNight =
+                    selectedHourDetails.hour >= 0 && selectedHourDetails.hour <= 5;
+                  let moodMsg = '';
+                  if (melPct >= 0.45 && isLateNight) {
+                    moodMsg = tr(
+                      'Suas madrugadas são sempre introspectivas e melancólicas.',
+                      'Your late nights are always introspective and melancholic.'
+                    );
+                  } else if (melPct >= 0.45) {
+                    moodMsg = tr(
+                      'Nesse horário você ouviu muita música melancólica.',
+                      'At this hour you listened to a lot of melancholic music.'
+                    );
+                  } else if (isLateNight) {
+                    moodMsg = tr(
+                      'Suas madrugadas tendem a ser mais introspectivas.',
+                      'Your late nights tend to be more introspective.'
+                    );
+                  } else if (avgEne >= 72) {
+                    moodMsg = tr(
+                      'Horário de alta energia e ritmo acelerado.',
+                      'High-energy, fast-paced listening hour.'
+                    );
+                  }
+                  if (!moodMsg) return null;
+                  return (
+                    <p className="text-[11px] text-[#A599FF] bg-[#1C1B33]/70 border border-[#7C6CF6]/20 rounded-xl px-3 py-2">
+                      {moodMsg}
+                    </p>
+                  );
+                })()}
 
                 {selectedHourDetails.topTracks.length > 0 && (
                   <div className="space-y-1.5 pt-1 border-t border-white/[0.05]">
@@ -1729,9 +1759,10 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
 interface DecadeBarsChartProps {
   decades: DecadeBarItem[];
   insight: string;
+  tracks?: Track[];
 }
 
-export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
+export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsChartProps) {
   const { tr } = useI18n();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
@@ -1826,6 +1857,53 @@ export function DecadeBarsChart({ decades, insight }: DecadeBarsChartProps) {
       </div>
 
       <InsightCallout text={insight} />
+
+      {(() => {
+        const activeDecade =
+          decades.find((d) => d.decadeKey === selectedKey) ??
+          decades.find((d) => d.isTop) ??
+          decades[0];
+        if (!activeDecade || tracks.length === 0) return null;
+        const decadeNum = parseInt(activeDecade.decadeKey.replace(/\D/g, ''), 10);
+        if (!Number.isFinite(decadeNum)) return null;
+        const topDecadeTracks = tracks
+          .filter(
+            (t) =>
+              t.releaseYear >= decadeNum &&
+              t.releaseYear < decadeNum + 10 &&
+              t.plays > 0
+          )
+          .sort((a, b) => b.plays - a.plays)
+          .slice(0, 3);
+        if (topDecadeTracks.length === 0) return null;
+        return (
+          <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
+              {tr(
+                `Mais ouvidas em ${activeDecade.label}`,
+                `Most played in ${activeDecade.label}`
+              )}
+            </p>
+            <div className="space-y-1.5">
+              {topDecadeTracks.map((t, i) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="text-[#C6C7D6] truncate">
+                    <span className="font-mono text-[#7C6CF6] mr-1.5">{i + 1}.</span>
+                    {t.title}{' '}
+                    <span className="text-[#7E7F96]">· {t.artist}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-[#5EE0B5] tabular-nums shrink-0">
+                    {t.plays}×
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
     </motion.section>
   );
 }

@@ -1074,3 +1074,27 @@ html[data-theme="light"] .bg-gradient-to-r.from-purple-600.to-fuchsia-600 * {
 html[data-theme="light"] .bg-gradient-to-r.from-purple-600.to-fuchsia-600 .text-amber-300 {
   color: #fde68a;
 }
+
+/* Auto-scrolling marquee for overflowing titles & metadata */
+@keyframes sounderMarqueeFlow {
+  0%, 18% {
+    transform: translate3d(0, 0, 0);
+  }
+  52%, 68% {
+    transform: translate3d(var(--marquee-shift, -48px), 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.sounder-marquee-active {
+  will-change: transform;
+  animation: sounderMarqueeFlow var(--marquee-duration, 9s) ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sounder-marquee-active {
+    animation: none !important;
+  }
+}

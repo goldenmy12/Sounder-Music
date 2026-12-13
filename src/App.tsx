@@ -58,6 +58,10 @@ import {
   parseAudioFile,
   parseLyricsTextToLines,
 } from './audio/metadataParser';
+import {
+  analyzeTrackAudioSlice,
+  classifyTrackMoodAndProfile,
+} from './audio/moodAnalyzer';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import {
@@ -809,6 +813,17 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  // Lightweight 12s mid-track audio slice analysis (BPM/energy/brightness) cached in localStorage
+  useEffect(() => {
+    if (!currentTrack?.id || !currentTrack.localObjectUrl) return;
+    const trackId = currentTrack.id;
+    const url = currentTrack.localObjectUrl;
+    const timer = window.setTimeout(() => {
+      void analyzeTrackAudioSlice(trackId, url);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [currentTrack?.id, currentTrack?.localObjectUrl]);
 
   // Lazily hydrate currentTrack's audio URL from native Android URI or IndexedDB when needed
   useEffect(() => {
@@ -1702,7 +1717,13 @@ export default function App() {
             albumId: slugifyId('alb', `${artist}-${album}`),
             genre,
             durationSec,
-            bpm: 100,
+            bpm: classifyTrackMoodAndProfile({
+              title,
+              artist,
+              genre,
+              releaseYear: year,
+              lyrics,
+            }).estimatedBpm,
             formatLabel: item.formatLabel || 'mp3',
             qualityLine: `${item.formatLabel === 'flac' ? '48.0kHz' : '44.1kHz'} | ${estKbps}kbps | ${(item.formatLabel || 'mp3').toUpperCase()}`,
             releaseYear: year,
@@ -2145,7 +2166,15 @@ export default function App() {
               albumId: slugifyId('alb', `${meta.artist}-${meta.album}`),
               genre: meta.genre,
               durationSec: meta.durationSec,
-              bpm: 100,
+              bpm:
+                meta.bpm ??
+                classifyTrackMoodAndProfile({
+                  title: meta.title,
+                  artist: meta.artist,
+                  genre: meta.genre,
+                  releaseYear: meta.year,
+                  lyrics: meta.lyrics,
+                }).estimatedBpm,
               formatLabel: meta.formatLabel,
               qualityLine: meta.qualityLine,
               releaseYear: meta.year,

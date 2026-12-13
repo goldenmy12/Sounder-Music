@@ -4,6 +4,7 @@ import {
   normalizeGenreLabel,
   splitGenreNames,
 } from '../audio/metadataParser';
+import { classifyTrackMoodAndProfile } from '../audio/moodAnalyzer';
 import { slugifyId, toLocalDateKey } from '../data/musicData';
 import type { AppLanguage } from '../i18n/translations';
 import type {
@@ -580,13 +581,44 @@ export function computeFullStats(
     return map[raw] ?? raw;
   };
 
+  // Hybrid mood & audio profile aggregation across listening events
+  let melCount = 0;
+  let sumEnergy = 0;
+  let sumValence = 0;
+  let sumDance = 0;
+  if (totalPlays > 0) {
+    for (const ev of events) {
+      const t = trackById.get(ev.trackId);
+      const assessment = classifyTrackMoodAndProfile({
+        id: ev.trackId,
+        title: t?.title ?? ev.title,
+        artist: t?.artist ?? ev.artist,
+        genre: t?.genre ?? ev.genre,
+        releaseYear: t?.releaseYear ?? ev.year,
+        bpm: t?.bpm,
+        lyrics: t?.lyrics,
+      });
+      if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 60) {
+        melCount += 1;
+      }
+      sumEnergy += assessment.energyScore;
+      sumValence += assessment.valenceScore;
+      sumDance += assessment.danceScore;
+    }
+  }
+  const melancholyShare = totalPlays > 0 ? melCount / totalPlays : 0;
+
   let dominantMoodRaw = 'Aguardando';
   if (diaryEntries.length > 0) {
     const moodFreq = new Map<string, number>();
     diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
     dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
   } else if (totalPlays > 0) {
-    if (isCalibrating) {
+    if (melancholyShare >= 0.4) {
+      dominantMoodRaw = 'Melancólico';
+    } else if (sumEnergy / totalPlays >= 72) {
+      dominantMoodRaw = 'Energético';
+    } else if (isCalibrating) {
       if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMoodRaw = 'Noturno';
       else if (avgRepeatsPerTrack >= 2.2) dominantMoodRaw = 'Introspectivo';
       else dominantMoodRaw = 'Focado';
@@ -616,41 +648,11 @@ export function computeFullStats(
         ? Math.min(35, Math.round(rawDiscoveryRatio * 0.4))
         : Math.min(100, rawDiscoveryRatio);
   const moodWarmthScore =
-    totalPlays === 0
-      ? 0
-      : Math.min(
-          100,
-          Math.round(
-            45 +
-              diaryEntries.filter((d) => d.mood === 'Energético' || d.mood === 'Calmo').length *
-                12 +
-              uniqueGenresCount * 6
-          )
-        );
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumValence / totalPlays));
   const energyScore =
-    totalPlays === 0
-      ? 0
-      : Math.min(
-          100,
-          Math.round(
-            events.reduce((sum, ev) => {
-              const t = trackById.get(ev.trackId);
-              return sum + (t?.audioProfile.energia ?? 62);
-            }, 0) / totalPlays
-          )
-        );
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumEnergy / totalPlays));
   const danceScore =
-    totalPlays === 0
-      ? 0
-      : Math.min(
-          100,
-          Math.round(
-            events.reduce((sum, ev) => {
-              const t = trackById.get(ev.trackId);
-              return sum + (t?.audioProfile.dancabilidade ?? 58);
-            }, 0) / totalPlays
-          )
-        );
+    totalPlays === 0 ? 0 : Math.min(100, Math.round(sumDance / totalPlays));
 
   const radarProfile: AudioProfile = {
     repeticao: repeatScore,
