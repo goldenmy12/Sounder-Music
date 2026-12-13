@@ -91,6 +91,10 @@ export interface Track {
   bpm: number;
   formatLabel: string;
   qualityLine: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
+  bitrateKbps?: number;
   releaseYear: number;
   trackNumber?: number;
   coverUrl: string;
@@ -167,6 +171,8 @@ export interface AppSettings {
   fadeSeconds: 0 | 2 | 4 | 6 | 8;
   /** Seamless gapless playback between consecutive tracks (default: true) */
   gaplessPlayback?: boolean;
+  /** Bypass WebView resampling/compression for Hi-Res / Lossless via native Direct PCM & USB DAC Bit-Perfect (default: true) */
+  hiResDirectMode?: boolean;
   /** Automatically resume playback when Bluetooth/wired headphones connect (default: false) */
   autoPlayOnBluetoothConnect?: boolean;
   replayGain: boolean;

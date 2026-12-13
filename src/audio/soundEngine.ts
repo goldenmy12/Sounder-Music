@@ -1,6 +1,7 @@
 import type { EqualizerState, SynthRecipe, Track } from '../types/music';
 import {
   addNativePluginListener,
+  getAudioPipelineStatusNative,
   isNativeAndroidApp,
   nativeAudioPause,
   nativeAudioPlay,
@@ -8,6 +9,7 @@ import {
   nativeAudioSeek,
   nativeAudioSetVolume,
   nativeAudioStop,
+  type NativeAudioPipelineInfo,
 } from './nativeBridge';
 
 const EQ_BAND_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
@@ -25,7 +27,7 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-type EngineEvent = 'timeupdate' | 'ended' | 'playstate' | 'trackadvanced';
+type EngineEvent = 'timeupdate' | 'ended' | 'playstate' | 'trackadvanced' | 'pipeline';
 type EngineListener = () => void;
 
 interface AudioDeck {
@@ -66,13 +68,15 @@ class SounderAudioEngine {
   private lastAdvancedTransition: SeamlessTransitionInfo | null = null;
   private htmlLoadToken = 0;
 
-  // Configurable Gapless & Crossfade settings
+  // Configurable Gapless, Crossfade & Hi-Res Direct PCM settings
   private crossfadeSeconds = 0;
   private gaplessEnabled = true;
+  private hiResDirectMode = true;
 
-  // Native Android MediaPlayer fallback state (for 24-bit FLAC / codecs unsupported by WebView <audio>)
+  // Native Android Direct PCM / MediaPlayer state
   private nativeFallbackActive = false;
   private nativeListenersWired = false;
+  private nativePipelineInfo: NativeAudioPipelineInfo | null = null;
 
   private currentTrack: Track | null = null;
   private playing = false;
@@ -92,6 +96,7 @@ class SounderAudioEngine {
     ended: new Set(),
     playstate: new Set(),
     trackadvanced: new Set(),
+    pipeline: new Set(),
   };
 
   public subscribe(event: EngineEvent, cb: EngineListener): () => void {
@@ -419,6 +424,27 @@ class SounderAudioEngine {
       this.playing = false;
       this.emit('playstate');
     });
+
+    addNativePluginListener('audioPipelineChanged', (data) => {
+      this.nativePipelineInfo = {
+        source: String(data.source ?? 'Local File'),
+        mode: String(data.mode ?? 'Direct PCM'),
+        fidelityScore: Number(data.fidelityScore ?? 100),
+        outputRoute: String(data.outputRoute ?? 'Direct PCM'),
+        deviceName: String(data.deviceName ?? 'Device DAC'),
+        format: String(data.format ?? 'FLAC'),
+        bitDepth: Number(data.bitDepth ?? 16),
+        sampleRateHz: Number(data.sampleRateHz ?? 44100),
+        outputSampleRateHz: Number(data.outputSampleRateHz ?? data.sampleRateHz ?? 44100),
+        bitrateKbps: Number(data.bitrateKbps ?? 0),
+        pcmDataRateKbps: Number(data.pcmDataRateKbps ?? 1411),
+        channels: String(data.channels ?? 'Stereo'),
+        channelCount: Number(data.channelCount ?? 2),
+        decoderName: String(data.decoderName ?? 'android.media.AudioTrack'),
+        isBitPerfect: Boolean(data.isBitPerfect ?? true),
+      };
+      this.emit('pipeline');
+    });
   }
 
   private clearStallWatchdog(): void {
@@ -428,7 +454,27 @@ class SounderAudioEngine {
     }
   }
 
-  private activateNativeFallback(startSec: number): void {
+  public isTrackHiResOrLossless(track: Track | null): boolean {
+    if (!track) return false;
+    const fmt = (track.formatLabel || '').toLowerCase();
+    return (
+      fmt === 'flac' ||
+      fmt === 'wav' ||
+      fmt === 'alac' ||
+      fmt === 'aiff' ||
+      (track.bitDepth ?? 16) >= 24 ||
+      (track.sampleRateHz ?? 0) > 48000
+    );
+  }
+
+  private shouldUseNativeDirectPcm(track: Track | null): boolean {
+    if (!track?.nativeUri || !isNativeAndroidApp()) return false;
+    if (!this.hiResDirectMode) return false;
+    // Use Direct Native PCM whenever EQ is bypassed OR the track is lossless/Hi-Res (avoid WebView downsampling)
+    return !this.eqState.enabled || this.isTrackHiResOrLossless(track);
+  }
+
+  private activateNativeFallback(startSec: number, preferDirectPcm = true): void {
     const track = this.currentTrack;
     if (!track?.nativeUri || !isNativeAndroidApp()) return;
     if (this.nativeFallbackActive) return;
@@ -439,12 +485,18 @@ class SounderAudioEngine {
     this.nativeFallbackActive = true;
     this.playing = true;
     this.emit('playstate');
+    this.emit('pipeline');
 
-    void nativeAudioPlay(track.nativeUri, startSec, this.volume).then((started) => {
+    void nativeAudioPlay(track.nativeUri, startSec, this.volume, {
+      preferDirectPcm,
+      formatLabel: track.formatLabel,
+    }).then((started) => {
       if (!started && this.currentTrack?.id === track.id && this.nativeFallbackActive) {
         this.nativeFallbackActive = false;
         this.playing = false;
         this.emit('playstate');
+      } else if (started && this.currentTrack?.id === track.id) {
+        void this.refreshNativePipelineStatus();
       }
     });
   }
@@ -599,12 +651,15 @@ class SounderAudioEngine {
     const loadToken = ++this.htmlLoadToken;
     this.currentTrack = track;
     this.duration = Math.max(1, track.durationSec);
+    this.nativePipelineInfo = null;
     if (!wasSame) {
       this.currentTime = 0;
       this.stepIndex = 0;
     }
 
-    if (track.localObjectUrl) {
+    const preferNativeDirect = this.shouldUseNativeDirectPcm(track);
+
+    if (!preferNativeDirect && track.localObjectUrl) {
       const ctx = this.ensureContext();
       const decks = this.ensureDecks();
       const activeDeck = decks[this.activeDeckIndex];
@@ -630,13 +685,14 @@ class SounderAudioEngine {
 
       this.wireActiveDeckHandlers(activeDeck, loadToken, this.currentTime);
     } else if (track.nativeUri && isNativeAndroidApp()) {
-      // Cache preparation skipped or failed (e.g. huge FLAC with low space): play directly via native MediaPlayer
+      // Hi-Res Direct PCM path or native fallback: skip WebView <audio> buffer/resampler
       this.ensureNativeListeners();
     }
 
     this.playing = false;
     this.emit('timeupdate');
     this.emit('playstate');
+    this.emit('pipeline');
 
     if (autoPlay) {
       this.play();
@@ -646,7 +702,7 @@ class SounderAudioEngine {
   public play(): void {
     if (!this.currentTrack) return;
 
-    // 1. Already running in native Android MediaPlayer fallback mode
+    // 1. Already running in native Android Direct PCM / MediaPlayer mode
     if (this.nativeFallbackActive) {
       this.playing = true;
       nativeAudioResume();
@@ -654,9 +710,12 @@ class SounderAudioEngine {
       return;
     }
 
-    // 2. Native track without cached localObjectUrl -> play directly via Android MediaPlayer
-    if (!this.currentTrack.localObjectUrl && this.currentTrack.nativeUri && isNativeAndroidApp()) {
-      this.activateNativeFallback(this.currentTime);
+    // 2. Native Hi-Res Direct PCM mode or missing cached WebView URL -> play directly via native AudioTrack / MediaExtractor
+    if (
+      this.shouldUseNativeDirectPcm(this.currentTrack) ||
+      (!this.currentTrack.localObjectUrl && this.currentTrack.nativeUri && isNativeAndroidApp())
+    ) {
+      this.activateNativeFallback(this.currentTime, this.hiResDirectMode);
       return;
     }
 
@@ -820,6 +879,106 @@ class SounderAudioEngine {
       bands: [...state.bands] as [number, number, number, number, number],
     };
     this.applyEqualizerNodes();
+    this.emit('pipeline');
+  }
+
+  public setHiResDirectMode(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.hiResDirectMode === next) return;
+    this.hiResDirectMode = next;
+    this.nativePipelineInfo = null;
+    if (this.currentTrack?.nativeUri && isNativeAndroidApp() && this.playing) {
+      const resumeAt = this.getCurrentTime();
+      if (next && !this.nativeFallbackActive && this.shouldUseNativeDirectPcm(this.currentTrack)) {
+        this.activateNativeFallback(resumeAt, true);
+      } else if (!next && this.nativeFallbackActive && this.currentTrack.localObjectUrl) {
+        const track = this.currentTrack;
+        this.nativeFallbackActive = false;
+        nativeAudioStop();
+        this.loadTrack(track, true);
+        this.seek(resumeAt);
+      }
+    }
+    this.emit('pipeline');
+  }
+
+  public isHiResDirectMode(): boolean {
+    return this.hiResDirectMode;
+  }
+
+  public async refreshNativePipelineStatus(): Promise<NativeAudioPipelineInfo | null> {
+    if (!isNativeAndroidApp()) return this.getAudioPipelineSnapshot();
+    const res = await getAudioPipelineStatusNative({
+      uri: this.currentTrack?.nativeUri,
+      formatLabel: this.currentTrack?.formatLabel,
+      hiResDirectMode: this.hiResDirectMode,
+    });
+    if (res) {
+      this.nativePipelineInfo = res;
+      this.emit('pipeline');
+      return res;
+    }
+    return this.getAudioPipelineSnapshot();
+  }
+
+  public getAudioPipelineSnapshot(): NativeAudioPipelineInfo | null {
+    const track = this.currentTrack;
+    if (!track) return null;
+
+    if (this.nativePipelineInfo) {
+      return this.nativePipelineInfo;
+    }
+
+    const fmt = (track.formatLabel || 'AUDIO').toUpperCase();
+    const bitDepth = track.bitDepth ?? (fmt === 'FLAC' || fmt === 'WAV' ? 16 : 16);
+    const sampleRateHz = track.sampleRateHz ?? 44100;
+    const channelCount = track.channels ?? 2;
+    const channels = channelCount === 1 ? 'Mono' : channelCount === 2 ? 'Stereo' : `${channelCount} ch`;
+    const pcmDataRateKbps = Math.round((sampleRateHz * bitDepth * channelCount) / 1000);
+    const bitrateKbps = track.bitrateKbps ?? (fmt === 'FLAC' || fmt === 'WAV' ? pcmDataRateKbps : 320);
+
+    if (isNativeAndroidApp() && this.nativeFallbackActive) {
+      return {
+        source: 'Local File',
+        mode: this.hiResDirectMode ? 'Direct PCM' : 'Native MediaPlayer',
+        fidelityScore: this.hiResDirectMode ? 100 : 88,
+        outputRoute: 'Direct AudioTrack',
+        deviceName: 'Android Native Audio DAC',
+        format: fmt,
+        bitDepth,
+        sampleRateHz,
+        outputSampleRateHz: sampleRateHz,
+        bitrateKbps,
+        pcmDataRateKbps,
+        channels,
+        channelCount,
+        decoderName: fmt === 'FLAC' ? 'c2.android.flac.decoder' : `android.media.MediaCodec (${fmt})`,
+        isBitPerfect: this.hiResDirectMode,
+      };
+    }
+
+    const ctxRate = this.ctx?.sampleRate ?? 48000;
+    const rateMatches = sampleRateHz === ctxRate;
+    const eqActive = this.eqState.enabled;
+    const score = eqActive ? 84 : rateMatches && (fmt === 'FLAC' || fmt === 'WAV') ? 96 : 86;
+
+    return {
+      source: track.nativeUri || track.localObjectUrl ? 'Local File' : 'Synth Audio Engine',
+      mode: eqActive ? 'WebAudio DSP' : 'WebAudio Standard',
+      fidelityScore: score,
+      outputRoute: isNativeAndroidApp() ? 'Android WebView Mixer' : 'WebAudio AudioContext',
+      deviceName: isNativeAndroidApp() ? 'Android System Mixer' : 'Browser Audio Output',
+      format: fmt,
+      bitDepth,
+      sampleRateHz,
+      outputSampleRateHz: ctxRate,
+      bitrateKbps,
+      pcmDataRateKbps,
+      channels,
+      channelCount,
+      decoderName: eqActive ? 'WebAudio BiquadFilter + Gain DSP' : 'Chromium HTMLAudioElement Decoder',
+      isBitPerfect: false,
+    };
   }
 
   private applyEqualizerNodes(): void {

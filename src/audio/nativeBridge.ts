@@ -11,8 +11,30 @@ export interface NativeScannedTrack {
   year?: number;
   trackNumber?: number;
   durationSec?: number;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
+  bitrateKbps?: number;
   coverDataUrl?: string;
   lrcText?: string;
+}
+
+export interface NativeAudioPipelineInfo {
+  source: string;
+  mode: string;
+  fidelityScore: number;
+  outputRoute: string;
+  deviceName: string;
+  format: string;
+  bitDepth: number;
+  sampleRateHz: number;
+  outputSampleRateHz: number;
+  bitrateKbps: number;
+  pcmDataRateKbps: number;
+  channels: string;
+  channelCount: number;
+  decoderName: string;
+  isBitPerfect: boolean;
 }
 
 interface SounderNativePluginApi {
@@ -56,7 +78,14 @@ interface SounderNativePluginApi {
     uri: string;
     startSec?: number;
     volume?: number;
+    preferDirectPcm?: boolean;
+    formatLabel?: string;
   }) => Promise<{ started?: boolean }>;
+  getAudioPipelineStatus?: (opts?: {
+    uri?: string;
+    formatLabel?: string;
+    hiResDirectMode?: boolean;
+  }) => Promise<NativeAudioPipelineInfo>;
   nativeAudioPause?: () => Promise<void>;
   nativeAudioResume?: () => Promise<void>;
   nativeAudioSeek?: (opts: { sec: number }) => Promise<void>;
@@ -244,15 +273,36 @@ export async function prepareNativeAudioUrl(
 export async function nativeAudioPlay(
   uri: string,
   startSec = 0,
-  volume = 0.8
+  volume = 0.8,
+  opts?: { preferDirectPcm?: boolean; formatLabel?: string }
 ): Promise<boolean> {
   const plugin = getSounderNativePlugin();
   if (!plugin?.nativeAudioPlay) return false;
   try {
-    const res = await plugin.nativeAudioPlay({ uri, startSec, volume });
+    const res = await plugin.nativeAudioPlay({
+      uri,
+      startSec,
+      volume,
+      preferDirectPcm: opts?.preferDirectPcm ?? true,
+      formatLabel: opts?.formatLabel,
+    });
     return Boolean(res?.started);
   } catch {
     return false;
+  }
+}
+
+export async function getAudioPipelineStatusNative(opts?: {
+  uri?: string;
+  formatLabel?: string;
+  hiResDirectMode?: boolean;
+}): Promise<NativeAudioPipelineInfo | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.getAudioPipelineStatus) return null;
+  try {
+    return await plugin.getAudioPipelineStatus(opts);
+  } catch {
+    return null;
   }
 }
 

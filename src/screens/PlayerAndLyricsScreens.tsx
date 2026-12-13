@@ -43,6 +43,8 @@ interface PlayerScreenProps {
   onPrev: () => void;
   onSeek: (sec: number) => void;
   onToggleShuffle: () => void;
+  hiResDirectMode?: boolean;
+  onOpenAudioPipeline?: () => void;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
 }
@@ -297,6 +299,8 @@ export function PlayerScreen({
   onPrev,
   onSeek,
   onToggleShuffle,
+  hiResDirectMode = true,
+  onOpenAudioPipeline,
   onBack,
   onNavigate,
 }: PlayerScreenProps) {
@@ -614,6 +618,34 @@ export function PlayerScreen({
           />
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenAudioPipeline && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.86 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                onClick={onOpenAudioPipeline}
+                className={`h-9 px-2.5 rounded-full flex items-center justify-center gap-1.5 backdrop-blur-md transition-colors border text-[10.5px] font-bold tracking-wide ${
+                  (track.bitDepth ?? 16) >= 24 || (track.sampleRateHz ?? 0) > 48000
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                    : hiResDirectMode
+                      ? 'bg-black/45 text-emerald-300/95 border-white/10'
+                      : 'bg-black/45 text-white/75 border-white/[0.06]'
+                }`}
+                aria-label="Audio Pipeline"
+                title="Audio Pipeline / Bit-Perfect DAC"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    hiResDirectMode ? 'bg-emerald-400' : 'bg-white/40'
+                  }`}
+                />
+                <span>
+                  {(track.bitDepth ?? 16) >= 24 || (track.sampleRateHz ?? 0) > 48000
+                    ? 'Hi-Res'
+                    : 'PCM'}
+                </span>
+              </motion.button>
+            )}
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
