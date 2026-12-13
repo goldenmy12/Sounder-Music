@@ -76,6 +76,7 @@ import {
   saveManualTagOverride,
 } from './audio/tagOverridesStore';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
+import { AudioPipelineModal } from './components/AudioPipelineModal';
 import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
 import { MarqueeText } from './components/MarqueeText';
@@ -430,6 +431,7 @@ export default function App() {
       autoUpdate: saved?.settings?.autoUpdate ?? true,
       fadeSeconds: normalizeFadeSeconds(saved?.settings?.fadeSeconds),
       gaplessPlayback: saved?.settings?.gaplessPlayback ?? true,
+      hiResDirectMode: saved?.settings?.hiResDirectMode ?? true,
       autoPlayOnBluetoothConnect: saved?.settings?.autoPlayOnBluetoothConnect ?? false,
       replayGain: saved?.settings?.replayGain ?? true,
       theme: persistedTheme ?? saved?.settings?.theme ?? 'dark',
@@ -448,6 +450,7 @@ export default function App() {
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
   const [billing, setBilling] = useState<BillingState>(() => getBillingState());
   const [paywallFallbackOpen, setPaywallFallbackOpen] = useState<boolean>(false);
+  const [audioPipelineModalOpen, setAudioPipelineModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const unsub = subscribeBillingState(setBilling);
@@ -797,6 +800,7 @@ export default function App() {
           ...dbState.settings,
           fadeSeconds: normalizeFadeSeconds(dbState.settings.fadeSeconds ?? prev.fadeSeconds),
           gaplessPlayback: dbState.settings.gaplessPlayback ?? prev.gaplessPlayback ?? true,
+          hiResDirectMode: dbState.settings.hiResDirectMode ?? prev.hiResDirectMode ?? true,
           autoPlayOnBluetoothConnect:
             dbState.settings.autoPlayOnBluetoothConnect ?? prev.autoPlayOnBluetoothConnect ?? false,
           playCountThresholdPct:
@@ -1711,10 +1715,35 @@ export default function App() {
           const lyrics = item.lrcText
             ? parseLyricsTextToLines(item.lrcText, durationSec)
             : [];
-          const estKbps = Math.max(
-            96,
-            Math.min(2400, Math.round(((item.size || 3000000) * 8) / Math.max(1, durationSec) / 1000))
-          );
+          const fmtUpper = (item.formatLabel || 'mp3').toUpperCase();
+          const estKbps =
+            item.bitrateKbps && item.bitrateKbps > 0
+              ? item.bitrateKbps
+              : Math.max(
+                  96,
+                  Math.min(9600, Math.round(((item.size || 3000000) * 8) / Math.max(1, durationSec) / 1000))
+                );
+          const sampleRateHz =
+            item.sampleRateHz && item.sampleRateHz > 0
+              ? item.sampleRateHz
+              : fmtUpper === 'FLAC' || fmtUpper === 'WAV'
+                ? 48000
+                : 44100;
+          const bitDepth =
+            item.bitDepth && item.bitDepth > 0
+              ? item.bitDepth
+              : estKbps > 1550 || sampleRateHz > 48000
+                ? 24
+                : 16;
+          const channels = item.channels && item.channels > 0 ? item.channels : 2;
+          const khzNum = sampleRateHz / 1000;
+          const khzLabel = Number.isInteger(khzNum)
+            ? `${khzNum}kHz`
+            : `${Number(khzNum.toFixed(1))}kHz`;
+          const isHiRes = bitDepth >= 24 || sampleRateHz > 48000;
+          const qualityLine = isHiRes
+            ? `${bitDepth}-bit/${khzLabel} | ${estKbps}kbps | ${fmtUpper}`
+            : `${khzLabel} | ${estKbps}kbps | ${fmtUpper}`;
           scannedArtists.push(artist);
           return applyManualOverrideIfPresent({
             id: `nat-${Date.now()}-${done}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1733,7 +1762,11 @@ export default function App() {
               lyrics,
             }).estimatedBpm,
             formatLabel: item.formatLabel || 'mp3',
-            qualityLine: `${item.formatLabel === 'flac' ? '48.0kHz' : '44.1kHz'} | ${estKbps}kbps | ${(item.formatLabel || 'mp3').toUpperCase()}`,
+            qualityLine,
+            sampleRateHz,
+            bitDepth,
+            channels,
+            bitrateKbps: estKbps,
             releaseYear: year,
             trackNumber: item.trackNumber ?? fallbackTrackNum,
             coverUrl: item.coverDataUrl ?? '',
@@ -1869,11 +1902,12 @@ export default function App() {
     };
   }, [handleNextTrack, recordRealPlay]);
 
-  // Sync Gapless Playback & Crossfade settings into SounderAudioEngine
+  // Sync Gapless Playback, Crossfade & Hi-Res Direct PCM settings into SounderAudioEngine
   useEffect(() => {
     soundEngine.setCrossfadeSeconds(settings.fadeSeconds);
     soundEngine.setGaplessEnabled(settings.gaplessPlayback ?? true);
-  }, [settings.fadeSeconds, settings.gaplessPlayback]);
+    soundEngine.setHiResDirectMode(settings.hiResDirectMode ?? true);
+  }, [settings.fadeSeconds, settings.gaplessPlayback, settings.hiResDirectMode]);
 
   // Headphone / Bluetooth controls: auto-pause on disconnect (ACTION_AUDIO_BECOMING_NOISY + Web fallback)
   // and optional auto-play on Bluetooth/wired headset connect
@@ -2185,6 +2219,10 @@ export default function App() {
                 }).estimatedBpm,
               formatLabel: meta.formatLabel,
               qualityLine: meta.qualityLine,
+              sampleRateHz: meta.sampleRateHz,
+              bitDepth: meta.bitDepth,
+              channels: meta.channels,
+              bitrateKbps: meta.bitrateKbps,
               releaseYear: meta.year,
               trackNumber: meta.trackNumber,
               coverUrl: meta.coverDataUrl ?? '',
@@ -3107,6 +3145,8 @@ export default function App() {
                     onPrev={handlePrevTrack}
                     onSeek={(sec) => soundEngine.seek(sec)}
                     onToggleShuffle={handleToggleShuffleCycle}
+                    hiResDirectMode={settings.hiResDirectMode ?? true}
+                    onOpenAudioPipeline={() => setAudioPipelineModalOpen(true)}
                     onBack={goBack}
                     onNavigate={navigate}
                   />
@@ -3208,6 +3248,7 @@ export default function App() {
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}
                     onOpenOnboarding={() => navigate({ type: 'onboarding' })}
+                    onOpenAudioPipeline={() => setAudioPipelineModalOpen(true)}
                     billing={billing}
                     onOpenPaywall={handleOpenPaywall}
                   />
@@ -3561,6 +3602,15 @@ export default function App() {
       billing={billing}
       onClose={() => setPaywallFallbackOpen(false)}
       onActivateKey={activateFounderKey}
+    />
+    <AudioPipelineModal
+      open={audioPipelineModalOpen}
+      track={currentTrack}
+      hiResDirectMode={settings.hiResDirectMode ?? true}
+      onToggleHiResDirectMode={(enabled) =>
+        setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
+      }
+      onClose={() => setAudioPipelineModalOpen(false)}
     />
     </I18nContext.Provider>
   );

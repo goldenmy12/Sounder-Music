@@ -648,6 +648,7 @@ interface SettingsScreenProps {
   onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
   onOpenOnboarding: () => void;
+  onOpenAudioPipeline?: () => void;
   billing?: BillingState;
   onOpenPaywall?: () => void;
 }
@@ -670,6 +671,7 @@ export function SettingsScreen({
   onImportStatsBackup,
   onClearStats,
   onOpenOnboarding,
+  onOpenAudioPipeline,
   billing,
   onOpenPaywall,
 }: SettingsScreenProps) {
@@ -1549,6 +1551,65 @@ export function SettingsScreen({
         </h2>
 
         <div className="divide-y divide-white/[0.05]">
+          <div className="py-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">
+                    {tr('Áudio Hi-Res & Bit-Perfect (Direct PCM)', 'Hi-Res & Bit-Perfect Audio (Direct PCM)')}
+                  </p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {(settings.hiResDirectMode ?? true)
+                      ? tr(
+                          'Camada nativa ativa · toca FLAC/WAV 24-bit e até 192 kHz sem reamostragem',
+                          'Native compatibility active · plays 24-bit/192 kHz lossless without WebView resampling'
+                        )
+                      : tr(
+                          'Modo padrão WebView · reamostragem pelo mixer do sistema',
+                          'Standard WebView mode · resampled via system mixer'
+                        )}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.hiResDirectMode ?? true}
+                onClick={() =>
+                  onUpdateSettings({ hiResDirectMode: !(settings.hiResDirectMode ?? true) })
+                }
+                className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                  (settings.hiResDirectMode ?? true) ? 'bg-emerald-500' : 'bg-[#232334]'
+                }`}
+                aria-label={tr('Alternar Hi-Res Direct PCM', 'Toggle Hi-Res Direct PCM')}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                    (settings.hiResDirectMode ?? true) ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {onOpenAudioPipeline && (
+              <button
+                type="button"
+                onClick={onOpenAudioPipeline}
+                className="w-full py-2 px-3 rounded-xl bg-[#161724] border border-white/[0.06] flex items-center justify-between text-xs text-emerald-300 font-medium hover:bg-[#1B1D2E] transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{tr('Inspecionar Audio Pipeline (DAC & Codec)', 'Inspect Audio Pipeline (DAC & Codec)')}</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#6F7085]" />
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">

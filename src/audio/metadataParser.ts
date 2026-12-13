@@ -14,6 +14,10 @@ export interface ParsedAudioMetadata {
   durationSec: number;
   formatLabel: string;
   qualityLine: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
+  bitrateKbps?: number;
   coverDataUrl?: string;
   folderName?: string;
   lyrics: LyricLine[];
@@ -179,6 +183,9 @@ interface RawParsedTags {
   year?: number;
   trackNumber?: number;
   bpm?: number;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
   coverBlob?: Blob;
   rawLyricsText?: string;
   syncedLyrics?: LyricLine[];
@@ -917,7 +924,18 @@ async function parseFlac(file: File): Promise<RawParsedTags> {
     const blockData = bytes.subarray(offset, offset + blockLen);
     offset += blockLen;
 
-    if (blockType === 4) {
+    if (blockType === 0 && blockData.length >= 18) {
+      const sr =
+        (blockData[10] << 12) |
+        (blockData[11] << 4) |
+        ((blockData[12] >> 4) & 0x0f);
+      const ch = ((blockData[12] >> 1) & 0x07) + 1;
+      const bps =
+        (((blockData[12] & 0x01) << 4) | ((blockData[13] >> 4) & 0x0f)) + 1;
+      if (sr >= 8000 && sr <= 384000) result.sampleRateHz = sr;
+      if (ch >= 1 && ch <= 8) result.channels = ch;
+      if (bps >= 8 && bps <= 32) result.bitDepth = bps;
+    } else if (blockType === 4) {
       parseVorbisCommentBlock(blockData, result);
     } else if (blockType === 6 && !result.coverBlob) {
       result.coverBlob = parseFlacPictureBlock(blockData);
@@ -926,6 +944,31 @@ async function parseFlac(file: File): Promise<RawParsedTags> {
     if (isLast) break;
   }
 
+  return result;
+}
+
+async function parseWav(file: File): Promise<RawParsedTags> {
+  const bytes = new Uint8Array(await file.slice(0, Math.min(file.size, 8192)).arrayBuffer());
+  const result: RawParsedTags = {};
+  if (bytes.length < 36 || readAscii(bytes, 0, 4) !== 'RIFF' || readAscii(bytes, 8, 4) !== 'WAVE') {
+    return result;
+  }
+  let off = 12;
+  while (off + 8 <= bytes.length) {
+    const chunkId = readAscii(bytes, off, 4);
+    const chunkSize = uint32LE(bytes, off + 4);
+    off += 8;
+    if (chunkId === 'fmt ' && off + 16 <= bytes.length) {
+      const ch = bytes[off + 2] | (bytes[off + 3] << 8);
+      const sr = uint32LE(bytes, off + 4);
+      const bps = bytes[off + 14] | (bytes[off + 15] << 8);
+      if (sr >= 8000 && sr <= 384000) result.sampleRateHz = sr;
+      if (ch >= 1 && ch <= 8) result.channels = ch;
+      if (bps >= 8 && bps <= 32) result.bitDepth = bps;
+      break;
+    }
+    off += chunkSize + (chunkSize & 1);
+  }
   return result;
 }
 
@@ -1210,6 +1253,7 @@ export async function parseAudioFile(
   const tagsPromise = (async (): Promise<RawParsedTags> => {
     try {
       if (magic4 === 'fLaC' || ext === 'flac') return await parseFlac(file);
+      if (magic4 === 'RIFF' || ext === 'wav') return await parseWav(file);
       if (magicFtyp === 'ftyp' || ext === 'm4a' || ext === 'mp4' || ext === 'aac') {
         return await parseMp4(file);
       }
@@ -1241,10 +1285,19 @@ export async function parseAudioFile(
     ? ext
     : 'mp3';
   const estKbps = Math.max(
-    96,
-    Math.min(2400, Math.round((file.size * 8) / Math.max(1, durationSec) / 1000))
+    64,
+    Math.min(9600, Math.round((file.size * 8) / Math.max(1, durationSec) / 1000))
   );
-  const sampleRate = formatLabel === 'flac' || formatLabel === 'wav' ? '48.0kHz' : '44.1kHz';
+  const sampleRateHz =
+    tags.sampleRateHz ?? (formatLabel === 'flac' || formatLabel === 'wav' ? 48000 : 44100);
+  const bitDepth =
+    tags.bitDepth ?? (formatLabel === 'flac' || formatLabel === 'wav' ? 16 : 16);
+  const channels = tags.channels ?? 2;
+  const srFormatted = `${(sampleRateHz / 1000).toFixed(1)}kHz`;
+  const isHiResSpec = bitDepth >= 24 || sampleRateHz > 48000;
+  const qualityLine = isHiResSpec
+    ? `${bitDepth}-bit | ${srFormatted} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`
+    : `${srFormatted} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`;
 
   const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
   const relSegments = relPath.split('/').filter(Boolean);
@@ -1267,7 +1320,11 @@ export async function parseAudioFile(
     hasExplicitGenre,
     durationSec,
     formatLabel,
-    qualityLine: `${sampleRate} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`,
+    qualityLine,
+    sampleRateHz,
+    bitDepth,
+    channels,
+    bitrateKbps: estKbps,
     coverDataUrl,
     folderName,
     lyrics,
