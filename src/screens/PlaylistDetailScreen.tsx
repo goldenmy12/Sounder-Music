@@ -14,6 +14,7 @@ import {
 import { buildTimelineForEvents } from '../analytics/statsEngine';
 import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
 import { CoverArt } from '../components/CoverArt';
+import { MarqueeText } from '../components/MarqueeText';
 import {
   AlbumDonutChart,
   AnimatedNumber,
@@ -471,9 +472,11 @@ export function PlaylistDetailScreen({
                 </button>
               </div>
             ) : (
-              <h1 className="text-[22px] font-medium text-white leading-tight truncate">
-                {playlist.name}
-              </h1>
+              <MarqueeText
+                as="h1"
+                text={playlist.name}
+                className="text-[22px] font-medium text-white leading-tight"
+              />
             )}
             <p className="text-sm text-[#B8B9CC] mt-0.5">
               {playlistTracks.length} {playlistTracks.length === 1 ? 'Faixa' : 'Faixas'}
@@ -621,6 +624,7 @@ export function PlaylistDetailScreen({
                       sizeClass="w-11 h-11"
                       roundedClass="rounded-lg"
                       isPlaying={isCurrent && isPlaying}
+                      showEqualizer={isCurrent && isPlaying}
                     />
                     <div className="min-w-0 flex-1">
                       <button
@@ -629,13 +633,21 @@ export function PlaylistDetailScreen({
                           e.stopPropagation();
                           onNavigate({ type: 'track-stats', trackId: track.id });
                         }}
-                        className={`block text-left text-sm font-semibold truncate max-w-full hover:underline ${
-                          isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
-                        }`}
+                        className="block text-left max-w-full hover:underline"
                       >
-                        {track.title}
+                        <MarqueeText
+                          as="span"
+                          text={track.title}
+                          className={`text-sm font-semibold ${
+                            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                          }`}
+                        />
                       </button>
-                      <p className="text-xs text-[#7E7F96] truncate">{track.artist}</p>
+                      <MarqueeText
+                        as="p"
+                        text={track.artist}
+                        className="text-xs text-[#7E7F96]"
+                      />
                     </div>
                     <div className="text-right shrink-0 flex items-center gap-1.5">
                       <div>
@@ -886,9 +898,11 @@ export function SmartPlaylistDetailScreen({
             <p className="text-[11px] font-medium uppercase tracking-wider text-[#7C6CF6]">
               {tr('Ouça Agora', 'Listen Now')}
             </p>
-            <h1 className="text-xl font-semibold text-white tracking-tight truncate mt-0.5">
-              {title}
-            </h1>
+            <MarqueeText
+              as="h1"
+              text={title}
+              className="text-xl font-semibold text-white tracking-tight mt-0.5"
+            />
             <p className="text-xs text-[#8E8FA6] mt-0.5 line-clamp-2">{subtitle}</p>
             <p className="font-mono text-[11px] text-[#7E7F96] mt-1.5 tabular-nums">
               {tracks.length} {tracks.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
@@ -955,16 +969,18 @@ export function SmartPlaylistDetailScreen({
                     showEqualizer={isCurrent && isPlaying}
                   />
                   <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-sm font-semibold truncate ${
+                    <MarqueeText
+                      as="p"
+                      text={trk.title}
+                      className={`text-sm font-semibold ${
                         isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
                       }`}
-                    >
-                      {trk.title}
-                    </p>
-                    <p className="text-xs text-[#7E7F96] truncate">
-                      {trk.artist} · {trk.album}
-                    </p>
+                    />
+                    <MarqueeText
+                      as="p"
+                      text={`${trk.artist} · ${trk.album}`}
+                      className="text-xs text-[#7E7F96]"
+                    />
                   </div>
                   <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
                     {formatDuration(trk.durationSec)}

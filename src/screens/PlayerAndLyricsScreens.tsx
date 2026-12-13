@@ -22,6 +22,7 @@ import { formatDuration, slugifyId, toLocalDateKey } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
 import type { AppScreen, ListeningEvent, Track } from '../types/music';
 import { CoverArt } from '../components/CoverArt';
+import { MarqueeText } from '../components/MarqueeText';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
 import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
 
@@ -827,44 +828,46 @@ export function PlayerScreen({
 
         {/* Track Title (clickable -> Song page) + Sleep Timer Moon */}
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <button
               type="button"
               onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
-              className="text-[20px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
+              className="hover:text-[#A599FF] transition-colors block max-w-full text-left"
               title="Abrir página da música"
             >
-              {track.title}
+              <MarqueeText
+                as="span"
+                text={track.title}
+                className="text-[20px] font-semibold tracking-tight text-white hover:text-[#A599FF]"
+              />
             </button>
-            <div className="flex items-center gap-1 text-[11.5px] tracking-wide uppercase text-white/60 truncate max-w-full mt-0.5">
-              <span className="truncate">
-                {trackArtists.map((artName, idx) => (
-                  <span key={`${artName}-${idx}`}>
-                    {idx > 0 && <span className="text-white/40">, </span>}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) })
-                      }
-                      className="hover:text-white transition-colors uppercase"
-                    >
-                      {artName}
-                    </button>
-                  </span>
-                ))}
-                {track.album && (
-                  <>
-                    <span className="text-white/40"> · </span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
-                      className="hover:text-white transition-colors uppercase"
-                    >
-                      {track.album}
-                    </button>
-                  </>
-                )}
-              </span>
+            <div className="flex items-center gap-1 text-[11.5px] tracking-wide uppercase text-white/60 overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-0.5">
+              {trackArtists.map((artName, idx) => (
+                <span key={`${artName}-${idx}`} className="shrink-0">
+                  {idx > 0 && <span className="text-white/40">, </span>}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) })
+                    }
+                    className="hover:text-white transition-colors uppercase"
+                  >
+                    {artName}
+                  </button>
+                </span>
+              ))}
+              {track.album && (
+                <>
+                  <span className="text-white/40 shrink-0"> · </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
+                    className="hover:text-white transition-colors uppercase shrink-0"
+                  >
+                    {track.album}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

@@ -8,6 +8,7 @@ import type {
   TagCloudItem,
 } from '../analytics/statsEngine';
 import { classifyTrackMoodAndProfile } from '../audio/moodAnalyzer';
+import { MarqueeText } from './MarqueeText';
 import { toLocalDateKey } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
@@ -80,9 +81,9 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     meaningEn:
       'Maps the sonic signature of your listening across five dimensions: Repeat, Mood, Energy, Danceability, and Discovery.',
     howPt:
-      'Cada faixa possui um perfil sonoro estimado a partir do gênero e das suas interações. O polígono pondera essas 5 notas pelo número real de vezes que você ouviu cada faixa.',
+      'Combina análise de BPM (via tags e pulso de áudio), energia sonora, letras/gêneros e seus hábitos reais de repetição e descoberta.',
     howEn:
-      'Every track carries an estimated audio profile derived from its genre and your listening habits. The polygon weights all 5 axes by your real play counts.',
+      'Combines BPM analysis (from tags and audio pulse), sonic energy, lyrics/genres, and your real repeat and discovery habits.',
   },
   decade: {
     titlePt: 'Música por Década',
@@ -92,9 +93,9 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     meaningEn:
       'Shows which musical decades dominate your listening sessions — from classics to modern releases.',
     howPt:
-      'Agrupa as faixas reproduzidas pelo ano de lançamento nos metadados (ex: 80s, 90s, 2000s, 2010s, 2020s) e calcula a participação de cada época. Toque em uma barra para ver o total de registros.',
+      'Agrupa as faixas reproduzidas pelo ano de lançamento nos metadados (ex: 80s, 90s, 2000s, 2010s, 2020s) e calcula a participação de cada época. Toque em uma barra para ver as músicas mais tocadas dessa década.',
     howEn:
-      'Groups played tracks by release year metadata (e.g., 80s, 90s, 2000s, 2010s, 2020s) and plots each era’s share. Tap any bar to view exact play records.',
+      'Groups played tracks by release year metadata (e.g., 80s, 90s, 2000s, 2010s, 2020s) and plots each era’s share. Tap any bar to view top played songs from that decade.',
   },
   tagCloud: {
     titlePt: 'Nuvem de Etiquetas',
@@ -172,11 +173,15 @@ function ChartExplainModal({
             className="w-full max-w-[360px] rounded-3xl bg-[#141422] border border-white/[0.1] p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/40 flex items-center justify-center text-[#A89DFF] shrink-0">
                   <Info className="w-4 h-4" />
                 </span>
-                <h4 className="text-base font-semibold text-white truncate">{heading}</h4>
+                <MarqueeText
+                  as="h4"
+                  text={heading}
+                  className="text-base font-semibold text-white min-w-0 flex-1"
+                />
               </div>
               <button
                 type="button"
@@ -1042,29 +1047,66 @@ export function PeakHourClockChart({
 
     const avgLabel =
       period === 'Hoje'
-        ? 'Plays hoje'
+        ? tr('Plays hoje', 'Plays today')
         : period === 'Ontem'
-          ? 'Plays ontem'
-          : 'Você ouve em média';
+          ? tr('Plays ontem', 'Plays yesterday')
+          : tr('Você ouve em média', 'Daily average');
 
     let periodInsight = insight;
     if (period !== 'Desde o início') {
-      const periodWord = period === 'Hoje' ? 'hoje' : 'ontem';
-      const target = subjectName ? ` de ${subjectName}` : '';
+      const periodWord = period === 'Hoje' ? tr('hoje', 'today') : tr('ontem', 'yesterday');
+      const target = subjectName ? ` · ${subjectName}` : '';
       if (localPeak === null) {
-        periodInsight = `Sem registros ${periodWord}: nenhuma reprodução${target} foi contabilizada nesse período.`;
+        periodInsight = tr(
+          `Sem registros ${periodWord}: nenhuma reprodução${target} foi contabilizada nesse período.`,
+          `No plays ${periodWord}: zero plays${target} logged for this period.`
+        );
       } else {
         const hFmt = `${String(localPeak).padStart(2, '0')}h`;
         const peakPlays = counts[localPeak];
-        const playWord = peakPlays === 1 ? 'reprodução' : 'reproduções';
+        const peakBucket = buckets[localPeak] ?? [];
+        const melInPeak = peakBucket.filter((ev) => {
+          const m = classifyTrackMoodAndProfile({
+            id: ev.trackId,
+            title: ev.title,
+            artist: ev.artist,
+            genre: ev.genre,
+            releaseYear: ev.year,
+          });
+          return m.moodTag === 'Melancólico' || m.melancholyScore >= 58;
+        }).length;
+        const isMelPeak = peakBucket.length > 0 && melInPeak / peakBucket.length >= 0.4;
+
         if (localPeak >= 0 && localPeak <= 5) {
-          periodInsight = `Madrugada sonora: ${periodWord}, seu pico às ${hFmt} somou ${peakPlays} ${playWord}${target}.`;
+          periodInsight = isMelPeak
+            ? tr(
+                `Madrugada introspectiva ${periodWord}: às ${hFmt} predominaram músicas melancólicas (${peakPlays}×${target}).`,
+                `Introspective late night ${periodWord}: at ${hFmt}, melancholic tracks led (${peakPlays}×${target}).`
+              )
+            : tr(
+                `Madrugada sonora: ${periodWord}, seu pico às ${hFmt} somou ${peakPlays} ${peakPlays === 1 ? 'reprodução' : 'reproduções'}${target}.`,
+                `Late-night session: ${periodWord}, peaking at ${hFmt} with ${peakPlays} ${peakPlays === 1 ? 'play' : 'plays'}${target}.`
+              );
+        } else if (isMelPeak) {
+          periodInsight = tr(
+            `Às ${hFmt} (${periodWord}) você ouviu muita música melancólica (${peakPlays}×${target}).`,
+            `At ${hFmt} (${periodWord}) you listened to mostly melancholic music (${peakPlays}×${target}).`
+          );
         } else if (localPeak >= 6 && localPeak <= 11) {
-          periodInsight = `Café e fones de ouvido: ${periodWord}, o auge às ${hFmt} registrou ${peakPlays} ${playWord}${target}.`;
+          periodInsight = tr(
+            `Café e fones de ouvido: ${periodWord}, o auge às ${hFmt} registrou ${peakPlays} ${peakPlays === 1 ? 'reprodução' : 'reproduções'}${target}.`,
+            `Morning groove: ${periodWord}, peaking at ${hFmt} with ${peakPlays} ${peakPlays === 1 ? 'play' : 'plays'}${target}.`
+          );
         } else if (localPeak >= 12 && localPeak <= 17) {
-          periodInsight = `Ritmo de tarde produtiva: ${periodWord}, às ${hFmt} você atingiu ${peakPlays} ${playWord}${target}.`;
+          periodInsight = tr(
+            `Ritmo de tarde produtiva: ${periodWord}, às ${hFmt} você atingiu ${peakPlays} ${peakPlays === 1 ? 'reprodução' : 'reproduções'}${target}.`,
+            `Afternoon flow: ${periodWord}, peaking at ${hFmt} with ${peakPlays} ${peakPlays === 1 ? 'play' : 'plays'}${target}.`
+          );
         } else {
-          periodInsight = `Ritual noturno confirmado: ${periodWord}, o pico às ${hFmt} concentrou ${peakPlays} ${playWord}${target}.`;
+          periodInsight = tr(
+            `Ritual noturno confirmado: ${periodWord}, o pico às ${hFmt} concentrou ${peakPlays} ${peakPlays === 1 ? 'reprodução' : 'reproduções'}${target}.`,
+            `Night ritual: ${periodWord}, peaking at ${hFmt} with ${peakPlays} ${peakPlays === 1 ? 'play' : 'plays'}${target}.`
+          );
         }
       }
     }
@@ -1078,18 +1120,10 @@ export function PeakHourClockChart({
       totalPlays,
       eventsByHour: buckets,
     };
-  }, [events, period, hourlyValues, peakHour, avgPerDay, insight, subjectName]);
+  }, [events, period, hourlyValues, peakHour, avgPerDay, insight, subjectName, tr]);
 
   const effectiveHourly = computed.hourlyCounts;
   const maxVal = Math.max(...effectiveHourly, 0);
-
-  const activeHoursList = useMemo(() => {
-    const hours: Array<{ hour: number; count: number }> = [];
-    effectiveHourly.forEach((count, hour) => {
-      if (count > 0) hours.push({ hour, count });
-    });
-    return hours;
-  }, [effectiveHourly]);
 
   const selectedHourDetails = useMemo(() => {
     if (activeHour === null) return null;
@@ -1126,6 +1160,7 @@ export function PeakHourClockChart({
       totalMinutes,
       uniqueTracks: trackMap.size,
       topTracks,
+      hourEvents,
     };
   }, [activeHour, effectiveHourly, computed.totalPlays, computed.eventsByHour]);
 
@@ -1382,7 +1417,7 @@ export function PeakHourClockChart({
             )}
           </p>
           <p className="text-xs text-[#7E7F96] mt-1">
-            {activeHour !== null ? 'Hora selecionada' : 'Pico de escuta'}
+            {activeHour !== null ? tr('Hora selecionada', 'Selected hour') : tr('Pico de escuta', 'Peak listening')}
           </p>
         </div>
         <div>
@@ -1390,14 +1425,14 @@ export function PeakHourClockChart({
             <AnimatedNumber value={displayCount} duration={0.45} />
           </p>
           <p className="text-xs text-[#7E7F96] mt-1">
-            {activeHour !== null ? 'Plays nessa hora' : computed.avgLabel}
+            {activeHour !== null ? tr('Plays nessa hora', 'Plays this hour') : computed.avgLabel}
           </p>
         </div>
       </div>
 
       {/* Selected Hour Detailed Inspector Card */}
       <AnimatePresence mode="wait">
-        {selectedHourDetails && (
+        {selectedHourDetails ? (
           <motion.div
             key={`inspect-${period}-${selectedHourDetails.hour}`}
             initial={{ opacity: 0, y: 8 }}
@@ -1413,7 +1448,7 @@ export function PeakHourClockChart({
                   {String(selectedHourDetails.nextHour).padStart(2, '0')}h
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-[#1C1B33] text-[10px] font-mono text-[#5EE0B5] tabular-nums">
-                  {selectedHourDetails.sharePct}% do período
+                  {selectedHourDetails.sharePct}% {tr('do período', 'of period')}
                 </span>
               </div>
 
@@ -1422,7 +1457,7 @@ export function PeakHourClockChart({
                   type="button"
                   onClick={() => setActiveHour((selectedHourDetails.hour + 23) % 24)}
                   className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
-                  aria-label="Hora anterior"
+                  aria-label={tr('Hora anterior', 'Previous hour')}
                 >
                   ‹
                 </button>
@@ -1430,7 +1465,7 @@ export function PeakHourClockChart({
                   type="button"
                   onClick={() => setActiveHour((selectedHourDetails.hour + 1) % 24)}
                   className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
-                  aria-label="Próxima hora"
+                  aria-label={tr('Próxima hora', 'Next hour')}
                 >
                   ›
                 </button>
@@ -1438,7 +1473,7 @@ export function PeakHourClockChart({
                   type="button"
                   onClick={() => setActiveHour(null)}
                   className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white flex items-center justify-center ml-0.5"
-                  aria-label="Fechar inspeção da hora"
+                  aria-label={tr('Fechar inspeção da hora', 'Close hour inspection')}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -1447,9 +1482,10 @@ export function PeakHourClockChart({
 
             {selectedHourDetails.count === 0 ? (
               <p className="text-xs text-[#7E7F96]">
-                Nenhuma reprodução registrada entre{' '}
-                {String(selectedHourDetails.hour).padStart(2, '0')}h e{' '}
-                {String(selectedHourDetails.nextHour).padStart(2, '0')}h ({period.toLowerCase()}).
+                {tr(
+                  `Nenhuma reprodução registrada entre ${String(selectedHourDetails.hour).padStart(2, '0')}h e ${String(selectedHourDetails.nextHour).padStart(2, '0')}h (${period.toLowerCase()}).`,
+                  `No plays recorded between ${String(selectedHourDetails.hour).padStart(2, '0')}h and ${String(selectedHourDetails.nextHour).padStart(2, '0')}h.`
+                )}
               </p>
             ) : (
               <>
@@ -1466,22 +1502,24 @@ export function PeakHourClockChart({
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.totalMinutes} min
                     </p>
-                    <p className="text-[10px] text-[#7E7F96]">Ouvidos</p>
+                    <p className="text-[10px] text-[#7E7F96]">
+                      {tr('Ouvidos', 'Listened')}
+                    </p>
                   </div>
                   <div className="rounded-xl bg-[#161623] py-2 px-2">
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.uniqueTracks}
                     </p>
                     <p className="text-[10px] text-[#7E7F96]">
-                      {selectedHourDetails.uniqueTracks === 1 ? 'Faixa' : 'Faixas'}
+                      {selectedHourDetails.uniqueTracks === 1
+                        ? tr('Faixa', 'Song')
+                        : tr('Faixas', 'Songs')}
                     </p>
                   </div>
                 </div>
 
                 {(() => {
-                  const hourEvents = (events ?? []).filter(
-                    (ev) => new Date(ev.playedAtIso).getHours() === selectedHourDetails.hour
-                  );
+                  const hourEvents = selectedHourDetails.hourEvents;
                   if (hourEvents.length === 0) return null;
                   let mel = 0;
                   let ene = 0;
@@ -1493,7 +1531,7 @@ export function PeakHourClockChart({
                       genre: ev.genre,
                       releaseYear: ev.year,
                     });
-                    if (m.moodTag === 'Melancólico' || m.melancholyScore >= 60) mel += 1;
+                    if (m.moodTag === 'Melancólico' || m.melancholyScore >= 58) mel += 1;
                     ene += m.energyScore;
                   }
                   const melPct = mel / hourEvents.length;
@@ -1501,12 +1539,12 @@ export function PeakHourClockChart({
                   const isLateNight =
                     selectedHourDetails.hour >= 0 && selectedHourDetails.hour <= 5;
                   let moodMsg = '';
-                  if (melPct >= 0.45 && isLateNight) {
+                  if (melPct >= 0.4 && isLateNight) {
                     moodMsg = tr(
                       'Suas madrugadas são sempre introspectivas e melancólicas.',
                       'Your late nights are always introspective and melancholic.'
                     );
-                  } else if (melPct >= 0.45) {
+                  } else if (melPct >= 0.4) {
                     moodMsg = tr(
                       'Nesse horário você ouviu muita música melancólica.',
                       'At this hour you listened to a lot of melancholic music.'
@@ -1516,7 +1554,7 @@ export function PeakHourClockChart({
                       'Suas madrugadas tendem a ser mais introspectivas.',
                       'Your late nights tend to be more introspective.'
                     );
-                  } else if (avgEne >= 72) {
+                  } else if (avgEne >= 70) {
                     moodMsg = tr(
                       'Horário de alta energia e ritmo acelerado.',
                       'High-energy, fast-paced listening hour.'
@@ -1533,18 +1571,21 @@ export function PeakHourClockChart({
                 {selectedHourDetails.topTracks.length > 0 && (
                   <div className="space-y-1.5 pt-1 border-t border-white/[0.05]">
                     <p className="text-[10px] uppercase tracking-wider text-[#7E7F96]">
-                      Mais ouvidas nessa hora
+                      {tr('Mais ouvidas nessa hora', 'Most played at this hour')}
                     </p>
                     {selectedHourDetails.topTracks.map((item, idx) => (
                       <div
                         key={`${item.title}-${idx}`}
-                        className="flex items-center justify-between gap-2 text-xs"
+                        className="flex items-center justify-between gap-2 text-xs min-w-0"
                       >
-                        <p className="truncate text-[#E2E3F0]">
-                          <span className="font-mono text-[#7E7F96] mr-1.5">#{idx + 1}</span>
-                          <span className="font-medium text-white">{item.title}</span>
-                          <span className="text-[#7E7F96]"> · {item.artist}</span>
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span className="font-mono text-[#7E7F96] shrink-0">#{idx + 1}</span>
+                          <MarqueeText
+                            as="span"
+                            text={`${item.title} · ${item.artist}`}
+                            className="text-[#E2E3F0] font-medium min-w-0 flex-1"
+                          />
+                        </div>
                         <span className="font-mono text-[11px] text-[#5EE0B5] shrink-0 tabular-nums">
                           {item.count}x
                         </span>
@@ -1555,6 +1596,13 @@ export function PeakHourClockChart({
               </>
             )}
           </motion.div>
+        ) : (
+          <p className="text-center text-[11px] text-[#7E7F96]">
+            {tr(
+              'Toque em qualquer raio do relógio para ver as músicas e o mood daquela hora.',
+              'Tap any spoke on the clock to view songs and mood for that hour.'
+            )}
+          </p>
         )}
       </AnimatePresence>
 
@@ -1570,9 +1618,17 @@ interface MusicalRadarChartProps {
   profile: AudioProfile;
   traits: string[];
   insight: string;
+  avgBpm?: number | null;
+  dominantMoodLabel?: string;
 }
 
-export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChartProps) {
+export function MusicalRadarChart({
+  profile,
+  traits,
+  insight,
+  avgBpm,
+  dominantMoodLabel,
+}: MusicalRadarChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
   const axes: Array<{ label: string; value: number }> = [
@@ -1612,11 +1668,27 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      <ChartExplainTitle
-        title={tr('RADAR MUSICAL', 'MUSICAL RADAR')}
-        chartKey="radar"
-        onOpen={() => setExplainOpen(true)}
-      />
+      <div className="flex items-center justify-between gap-2">
+        <ChartExplainTitle
+          title={tr('RADAR MUSICAL', 'MUSICAL RADAR')}
+          chartKey="radar"
+          onOpen={() => setExplainOpen(true)}
+        />
+        {(avgBpm || dominantMoodLabel) && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {dominantMoodLabel && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#1C1B33] border border-[#7C6CF6]/30 text-[10.5px] font-medium text-[#B7A9FF]">
+                {dominantMoodLabel}
+              </span>
+            )}
+            {avgBpm && avgBpm > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#151520] border border-white/[0.06] font-mono text-[10.5px] text-[#5EE0B5] tabular-nums">
+                {avgBpm} BPM
+              </span>
+            )}
+          </div>
+        )}
+      </div>
       <ChartExplainModal
         open={explainOpen}
         chartKey="radar"
@@ -1732,6 +1804,23 @@ export function MusicalRadarChart({ profile, traits, insight }: MusicalRadarChar
           })}
         </svg>
       </div>
+
+      {/* Live numeric axis breakdown */}
+      {hasValues && (
+        <div className="grid grid-cols-5 gap-1.5 text-center">
+          {axes.map((a) => (
+            <div
+              key={`pill-${a.label}`}
+              className="rounded-xl bg-[#13131D] border border-white/[0.05] py-1.5 px-1"
+            >
+              <p className="font-mono text-xs font-semibold text-white tabular-nums">
+                {a.value}%
+              </p>
+              <p className="text-[9.5px] text-[#7E7F96] truncate">{a.label}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
         {traits.map((trait, idx) => (
@@ -1856,52 +1945,74 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
         })}
       </div>
 
-      <InsightCallout text={insight} />
-
       {(() => {
         const activeDecade =
           decades.find((d) => d.decadeKey === selectedKey) ??
           decades.find((d) => d.isTop) ??
           decades[0];
-        if (!activeDecade || tracks.length === 0) return null;
-        const decadeNum = parseInt(activeDecade.decadeKey.replace(/\D/g, ''), 10);
-        if (!Number.isFinite(decadeNum)) return null;
-        const topDecadeTracks = tracks
-          .filter(
-            (t) =>
-              t.releaseYear >= decadeNum &&
-              t.releaseYear < decadeNum + 10 &&
-              t.plays > 0
-          )
-          .sort((a, b) => b.plays - a.plays)
-          .slice(0, 3);
-        if (topDecadeTracks.length === 0) return null;
+        const decadeNum = activeDecade
+          ? parseInt(activeDecade.decadeKey.replace(/\D/g, ''), 10)
+          : NaN;
+        const topDecadeTracks =
+          activeDecade && tracks.length > 0 && Number.isFinite(decadeNum)
+            ? tracks
+                .filter(
+                  (t) =>
+                    t.releaseYear >= decadeNum &&
+                    t.releaseYear < decadeNum + 10 &&
+                    t.plays > 0
+                )
+                .sort((a, b) => b.plays - a.plays)
+                .slice(0, 3)
+            : [];
+
+        const dynamicInsight =
+          selectedKey && activeDecade
+            ? topDecadeTracks.length > 0
+              ? tr(
+                  `Nos ${activeDecade.label}, você registrou ${activeDecade.count} reproduções — lideradas por ${topDecadeTracks.map((t) => `"${t.title}"`).join(', ')}.`,
+                  `In the ${activeDecade.label}, you logged ${activeDecade.count} plays — led by ${topDecadeTracks.map((t) => `"${t.title}"`).join(', ')}.`
+                )
+              : tr(
+                  `Nos ${activeDecade.label}, você registrou ${activeDecade.count} reproduções.`,
+                  `In the ${activeDecade.label}, you logged ${activeDecade.count} plays.`
+                )
+            : insight;
+
         return (
-          <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
-              {tr(
-                `Mais ouvidas em ${activeDecade.label}`,
-                `Most played in ${activeDecade.label}`
-              )}
-            </p>
-            <div className="space-y-1.5">
-              {topDecadeTracks.map((t, i) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="text-[#C6C7D6] truncate">
-                    <span className="font-mono text-[#7C6CF6] mr-1.5">{i + 1}.</span>
-                    {t.title}{' '}
-                    <span className="text-[#7E7F96]">· {t.artist}</span>
-                  </span>
-                  <span className="font-mono text-[11px] text-[#5EE0B5] tabular-nums shrink-0">
-                    {t.plays}×
-                  </span>
+          <>
+            <InsightCallout text={dynamicInsight} />
+            {topDecadeTracks.length > 0 && activeDecade && (
+              <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
+                  {tr(
+                    `Mais ouvidas em ${activeDecade.label}`,
+                    `Most played in ${activeDecade.label}`
+                  )}
+                </p>
+                <div className="space-y-1.5">
+                  {topDecadeTracks.map((t, i) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-2 text-xs min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span className="font-mono text-[#7C6CF6] shrink-0">{i + 1}.</span>
+                        <MarqueeText
+                          as="span"
+                          text={`${t.title} · ${t.artist}`}
+                          className="text-[#C6C7D6] min-w-0 flex-1"
+                        />
+                      </div>
+                      <span className="font-mono text-[11px] text-[#5EE0B5] tabular-nums shrink-0">
+                        {t.plays}×
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
+            )}
+          </>
         );
       })()}
     </motion.section>
@@ -2464,18 +2575,18 @@ export function AlbumDonutChart({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: arc.resolvedColor }}
                       />
-                      <span
-                        className={`truncate font-medium ${
+                      <MarqueeText
+                        as="span"
+                        text={arc.label}
+                        className={`font-medium min-w-0 flex-1 ${
                           isSelected ? 'text-white' : 'text-[#C8C9DA]'
                         }`}
-                      >
-                        {arc.label}
-                      </span>
+                      />
                     </div>
                     <div className="flex items-baseline gap-1.5 shrink-0 font-mono tabular-nums">
                       <span className="text-[10.5px] text-[#6F7085]">

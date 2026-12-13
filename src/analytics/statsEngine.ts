@@ -583,9 +583,11 @@ export function computeFullStats(
 
   // Hybrid mood & audio profile aggregation across listening events
   let melCount = 0;
+  let nostalgicCount = 0;
   let sumEnergy = 0;
   let sumValence = 0;
   let sumDance = 0;
+  let sumBpm = 0;
   if (totalPlays > 0) {
     for (const ev of events) {
       const t = trackById.get(ev.trackId);
@@ -598,39 +600,50 @@ export function computeFullStats(
         bpm: t?.bpm,
         lyrics: t?.lyrics,
       });
-      if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 60) {
+      if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 56) {
         melCount += 1;
+      }
+      if (assessment.moodTag === 'Nostálgico') {
+        nostalgicCount += 1;
       }
       sumEnergy += assessment.energyScore;
       sumValence += assessment.valenceScore;
       sumDance += assessment.danceScore;
+      sumBpm += assessment.estimatedBpm;
     }
   }
   const melancholyShare = totalPlays > 0 ? melCount / totalPlays : 0;
+  const nostalgicShare = totalPlays > 0 ? nostalgicCount / totalPlays : 0;
+  const avgEnergyVal = totalPlays > 0 ? sumEnergy / totalPlays : 0;
+  const avgBpmVal = totalPlays > 0 ? Math.round(sumBpm / totalPlays) : 0;
 
   let dominantMoodRaw = 'Aguardando';
-  if (diaryEntries.length > 0) {
-    const moodFreq = new Map<string, number>();
-    diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
-    dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
-  } else if (totalPlays > 0) {
-    if (melancholyShare >= 0.4) {
+  if (totalPlays > 0) {
+    if (melancholyShare >= 0.35) {
       dominantMoodRaw = 'Melancólico';
-    } else if (sumEnergy / totalPlays >= 72) {
+    } else if (diaryEntries.length >= 2) {
+      const moodFreq = new Map<string, number>();
+      diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
+      dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    } else if (avgEnergyVal >= 70 || avgBpmVal >= 122) {
       dominantMoodRaw = 'Energético';
-    } else if (isCalibrating) {
-      if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) dominantMoodRaw = 'Noturno';
-      else if (avgRepeatsPerTrack >= 2.2) dominantMoodRaw = 'Introspectivo';
-      else dominantMoodRaw = 'Focado';
+    } else if (nostalgicShare >= 0.38) {
+      dominantMoodRaw = 'Nostálgico';
+    } else if (avgEnergyVal <= 46 && avgBpmVal > 0 && avgBpmVal <= 92) {
+      dominantMoodRaw = 'Calmo';
     } else if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) {
       dominantMoodRaw = 'Noturno';
-    } else if (avgRepeatsPerTrack >= 2.5) {
+    } else if (avgRepeatsPerTrack >= 2.3) {
       dominantMoodRaw = 'Introspectivo';
     } else if (realDiscoveryPlays >= 4 && uniqueArtistsPlayed >= 4) {
       dominantMoodRaw = 'Explorador';
     } else {
       dominantMoodRaw = 'Focado';
     }
+  } else if (diaryEntries.length > 0) {
+    const moodFreq = new Map<string, number>();
+    diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
+    dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
   }
   const dominantMood = translateMood(dominantMoodRaw);
 
@@ -847,20 +860,45 @@ export function computeFullStats(
     }
   }
 
-  // 3. Horário de Pico Insight
+  // 3. Horário de Pico Insight (mood-aware)
   let peakHourInsight = isEn
     ? 'Polar clock ready: once you listen to a few songs, it reveals which hours of the day your soundtrack peaks.'
     : 'Relógio polar pronto: assim que você ouvir algumas músicas, ele revela em que horas do dia sua trilha ganha força.';
   if (peakHour !== null) {
     const hFmt = `${String(peakHour).padStart(2, '0')}h`;
+    const peakEvents = events.filter((ev) => new Date(ev.playedAtIso).getHours() === peakHour);
+    const peakMelCount = peakEvents.filter((ev) => {
+      const t = trackById.get(ev.trackId);
+      const m = classifyTrackMoodAndProfile({
+        id: ev.trackId,
+        title: t?.title ?? ev.title,
+        artist: t?.artist ?? ev.artist,
+        genre: t?.genre ?? ev.genre,
+        releaseYear: t?.releaseYear ?? ev.year,
+        bpm: t?.bpm,
+        lyrics: t?.lyrics,
+      });
+      return m.moodTag === 'Melancólico' || m.melancholyScore >= 58;
+    }).length;
+    const peakMelShare = peakEvents.length > 0 ? peakMelCount / peakEvents.length : 0;
+
     if (peakHour >= 0 && peakHour <= 5) {
+      peakHourInsight =
+        peakMelShare >= 0.4
+          ? isEn
+            ? `Your late nights around ${hFmt} are deeply introspective — melancholic tracks lead your nocturnal sessions.`
+            : `Suas madrugadas por volta das ${hFmt} são sempre introspectivas, guiadas por músicas de pegada mais melancólica.`
+          : isEn
+            ? `Late-night soundtrack: peaking at ${hFmt} reveals quiet, introspective sessions while the world sleeps.`
+            : `Madrugada sonora: seu pico às ${hFmt} entrega sessões silenciosas e introspectivas quando o mundo desliga.`;
+    } else if (peakMelShare >= 0.4) {
       peakHourInsight = isEn
-        ? `Late-night soundtrack: peaking at ${hFmt} reveals quiet sessions while the rest of the world sleeps.`
-        : `Madrugada sonora: seu pico às ${hFmt} entrega sessões silenciosas quando o resto do mundo já desligou.`;
+        ? `At your peak hour (${hFmt}), melancholic and atmospheric tracks dominate your queue.`
+        : `No seu horário de pico (${hFmt}), você costuma ouvir muita música melancólica e atmosférica.`;
     } else if (peakHour >= 6 && peakHour <= 11) {
       peakHourInsight = isEn
-        ? `Coffee and headphones: by ${hFmt} you’re already tuning the mood of your day with music.`
-        : `Café e fones de ouvido: às ${hFmt} você já está calibrando o humor do dia com música.`;
+        ? `Coffee and headphones: by ${hFmt} you’re already tuning the mood of your day (${avgBpmVal || 105} BPM avg).`
+        : `Café e fones de ouvido: às ${hFmt} você já está calibrando o humor do dia (~${avgBpmVal || 105} BPM médios).`;
     } else if (peakHour >= 12 && peakHour <= 17) {
       peakHourInsight = isEn
         ? `Productive afternoon flow: peaking at ${hFmt} turns midday into your main stage.`
@@ -872,35 +910,54 @@ export function computeFullStats(
     }
   }
 
-  // 4. Música por Década Insight
+  // 4. Música por Década Insight (includes top songs from top decade)
   let decadeInsight = isEn
     ? 'Musical timeline: release years from your tracks map your sonic journey decade by decade.'
     : 'Linha do tempo musical: o ano das suas faixas importadas organiza sua viagem sonora década por década.';
   if (topDecade) {
+    const topDecadeNum = parseInt(topDecade.decadeKey.replace(/\D/g, ''), 10);
+    const decadeLeaders = Number.isFinite(topDecadeNum)
+      ? tracks
+          .filter(
+            (t) =>
+              t.releaseYear >= topDecadeNum &&
+              t.releaseYear < topDecadeNum + 10 &&
+              t.plays > 0
+          )
+          .sort((a, b) => b.plays - a.plays)
+          .slice(0, 2)
+      : [];
+    const songsSuffix =
+      decadeLeaders.length > 0
+        ? isEn
+          ? ` Top picks: ${decadeLeaders.map((t) => `"${t.title}"`).join(' & ')}.`
+          : ` Mais ouvidas dessa época: ${decadeLeaders.map((t) => `"${t.title}"`).join(' e ')}.`
+        : '';
+
     if (activeDecadesCount >= 3) {
       decadeInsight = isEn
-        ? `Time traveler: your library spans ${activeDecadesCount} decades, with your heart beating strongest in the ${topDecade.label}.`
-        : `Viajante do tempo: sua estante atravessa ${activeDecadesCount} décadas, com coração batendo mais forte nos ${topDecade.label}.`;
+        ? `Time traveler: your library spans ${activeDecadesCount} decades, led by the ${topDecade.label}.${songsSuffix}`
+        : `Viajante do tempo: sua estante atravessa ${activeDecadesCount} décadas, liderada pelos ${topDecade.label}.${songsSuffix}`;
     } else if (topDecade.decadeKey === '60s' || topDecade.decadeKey === '70s') {
       decadeInsight = isEn
-        ? `Vintage soul: the ${topDecade.label} shape the organic texture of your current library.`
-        : `Alma vintage: os ${topDecade.label} ditam a textura orgânica da sua biblioteca atual.`;
+        ? `Vintage soul: the ${topDecade.label} shape the organic texture of your current library.${songsSuffix}`
+        : `Alma vintage: os ${topDecade.label} ditam a textura orgânica da sua biblioteca atual.${songsSuffix}`;
     } else if (topDecade.decadeKey === '80s') {
       decadeInsight = isEn
-        ? '1980s nostalgia: shimmering synths and reverb-drenched guitars lead your rotation.'
-        : 'Memória afetiva dos Anos 80: sintetizadores e guitarras com reverb comandam a sua rotação.';
+        ? `1980s nostalgia: shimmering synths and reverb-drenched guitars lead your rotation.${songsSuffix}`
+        : `Memória afetiva dos Anos 80: sintetizadores e guitarras com reverb comandam a sua rotação.${songsSuffix}`;
     } else if (topDecade.decadeKey === '90s') {
       decadeInsight = isEn
-        ? 'Raw 1990s nostalgia: this decade lives rent-free in your headphones in high definition.'
-        : 'Nostalgia crua dos Anos 90: esta década mora de aluguel grátis nos seus fones em alta definição.';
+        ? `Raw 1990s nostalgia: this decade lives rent-free in your headphones in high definition.${songsSuffix}`
+        : `Nostalgia crua dos Anos 90: esta década mora de aluguel grátis nos seus fones em alta definição.${songsSuffix}`;
     } else if (topDecade.decadeKey === '2000s' || topDecade.decadeKey === '2010s') {
       decadeInsight = isEn
-        ? `Modern classics: the ${topDecade.label} form the backbone of your collection with unmistakable identity.`
-        : `Clássicos recentes: os ${topDecade.label} formam a espinha dorsal do seu repertório com identidade própria.`;
+        ? `Modern classics: the ${topDecade.label} form the backbone of your collection with unmistakable identity.${songsSuffix}`
+        : `Clássicos recentes: os ${topDecade.label} formam a espinha dorsal do seu repertório com identidade própria.${songsSuffix}`;
     } else {
       decadeInsight = isEn
-        ? 'Tuned to the present: the 2020s lead your plays with fresh releases and modern production.'
-        : 'Sintonizado no agora: os Anos 2020 lideram suas reproduções com lançamentos frescos e produção contemporânea.';
+        ? `Tuned to the present: the 2020s lead your plays with fresh releases and modern production.${songsSuffix}`
+        : `Sintonizado no agora: os Anos 2020 lideram suas reproduções com lançamentos frescos e produção contemporânea.${songsSuffix}`;
     }
   }
 

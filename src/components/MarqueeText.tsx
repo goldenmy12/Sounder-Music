@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 interface MarqueeTextProps {
   text: string;
   className?: string;
-  as?: 'p' | 'span' | 'h1' | 'h2' | 'h3';
+  as?: 'p' | 'span' | 'h1' | 'h2' | 'h3' | 'h4';
 }
 
 /**
