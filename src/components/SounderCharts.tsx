@@ -77,13 +77,13 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     titlePt: 'Radar Musical',
     titleEn: 'Musical Radar',
     meaningPt:
-      'Mapeia a assinatura sonora do que você ouve em cinco dimensões: Repetição, Humor, Energia, Dançabilidade e Descoberta.',
+      'Mapeia a identidade sonora e emocional do som em cinco dimensões: Energia, Alegria, Melancolia, Dançabilidade e Atmosfera.',
     meaningEn:
-      'Maps the sonic signature of your listening across five dimensions: Repeat, Mood, Energy, Danceability, and Discovery.',
+      'Maps the sonic and emotional signature across five dimensions: Energy, Joy, Melancholy, Danceability, and Atmosphere.',
     howPt:
-      'Combina análise de BPM (via tags e pulso de áudio), energia sonora, letras/gêneros e seus hábitos reais de repetição e descoberta.',
+      'Combina gênero, análise de áudio (BPM e brilho), ano e letras para revelar na hora se uma faixa, álbum ou artista pende para um clima alegre, energético ou melancólico.',
     howEn:
-      'Combines BPM analysis (from tags and audio pulse), sonic energy, lyrics/genres, and your real repeat and discovery habits.',
+      'Combines genre, audio analysis (BPM and brightness), era, and lyrics to show right away whether a song, album, or artist leans upbeat, energetic, or melancholic.',
   },
   decade: {
     titlePt: 'Música por Década',
@@ -113,13 +113,13 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     titlePt: 'Impressão Musical',
     titleEn: 'Musical Impression',
     meaningPt:
-      'Traduz seus hábitos de escuta em 4 traços de personalidade musical: Obsessão, Diversidade, Ritmo e Exploração.',
+      'Traduz seus hábitos reais de escuta em cinco comportamentos: Consistência, Exploração, Diversidade, Imersão e Repetição.',
     meaningEn:
-      'Translates your listening habits into 4 personality traits: Obsession, Diversity, Rhythm, and Exploration.',
+      'Translates your real listening habits into five behaviors: Consistency, Exploration, Diversity, Immersion, and Replay Rate.',
     howPt:
-      'Compara sua taxa de repetição por faixa, variedade de artistas/gêneros, frequência diária e descoberta de músicas novas nos últimos dias para gerar o gráfico e os cartões de nível.',
+      'Mede sua frequência de dias ativos, quantas faixas novas explora, variedade de artistas e gêneros, taxa de faixas ouvidas até o fim e o quanto repete suas favoritas.',
     howEn:
-      'Compares your repeat rate per song, artist/genre variety, daily cadence, and recent track discoveries to build the radar shape and trait level cards.',
+      'Measures your active-day consistency, new-track exploration, artist and genre variety, full-track completion rate, and how often you replay favorites.',
   },
   distribution: {
     titlePt: 'Distribuição de Escuta',
@@ -1618,25 +1618,21 @@ interface MusicalRadarChartProps {
   profile: AudioProfile;
   traits: string[];
   insight: string;
-  avgBpm?: number | null;
-  dominantMoodLabel?: string;
 }
 
 export function MusicalRadarChart({
   profile,
   traits,
   insight,
-  avgBpm,
-  dominantMoodLabel,
 }: MusicalRadarChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
   const axes: Array<{ label: string; value: number }> = [
-    { label: tr('Repetição', 'Repeat'), value: profile.repeticao },
-    { label: tr('Humor', 'Mood'), value: profile.humor },
     { label: tr('Energia', 'Energy'), value: profile.energia },
+    { label: tr('Alegria', 'Joy'), value: profile.alegria ?? profile.humor ?? 0 },
+    { label: tr('Melancolia', 'Melancholy'), value: profile.melancolia ?? 0 },
     { label: tr('Dançabilidade', 'Danceability'), value: profile.dancabilidade },
-    { label: tr('Descoberta', 'Discovery'), value: profile.descoberta },
+    { label: tr('Atmosfera', 'Atmosphere'), value: profile.atmosfera ?? 0 },
   ];
 
   const cx = 170;
@@ -1668,27 +1664,11 @@ export function MusicalRadarChart({
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      <div className="flex items-center justify-between gap-2">
-        <ChartExplainTitle
-          title={tr('RADAR MUSICAL', 'MUSICAL RADAR')}
-          chartKey="radar"
-          onOpen={() => setExplainOpen(true)}
-        />
-        {(avgBpm || dominantMoodLabel) && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            {dominantMoodLabel && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#1C1B33] border border-[#7C6CF6]/30 text-[10.5px] font-medium text-[#B7A9FF]">
-                {dominantMoodLabel}
-              </span>
-            )}
-            {avgBpm && avgBpm > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#151520] border border-white/[0.06] font-mono text-[10.5px] text-[#5EE0B5] tabular-nums">
-                {avgBpm} BPM
-              </span>
-            )}
-          </div>
-        )}
-      </div>
+      <ChartExplainTitle
+        title={tr('RADAR MUSICAL', 'MUSICAL RADAR')}
+        chartKey="radar"
+        onOpen={() => setExplainOpen(true)}
+      />
       <ChartExplainModal
         open={explainOpen}
         chartKey="radar"
@@ -1804,23 +1784,6 @@ export function MusicalRadarChart({
           })}
         </svg>
       </div>
-
-      {/* Live numeric axis breakdown */}
-      {hasValues && (
-        <div className="grid grid-cols-5 gap-1.5 text-center">
-          {axes.map((a) => (
-            <div
-              key={`pill-${a.label}`}
-              className="rounded-xl bg-[#13131D] border border-white/[0.05] py-1.5 px-1"
-            >
-              <p className="font-mono text-xs font-semibold text-white tabular-nums">
-                {a.value}%
-              </p>
-              <p className="text-[9.5px] text-[#7E7F96] truncate">{a.label}</p>
-            </div>
-          ))}
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
         {traits.map((trait, idx) => (
@@ -2120,10 +2083,10 @@ export function MusicalImpressionChart({
 
   const axisList = [
     { label: tr('Consistência', 'Consistency'), value: axes.consistencia },
-    { label: tr('Taxa de\ndescoberta', 'Discovery\nrate'), value: axes.taxaDescoberta },
-    { label: tr('Variação', 'Variety'), value: axes.variacao },
-    { label: tr('Foco', 'Focus'), value: axes.foco },
-    { label: tr('Taxa de\nrepetição', 'Repeat\nrate'), value: axes.taxaRepeticao },
+    { label: tr('Exploração', 'Exploration'), value: axes.taxaDescoberta },
+    { label: tr('Diversidade', 'Diversity'), value: axes.variacao },
+    { label: tr('Imersão', 'Immersion'), value: axes.foco },
+    { label: tr('Repetição', 'Replay rate'), value: axes.taxaRepeticao },
   ];
 
   const cx = 170;
@@ -2148,9 +2111,9 @@ export function MusicalImpressionChart({
 
   const cardRows = [
     { title: tr('Consistência', 'Consistency'), data: cards.consistencia },
-    { title: tr('Taxa de repetição', 'Repeat rate'), data: cards.repeticao },
-    { title: tr('Descoberta', 'Discovery'), data: cards.descoberta },
-    { title: tr('Foco', 'Focus'), data: cards.foco },
+    { title: tr('Repetição', 'Replay loyalty'), data: cards.repeticao },
+    { title: tr('Exploração', 'Exploration'), data: cards.descoberta },
+    { title: tr('Imersão', 'Immersion'), data: cards.foco },
   ];
 
   return (

@@ -63,11 +63,14 @@ export interface LyricLine {
 }
 
 export interface AudioProfile {
-  repeticao: number;
-  humor: number;
   energia: number;
+  alegria: number;
+  melancolia: number;
   dancabilidade: number;
-  descoberta: number;
+  atmosfera: number;
+  humor?: number;
+  repeticao?: number;
+  descoberta?: number;
 }
 
 export interface SynthRecipe {

@@ -1603,7 +1603,7 @@ export function SettingsScreen({
               >
                 <span className="flex items-center gap-2">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{tr('Inspecionar Audio Pipeline (DAC & Codec)', 'Inspect Audio Pipeline (DAC & Codec)')}</span>
+                  <span>{tr('Ver Motor de Áudio na ilha (DAC & Codec)', 'Open Audio Engine in island (DAC & Codec)')}</span>
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-[#6F7085]" />
               </button>

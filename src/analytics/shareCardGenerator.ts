@@ -280,10 +280,10 @@ function drawMoodCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) 
 
   const metrics = [
     { label: 'Energia', value: stats.radarProfile.energia, color: '#7C6CF6' },
+    { label: 'Alegria', value: stats.radarProfile.alegria, color: '#5EE0B5' },
+    { label: 'Melancolia', value: stats.radarProfile.melancolia, color: '#A598FF' },
     { label: 'Dançabilidade', value: stats.radarProfile.dancabilidade, color: '#5EE0FF' },
-    { label: 'Humor', value: stats.radarProfile.humor, color: '#5EE0B5' },
-    { label: 'Descoberta', value: stats.radarProfile.descoberta, color: '#A598FF' },
-    { label: 'Repetição', value: stats.radarProfile.repeticao, color: '#E87564' },
+    { label: 'Atmosfera', value: stats.radarProfile.atmosfera, color: '#E87564' },
   ];
 
   const barX = 142;

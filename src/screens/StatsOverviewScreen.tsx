@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Calendar, ChevronLeft, Crown, Lock, Pause, Play, Upload } from 'lucide-react';
 import { computeFullStats, type FullListeningStats } from '../analytics/statsEngine';
-import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { toLocalDateKey } from '../data/musicData';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
@@ -859,21 +858,11 @@ export function StatsOverviewScreen({
 
       {/* RADAR MUSICAL */}
       <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
-        {(() => {
-          const playedTracks = tracks.filter((t) => t.plays > 0);
-          const audioSummary = summarizeTracksAudioProfile(
-            playedTracks.length > 0 ? playedTracks : tracks
-          );
-          return (
-            <MusicalRadarChart
-              profile={stats.radarProfile}
-              traits={stats.radarTraits}
-              insight={stats.radarInsight}
-              avgBpm={audioSummary.avgBpm}
-              dominantMoodLabel={stats.dominantMood}
-            />
-          );
-        })()}
+        <MusicalRadarChart
+          profile={stats.radarProfile}
+          traits={stats.radarTraits}
+          insight={stats.radarInsight}
+        />
       </div>
 
       {/* COEFICIENTE MUSICAL (3 Concentric Rings) */}

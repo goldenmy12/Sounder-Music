@@ -129,27 +129,36 @@ function buildRadarInsightForSubject(
   plays: number,
   profile: AudioProfile
 ): { traits: string[]; insight: string } {
-  if (plays === 0) {
-    return {
-      traits: ['Aguardando play', 'Biblioteca local'],
-      insight: `Assim que você ouvir "${name}", o radar passa a refletir sua frequência real.`,
-    };
-  }
-
   const traits: string[] = [];
-  if (profile.repeticao >= 65) traits.push('Viciante');
+  const isMelancholic = profile.melancolia >= 56 && profile.melancolia >= profile.alegria;
+  const isJoyful = profile.alegria >= 62 && profile.alegria > profile.melancolia + 8;
+
+  if (isMelancholic) traits.push('Melancólico');
+  else if (isJoyful) traits.push('Alegre & Vibrante');
   else traits.push('Equilibrado');
 
-  if (profile.energia >= 70) traits.push('Intenso');
-  else traits.push('Introspectivo');
+  if (profile.energia >= 70) traits.push('Energético');
+  else if (profile.atmosfera >= 60) traits.push('Atmosférico');
+  else traits.push('Melódico');
 
   if (profile.dancabilidade >= 68) traits.push('Pulsante');
-  else traits.push('Atmosférico');
+  else if (profile.melancolia >= 50) traits.push('Introspectivo');
+  else traits.push('Fluido');
+
+  const moodSummary = isMelancholic
+    ? 'clima mais melancólico e introspectivo'
+    : isJoyful
+      ? 'sonoridade alegre, positiva e envolvente'
+      : profile.energia >= 70
+        ? 'alta energia e ritmo intenso'
+        : 'textura equilibrada e atmosférica';
 
   const insight =
-    plays >= 5
-      ? `"${name}" virou âncora na sua escuta com ${plays} reproduções — presença constante e assinatura bem marcada.`
-      : `"${name}" já soma ${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}, equilibrando novidade com o clima da sua biblioteca.`;
+    plays === 0
+      ? `Perfil sonoro analisado para "${name}": ${moodSummary} — dê o primeiro play para cruzar com seu histórico.`
+      : plays >= 5
+        ? `"${name}" soma ${plays} reproduções com ${moodSummary} e assinatura bem marcada.`
+        : `"${name}" traz ${moodSummary} (${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}).`;
 
   return { traits, insight };
 }
@@ -476,16 +485,7 @@ export function TrackStatsScreen({
 
   const trackSummary = useMemo(() => summarizeTracksAudioProfile([track]), [track]);
 
-  const liveProfile: AudioProfile =
-    track.plays === 0
-      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
-      : {
-          repeticao: Math.min(100, Math.round(24 + track.plays * 14)),
-          humor: trackSummary.avgValence,
-          energia: trackSummary.avgEnergy,
-          dancabilidade: trackSummary.avgDance,
-          descoberta: track.plays <= 2 ? 85 : Math.max(25, 85 - track.plays * 7),
-        };
+  const liveProfile: AudioProfile = trackSummary.radarProfile;
 
   const radarMeta = buildRadarInsightForSubject(track.title, track.plays, liveProfile);
 
@@ -666,8 +666,6 @@ export function TrackStatsScreen({
           profile={liveProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
-          avgBpm={trackSummary.avgBpm}
-          dominantMoodLabel={trackSummary.dominantMood}
         />
       </div>
 
@@ -939,21 +937,10 @@ export function AlbumDetailScreen({
   );
   const isListeningToAlbum =
     isPlaying && Boolean(currentTrackId) && displayTracks.some((t) => t.id === currentTrackId);
-  const uniqueTracksPlayed = new Set(albumEvents.map((e) => e.trackId)).size;
-  const avgRepeatsForAlbum = uniqueTracksPlayed > 0 ? totalPlays / uniqueTracksPlayed : 0;
   const albumRadarProfile: AudioProfile =
-    totalPlays === 0
-      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
-      : {
-          repeticao: Math.min(100, Math.round(((avgRepeatsForAlbum - 1) / 3.5) * 100 + 28)),
-          descoberta: Math.min(
-            100,
-            Math.round((uniqueTracksPlayed / Math.max(1, displayTracks.length)) * 100)
-          ),
-          humor: albumSummary.avgValence,
-          energia: albumSummary.avgEnergy,
-          dancabilidade: albumSummary.avgDance,
-        };
+    displayTracks.length === 0
+      ? { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 }
+      : albumSummary.radarProfile;
   const radarMeta = buildRadarInsightForSubject(album.title, totalPlays, albumRadarProfile);
 
   const statsBlock = (
@@ -971,8 +958,6 @@ export function AlbumDetailScreen({
           profile={albumRadarProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
-          avgBpm={albumSummary.avgBpm}
-          dominantMoodLabel={albumSummary.dominantMood}
         />
       </div>
 
@@ -1798,27 +1783,15 @@ export function ArtistDetailScreen({
             color: donutColorsOrder[idx % donutColorsOrder.length],
           }));
 
-  // Real behavioral + hybrid BPM/Mood Radar Musical computed specifically for this artist
+  // Real sonic/emotional Radar Musical computed specifically for this artist
   const artistSummary = useMemo(
     () => summarizeTracksAudioProfile(displayTracks),
     [displayTracks]
   );
-  const uniqueTracksPlayedCount = new Set(artistEvents.map((e) => e.trackId)).size;
-  const avgRepeatsForArtist =
-    uniqueTracksPlayedCount > 0 ? totalPlays / uniqueTracksPlayedCount : 0;
   const artistRadarProfile: AudioProfile =
-    totalPlays === 0
-      ? { repeticao: 0, humor: 0, energia: 0, dancabilidade: 0, descoberta: 0 }
-      : {
-          repeticao: Math.min(100, Math.round(((avgRepeatsForArtist - 1) / 3.5) * 100 + 28)),
-          descoberta: Math.min(
-            100,
-            Math.round((uniqueTracksPlayedCount / Math.max(1, displayTracks.length)) * 100)
-          ),
-          humor: artistSummary.avgValence,
-          energia: artistSummary.avgEnergy,
-          dancabilidade: artistSummary.avgDance,
-        };
+    displayTracks.length === 0
+      ? { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 }
+      : artistSummary.radarProfile;
   const radarMeta = buildRadarInsightForSubject(artist.name, totalPlays, artistRadarProfile);
 
   // Strictly use verified person/group portrait photo (NEVER fall back to an album cover)
@@ -2021,8 +1994,6 @@ export function ArtistDetailScreen({
           profile={artistRadarProfile}
           traits={radarMeta.traits}
           insight={radarMeta.insight}
-          avgBpm={artistSummary.avgBpm}
-          dominantMoodLabel={artistSummary.dominantMood}
         />
       </div>
 
