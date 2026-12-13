@@ -887,15 +887,20 @@ class SounderAudioEngine {
     if (this.hiResDirectMode === next) return;
     this.hiResDirectMode = next;
     this.nativePipelineInfo = null;
-    if (this.currentTrack?.nativeUri && isNativeAndroidApp() && this.playing) {
+    if (this.currentTrack?.nativeUri && isNativeAndroidApp()) {
+      const wasPlaying = this.playing;
       const resumeAt = this.getCurrentTime();
       if (next && !this.nativeFallbackActive && this.shouldUseNativeDirectPcm(this.currentTrack)) {
-        this.activateNativeFallback(resumeAt, true);
+        if (wasPlaying) {
+          this.activateNativeFallback(resumeAt, true);
+        } else {
+          this.teardownHtmlAudio();
+        }
       } else if (!next && this.nativeFallbackActive && this.currentTrack.localObjectUrl) {
         const track = this.currentTrack;
         this.nativeFallbackActive = false;
         nativeAudioStop();
-        this.loadTrack(track, true);
+        this.loadTrack(track, wasPlaying);
         this.seek(resumeAt);
       }
     }
