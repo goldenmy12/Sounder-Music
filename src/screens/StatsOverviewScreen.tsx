@@ -842,7 +842,11 @@ export function StatsOverviewScreen({
 
       {/* MÚSICA POR DÉCADA */}
       <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
-        <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} />
+        <DecadeBarsChart
+          decades={stats.decadeBars}
+          insight={stats.decadeInsight}
+          tracks={tracks}
+        />
       </div>
 
       {/* RANKING (Músicas | Artistas | Álbum) */}

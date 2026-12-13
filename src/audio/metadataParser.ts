@@ -8,6 +8,7 @@ export interface ParsedAudioMetadata {
   genre: string;
   year: number;
   trackNumber?: number;
+  bpm?: number;
   hasExplicitYear: boolean;
   hasExplicitGenre: boolean;
   durationSec: number;
@@ -177,6 +178,7 @@ interface RawParsedTags {
   genre?: string;
   year?: number;
   trackNumber?: number;
+  bpm?: number;
   coverBlob?: Blob;
   rawLyricsText?: string;
   syncedLyrics?: LyricLine[];
@@ -741,6 +743,11 @@ async function parseId3(file: File): Promise<RawParsedTags> {
       } else if (frameId === 'TRCK' || frameId === 'TRK') {
         const tn = extractTrackNumberFromTag(decodeTextFrame(frameBytes));
         if (tn) result.trackNumber = tn;
+      } else if (frameId === 'TBPM' || frameId === 'TBP') {
+        const parsedBpm = parseInt(decodeTextFrame(frameBytes).trim(), 10);
+        if (Number.isFinite(parsedBpm) && parsedBpm >= 35 && parsedBpm <= 250) {
+          result.bpm = parsedBpm;
+        }
       } else if ((frameId === 'APIC' || frameId === 'PIC') && !result.coverBlob) {
         result.coverBlob = extractApicBlob(frameBytes, frameId === 'PIC');
       } else if (frameId === 'SYLT' && !result.syncedLyrics?.length) {
@@ -868,6 +875,11 @@ function parseVorbisCommentBlock(block: Uint8Array, result: RawParsedTags): void
     } else if ((key === 'TRACKNUMBER' || key === 'TRACK') && !result.trackNumber) {
       const tn = extractTrackNumberFromTag(val);
       if (tn) result.trackNumber = tn;
+    } else if ((key === 'BPM' || key === 'TEMPO') && !result.bpm) {
+      const parsedBpm = parseInt(val, 10);
+      if (Number.isFinite(parsedBpm) && parsedBpm >= 35 && parsedBpm <= 250) {
+        result.bpm = parsedBpm;
+      }
     } else if (
       (key === 'LYRICS' || key === 'SYNCEDLYRICS' || key === 'UNSYNCEDLYRICS') &&
       !result.rawLyricsText
@@ -1250,6 +1262,7 @@ export async function parseAudioFile(
     genre: tags.genre || 'Alternativo',
     year: resolvedYear,
     trackNumber: tags.trackNumber ?? fallback.trackNumber,
+    bpm: tags.bpm,
     hasExplicitYear,
     hasExplicitGenre,
     durationSec,

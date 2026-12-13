@@ -677,6 +677,7 @@ export function SettingsScreen({
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+  const [confirmClearStatsOpen, setConfirmClearStatsOpen] = useState(false);
   const [showBlacklistManager, setShowBlacklistManager] = useState(false);
   const [customIgnoredFolder, setCustomIgnoredFolder] = useState('');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -692,6 +693,7 @@ export function SettingsScreen({
   } | null>(null);
 
   useBackHandler(feedbackOpen, () => setFeedbackOpen(false));
+  useBackHandler(confirmClearStatsOpen, () => setConfirmClearStatsOpen(false));
 
   const isNative = isNativeAndroidApp();
 
@@ -1891,11 +1893,7 @@ export function SettingsScreen({
 
           <button
             type="button"
-            onClick={() => {
-              onClearStats();
-              setClearedToast(true);
-              window.setTimeout(() => setClearedToast(false), 2200);
-            }}
+            onClick={() => setConfirmClearStatsOpen(true)}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
@@ -1904,14 +1902,64 @@ export function SettingsScreen({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">
-                  {clearedToast ? 'Estatísticas zeradas!' : 'Zerar histórico de estatísticas'}
+                  {clearedToast
+                    ? tr('Estatísticas zeradas!', 'Statistics cleared!')
+                    : tr('Zerar histórico de estatísticas', 'Clear statistics history')}
                 </p>
                 <p className="text-xs text-[#6F7085] mt-0.5">
-                  Mantém suas músicas importadas ({playsCount} plays registrados)
+                  {tr(
+                    `Mantém suas músicas importadas (${playsCount} plays registrados)`,
+                    `Keeps your imported music (${playsCount} plays recorded)`
+                  )}
                 </p>
               </div>
             </div>
           </button>
+
+          {confirmClearStatsOpen && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-5"
+              onClick={() => setConfirmClearStatsOpen(false)}
+            >
+              <div
+                className="w-full max-w-sm rounded-3xl bg-[#151520] border border-white/10 p-5 space-y-4 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-semibold text-white">
+                    {tr('Zerar todas as estatísticas?', 'Clear all statistics?')}
+                  </h3>
+                  <p className="text-xs text-[#9A9BB2] leading-relaxed">
+                    {tr(
+                      'Tem certeza de que deseja apagar todo o seu histórico de reprodução, sequências e métricas? Suas músicas e playlists serão mantidas.',
+                      'Are you sure you want to delete all your listening history, streaks, and metrics? Your imported songs and playlists will be kept.'
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearStatsOpen(false)}
+                    className="px-4 py-2 rounded-full bg-white/[0.06] text-xs font-medium text-[#C6C7D6] hover:bg-white/[0.1] transition-colors"
+                  >
+                    {tr('Cancelar', 'Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmClearStatsOpen(false);
+                      onClearStats();
+                      setClearedToast(true);
+                      window.setTimeout(() => setClearedToast(false), 2200);
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#E87564] text-xs font-semibold text-white hover:brightness-110 transition-all"
+                  >
+                    {tr('Apagar tudo', 'Delete all')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

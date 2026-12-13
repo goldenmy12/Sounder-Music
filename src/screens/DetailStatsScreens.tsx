@@ -16,6 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
+import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
+import { MarqueeText } from '../components/MarqueeText';
 import {
   computeMissingAlbumTracks,
   getCachedAlbumTracklistSync,
@@ -150,6 +152,98 @@ function buildRadarInsightForSubject(
       : `"${name}" já soma ${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}, equilibrando novidade com o clima da sua biblioteca.`;
 
   return { traits, insight };
+}
+
+function SwipeableMetricCarousel({
+  plays,
+  totalMinutes,
+  lastPlayedIso,
+  tracks,
+}: {
+  plays: number;
+  totalMinutes: number;
+  lastPlayedIso?: string;
+  tracks: Track[];
+}) {
+  const { tr } = useI18n();
+  const [activePage, setActivePage] = useState(0);
+  const summary = useMemo(() => summarizeTracksAudioProfile(tracks), [tracks]);
+
+  const moodLabel = useMemo(() => {
+    const map: Record<string, string> = {
+      Melancólico: tr('Melancólico', 'Melancholic'),
+      Energético: tr('Energético', 'Energetic'),
+      Calmo: tr('Calmo', 'Calm'),
+      Nostálgico: tr('Nostálgico', 'Nostalgic'),
+      Focado: tr('Focado', 'Focused'),
+    };
+    return map[summary.dominantMood] ?? summary.dominantMood;
+  }, [summary.dominantMood, tr]);
+
+  return (
+    <div className="space-y-2">
+      <div
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.clientWidth > 0) {
+            setActivePage(el.scrollLeft > el.clientWidth * 0.45 ? 1 : 0);
+          }
+        }}
+        className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-3"
+      >
+        <div className="w-full shrink-0 snap-start">
+          <MetricTriplet
+            plays={plays}
+            totalMinutes={totalMinutes}
+            lastPlayedIso={lastPlayedIso}
+          />
+        </div>
+        <div className="w-full shrink-0 snap-start grid grid-cols-3 gap-2.5">
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+            <p className="text-sm font-semibold text-[#A599FF] truncate">
+              {moodLabel}
+            </p>
+            <p className="text-[11px] text-[#6F7085] mt-1">
+              {tr('Mood musical', 'Musical mood')}
+            </p>
+          </div>
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+            <p className="font-mono text-lg font-semibold text-white tabular-nums">
+              {summary.avgBpm || '—'}
+              <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">
+                BPM
+              </span>
+            </p>
+            <p className="text-[11px] text-[#6F7085] mt-0.5">
+              {tr('Ritmo médio', 'Avg tempo')}
+            </p>
+          </div>
+          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3">
+            <p className="font-mono text-lg font-semibold text-[#5EE0B5] tabular-nums">
+              {summary.avgEnergy}%
+            </p>
+            <p className="text-[11px] text-[#6F7085] mt-0.5">
+              {tr('Energia média', 'Avg energy')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 2-dot pagination indicator */}
+      <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+        <span
+          className={`h-1.5 rounded-full transition-all duration-200 ${
+            activePage === 0 ? 'w-4 bg-[#7C6CF6]' : 'w-1.5 bg-white/20'
+          }`}
+        />
+        <span
+          className={`h-1.5 rounded-full transition-all duration-200 ${
+            activePage === 1 ? 'w-4 bg-[#7C6CF6]' : 'w-1.5 bg-white/20'
+          }`}
+        />
+      </div>
+    </div>
+  );
 }
 
 function MetricTriplet({
@@ -988,11 +1082,12 @@ export function AlbumDetailScreen({
         </div>
       </div>
 
-      {/* 3 Quick Stat Cards */}
-      <MetricTriplet
+      {/* 3 Quick Stat Cards + Swipeable Insights */}
+      <SwipeableMetricCarousel
         plays={totalPlays}
         totalMinutes={totalMinutes}
         lastPlayedIso={lastPlayedIso}
+        tracks={displayTracks}
       />
 
       {/* Top 3 Most Listened Tracks in Album */}
@@ -1931,9 +2026,11 @@ export function ArtistDetailScreen({
       {/* Artist Identity + Play / Shuffle / Compare Friend Action Row */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-white tracking-tight truncate">
-            {artist.name}
-          </h1>
+          <MarqueeText
+            as="h1"
+            text={artist.name}
+            className="text-2xl font-semibold text-white tracking-tight"
+          />
           <p className="text-xs text-[#7E7F96] mt-0.5">
             {artistAlbums.length}{' '}
             {artistAlbums.length === 1 ? tr('Álbum', 'Album') : tr('Álbuns', 'Albums')} |{' '}
@@ -1965,11 +2062,12 @@ export function ArtistDetailScreen({
         </div>
       </div>
 
-      {/* 3 Quick Stat Cards */}
-      <MetricTriplet
+      {/* 3 Quick Stat Cards + Swipeable Insights */}
+      <SwipeableMetricCarousel
         plays={totalPlays}
         totalMinutes={totalMinutes}
         lastPlayedIso={lastPlayedIso}
+        tracks={rankedTracks}
       />
 
       {/* LINHA DO TEMPO (Artist-only events) */}
