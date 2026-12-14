@@ -57,9 +57,16 @@ export interface UserPlaylist {
   description?: string;
 }
 
+export interface LyricWord {
+  timeSec: number;
+  endSec?: number;
+  text: string;
+}
+
 export interface LyricLine {
   timeSec: number;
   text: string;
+  words?: LyricWord[];
 }
 
 export interface AudioProfile {

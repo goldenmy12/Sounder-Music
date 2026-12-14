@@ -251,7 +251,7 @@ export function OnboardingScreen({
                 )}
                 {step === 3 && (
                   <h2 className="text-[27px] leading-[1.24] font-normal tracking-tight text-white">
-                    <span className="text-[#6F62F6]">Explore estatísticas</span>
+                    <span className="font-semibold text-white">Explore estatísticas</span>
                     <br />
                     divertidas
                   </h2>
@@ -263,7 +263,7 @@ export function OnboardingScreen({
                   <button
                     type="button"
                     onClick={() => setStep((s) => Math.max(1, s - 1))}
-                    className="w-12 h-12 rounded-full bg-[#151621] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white active:scale-95 transition-transform"
+                    className="w-12 h-12 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200 hover:text-white active:scale-95 transition-transform"
                     aria-label="Voltar"
                   >
                     <ChevronLeft className="w-5 h-5" />
@@ -272,7 +272,7 @@ export function OnboardingScreen({
                   <button
                     type="button"
                     onClick={onComplete}
-                    className="text-xs text-[#6F7085] hover:text-white transition-colors px-1 py-2"
+                    className="text-xs text-zinc-500 hover:text-white transition-colors px-1 py-2"
                   >
                     Pular
                   </button>
@@ -281,18 +281,18 @@ export function OnboardingScreen({
                 <button
                   type="button"
                   onClick={() => setStep((s) => s + 1)}
-                  className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8A7CF8] text-white text-sm font-medium shadow-[0_8px_24px_rgba(124,108,246,0.35)] active:scale-95 transition-colors"
+                  className="inline-flex items-center gap-2.5 pl-6 pr-5 py-3.5 rounded-full mono-cta text-sm font-semibold active:scale-95 transition-colors"
                 >
                   <span>Continuar</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Slim Bottom Progress Bar matching image_fbff1f79.png */}
+              {/* Slim Bottom Progress Bar */}
               <div className="pt-2 flex justify-center">
-                <div className="w-28 h-[5px] rounded-full bg-[#1C1D2B] overflow-hidden">
+                <div className="w-28 h-[5px] rounded-full bg-white/[0.12] overflow-hidden">
                   <motion.div
-                    className="w-full h-full origin-left rounded-full bg-[#7C6CF6] will-change-transform"
+                    className="w-full h-full origin-left rounded-full bg-white will-change-transform"
                     initial={false}
                     animate={{ scaleX: step / 3 }}
                     transition={{ duration: 0.3 }}
@@ -325,7 +325,7 @@ export function OnboardingScreen({
                   <h2 className="text-[19px] font-semibold text-white">
                     Acesso ao armazenamento
                   </h2>
-                  <p className="text-[13px] text-[#8E8FA6] leading-snug mt-1">
+                  <p className="text-[13px] text-zinc-400 leading-snug mt-1">
                     O Sounder Music precisa de permissão do seu armazenamento para tocar suas músicas
                   </p>
                 </div>
@@ -335,13 +335,13 @@ export function OnboardingScreen({
                   onClick={handleRequestStorage}
                   className={`w-full py-4 px-5 rounded-full border flex items-center justify-center relative transition-colors active:scale-[0.99] ${
                     storageAllowed
-                      ? 'bg-[#121D1A] border-[#5EE0B5]/40 text-[#5EE0B5]'
-                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#16161F]'
+                      ? 'bg-white/[0.12] border-white/30 text-white'
+                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#18181D]'
                   }`}
                 >
-                  <span className="absolute left-5 flex items-center justify-center text-[#8E8FA6]">
+                  <span className="absolute left-5 flex items-center justify-center text-zinc-400">
                     {storageAllowed ? (
-                      <Check className="w-5 h-5 text-[#5EE0B5]" />
+                      <Check className="w-5 h-5 text-white" />
                     ) : (
                       <HardDrive className="w-5 h-5" />
                     )}
@@ -356,7 +356,7 @@ export function OnboardingScreen({
               <section className="space-y-3">
                 <div>
                   <h2 className="text-[19px] font-semibold text-white">Escolha a sua pasta</h2>
-                  <p className="text-[13px] text-[#8E8FA6] leading-snug mt-1">
+                  <p className="text-[13px] text-zinc-400 leading-snug mt-1">
                     Escolha uma ou múltiplas pastas para vasculhar as suas músicas
                   </p>
                 </div>
@@ -366,11 +366,11 @@ export function OnboardingScreen({
                   onClick={onTriggerImportFolder}
                   className={`w-full py-4 px-5 rounded-full border flex items-center justify-center relative transition-colors active:scale-[0.99] ${
                     importedCount > 0
-                      ? 'bg-[#141427] border-[#7C6CF6]/50 text-white'
-                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#16161F]'
+                      ? 'bg-white/[0.12] border-white/30 text-white'
+                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#18181D]'
                   }`}
                 >
-                  <span className="absolute left-5 flex items-center justify-center text-[#8E8FA6]">
+                  <span className="absolute left-5 flex items-center justify-center text-zinc-400">
                     <Folder className="w-5 h-5" fill="currentColor" />
                   </span>
                   <span className="text-[16px] font-medium">
@@ -385,7 +385,7 @@ export function OnboardingScreen({
               <section className="space-y-3">
                 <div>
                   <h2 className="text-[19px] font-semibold text-white">Permita notificações</h2>
-                  <p className="text-[13px] text-[#8E8FA6] leading-snug mt-1">
+                  <p className="text-[13px] text-zinc-400 leading-snug mt-1">
                     O app precisa ter acesso às suas notificações para poder ver acesso ao player fora da app
                   </p>
                 </div>
@@ -395,13 +395,13 @@ export function OnboardingScreen({
                   onClick={() => void handleRequestNotifications()}
                   className={`w-full py-4 px-5 rounded-full border flex items-center justify-center relative transition-colors active:scale-[0.99] ${
                     notifAllowed
-                      ? 'bg-[#121D1A] border-[#5EE0B5]/40 text-[#5EE0B5]'
-                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#16161F]'
+                      ? 'bg-white/[0.12] border-white/30 text-white'
+                      : 'bg-[#0E0E12] border-white/[0.1] text-white hover:bg-[#18181D]'
                   }`}
                 >
-                  <span className="absolute left-5 flex items-center justify-center text-[#8E8FA6]">
+                  <span className="absolute left-5 flex items-center justify-center text-zinc-400">
                     {notifAllowed ? (
-                      <Check className="w-5 h-5 text-[#5EE0B5]" />
+                      <Check className="w-5 h-5 text-white" />
                     ) : (
                       <Bell className="w-5 h-5" fill="currentColor" />
                     )}
@@ -413,13 +413,13 @@ export function OnboardingScreen({
               </section>
             </div>
 
-            {/* Bottom Controls matching image_e6260d2a.png */}
+            {/* Bottom Controls */}
             <div className="space-y-6 pt-8">
               <div className="flex items-center justify-between gap-4">
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="w-13 h-13 rounded-full bg-[#16161C] border border-white/[0.06] flex items-center justify-center text-white hover:bg-[#1F1F2B] active:scale-95 transition-all shrink-0"
+                  className="w-13 h-13 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-white hover:bg-[#1E1E24] active:scale-95 transition-all shrink-0"
                   aria-label="Voltar"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -428,7 +428,7 @@ export function OnboardingScreen({
                 <button
                   type="button"
                   onClick={onComplete}
-                  className="px-7 py-3.5 rounded-full bg-[#191922] hover:bg-[#7C6CF6] border border-white/[0.08] text-white text-[17px] font-medium transition-colors active:scale-95"
+                  className="px-7 py-3.5 rounded-full mono-cta text-[17px] font-semibold transition-colors active:scale-95"
                 >
                   Começar a ouvir
                 </button>

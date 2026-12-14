@@ -30,6 +30,7 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
 
   const settle = () => {
     if (rowRef.current) {
+      rowRef.current.classList.remove('swipe-row-dragging');
       rowRef.current.style.transition = 'transform 220ms cubic-bezier(0.22, 1.2, 0.36, 1)';
       rowRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
     }
@@ -47,9 +48,9 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
         ref={iconRef}
         aria-hidden="true"
         style={{ opacity: 0, transform: 'scale3d(0.6, 0.6, 1)' }}
-        className="pointer-events-none absolute inset-y-0 left-3 flex items-center gap-1.5 text-[#A599FF] will-change-transform"
+        className="pointer-events-none absolute inset-y-0 left-3 flex items-center gap-1.5 text-white will-change-transform"
       >
-        <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/25 border border-[#7C6CF6]/55 flex items-center justify-center">
+        <span className="w-8 h-8 rounded-full bg-white/[0.14] border border-white/25 flex items-center justify-center">
           <ListEnd className="w-4 h-4" />
         </span>
         <span className="text-[11px] font-semibold tracking-tight">A seguir</span>
@@ -78,6 +79,7 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
             if (dx > 14 && dx > dy * 1.65) {
               draggingRef.current = true;
               suppressNextClickRef.current = true;
+              rowRef.current?.classList.add('swipe-row-dragging');
             } else if (dy > 10 || dx < -10) {
               startXRef.current = null;
               startYRef.current = null;

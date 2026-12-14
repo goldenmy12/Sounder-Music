@@ -16,6 +16,7 @@ import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
 import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
+import { VirtualList } from '../components/VirtualWindow';
 import {
   AlbumDonutChart,
   AnimatedNumber,
@@ -340,7 +341,7 @@ export function PlaylistDetailScreen({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-40 space-y-6"
+      className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-6"
     >
       {/* Top Bar */}
       <header className="flex items-center justify-between relative">
@@ -358,7 +359,7 @@ export function PlaylistDetailScreen({
         <button
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+          className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200 hover:text-white"
           aria-label="Opções da playlist"
         >
           <MoreHorizontal className="w-4 h-4" />
@@ -373,24 +374,24 @@ export function PlaylistDetailScreen({
         )}
 
         {menuOpen && (
-          <div className="absolute right-0 top-11 w-56 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
+          <div className="liquid-glass-modal absolute right-0 top-11 w-56 rounded-xl py-1.5 z-30">
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
                 setAddingModalOpen(true);
               }}
-              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
-              <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
+              <Plus className="w-3.5 h-3.5 text-zinc-200" />
               <span>Adicionar / remover faixas</span>
             </button>
             <button
               type="button"
               onClick={() => void handleExportM3u()}
-              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
-              <Download className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <Download className="w-3.5 h-3.5 text-zinc-200" />
               <span>Exportar playlist (.m3u)</span>
             </button>
             <button
@@ -400,7 +401,7 @@ export function PlaylistDetailScreen({
                 setDraftName(playlist.name);
                 setRenaming(true);
               }}
-              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06]"
+              className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08]"
             >
               Renomear playlist
             </button>
@@ -411,7 +412,7 @@ export function PlaylistDetailScreen({
                 onDeletePlaylist(playlist.id);
                 onBack();
               }}
-              className="w-full px-3.5 py-2.5 text-left text-xs text-[#E87564] hover:bg-white/[0.06] flex items-center gap-2.5"
+              className="w-full px-3.5 py-2.5 text-left text-xs text-zinc-300 hover:text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Excluir playlist</span>
@@ -421,12 +422,12 @@ export function PlaylistDetailScreen({
       </header>
 
       {exportNotice && (
-        <div className="px-3.5 py-2.5 rounded-2xl bg-[#152925] border border-[#5EE0B5]/30 text-xs text-[#7FF0CA] flex items-center justify-between gap-2">
+        <div className="liquid-glass-surface px-3.5 py-2.5 rounded-2xl text-xs text-white flex items-center justify-between gap-2">
           <span>{exportNotice}</span>
           <button
             type="button"
             onClick={() => setExportNotice(null)}
-            className="text-[#7FF0CA]/75 hover:text-white shrink-0"
+            className="text-zinc-400 hover:text-white shrink-0"
             aria-label="Fechar aviso"
           >
             <X className="w-3.5 h-3.5" />
@@ -434,7 +435,7 @@ export function PlaylistDetailScreen({
         </div>
       )}
 
-      {/* Split Hero Card (Matches image_21a44531.png) */}
+      {/* Split Hero Card */}
       <div className="flex items-start gap-4">
         <div className="w-[136px] h-[136px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
           <PlaylistCollage tracks={playlistTracks} className="w-full h-full" />
@@ -448,7 +449,7 @@ export function PlaylistDetailScreen({
                   type="text"
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
-                  className="w-full bg-[#14141F] border border-[#7C6CF6] rounded-lg px-2.5 py-1 text-sm font-semibold text-white focus:outline-none"
+                  className="w-full bg-[#121216] border border-white/35 rounded-lg px-2.5 py-1 text-sm font-semibold text-white focus:outline-none"
                   autoFocus
                 />
                 <button
@@ -459,7 +460,7 @@ export function PlaylistDetailScreen({
                     }
                     setRenaming(false);
                   }}
-                  className="px-2.5 py-1 rounded-full bg-[#7C6CF6] text-[11px] font-semibold text-white shrink-0"
+                  className="px-2.5 py-1 rounded-full mono-cta text-[11px] font-semibold shrink-0"
                 >
                   OK
                 </button>
@@ -471,10 +472,10 @@ export function PlaylistDetailScreen({
                 className="text-[22px] font-medium text-white leading-tight"
               />
             )}
-            <p className="text-sm text-[#B8B9CC] mt-0.5">
+            <p className="text-sm text-zinc-300 mt-0.5">
               {playlistTracks.length} {playlistTracks.length === 1 ? 'Faixa' : 'Faixas'}
             </p>
-            <div className="font-mono text-[11px] text-[#7E7F96] leading-snug mt-1.5">
+            <div className="font-mono text-[11px] text-zinc-400 leading-snug mt-1.5">
               <p>{formatDuration(totalSec)} min</p>
               <p>{playlist.createdAtLabel}</p>
             </div>
@@ -485,7 +486,7 @@ export function PlaylistDetailScreen({
               type="button"
               onClick={() => playlistTracks[0] && onPlayTrack(playlistTracks[0])}
               disabled={playlistTracks.length === 0}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#1C1D27] hover:bg-[#7C6CF6] disabled:opacity-40 text-white text-xs font-medium transition-colors active:scale-95"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold transition-colors active:scale-95"
             >
               <Play className="w-3.5 h-3.5" fill="currentColor" />
               <span>Tocar</span>
@@ -494,7 +495,7 @@ export function PlaylistDetailScreen({
               type="button"
               onClick={handlePlayShuffle}
               disabled={playlistTracks.length === 0}
-              className="w-8 h-8 rounded-full bg-[#181924] hover:bg-[#232436] disabled:opacity-40 flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors"
+              className="w-8 h-8 rounded-full bg-[#16161B] hover:bg-[#222229] border border-white/[0.08] disabled:opacity-40 flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
               aria-label="Aleatório"
             >
               <Shuffle className="w-3.5 h-3.5" />
@@ -510,13 +511,13 @@ export function PlaylistDetailScreen({
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.42, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+          className="liquid-glass-surface rounded-2xl px-3 py-3"
         >
           <p className="font-mono text-lg font-medium text-white tabular-nums leading-tight truncate">
             <AnimatedNumber value={totalListenedMinutes} duration={0.7} />
-            <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">min</span>
+            <span className="text-[11px] font-sans font-normal text-zinc-400 ml-0.5">min</span>
           </p>
-          <p className="text-[11px] text-[#6F7085] mt-1 truncate">Tempo total</p>
+          <p className="text-[11px] text-zinc-500 mt-1 truncate">Tempo total</p>
         </motion.div>
 
         <motion.div
@@ -524,12 +525,12 @@ export function PlaylistDetailScreen({
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+          className="liquid-glass-surface rounded-2xl px-3 py-3"
         >
-          <p className="text-lg font-medium text-[#5EE0B5] leading-tight truncate">
+          <p className="text-lg font-medium text-white leading-tight truncate">
             {lastPlayedLabel}
           </p>
-          <p className="text-[11px] text-[#6F7085] mt-1 truncate">Última repro.</p>
+          <p className="text-[11px] text-zinc-500 mt-1 truncate">Última repro.</p>
         </motion.div>
 
         <motion.div
@@ -537,13 +538,13 @@ export function PlaylistDetailScreen({
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-[#12121B] border border-white/[0.04] rounded-2xl px-3 py-3"
+          className="liquid-glass-surface rounded-2xl px-3 py-3"
         >
           <p className="font-mono text-lg font-medium text-white tabular-nums leading-tight truncate">
             <AnimatedNumber value={totalPlays} duration={0.7} />
-            <span className="text-[11px] font-sans font-normal text-[#7E7F96] ml-0.5">/Vezes</span>
+            <span className="text-[11px] font-sans font-normal text-zinc-400 ml-0.5">/Vezes</span>
           </p>
-          <p className="text-[11px] text-[#6F7085] mt-1 truncate">Repro total</p>
+          <p className="text-[11px] text-zinc-500 mt-1 truncate">Repro total</p>
         </motion.div>
       </div>
 
@@ -554,13 +555,13 @@ export function PlaylistDetailScreen({
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => setAddingModalOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.06] text-xs text-[#A396FF] hover:text-white transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs text-white hover:bg-white/[0.1] transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Adicionar faixas</span>
           </motion.button>
         ) : (
-          <span className="text-[12px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+          <span className="text-[12px] font-medium tracking-wider uppercase text-zinc-400">
             ESTATÍSTICAS DA PLAYLIST
           </span>
         )}
@@ -575,8 +576,8 @@ export function PlaylistDetailScreen({
                 onClick={() => setSectionView(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-[#7C6CF6] text-white'
-                    : 'bg-[#171723] text-[#8E8FA6] hover:text-white'
+                    ? 'mono-cta font-semibold'
+                    : 'bg-[#16161B] text-zinc-400 hover:text-white border border-white/[0.06]'
                 }`}
               >
                 {tab}
@@ -590,25 +591,29 @@ export function PlaylistDetailScreen({
       {sectionView === 'Músicas' && (
         <section className="space-y-3">
           {playlistTracks.length === 0 ? (
-            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
+            <div className="liquid-glass-surface rounded-2xl p-6 text-center space-y-3">
               <p className="text-sm text-white font-medium">Nenhuma faixa nesta playlist</p>
               <button
                 type="button"
                 onClick={() => setAddingModalOpen(true)}
-                className="px-4 py-2 rounded-full bg-[#7C6CF6] text-white text-xs font-semibold"
+                className="px-4 py-2 rounded-full mono-cta text-xs font-semibold"
               >
                 Escolher músicas da biblioteca
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              {playlistTracks.map((track) => {
+            <VirtualList
+              items={playlistTracks}
+              itemHeight={58}
+              gap={10}
+              overscan={6}
+              getItemKey={(track) => track.id}
+              renderItem={(track) => {
                 const isCurrent = track.id === currentTrackId;
                 return (
                   <div
-                    key={track.id}
                     {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
-                    className="track-row-opt flex items-center gap-3 py-0.5 cursor-pointer group select-none"
+                    className="track-row-opt h-full flex items-center gap-3 py-0.5 cursor-pointer group select-none"
                   >
                     <CoverArt
                       src={track.coverUrl}
@@ -632,22 +637,22 @@ export function PlaylistDetailScreen({
                           as="span"
                           text={track.title}
                           className={`text-sm font-semibold ${
-                            isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                            isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                           }`}
                         />
                       </button>
                       <MarqueeText
                         as="p"
                         text={track.artist}
-                        className="text-xs text-[#7E7F96]"
+                        className="text-xs text-zinc-400"
                       />
                     </div>
                     <div className="text-right shrink-0 flex items-center gap-1.5">
                       <div>
-                        <p className="font-mono text-[11px] text-[#C6C7D6] tabular-nums">
+                        <p className="font-mono text-[11px] text-zinc-200 tabular-nums">
                           {track.plays}
                         </p>
-                        <p className="font-mono text-[10px] text-[#6F7085] tabular-nums">
+                        <p className="font-mono text-[10px] text-zinc-500 tabular-nums">
                           {formatDuration(track.durationSec)} | {track.formatLabel}
                         </p>
                       </div>
@@ -658,7 +663,7 @@ export function PlaylistDetailScreen({
                             e.stopPropagation();
                             onOpenTrackMenu(track);
                           }}
-                          className="p-1 text-[#7E7F96] hover:text-white transition-colors"
+                          className="p-1 text-zinc-400 hover:text-white transition-colors"
                           aria-label={`Opções de ${track.title}`}
                         >
                           <MoreHorizontal className="w-4 h-4" />
@@ -670,7 +675,7 @@ export function PlaylistDetailScreen({
                           e.stopPropagation();
                           handleToggleTrackInPlaylist(track.id);
                         }}
-                        className="p-1 text-[#6F7085] hover:text-[#E87564] transition-colors"
+                        className="p-1 text-zinc-500 hover:text-white transition-colors"
                         aria-label={`Remover ${track.title} da playlist`}
                       >
                         <X className="w-3.5 h-3.5" />
@@ -678,8 +683,8 @@ export function PlaylistDetailScreen({
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </section>
       )}
@@ -727,14 +732,14 @@ export function PlaylistDetailScreen({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[368px] max-h-[75vh] bg-[#13131C] border border-white/10 rounded-3xl p-5 flex flex-col gap-4"
+            className="liquid-glass-modal w-full max-w-[368px] max-h-[75vh] rounded-3xl p-5 flex flex-col gap-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-white">Selecionar músicas</h3>
               <button
                 type="button"
                 onClick={() => setAddingModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
@@ -751,8 +756,8 @@ export function PlaylistDetailScreen({
                     onClick={() => handleToggleTrackInPlaylist(trk.id)}
                     className={`track-row-opt w-full flex items-center gap-3 p-2 rounded-xl border text-left transition-colors ${
                       selected
-                        ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
-                        : 'bg-[#0E0E16] border-white/[0.04] hover:border-white/10'
+                        ? 'bg-white/[0.12] border-white/35'
+                        : 'bg-[#0E0E12] border-white/[0.06] hover:border-white/15'
                     }`}
                   >
                     <CoverArt
@@ -764,13 +769,13 @@ export function PlaylistDetailScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-white truncate">{trk.title}</p>
-                      <p className="text-[11px] text-[#7E7F96] truncate">{trk.artist}</p>
+                      <p className="text-[11px] text-zinc-400 truncate">{trk.artist}</p>
                     </div>
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
                         selected
-                          ? 'bg-[#7C6CF6] text-white'
-                          : 'bg-[#1A1A28] border border-white/10 text-transparent'
+                          ? 'bg-white text-black'
+                          : 'bg-[#18181D] border border-white/15 text-transparent'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -783,7 +788,7 @@ export function PlaylistDetailScreen({
             <button
               type="button"
               onClick={() => setAddingModalOpen(false)}
-              className="w-full py-2.5 rounded-full bg-[#7C6CF6] text-white text-xs font-semibold"
+              className="w-full py-2.5 rounded-full mono-cta text-xs font-semibold"
             >
               Concluir
             </button>
@@ -852,9 +857,9 @@ export function SmartPlaylistDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2.5 text-white hover:text-[#9688FF] transition-colors"
+          className="inline-flex items-center gap-2.5 text-white hover:text-zinc-300 transition-colors"
         >
-          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+          <span className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200">
             <ChevronLeft className="w-4 h-4" />
           </span>
           <span className="text-lg font-medium">{tr('Voltar', 'Back')}</span>
@@ -864,16 +869,16 @@ export function SmartPlaylistDetailScreen({
           <button
             type="button"
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#151522] border border-white/[0.08] text-xs font-medium text-[#C8C0FF] hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs font-medium text-white hover:bg-white/[0.1] transition-colors"
           >
             {savedNotice ? (
               <>
-                <Check className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                <Check className="w-3.5 h-3.5 text-white" />
                 <span>{tr('Salva!', 'Saved!')}</span>
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
+                <Plus className="w-3.5 h-3.5 text-white" />
                 <span>{tr('Salvar playlist', 'Save playlist')}</span>
               </>
             )}
@@ -888,7 +893,7 @@ export function SmartPlaylistDetailScreen({
 
         <div className="min-w-0 flex-1 flex flex-col justify-between min-h-[132px] py-0.5">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[#7C6CF6]">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               {tr('Ouça Agora', 'Listen Now')}
             </p>
             <MarqueeText
@@ -896,8 +901,8 @@ export function SmartPlaylistDetailScreen({
               text={title}
               className="text-xl font-semibold text-white tracking-tight mt-0.5"
             />
-            <p className="text-xs text-[#8E8FA6] mt-0.5 line-clamp-2">{subtitle}</p>
-            <p className="font-mono text-[11px] text-[#7E7F96] mt-1.5 tabular-nums">
+            <p className="text-xs text-zinc-400 mt-0.5 line-clamp-2">{subtitle}</p>
+            <p className="font-mono text-[11px] text-zinc-400 mt-1.5 tabular-nums">
               {tracks.length} {tracks.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
               {formatDuration(totalSec)}
             </p>
@@ -907,7 +912,7 @@ export function SmartPlaylistDetailScreen({
             <button
               type="button"
               onClick={() => tracks[0] && onPlayTrack(tracks[0], tracks)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full mono-cta text-xs font-semibold transition-colors active:scale-95"
             >
               <Play className="w-3.5 h-3.5" fill="currentColor" />
               <span>{tr('Tocar tudo', 'Play all')}</span>
@@ -919,7 +924,7 @@ export function SmartPlaylistDetailScreen({
                 const shuffled = [...tracks].sort(() => Math.random() - 0.5);
                 onPlayTrack(shuffled[0], shuffled);
               }}
-              className="w-9 h-9 rounded-full bg-[#171724] border border-white/[0.06] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+              className="w-9 h-9 rounded-full bg-[#16161B] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
               aria-label={tr('Aleatório', 'Shuffle')}
             >
               <Shuffle className="w-4 h-4" />
@@ -929,13 +934,13 @@ export function SmartPlaylistDetailScreen({
       </div>
 
       <section className="space-y-2.5">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-zinc-400">
           {tr('MÚSICAS NA LISTA', 'TRACKS IN LIST')}
         </h2>
 
         {tracks.length === 0 ? (
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
-            <p className="text-xs text-[#8E8FA6]">
+          <div className="liquid-glass-surface rounded-2xl p-6 text-center">
+            <p className="text-xs text-zinc-400">
               {tr('Nenhuma música disponível nesta lista.', 'No tracks available in this list.')}
             </p>
           </div>
@@ -949,7 +954,7 @@ export function SmartPlaylistDetailScreen({
                   {...trackLongPress.bindRow(trk, () => onPlayTrack(trk, tracks))}
                   className="track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none"
                 >
-                  <span className="font-mono text-xs text-[#6F7085] tabular-nums w-5 text-center shrink-0">
+                  <span className="font-mono text-xs text-zinc-500 tabular-nums w-5 text-center shrink-0">
                     {idx + 1}
                   </span>
                   <CoverArt
@@ -966,16 +971,16 @@ export function SmartPlaylistDetailScreen({
                       as="p"
                       text={trk.title}
                       className={`text-sm font-semibold ${
-                        isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                        isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                       }`}
                     />
                     <MarqueeText
                       as="p"
                       text={`${trk.artist} · ${trk.album}`}
-                      className="text-xs text-[#7E7F96]"
+                      className="text-xs text-zinc-400"
                     />
                   </div>
-                  <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
+                  <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
                     {formatDuration(trk.durationSec)}
                   </span>
                 </div>

@@ -126,12 +126,12 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[392px] max-h-[84dvh] rounded-[28px] bg-[#141422] border border-white/[0.1] shadow-2xl flex flex-col overflow-hidden"
+            className="liquid-glass-modal w-full max-w-[392px] max-h-[84dvh] rounded-[28px] flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.06] flex items-start justify-between gap-3 shrink-0">
+            <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 flex items-center justify-center text-[#A89DFF] shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-white/[0.09] border border-white/15 flex items-center justify-center text-white shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -139,11 +139,11 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
                     <h2 className="text-base font-semibold text-white truncate">
                       {tr('Novidades do Sounder', "What's New in Sounder")}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full bg-[#7C6CF6]/20 text-[10px] font-mono font-semibold text-[#B7A9FF] shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-white/[0.1] border border-white/15 text-[10px] font-mono font-semibold text-zinc-200 shrink-0">
                       v{CURRENT_RELEASE_VERSION}
                     </span>
                   </div>
-                  <p className="text-[11.5px] text-[#8E8FA6] mt-0.5">
+                  <p className="text-[11.5px] text-zinc-400 mt-0.5">
                     {tr(
                       'Confira as atualizações, mudanças e melhorias',
                       'Check out the latest updates, changes & improvements'
@@ -154,7 +154,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#9A9BB2] hover:text-white shrink-0"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-zinc-400 hover:text-white shrink-0"
                 aria-label={tr('Fechar novidades', "Close what's new")}
               >
                 <X className="w-4 h-4" />
@@ -166,19 +166,13 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
               {RELEASE_ENTRIES.map((item, idx) => (
                 <div
                   key={idx}
-                  className="rounded-2xl bg-[#1A1A2B] border border-white/[0.06] p-3.5 flex items-start gap-3"
+                  className="rounded-2xl bg-white/[0.045] border border-white/[0.08] p-3.5 flex items-start gap-3"
                 >
-                  <span
-                    className={`mt-0.5 w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
-                      item.kind === 'new'
-                        ? 'bg-[#132924] text-[#5EE0B5]'
-                        : 'bg-[#1E1D36] text-[#A89DFF]'
-                    }`}
-                  >
+                  <span className="mt-0.5 w-7 h-7 rounded-xl bg-white/[0.08] border border-white/10 text-white flex items-center justify-center shrink-0">
                     {item.kind === 'new' ? (
                       <Sparkles className="w-3.5 h-3.5" />
                     ) : (
-                      <Wrench className="w-3.5 h-3.5" />
+                      <Wrench className="w-3.5 h-3.5 text-zinc-300" />
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -186,8 +180,8 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
                       <span
                         className={`text-[9.5px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
                           item.kind === 'new'
-                            ? 'bg-[#132924] text-[#5EE0B5]'
-                            : 'bg-[#1E1D36] text-[#A89DFF]'
+                            ? 'bg-white/15 text-white'
+                            : 'bg-white/[0.07] text-zinc-300'
                         }`}
                       >
                         {item.kind === 'new'
@@ -198,7 +192,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
                         {tr(item.titlePt, item.titleEn)}
                       </p>
                     </div>
-                    <p className="text-[11.5px] text-[#9A9BB2] leading-relaxed mt-1">
+                    <p className="text-[11.5px] text-zinc-400 leading-relaxed mt-1">
                       {tr(item.descPt, item.descEn)}
                     </p>
                   </div>
@@ -207,13 +201,13 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             </div>
 
             {/* Footer */}
-            <div className="px-5 pt-3 pb-4 border-t border-white/[0.06] space-y-3 shrink-0">
-              <label className="flex items-center gap-2 text-[11.5px] text-[#8E8FA6] cursor-pointer select-none">
+            <div className="px-5 pt-3 pb-4 border-t border-white/[0.08] space-y-3 shrink-0">
+              <label className="flex items-center gap-2 text-[11.5px] text-zinc-400 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={dontShowAgain}
                   onChange={(e) => setDontShowAgain(e.target.checked)}
-                  className="rounded accent-[#7C6CF6]"
+                  className="rounded accent-white"
                 />
                 <span>
                   {tr(
@@ -226,7 +220,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-white text-xs font-semibold transition-colors"
+                className="mono-cta w-full py-2.5 rounded-full text-xs font-semibold transition-colors"
               >
                 {tr('Continuar para o Sounder', 'Continue to Sounder')}
               </button>

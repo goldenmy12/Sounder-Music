@@ -46,44 +46,8 @@ import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
+import { VirtualGrid, VirtualList } from '../components/VirtualWindow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
-
-/**
- * Progressive list windowing via IntersectionObserver.
- * Keeps initial DOM node count small when mounting large libraries (e.g. 500–5,000 tracks)
- * and appends batches automatically as the user scrolls near the sentinel.
- */
-function useProgressiveLimit(
-  total: number,
-  initialBatch: number,
-  step: number,
-  resetKey: string
-) {
-  const [limit, setLimit] = useState(initialBatch);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setLimit(initialBatch);
-  }, [resetKey, initialBatch]);
-
-  useEffect(() => {
-    if (limit >= total) return;
-    const node = sentinelRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setLimit((prev) => Math.min(total, prev + step));
-        }
-      },
-      { rootMargin: '600px 0px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [limit, total, step]);
-
-  return { limit, sentinelRef };
-}
 
 interface LibraryTrackRowProps {
   track: Track;
@@ -168,14 +132,14 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
           onPlay(track);
         }}
         className={`track-row-opt flex items-center gap-3 py-1.5 cursor-pointer group select-none rounded-xl transition-colors ${
-          selectionMode && isSelected ? 'bg-[#7C6CF6]/14 px-2 -mx-2' : ''
+          selectionMode && isSelected ? 'bg-white/[0.12] px-2 -mx-2' : ''
         }`}
       >
         {selectionMode && (
           <span
             className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
               isSelected
-                ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+                ? 'bg-white border-white text-black'
                 : 'border-white/25 bg-white/[0.04] text-transparent'
             }`}
           >
@@ -208,7 +172,7 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
               as="span"
               text={track.title}
               className={`text-[15px] font-semibold ${
-                isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
               }`}
             />
           </button>
@@ -435,13 +399,6 @@ export function LibraryScreen({
   const sortedTracksRef = useRef(sortedTracks);
   sortedTracksRef.current = sortedTracks;
 
-  const { limit: tracksRenderLimit, sentinelRef: tracksSentinelRef } = useProgressiveLimit(
-    sortedTracks.length,
-    80,
-    80,
-    `${tab}|${activeGenre ?? ''}|${sortMode}`
-  );
-
   const handlePlayLibraryTrack = useCallback(
     (track: Track) => {
       onPlayTrack(track, sortedTracksRef.current);
@@ -591,7 +548,7 @@ export function LibraryScreen({
         count: genreTracks.length,
         totalPlays,
         coverUrl: rep?.coverUrl ?? '',
-        accentColor: rep?.accentColor ?? '#7C6CF6',
+        accentColor: rep?.accentColor ?? '#A1A1AA',
       };
     });
     if (sortMode === 'A-Z') {
@@ -630,7 +587,7 @@ export function LibraryScreen({
         totalSec,
         totalPlays,
         coverUrl: rep?.coverUrl ?? '',
-        accentColor: rep?.accentColor ?? '#7C6CF6',
+        accentColor: rep?.accentColor ?? '#A1A1AA',
       };
     });
     if (sortMode === 'A-Z') {
@@ -745,12 +702,12 @@ export function LibraryScreen({
       onTouchMove={handleTouchMovePtr}
       onTouchEnd={handleTouchEndPtr}
       onTouchCancel={handleTouchEndPtr}
-      className="px-4 pt-5 pb-40 space-y-5 relative"
+      className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-5 relative"
     >
       {/* Pull-to-refresh Indicator */}
       {(pullDistance > 4 || isRefreshing || refreshDoneLabel) && (
         <div
-          className="flex items-center justify-center gap-2 text-xs text-[#A599FF] overflow-hidden will-change-transform transition-transform duration-150"
+          className="flex items-center justify-center gap-2 text-xs text-zinc-300 overflow-hidden will-change-transform transition-transform duration-150"
           style={{
             transform: `translate3d(0, ${isRefreshing || refreshDoneLabel ? 0 : Math.min(12, pullDistance * 0.18)}px, 0)`,
           }}
@@ -800,7 +757,7 @@ export function LibraryScreen({
             <button
               type="button"
               onClick={() => setCreatePlOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-medium transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full mono-cta text-xs font-semibold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{tr('Nova', 'New')}</span>
@@ -810,7 +767,7 @@ export function LibraryScreen({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200 hover:text-white"
             aria-label="Mais opções da biblioteca"
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -825,7 +782,7 @@ export function LibraryScreen({
           )}
 
           {menuOpen && (
-            <div className="absolute right-0 top-11 w-52 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
+            <div className="liquid-glass-modal absolute right-0 top-11 w-52 rounded-xl py-1.5 z-30">
               {onRefreshLibrary && (
                 <button
                   type="button"
@@ -833,9 +790,9 @@ export function LibraryScreen({
                     setMenuOpen(false);
                     void triggerLibraryRefresh();
                   }}
-                  className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+                  className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-zinc-200" />
                   <span>Atualizar / re-escanear</span>
                 </button>
               )}
@@ -845,9 +802,9 @@ export function LibraryScreen({
                   setMenuOpen(false);
                   setCreatePlOpen(true);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
+                <Plus className="w-3.5 h-3.5 text-zinc-200" />
                 <span>Criar nova playlist</span>
               </button>
               <button
@@ -856,9 +813,9 @@ export function LibraryScreen({
                   setMenuOpen(false);
                   onTriggerImportFiles();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <Upload className="w-3.5 h-3.5 text-[#7C6CF6]" />
+                <Upload className="w-3.5 h-3.5 text-zinc-200" />
                 <span>Importar músicas (MP3/WAV)</span>
               </button>
               <button
@@ -867,9 +824,9 @@ export function LibraryScreen({
                   setMenuOpen(false);
                   onTriggerImportFolder();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <FolderUp className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                <FolderUp className="w-3.5 h-3.5 text-zinc-200" />
                 <span>Importar pasta de músicas</span>
               </button>
             </div>
@@ -898,8 +855,8 @@ export function LibraryScreen({
               }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 tab === item
-                  ? 'bg-[#7C6CF6] text-white'
-                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+                  ? 'mono-cta font-semibold'
+                  : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.06]'
               }`}
             >
               {tabLabelMap[item]}
@@ -910,14 +867,14 @@ export function LibraryScreen({
 
       {/* Active Genre Filter Banner */}
       {activeGenre && (
-        <div className="flex items-center justify-between bg-[#181828] border border-[#7C6CF6]/40 rounded-xl px-3.5 py-2">
-          <span className="text-xs text-[#C6C7D6]">
+        <div className="liquid-glass-surface flex items-center justify-between rounded-xl px-3.5 py-2">
+          <span className="text-xs text-zinc-300">
             Filtrando por gênero: <strong className="text-white">{activeGenre}</strong>
           </span>
           <button
             type="button"
             onClick={() => setActiveGenre(null)}
-            className="text-xs text-[#7C6CF6] hover:text-white"
+            className="text-xs text-white underline-offset-2 hover:underline"
           >
             Limpar
           </button>
@@ -926,7 +883,7 @@ export function LibraryScreen({
 
       {/* Sub-header Count & Sort */}
       <div className="flex items-center justify-between">
-        <span className="text-xs text-[#7E7F96]">
+        <span className="text-xs text-zinc-400">
           {tab === 'Músicas' &&
             `${sortedTracks.length} ${sortedTracks.length === 1 ? 'música' : 'músicas'}`}
           {tab === 'Álbuns' &&
@@ -962,8 +919,8 @@ export function LibraryScreen({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${
                   selectionMode
-                    ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
-                    : 'bg-[#151520] border-white/[0.05] text-[#B5B6C9] hover:text-white'
+                    ? 'mono-cta border-transparent font-semibold'
+                    : 'bg-[#141418] border-white/[0.08] text-zinc-300 hover:text-white'
                 }`}
               >
                 <CheckSquare className="w-3.5 h-3.5" />
@@ -973,7 +930,7 @@ export function LibraryScreen({
             <button
               type="button"
               onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#151520] border border-white/[0.05] text-xs text-[#B5B6C9] hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors"
             >
               <ArrowDownWideNarrow className="w-3.5 h-3.5" />
               <span>
@@ -990,16 +947,16 @@ export function LibraryScreen({
 
       {/* Empty Library State */}
       {tracks.length === 0 ? (
-        <div className="bg-[#13131C] border border-white/[0.06] rounded-3xl p-7 text-center space-y-4">
+        <div className="liquid-glass-surface rounded-3xl p-7 text-center space-y-4">
           <p className="text-base font-semibold text-white">Sua biblioteca está vazia</p>
-          <p className="text-xs text-[#8E8FA6] leading-relaxed">
+          <p className="text-xs text-zinc-400 leading-relaxed">
             Importe suas próprias músicas em MP3, FLAC, WAV ou M4A para ouvir e acompanhar estatísticas reais.
           </p>
           <div className="flex flex-col gap-2.5 pt-1">
             <button
               type="button"
               onClick={onTriggerImportFiles}
-              className="w-full py-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+              className="w-full py-3 rounded-full mono-cta text-xs font-semibold inline-flex items-center justify-center gap-2"
             >
               <Upload className="w-4 h-4" />
               <span>Selecionar músicas</span>
@@ -1007,9 +964,9 @@ export function LibraryScreen({
             <button
               type="button"
               onClick={onTriggerImportFolder}
-              className="w-full py-2.5 rounded-full bg-[#191926] text-[#C6C7D6] text-xs font-medium inline-flex items-center justify-center gap-2"
+              className="w-full py-2.5 rounded-full bg-[#18181D] border border-white/[0.08] text-zinc-200 text-xs font-medium inline-flex items-center justify-center gap-2"
             >
-              <FolderUp className="w-4 h-4 text-[#5EE0B5]" />
+              <FolderUp className="w-4 h-4 text-white" />
               <span>Importar pasta inteira</span>
             </button>
           </div>
@@ -1019,7 +976,7 @@ export function LibraryScreen({
           {tab === 'Músicas' && (
             <div className="space-y-3">
               {selectionMode && (
-                <div className="rounded-2xl bg-[#161624] border border-[#7C6CF6]/35 p-3 space-y-2.5">
+                <div className="liquid-glass-surface rounded-2xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white">
                       {selectedTrackIds.length}{' '}
@@ -1037,7 +994,7 @@ export function LibraryScreen({
                               : sortedTracks.map((t) => t.id)
                           )
                         }
-                        className="text-[11px] font-medium text-[#A599FF] hover:text-white"
+                        className="text-[11px] font-medium text-zinc-300 hover:text-white"
                       >
                         {selectedTrackIds.length === sortedTracks.length
                           ? tr('Limpar', 'Clear')
@@ -1058,7 +1015,7 @@ export function LibraryScreen({
                               setSelectionMode(false);
                               setSelectedTrackIds([]);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#7C6CF6] text-white text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl mono-cta text-[11px] font-semibold"
                           >
                             <ListMusic className="w-3.5 h-3.5" />
                             <span>{tr('Tocar a seguir', 'Play next')}</span>
@@ -1086,7 +1043,7 @@ export function LibraryScreen({
                               setSelectionMode(false);
                               setSelectedTrackIds([]);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-[#FF9B8D] text-[11px] font-medium"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-white text-[11px] font-medium"
                           >
                             <Heart className="w-3.5 h-3.5" />
                             <span>{tr('Amar', 'Like')}</span>
@@ -1100,7 +1057,7 @@ export function LibraryScreen({
                             setSelectionMode(false);
                             setSelectedTrackIds([]);
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-[#5EE0B5] text-[11px] font-medium"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.08] text-white text-[11px] font-medium"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Playlist</span>
@@ -1119,8 +1076,8 @@ export function LibraryScreen({
                           }}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium ${
                             confirmBatchDelete
-                              ? 'bg-[#E87564] text-white'
-                              : 'bg-[#E87564]/15 text-[#FF9B8D]'
+                              ? 'bg-white text-black font-semibold'
+                              : 'bg-white/[0.1] text-zinc-200 hover:bg-white/[0.18]'
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1135,42 +1092,51 @@ export function LibraryScreen({
                   })()}
                 </div>
               )}
-              {sortedTracks.slice(0, tracksRenderLimit).map((track) => (
-                <LibraryTrackRow
-                  key={track.id}
-                  track={track}
-                  isCurrent={track.id === currentTrackId}
-                  isPlaying={isPlaying}
-                  selectionMode={selectionMode}
-                  isSelected={selectedTrackIds.includes(track.id)}
-                  onToggleSelect={(t) =>
-                    setSelectedTrackIds((prev) =>
-                      prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id]
-                    )
-                  }
-                  onPlay={handlePlayLibraryTrack}
-                  onOpenStats={handleOpenTrackStats}
-                  onLongPress={handleOpenTrackOptions}
-                  onQueueNext={onQueueTrackNext}
-                />
-              ))}
-              {tracksRenderLimit < sortedTracks.length && (
-                <div ref={tracksSentinelRef} className="h-4" aria-hidden="true" />
-              )}
+              <VirtualList
+                items={sortedTracks}
+                itemHeight={64}
+                gap={8}
+                overscan={6}
+                getItemKey={(track) => track.id}
+                renderItem={(track) => (
+                  <LibraryTrackRow
+                    track={track}
+                    isCurrent={track.id === currentTrackId}
+                    isPlaying={isPlaying}
+                    selectionMode={selectionMode}
+                    isSelected={selectedTrackIds.includes(track.id)}
+                    onToggleSelect={(t) =>
+                      setSelectedTrackIds((prev) =>
+                        prev.includes(t.id) ? prev.filter((id) => id !== t.id) : [...prev, t.id]
+                      )
+                    }
+                    onPlay={handlePlayLibraryTrack}
+                    onOpenStats={handleOpenTrackStats}
+                    onLongPress={handleOpenTrackOptions}
+                    onQueueNext={onQueueTrackNext}
+                  />
+                )}
+              />
             </div>
           )}
 
           {tab === 'Álbuns' && (
-            <div className="grid grid-cols-2 gap-4">
-              {sortedAlbums.map((album) => {
+            <VirtualGrid
+              items={sortedAlbums}
+              columns={2}
+              gapPx={16}
+              rowGapPx={16}
+              overscanRows={3}
+              computeRowHeight={(w) => Math.round((w - 16) / 2) + 48}
+              getItemKey={(album) => album.id}
+              renderItem={(album) => {
                 const isAlbumPlaying =
                   isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
                 return (
                   <button
-                    key={album.id}
                     type="button"
                     onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                    className="grid-card-opt text-left group min-w-0"
+                    className="grid-card-opt w-full text-left group min-w-0"
                   >
                     <CoverArt
                       src={album.coverUrl}
@@ -1185,19 +1151,19 @@ export function LibraryScreen({
                       text={album.title}
                       className={`text-sm font-semibold mt-2 ${
                         isAlbumPlaying
-                          ? 'text-[#7C6CF6]'
-                          : 'text-white group-hover:text-[#7C6CF6]'
+                          ? 'text-white'
+                          : 'text-zinc-200 group-hover:text-white'
                       }`}
                     />
                     <MarqueeText
                       as="p"
                       text={`${album.artist}${album.year >= 1900 ? ` · ${album.year}` : ''}`}
-                      className="text-xs text-[#7E7F96]"
+                      className="text-xs text-zinc-400"
                     />
                   </button>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
 
           {/* ARTISTAS TAB */}
@@ -1206,7 +1172,7 @@ export function LibraryScreen({
               {/* PRINCIPAIS ARTISTAS horizontal circular carousel */}
               {topArtists.length > 0 && (
                 <section className="space-y-3.5">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                     {tr('PRINCIPAIS ARTISTAS', 'TOP ARTISTS')}
                   </h2>
 
@@ -1227,11 +1193,11 @@ export function LibraryScreen({
                             artistName={artist.name}
                             sizeClass="w-[154px] h-[154px]"
                             roundedClass="rounded-full"
-                            className="group-hover:border-[#7C6CF6]/60 transition-colors"
+                            className="group-hover:border-white/40 transition-colors"
                             isPlaying={isArtistPlaying}
                           />
                           <div className="mt-2.5 flex items-baseline justify-center gap-1.5 w-full px-1 min-w-0">
-                            <span className="font-mono text-sm font-semibold text-[#7C6CF6] shrink-0">
+                            <span className="font-mono text-sm font-semibold text-zinc-300 shrink-0">
                               #{idx + 1}
                             </span>
                             <MarqueeText
@@ -1239,8 +1205,8 @@ export function LibraryScreen({
                               text={artist.name}
                               className={`text-sm font-medium min-w-0 ${
                                 isArtistPlaying
-                                  ? 'text-[#7C6CF6]'
-                                  : 'text-[#E4E5F0] group-hover:text-white'
+                                  ? 'text-white font-semibold'
+                                  : 'text-zinc-200 group-hover:text-white'
                               }`}
                             />
                           </div>
@@ -1254,13 +1220,13 @@ export function LibraryScreen({
               {/* TODOS OS ARTISTAS 2-column circular grid with shuffle button */}
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                     {tr('TODOS OS ARTISTAS', 'ALL ARTISTS')}
                   </h2>
                   <button
                     type="button"
                     onClick={handleShuffleAllArtists}
-                    className="w-8 h-8 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
+                    className="w-8 h-8 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition-colors"
                     aria-label={tr('Reproduzir artistas aleatoriamente', 'Shuffle artists')}
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -1284,7 +1250,7 @@ export function LibraryScreen({
                           artistName={artist.name}
                           sizeClass="w-full aspect-square"
                           roundedClass="rounded-full"
-                          className="group-hover:border-[#7C6CF6]/60 transition-colors"
+                          className="group-hover:border-white/40 transition-colors"
                           isPlaying={isArtistPlaying}
                         />
                         <MarqueeText
@@ -1292,8 +1258,8 @@ export function LibraryScreen({
                           text={artist.name}
                           className={`mt-2.5 text-[15px] font-semibold w-full text-center transition-colors ${
                             isArtistPlaying
-                              ? 'text-[#7C6CF6]'
-                              : 'text-white group-hover:text-[#A59BFF]'
+                              ? 'text-white'
+                              : 'text-zinc-200 group-hover:text-white'
                           }`}
                         />
                       </button>
@@ -1304,13 +1270,13 @@ export function LibraryScreen({
             </div>
           )}
 
-          {/* PLAYLIST TAB (Matches image_6bca2db4.png) */}
+          {/* PLAYLIST TAB */}
           {tab === 'Playlist' && (
             <div className="space-y-7">
               {/* PLAYLISTS PERSONALIZADAS */}
               {personalizedPlaylists.length > 0 && (
                 <section className="space-y-3.5">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                     PLAYLISTS PERSONALIZADAS
                   </h2>
 
@@ -1328,8 +1294,8 @@ export function LibraryScreen({
                               onClick={() => handleSavePersonalized(pers)}
                               className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                                 isSaved
-                                  ? 'bg-[#10261F] text-[#5EE0B5]'
-                                  : 'bg-[#0C0C12]/85 hover:bg-[#0C0C12] text-white'
+                                  ? 'bg-white text-black'
+                                  : 'bg-[#0C0C10]/85 hover:bg-[#0C0C10] text-white'
                               }`}
                             >
                               {isSaved ? 'Salva ✓' : 'Salvar'}
@@ -1390,7 +1356,7 @@ export function LibraryScreen({
                     <button
                       type="button"
                       onClick={() => m3uInputRef.current?.click()}
-                      className="text-xs text-[#5EE0B5] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                      className="text-xs text-zinc-300 hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
                     >
                       <FileUp className="w-3.5 h-3.5" />
                       <span>Importar .m3u</span>
@@ -1398,7 +1364,7 @@ export function LibraryScreen({
                     <button
                       type="button"
                       onClick={() => setCreatePlOpen(true)}
-                      className="text-xs text-[#7C6CF6] hover:text-white font-medium inline-flex items-center gap-1 transition-colors"
+                      className="text-xs text-white hover:text-zinc-300 font-medium inline-flex items-center gap-1 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Criar</span>
@@ -1407,13 +1373,7 @@ export function LibraryScreen({
                 </div>
 
                 {m3uNotice && (
-                  <div
-                    className={`px-3.5 py-2.5 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
-                      m3uNotice.kind === 'success'
-                        ? 'bg-[#152925] border-[#5EE0B5]/30 text-[#7FF0CA]'
-                        : 'bg-[#2C1A1E] border-[#E87564]/35 text-[#FF9B8D]'
-                    }`}
-                  >
+                  <div className="liquid-glass-surface px-3.5 py-2.5 rounded-2xl text-xs text-zinc-200 flex items-center justify-between gap-2">
                     <span>{m3uNotice.text}</span>
                     <button
                       type="button"
@@ -1427,7 +1387,7 @@ export function LibraryScreen({
                 )}
 
                 {sortedPlaylists.length === 0 ? (
-                  <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-3">
+                  <div className="liquid-glass-surface rounded-2xl p-6 text-center space-y-3">
                     <p className="text-sm font-medium text-white">Nenhuma playlist criada ainda</p>
                     <p className="text-xs text-[#8E8FA6] leading-relaxed">
                       Salve uma playlist personalizada acima, crie uma nova ou importe um arquivo .m3u.
@@ -1436,14 +1396,14 @@ export function LibraryScreen({
                       <button
                         type="button"
                         onClick={() => setCreatePlOpen(true)}
-                        className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                        className="px-4 py-2 rounded-full mono-cta text-xs font-semibold"
                       >
                         Criar playlist
                       </button>
                       <button
                         type="button"
                         onClick={() => m3uInputRef.current?.click()}
-                        className="px-4 py-2 rounded-full bg-[#192824] border border-[#5EE0B5]/30 text-[#5EE0B5] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-full bg-white/[0.08] border border-white/20 text-zinc-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <FileUp className="w-3.5 h-3.5" />
                         <span>Importar .m3u</span>
@@ -1451,18 +1411,24 @@ export function LibraryScreen({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3.5">
-                    {sortedPlaylists.map((pl) => {
+                  <VirtualGrid
+                    items={sortedPlaylists}
+                    columns={2}
+                    gapPx={14}
+                    rowGapPx={14}
+                    overscanRows={3}
+                    computeRowHeight={(w) => Math.round((w - 14) / 2) + 94}
+                    getItemKey={(pl) => pl.id}
+                    renderItem={(pl) => {
                       const plTracks = pl.trackIds
                         .map((id) => trackById.get(id))
                         .filter((t): t is Track => Boolean(t));
                       return (
                         <div
-                          key={pl.id}
                           onClick={() =>
                             onNavigate({ type: 'playlist-detail', playlistId: pl.id })
                           }
-                          className="grid-card-opt rounded-[20px] bg-[#12131B] border border-white/[0.05] overflow-hidden cursor-pointer group hover:border-[#7C6CF6]/40 transition-colors"
+                          className="grid-card-opt rounded-[20px] liquid-glass-surface overflow-hidden cursor-pointer group hover:border-white/25 transition-colors"
                         >
                           <div className="relative">
                             <PlaylistCollage
@@ -1475,7 +1441,7 @@ export function LibraryScreen({
                                 e.stopPropagation();
                                 if (plTracks[0]) onPlayTrack(plTracks[0]);
                               }}
-                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full bg-[#7C6CF6] hover:bg-[#8D7FF8] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(124,108,246,0.45)] active:scale-95 transition-colors z-10"
+                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.45)] active:scale-95 transition-colors z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
                               <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -1486,7 +1452,7 @@ export function LibraryScreen({
                             <MarqueeText
                               as="p"
                               text={pl.name}
-                              className="text-[16px] font-semibold text-white group-hover:text-[#A59BFF] transition-colors"
+                              className="text-[16px] font-semibold text-white group-hover:text-zinc-300 transition-colors"
                             />
                             <p className="font-mono text-[11px] text-[#7E7F96] mt-1">
                               {pl.createdAtLabel}
@@ -1497,8 +1463,8 @@ export function LibraryScreen({
                           </div>
                         </div>
                       );
-                    })}
-                  </div>
+                    }}
+                  />
                 )}
               </section>
             </div>
@@ -1514,14 +1480,14 @@ export function LibraryScreen({
                     setActiveGenre(item.genre);
                     setTab('Músicas');
                   }}
-                  className="genre-card-opt bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer group transition-colors"
+                  className="genre-card-opt liquid-glass-surface hover:border-white/25 rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer group transition-colors"
                 >
                   <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
                     <div>
                       <MarqueeText
                         as="p"
                         text={item.genre}
-                        className="text-[21px] font-medium text-white group-hover:text-[#A59BFF] leading-tight transition-colors"
+                        className="text-[21px] font-medium text-white group-hover:text-zinc-300 leading-tight transition-colors"
                       />
                       <p className="text-xs text-[#8E8FA6] mt-0.5">
                         {item.count} {item.count === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')}
@@ -1534,7 +1500,7 @@ export function LibraryScreen({
                         e.stopPropagation();
                         if (item.tracks[0]) onPlayTrack(item.tracks[0], item.tracks);
                       }}
-                      className="self-start inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white text-xs font-medium transition-colors active:scale-95"
+                      className="self-start inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.12] hover:bg-white hover:text-black text-white text-xs font-medium transition-colors active:scale-95"
                     >
                       <Play className="w-3.5 h-3.5" fill="currentColor" />
                       <span>{tr('Tocar', 'Play')}</span>
@@ -1557,76 +1523,82 @@ export function LibraryScreen({
           {tab === 'Pastas' && (
             <div className="space-y-3">
               {!activeFolderGroup ? (
-                folderGroups.map((group) => {
-                  const totalMins = Math.max(1, Math.round(group.totalSec / 60));
-                  return (
-                    <div
-                      key={group.folder}
-                      onClick={() => setSelectedFolderName(group.folder)}
-                      className="bg-[#12131B] border border-white/[0.05] hover:border-[#7C6CF6]/45 rounded-2xl p-3 flex items-center gap-3.5 cursor-pointer group transition-colors"
-                    >
-                      <div className="relative shrink-0">
-                        {group.coverUrl ? (
-                          <CoverArt
-                            src={group.coverUrl}
-                            alt={group.folder}
-                            accentColor={group.accentColor}
-                            sizeClass="w-13 h-13"
-                            roundedClass="rounded-xl"
+                <VirtualList
+                  items={folderGroups}
+                  itemHeight={78}
+                  gap={12}
+                  overscan={5}
+                  getItemKey={(group) => group.folder}
+                  renderItem={(group) => {
+                    const totalMins = Math.max(1, Math.round(group.totalSec / 60));
+                    return (
+                      <div
+                        onClick={() => setSelectedFolderName(group.folder)}
+                        className="h-full liquid-glass-surface hover:border-white/25 rounded-2xl p-3 flex items-center gap-3.5 cursor-pointer group transition-colors"
+                      >
+                        <div className="relative shrink-0">
+                          {group.coverUrl ? (
+                            <CoverArt
+                              src={group.coverUrl}
+                              alt={group.folder}
+                              accentColor={group.accentColor}
+                              sizeClass="w-13 h-13"
+                              roundedClass="rounded-xl"
+                            />
+                          ) : (
+                            <div className="w-13 h-13 rounded-xl bg-white/[0.1] border border-white/20 flex items-center justify-center text-white">
+                              <Folder className="w-6 h-6" />
+                            </div>
+                          )}
+                          <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#141418] border border-white/15 flex items-center justify-center text-white">
+                            <Folder className="w-2.5 h-2.5" />
+                          </span>
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <MarqueeText
+                            as="p"
+                            text={group.folder}
+                            className="text-[15px] font-semibold text-white group-hover:text-zinc-300 transition-colors"
                           />
-                        ) : (
-                          <div className="w-13 h-13 rounded-xl bg-[#1B1A30] border border-[#7C6CF6]/30 flex items-center justify-center text-[#A599FF]">
-                            <Folder className="w-6 h-6" />
-                          </div>
-                        )}
-                        <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#13131E] border border-white/10 flex items-center justify-center text-[#5EE0B5]">
-                          <Folder className="w-2.5 h-2.5" />
-                        </span>
-                      </div>
+                          <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
+                            {group.count} {group.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')} · {totalMins} min
+                          </p>
+                        </div>
 
-                      <div className="min-w-0 flex-1">
-                        <MarqueeText
-                          as="p"
-                          text={group.folder}
-                          className="text-[15px] font-semibold text-white group-hover:text-[#A59BFF] transition-colors"
-                        />
-                        <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
-                          {group.count} {group.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')} · {totalMins} min
-                        </p>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (group.tracks[0]) onPlayTrack(group.tracks[0], group.tracks);
+                            }}
+                            className="w-9 h-9 rounded-full bg-white/[0.12] hover:bg-white hover:text-black text-white flex items-center justify-center transition-colors active:scale-90"
+                            aria-label={tr(`Tocar pasta ${group.folder}`, `Play folder ${group.folder}`)}
+                          >
+                            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                          </button>
+                          <ChevronRight className="w-4 h-4 text-[#6F7085]" />
+                        </div>
                       </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (group.tracks[0]) onPlayTrack(group.tracks[0], group.tracks);
-                          }}
-                          className="w-9 h-9 rounded-full bg-[#22232F] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors active:scale-90"
-                          aria-label={tr(`Tocar pasta ${group.folder}`, `Play folder ${group.folder}`)}
-                        >
-                          <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
-                        </button>
-                        <ChevronRight className="w-4 h-4 text-[#6F7085]" />
-                      </div>
-                    </div>
-                  );
-                })
+                    );
+                  }}
+                />
               ) : (
                 <div className="space-y-4">
                   {/* Folder Header Card */}
-                  <div className="bg-[#12131B] border border-white/[0.06] rounded-2xl p-4 space-y-3">
+                  <div className="liquid-glass-surface rounded-2xl p-4 space-y-3">
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={() => setSelectedFolderName(null)}
-                        className="w-9 h-9 rounded-full bg-[#1A1A26] border border-white/[0.07] flex items-center justify-center text-white/85 hover:text-white shrink-0"
+                        className="w-9 h-9 rounded-full bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-white/85 hover:text-white shrink-0"
                         aria-label={tr('Voltar para pastas', 'Back to folders')}
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-[#5EE0B5] font-semibold">
+                        <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-zinc-300 font-semibold">
                           <Folder className="w-3 h-3 shrink-0" />
                           <span>{tr('Pasta', 'Folder')}</span>
                         </div>
@@ -1649,7 +1621,7 @@ export function LibraryScreen({
                             onPlayTrack(activeFolderGroup.tracks[0], activeFolderGroup.tracks);
                           }
                         }}
-                        className="theme-keep-dark py-2.5 px-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                        className="py-2.5 px-3 rounded-full mono-cta text-xs font-semibold flex items-center justify-center gap-1.5"
                       >
                         <Play className="w-3.5 h-3.5" fill="currentColor" />
                         <span>{tr('Tocar tudo', 'Play all')}</span>
@@ -1662,19 +1634,23 @@ export function LibraryScreen({
                           );
                           if (shuffled[0]) onPlayTrack(shuffled[0], shuffled);
                         }}
-                        className="py-2.5 px-3 rounded-full bg-[#1C1C2A] hover:bg-[#252538] border border-white/[0.06] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
+                        className="py-2.5 px-3 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
                       >
-                        <Shuffle className="w-3.5 h-3.5 text-[#A599FF]" />
+                        <Shuffle className="w-3.5 h-3.5 text-zinc-300" />
                         <span>{tr('Aleatório', 'Shuffle')}</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Tracks inside selected folder */}
-                  <div className="space-y-3">
-                    {activeFolderGroup.tracks.map((track) => (
+                  <VirtualList
+                    items={activeFolderGroup.tracks}
+                    itemHeight={64}
+                    gap={8}
+                    overscan={6}
+                    getItemKey={(track) => track.id}
+                    renderItem={(track) => (
                       <LibraryTrackRow
-                        key={track.id}
                         track={track}
                         isCurrent={track.id === currentTrackId}
                         isPlaying={isPlaying}
@@ -1683,8 +1659,8 @@ export function LibraryScreen({
                         onLongPress={handleOpenTrackOptions}
                         onQueueNext={onQueueTrackNext}
                       />
-                    ))}
-                  </div>
+                    )}
+                  />
                 </div>
               )}
             </div>
@@ -1700,14 +1676,14 @@ export function LibraryScreen({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[368px] max-h-[80vh] bg-[#13131C] border border-white/10 rounded-3xl p-5 flex flex-col gap-4"
+            className="liquid-glass-modal w-full max-w-[368px] max-h-[80vh] rounded-3xl p-5 flex flex-col gap-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-white">Nova Playlist</h3>
               <button
                 type="button"
                 onClick={() => setCreatePlOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
@@ -1715,20 +1691,20 @@ export function LibraryScreen({
             </div>
 
             <div>
-              <label className="text-[11px] text-[#8E8FA6] block mb-1.5">Nome da playlist</label>
+              <label className="text-[11px] text-zinc-400 block mb-1.5">Nome da playlist</label>
               <input
                 type="text"
                 value={newPlName}
                 onChange={(e) => setNewPlName(e.target.value)}
                 placeholder="Ex: Walk Night, Madrugada..."
-                className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none"
+                className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none"
                 autoFocus
               />
             </div>
 
             {tracks.length > 0 && (
               <div className="flex-1 min-h-0 flex flex-col gap-2">
-                <span className="text-[11px] text-[#8E8FA6]">
+                <span className="text-[11px] text-zinc-400">
                   Selecionar faixas ({newPlTrackIds.length})
                 </span>
                 <div className="overflow-y-auto no-scrollbar space-y-2 max-h-[240px]">
@@ -1745,8 +1721,8 @@ export function LibraryScreen({
                         }
                         className={`track-row-opt w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors ${
                           checked
-                            ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
-                            : 'bg-[#0D0D15] border-white/[0.04]'
+                            ? 'bg-white/[0.12] border-white/35'
+                            : 'bg-[#0D0D11] border-white/[0.06]'
                         }`}
                       >
                         <CoverArt
@@ -1758,13 +1734,13 @@ export function LibraryScreen({
                         />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-white truncate">{trk.title}</p>
-                          <p className="text-[10px] text-[#7E7F96] truncate">{trk.artist}</p>
+                          <p className="text-[10px] text-zinc-400 truncate">{trk.artist}</p>
                         </div>
                         <span
                           className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                             checked
-                              ? 'bg-[#7C6CF6] text-white'
-                              : 'bg-[#1A1A28] border border-white/10 text-transparent'
+                              ? 'bg-white text-black'
+                              : 'bg-[#18181D] border border-white/15 text-transparent'
                           }`}
                         >
                           <Check className="w-3 h-3" />
@@ -1780,7 +1756,7 @@ export function LibraryScreen({
               type="button"
               onClick={handleConfirmCreatePlaylist}
               disabled={!newPlName.trim()}
-              className="w-full py-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+              className="w-full py-3 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold transition-colors"
             >
               Criar playlist
             </button>
@@ -1796,7 +1772,7 @@ export function LibraryScreen({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[360px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
+            className="liquid-glass-modal w-full max-w-[360px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-white">
@@ -1805,14 +1781,14 @@ export function LibraryScreen({
               <button
                 type="button"
                 onClick={() => setEditingTrack(null)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
                 aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-3.5 bg-[#0B0B11] border border-white/10 rounded-2xl p-3">
+            <div className="flex items-center gap-3.5 bg-[#0C0C0F] border border-white/10 rounded-2xl p-3">
               <CoverArt
                 src={editCoverUrl}
                 alt={editTitle || editingTrack.title}
@@ -1837,17 +1813,17 @@ export function LibraryScreen({
                 <button
                   type="button"
                   onClick={() => coverInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 text-xs font-medium text-[#B9B0FF] hover:bg-[#7C6CF6]/30 inline-flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-full bg-white/[0.12] border border-white/25 text-xs font-medium text-white hover:bg-white/[0.2] inline-flex items-center gap-1.5"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>{tr('Adicionar / alterar capa', 'Add / change cover')}</span>
                 </button>
-                <label className="flex items-center gap-2 text-[11px] text-[#8E8FA6] cursor-pointer">
+                <label className="flex items-center gap-2 text-[11px] text-zinc-400 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={applyCoverToAlbum}
                     onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
-                    className="rounded accent-[#7C6CF6]"
+                    className="rounded accent-white"
                   />
                   <span>
                     {tr(
@@ -1861,41 +1837,41 @@ export function LibraryScreen({
 
             <div className="space-y-3">
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                <label className="text-[11px] text-zinc-400 block mb-1">
                   {tr('Título', 'Title')}
                 </label>
                 <input
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-[#7C6CF6]"
+                  className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-white/40 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                <label className="text-[11px] text-zinc-400 block mb-1">
                   {tr('Artista', 'Artist')}
                 </label>
                 <input
                   type="text"
                   value={editArtist}
                   onChange={(e) => setEditArtist(e.target.value)}
-                  className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-[#7C6CF6]"
+                  className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-white/40 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                <label className="text-[11px] text-zinc-400 block mb-1">
                   {tr('Álbum', 'Album')}
                 </label>
                 <input
                   type="text"
                   value={editAlbum}
                   onChange={(e) => setEditAlbum(e.target.value)}
-                  className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-[#7C6CF6]"
+                  className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-white/40 focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                  <label className="text-[11px] text-zinc-400 block mb-1">
                     {tr('Gênero', 'Genre')}
                   </label>
                   <input
@@ -1903,11 +1879,11 @@ export function LibraryScreen({
                     value={editGenre}
                     onChange={(e) => setEditGenre(e.target.value)}
                     placeholder={tr('Ex: Rock, Jazz...', 'E.g. Rock, Jazz...')}
-                    className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-[#7C6CF6]"
+                    className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:border-white/40 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                  <label className="text-[11px] text-zinc-400 block mb-1">
                     {tr('Ano', 'Year')}
                   </label>
                   <input
@@ -1915,7 +1891,7 @@ export function LibraryScreen({
                     value={editYear}
                     onChange={(e) => setEditYear(e.target.value)}
                     placeholder="1995"
-                    className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-mono focus:border-[#7C6CF6]"
+                    className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-mono focus:border-white/40 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1928,7 +1904,7 @@ export function LibraryScreen({
                   onDeleteTrack(editingTrack.id);
                   setEditingTrack(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs text-[#E87564] hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Remover</span>
@@ -1937,7 +1913,7 @@ export function LibraryScreen({
               <button
                 type="button"
                 onClick={saveEditor}
-                className="px-5 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                className="px-5 py-2 rounded-full mono-cta text-xs font-semibold"
               >
                 Salvar tags
               </button>
@@ -2084,15 +2060,8 @@ export function SearchScreen({
             ? matchingGenres.length
             : matchingTracks.length + matchingAlbums.length + matchingArtists.length;
 
-  const { limit: searchTracksLimit, sentinelRef: searchTracksSentinelRef } = useProgressiveLimit(
-    matchingTracks.length,
-    60,
-    60,
-    `${scope}|${q}`
-  );
-
   return (
-    <div className="px-4 pt-5 pb-40 space-y-5">
+    <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-5">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
@@ -2135,7 +2104,7 @@ export function SearchScreen({
             'Buscar músicas, artistas, álbuns ou gêneros...',
             'Search songs, artists, albums, or genres...'
           )}
-          className="w-full bg-[#13131C] border border-[#7C6CF6]/70 rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-[#6F7085] focus:border-[#7C6CF6] focus:outline-none"
+          className="w-full bg-[#121216] border border-white/25 rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
         />
         {query && (
           <button
@@ -2145,7 +2114,7 @@ export function SearchScreen({
               setQuery('');
               searchInputRef.current?.focus();
             }}
-            className="w-6 h-6 rounded-full bg-[#242434] flex items-center justify-center text-[#9A9BB2] hover:text-white absolute right-3"
+            className="w-6 h-6 rounded-full bg-white/[0.12] flex items-center justify-center text-zinc-300 hover:text-white absolute right-3"
             aria-label={tr('Limpar busca', 'Clear search')}
           >
             <X className="w-3.5 h-3.5" />
@@ -2161,8 +2130,8 @@ export function SearchScreen({
             onClick={() => setScope(item)}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               scope === item
-                ? 'theme-keep-dark bg-[#7C6CF6] text-white'
-                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+                ? 'mono-cta font-semibold'
+                : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.06]'
             }`}
           >
             {item === 'Tudo'
@@ -2178,22 +2147,22 @@ export function SearchScreen({
         ))}
       </div>
 
-      <p className="text-xs text-[#7E7F96]">
-        <span className="text-[#7C6CF6] font-medium">
+      <p className="text-xs text-zinc-400">
+        <span className="text-white font-semibold">
           {totalCount} {tr('resultados', 'results')}
         </span>{' '}
         {query ? tr(`para "${query}"`, `for "${query}"`) : tr('na sua biblioteca', 'in your library')}
       </p>
 
       {tracks.length === 0 ? (
-        <div className="bg-[#13131C] rounded-2xl p-6 text-center space-y-3">
+        <div className="liquid-glass-surface rounded-2xl p-6 text-center space-y-3">
           <p className="text-sm text-white font-medium">
             {tr('Nenhuma música importada ainda', 'No music imported yet')}
           </p>
           <button
             type="button"
             onClick={onTriggerImportFiles}
-            className="theme-keep-dark px-4 py-2 rounded-full bg-[#7C6CF6] text-white text-xs font-semibold"
+            className="px-4 py-2 rounded-full mono-cta text-xs font-semibold"
           >
             {tr('Importar minhas músicas', 'Import my music')}
           </button>
@@ -2203,11 +2172,11 @@ export function SearchScreen({
           {(scope === 'Tudo' || scope === 'Artistas') && matchingArtists.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Artistas', 'Artists')}</h2>
+                <h2 className="text-sm font-medium text-zinc-400">{tr('Artistas', 'Artists')}</h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white"
+                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -2237,11 +2206,11 @@ export function SearchScreen({
                           text={art.name}
                           className={`text-sm font-semibold ${
                             isArtPlaying
-                              ? 'text-[#7C6CF6]'
-                              : 'text-white group-hover:text-[#7C6CF6]'
+                              ? 'text-white'
+                              : 'text-zinc-200 group-hover:text-white'
                           }`}
                         />
-                        <p className="text-xs text-[#7E7F96] truncate">
+                        <p className="text-xs text-zinc-400 truncate">
                           {art.count} {art.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')}
                         </p>
                       </div>
@@ -2255,11 +2224,11 @@ export function SearchScreen({
           {(scope === 'Tudo' || scope === 'Álbuns') && matchingAlbums.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Álbuns', 'Albums')}</h2>
+                <h2 className="text-sm font-medium text-zinc-400">{tr('Álbuns', 'Albums')}</h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white"
+                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -2289,17 +2258,17 @@ export function SearchScreen({
                           text={alb.title}
                           className={`text-sm font-semibold ${
                             isAlbPlaying
-                              ? 'text-[#7C6CF6]'
-                              : 'text-white group-hover:text-[#7C6CF6]'
+                              ? 'text-white'
+                              : 'text-zinc-200 group-hover:text-white'
                           }`}
                         />
                         <MarqueeText
                           as="p"
                           text={alb.artist}
-                          className="text-xs text-[#7E7F96]"
+                          className="text-xs text-zinc-400"
                         />
                       </div>
-                      <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums shrink-0">
+                      <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
                         {alb.year >= 1900
                           ? `${alb.year} | ${tr('álbum', 'album')}`
                           : tr('álbum', 'album')}
@@ -2313,7 +2282,7 @@ export function SearchScreen({
 
           {(scope === 'Tudo' || scope === 'Gêneros') && matchingGenres.length > 0 && (
             <section className="space-y-2.5">
-              <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Gêneros', 'Genres')}</h2>
+              <h2 className="text-sm font-medium text-zinc-400">{tr('Gêneros', 'Genres')}</h2>
               <div className="flex flex-wrap gap-2">
                 {matchingGenres.slice(0, 12).map((g) => (
                   <button
@@ -2322,9 +2291,9 @@ export function SearchScreen({
                     onClick={() =>
                       onNavigate({ type: 'library', initialTab: 'Músicas', genreFilter: g.genre })
                     }
-                    className="px-3.5 py-1.5 rounded-full bg-[#151520] border border-white/[0.06] text-xs text-white/85 hover:border-[#7C6CF6]/50"
+                    className="px-3.5 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs text-zinc-200 hover:border-white/30 hover:text-white transition-colors"
                   >
-                    {g.genre} <span className="text-[#7E7F96] ml-1">{g.count}</span>
+                    {g.genre} <span className="text-zinc-500 ml-1">{g.count}</span>
                   </button>
                 ))}
               </div>
@@ -2333,22 +2302,26 @@ export function SearchScreen({
 
           {(scope === 'Tudo' || scope === 'Músicas') && (
             <section className="space-y-3">
-              <h2 className="text-sm font-medium text-[#9A9BB2]">{tr('Músicas', 'Songs')}</h2>
+              <h2 className="text-sm font-medium text-zinc-400">{tr('Músicas', 'Songs')}</h2>
               {matchingTracks.length === 0 ? (
-                <div className="bg-[#13131C] rounded-2xl p-6 text-center">
+                <div className="liquid-glass-surface rounded-2xl p-6 text-center">
                   <p className="text-sm text-white font-medium">
                     {tr('Nenhum resultado encontrado', 'No results found')}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {matchingTracks.slice(0, searchTracksLimit).map((track) => {
+                <VirtualList
+                  items={matchingTracks}
+                  itemHeight={58}
+                  gap={10}
+                  overscan={6}
+                  getItemKey={(track) => track.id}
+                  renderItem={(track) => {
                     const isCurrent = track.id === currentTrackId;
                     return (
                       <div
-                        key={track.id}
                         {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
-                        className="track-row-opt w-full flex items-center gap-3 text-left group cursor-pointer select-none min-w-0"
+                        className="track-row-opt h-full w-full flex items-center gap-3 text-left group cursor-pointer select-none min-w-0"
                       >
                         <CoverArt
                           src={track.coverUrl}
@@ -2364,17 +2337,17 @@ export function SearchScreen({
                             as="p"
                             text={track.title}
                             className={`text-sm font-semibold ${
-                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                              isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                             }`}
                           />
                           <MarqueeText
                             as="p"
                             text={`${track.artist} · ${track.album}`}
-                            className="text-xs text-[#7E7F96]"
+                            className="text-xs text-zinc-400"
                           />
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums">
+                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                             {formatDuration(track.durationSec)} | {track.formatLabel}
                           </span>
                           {onOpenTrackMenu && (
@@ -2384,7 +2357,7 @@ export function SearchScreen({
                                 e.stopPropagation();
                                 onOpenTrackMenu(track);
                               }}
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors"
+                              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
                               aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
                             >
                               <MoreHorizontal className="w-4 h-4" />
@@ -2393,11 +2366,8 @@ export function SearchScreen({
                         </div>
                       </div>
                     );
-                  })}
-                  {searchTracksLimit < matchingTracks.length && (
-                    <div ref={searchTracksSentinelRef} className="h-4" aria-hidden="true" />
-                  )}
-                </div>
+                  }}
+                />
               )}
             </section>
           )}

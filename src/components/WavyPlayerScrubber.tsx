@@ -6,6 +6,8 @@ interface WavyPlayerScrubberProps {
   trackId: string;
   duration: number;
   isPlaying: boolean;
+  /** Dynamic accent color extracted from album cover */
+  accentColor?: string;
   /** Runtime occlusion gating (inspired by PixelPlayerOSS FullPlayerRuntimePolicy): pauses rAF wave when island covers player */
   isOccluded?: boolean;
   onSeek: (sec: number) => void;
@@ -23,6 +25,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
   trackId,
   duration,
   isPlaying,
+  accentColor,
   isOccluded = false,
   onSeek,
 }: WavyPlayerScrubberProps) {
@@ -56,7 +59,9 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
 
     const readThemeColors = () => {
       const style = window.getComputedStyle(document.documentElement);
-      const fill = style.getPropertyValue('--scrubber-fill').trim() || '#FFFFFF';
+      const isLight = document.documentElement.dataset.theme === 'light';
+      const fallbackFill = style.getPropertyValue('--scrubber-fill').trim() || '#FFFFFF';
+      const fill = !isLight && accentColor ? accentColor : fallbackFill;
       const track = style.getPropertyValue('--scrubber-track').trim() || 'rgba(255,255,255,0.16)';
       return { fill, track };
     };
@@ -216,7 +221,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       window.removeEventListener('resize', onResize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [trackId, safeDuration, isPlaying, isOccluded]);
+  }, [trackId, safeDuration, isPlaying, isOccluded, accentColor]);
 
   const handlePointerSeek = (clientX: number, commit: boolean) => {
     const ratio = ratioFromClientX(clientX);

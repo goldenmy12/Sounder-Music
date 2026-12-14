@@ -32,7 +32,20 @@ export function MiniPlayerSwipeCard({
   const swapInFlightRef = useRef<boolean>(false);
   const didDragRef = useRef<boolean>(false);
 
+  const setChromeDragging = (active: boolean) => {
+    const chrome = cardRef.current?.closest('.bottom-chrome-card');
+    if (!chrome) return;
+    if (active) {
+      if (chrome.getAttribute('data-dragging') !== 'true') {
+        chrome.setAttribute('data-dragging', 'true');
+      }
+    } else if (chrome.hasAttribute('data-dragging')) {
+      chrome.removeAttribute('data-dragging');
+    }
+  };
+
   const settleHome = () => {
+    setChromeDragging(false);
     const el = cardRef.current;
     if (!el) return;
     el.style.transition =
@@ -42,6 +55,7 @@ export function MiniPlayerSwipeCard({
   };
 
   const commitSwap = (direction: -1 | 1) => {
+    setChromeDragging(false);
     const el = cardRef.current;
     if (!el) {
       if (direction < 0) onNext();
@@ -110,6 +124,7 @@ export function MiniPlayerSwipeCard({
           if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.25) {
             isHorizontalRef.current = true;
             didDragRef.current = true;
+            setChromeDragging(true);
             try {
               e.currentTarget.setPointerCapture(e.pointerId);
             } catch {
@@ -151,7 +166,10 @@ export function MiniPlayerSwipeCard({
         isHorizontalRef.current = false;
         dragXRef.current = 0;
 
-        if (!wasHorizontal) return;
+        if (!wasHorizontal) {
+          setChromeDragging(false);
+          return;
+        }
 
         const width = Math.max(240, cardRef.current?.clientWidth ?? 300);
         const commitPx = width * 0.22;

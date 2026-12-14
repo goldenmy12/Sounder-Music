@@ -14,6 +14,7 @@ import {
   Headphones,
   Heart,
   ImagePlus,
+  Languages,
   ListMusic,
   ListPlus,
   Loader2,
@@ -32,6 +33,7 @@ import {
   User,
   WifiOff,
 } from 'lucide-react';
+import type { CoverAmbientPalette } from '../audio/coverPalette';
 import {
   formatLinesToLrc,
   getCachedLyrics,
@@ -42,6 +44,10 @@ import {
   type LyricsCandidate,
   type LyricsSyncSettings,
 } from '../audio/lyricsStore';
+import {
+  getCachedLyricsTranslationSync,
+  translateLyricsLive,
+} from '../audio/lyricsTranslateStore';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import type { NativeAudioPipelineInfo } from '../audio/nativeBridge';
 import {
@@ -79,6 +85,7 @@ interface PlayerMorphIslandProps {
   inPlaylist: boolean;
   isFetchingLyrics?: boolean;
   hiResDirectMode?: boolean;
+  ambientPalette?: CoverAmbientPalette;
   onToggleHiResDirectMode?: (enabled: boolean) => void;
   onSelectTrack: (track: Track) => void;
   onTogglePlay?: () => void;
@@ -199,8 +206,8 @@ function PipelineIslandPanel({
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
               isBitPerfect
-                ? 'bg-[#5EE0B5]/15 border-[#5EE0B5]/35 text-[#5EE0B5]'
-                : 'bg-[#7C6CF6]/20 border-[#7C6CF6]/35 text-[#C6BCFF]'
+                ? 'bg-white/[0.16] border-white/35 text-white'
+                : 'bg-white/[0.08] border-white/15 text-zinc-300'
             }`}
           >
             {isUsb ? <Usb className="w-2.5 h-2.5" /> : <Headphones className="w-2.5 h-2.5" />}
@@ -229,7 +236,7 @@ function PipelineIslandPanel({
             </span>
             <span
               className={`text-[10.5px] font-mono font-semibold ${
-                isBitPerfect ? 'text-[#5EE0B5]' : 'text-[#A599FF]'
+                isBitPerfect ? 'text-white' : 'text-zinc-300'
               }`}
             >
               {outputRoute}
@@ -252,7 +259,7 @@ function PipelineIslandPanel({
                 <Cpu className="w-2.5 h-2.5 shrink-0" />
                 <span>Codec</span>
               </div>
-              <p className="font-mono text-[10px] font-semibold text-[#C6BCFF] truncate mt-0.5">
+              <p className="font-mono text-[10.5px] font-semibold text-zinc-200 truncate mt-0.5">
                 {decoderName.replace(/^c2\.android\./, '').replace(/\.decoder$/, '')}
               </p>
             </div>
@@ -264,7 +271,7 @@ function PipelineIslandPanel({
               </div>
               <p
                 className={`font-mono text-[10.5px] font-semibold truncate mt-0.5 ${
-                  isBitPerfect ? 'text-[#5EE0B5]' : 'text-white'
+                  isBitPerfect ? 'text-white' : 'text-zinc-300'
                 }`}
               >
                 {formatKhz(outputSampleRateHz)}
@@ -279,7 +286,7 @@ function PipelineIslandPanel({
             <p className="text-[10px] text-white/45">{tr('Formato & Bits', 'Format & Depth')}</p>
             <p
               className={`font-mono text-[11.5px] font-semibold mt-0.5 truncate ${
-                isHiResOrLossless ? 'text-[#5EE0B5]' : 'text-white/90'
+                isHiResOrLossless ? 'text-white' : 'text-white/90'
               }`}
             >
               {formatLabel} · {bitDepth}-bit
@@ -318,7 +325,7 @@ function PipelineIslandPanel({
           <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-white flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5] shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
                 <span>{tr('Hi-Res Direct PCM', 'Hi-Res Direct PCM')}</span>
               </p>
               <p className="text-[10.5px] text-white/50 mt-0.5 leading-snug">
@@ -339,13 +346,13 @@ function PipelineIslandPanel({
               aria-checked={hiResDirectMode}
               onClick={() => onToggleHiResDirectMode(!hiResDirectMode)}
               className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                hiResDirectMode ? 'bg-[#5EE0B5]' : 'bg-white/15'
+                hiResDirectMode ? 'bg-white' : 'bg-[#1D1D22]'
               }`}
               aria-label={tr('Alternar Direct PCM', 'Toggle Direct PCM')}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-[#0D0D14] shadow transition-transform ${
-                  hiResDirectMode ? 'translate-x-5' : 'translate-x-0'
+                className={`block w-5 h-5 rounded-full shadow transition-transform ${
+                  hiResDirectMode ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>
@@ -602,7 +609,7 @@ function TimerIslandPanel({
           }}
           className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
             sleepTimer.mode === 'end-of-track'
-              ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+              ? 'mono-cta border-transparent'
               : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
           }`}
         >
@@ -621,7 +628,7 @@ function TimerIslandPanel({
           }}
           className={`py-2.5 px-3 rounded-full text-[12.5px] font-semibold transition-colors border ${
             sleepTimer.mode === 'tracks'
-              ? 'bg-[#7C6CF6] border-[#7C6CF6] text-white'
+              ? 'mono-cta border-transparent'
               : 'player-morph-pill bg-white/[0.13] hover:bg-white/[0.2] border-white/[0.08] text-white/90'
           }`}
         >
@@ -725,7 +732,7 @@ function DiaryIslandPanel({
             <button
               type="button"
               onClick={handleSave}
-              className="px-3 py-1 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-[11.5px] font-semibold text-white"
+              className="px-3 py-1 rounded-full mono-cta text-[11.5px] font-semibold"
             >
               {tr('Guardar', 'Save')}
             </button>
@@ -749,7 +756,7 @@ function DiaryIslandPanel({
               <button
                 type="button"
                 onClick={onTogglePlay}
-                className="w-9 h-9 rounded-full bg-[#0A0A12] flex items-center justify-center text-[#A599FF] shrink-0"
+                className="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shrink-0"
                 aria-label={isPlaying ? tr('Pausar', 'Pause') : tr('Tocar', 'Play')}
               >
                 {isPlaying ? (
@@ -776,7 +783,7 @@ function DiaryIslandPanel({
                     onClick={() => setSelectedMood(mood)}
                     className={`px-3 py-1.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                       active
-                        ? 'bg-[#7C6CF6]/25 border border-[#7C6CF6] text-white'
+                        ? 'bg-white text-black font-semibold border border-white'
                         : 'bg-white/[0.06] border border-transparent text-white/65 hover:text-white'
                     }`}
                   >
@@ -794,7 +801,7 @@ function DiaryIslandPanel({
                 'Escreve o que esta música te lembra ou faz sentir...',
                 'Write what this song reminds you of or makes you feel...'
               )}
-              className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none resize-none leading-relaxed"
+              className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none resize-none leading-relaxed"
             />
 
             <label className="flex items-center gap-2.5 cursor-pointer select-none">
@@ -805,7 +812,7 @@ function DiaryIslandPanel({
                 onClick={() => setPrivateOnly((p) => !p)}
                 className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
                   privateOnly
-                    ? 'bg-[#26234B] border-[#7C6CF6] text-[#A599FF]'
+                    ? 'bg-white border-white text-black'
                     : 'bg-white/[0.05] border-white/20 text-transparent'
                 }`}
               >
@@ -816,15 +823,15 @@ function DiaryIslandPanel({
           </>
         ) : (
           <div className="space-y-3">
-            <div className="rounded-2xl bg-[#11241E] border border-[#2C7A61]/70 px-4 py-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#1C3D33] flex items-center justify-center text-[#5EE0B5] shrink-0">
+            <div className="rounded-2xl bg-white/[0.07] border border-white/20 px-4 py-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-black shrink-0">
                 <Check className="w-5 h-5" strokeWidth={3} />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#5EE0B5]">
+                <p className="text-sm font-semibold text-white">
                   {tr('Nota guardada', 'Note saved')}
                 </p>
-                <p className="text-[11px] text-[#8BA39B] truncate">
+                <p className="text-[11px] text-zinc-400 truncate">
                   {savedEntry.trackTitle} · {savedEntry.timestampLabel.split(' - ')[0]}
                 </p>
               </div>
@@ -860,6 +867,9 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   durationSec,
   speed,
   offsetSec,
+  isSynced = true,
+  palette,
+  translatedLines,
   onSeek,
   onActiveLineChange,
 }: {
@@ -868,6 +878,9 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   durationSec: number;
   speed: number;
   offsetSec: number;
+  isSynced?: boolean;
+  palette?: CoverAmbientPalette;
+  translatedLines?: string[] | null;
   onSeek?: (sec: number) => void;
   onActiveLineChange?: (text: string) => void;
 }) {
@@ -897,6 +910,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const wordRefs = useRef<Array<Array<HTMLSpanElement | null>>>([]);
   const activeBarRef = useRef<HTMLDivElement | null>(null);
   const manualPauseUntilRef = useRef<number>(0);
   const pointerDownYRef = useRef<number | null>(null);
@@ -906,10 +920,12 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   useEffect(() => {
     hasInitialScrolledRef.current = false;
     manualPauseUntilRef.current = 0;
+    wordRefs.current = [];
     setUserScrolledAway(false);
   }, [trackId]);
 
   useEffect(() => {
+    if (!isSynced) return;
     let rafId = 0;
 
     const updateProgress = () => {
@@ -925,6 +941,38 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
         const segLen = Math.max(0.5, nextTime - line.timeSec);
         const ratio = Math.min(1, Math.max(0.04, (effectiveTime - line.timeSec) / segLen));
         barEl.style.transform = `scale3d(${ratio}, 1, 1)`;
+      }
+
+      // Word-by-word karaoke progress updated directly on DOM nodes (zero per-frame React re-renders)
+      const activeLine = lines[nextIdx];
+      if (activeLine?.words && activeLine.words.length > 0) {
+        const lineWords = wordRefs.current[nextIdx];
+        if (lineWords) {
+          const fallbackEnd = lines[nextIdx + 1]?.timeSec ?? durationSec;
+          for (let wi = 0; wi < activeLine.words.length; wi++) {
+            const wEl = lineWords[wi];
+            if (!wEl) continue;
+            const w = activeLine.words[wi];
+            const start = w.timeSec;
+            const nextWord = activeLine.words[wi + 1];
+            const end =
+              w.endSec && w.endSec > start
+                ? w.endSec
+                : nextWord && nextWord.timeSec > start
+                  ? nextWord.timeSec
+                  : Math.max(start + 0.45, Math.min(fallbackEnd, start + 0.65));
+            const pct =
+              effectiveTime <= start
+                ? 0
+                : effectiveTime >= end
+                  ? 100
+                  : Math.round(((effectiveTime - start) / Math.max(0.05, end - start)) * 100);
+            if (wEl.dataset.pct !== String(pct)) {
+              wEl.dataset.pct = String(pct);
+              wEl.style.setProperty('--w-pct', `${pct}%`);
+            }
+          }
+        }
       }
     };
 
@@ -957,7 +1005,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
       unsubPlay();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [lines, durationSec, speed, offsetSec, computeActiveIndex]);
+  }, [isSynced, lines, durationSec, speed, offsetSec, computeActiveIndex]);
 
   useEffect(() => {
     const activeText = lines[activeIdx]?.text ?? '';
@@ -983,7 +1031,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
 
   // Automatically follow the active lyric line as the song plays
   useEffect(() => {
-    if (lines.length === 0) return;
+    if (!isSynced || lines.length === 0) return;
     if (Date.now() < manualPauseUntilRef.current && hasInitialScrolledRef.current) return;
 
     const isFirst = !hasInitialScrolledRef.current;
@@ -993,7 +1041,10 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
       setUserScrolledAway(false);
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [activeIdx, lines.length, speed, offsetSec, scrollLineToCenter]);
+  }, [isSynced, activeIdx, lines.length, speed, offsetSec, scrollLineToCenter]);
+
+  const lyricAccentColor = palette?.accentBright ?? '#FFFFFF';
+  const lyricGlow = palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.24)';
 
   return (
     <div className="relative flex-1 min-h-0">
@@ -1006,7 +1057,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
           if (pointerDownYRef.current === null) return;
           if (Math.abs(e.clientY - pointerDownYRef.current) > 14) {
             manualPauseUntilRef.current = Date.now() + 3400;
-            setUserScrolledAway(true);
+            if (isSynced) setUserScrolledAway(true);
           }
         }}
         onPointerUp={() => {
@@ -1017,7 +1068,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
         }}
         onWheel={() => {
           manualPauseUntilRef.current = Date.now() + 3400;
-          setUserScrolledAway(true);
+          if (isSynced) setUserScrolledAway(true);
         }}
         className="overflow-y-auto no-scrollbar h-[60vh] max-h-[540px] px-1.5"
         style={{
@@ -1027,41 +1078,43 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
             'linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)',
         }}
       >
-        <div className="py-12 space-y-2.5">
+        <div className="py-12 space-y-3">
           {lines.map((line, idx) => {
             const dist = Math.abs(idx - activeIdx);
-            const isActive = dist === 0;
-            const isPast = idx < activeIdx;
+            const isActive = isSynced ? dist === 0 : false;
+            const isPast = isSynced ? idx < activeIdx : false;
 
-            let scale = 0.68;
-            let opacity = 0.16;
-            let weightClass = 'font-normal';
+            let scale = 0.72;
+            let opacity = 0.2;
 
-            if (isActive) {
+            if (!isSynced) {
+              scale = 0.96;
+              opacity = 0.92;
+            } else if (isActive) {
               scale = 1;
               opacity = 1;
-              weightClass = 'font-extrabold';
             } else if (dist === 1) {
-              scale = 0.88;
-              opacity = isPast ? 0.42 : 0.64;
-              weightClass = 'font-semibold';
+              scale = 0.9;
+              opacity = isPast ? 0.44 : 0.66;
             } else if (dist === 2) {
-              scale = 0.8;
-              opacity = isPast ? 0.28 : 0.46;
-              weightClass = 'font-medium';
+              scale = 0.82;
+              opacity = isPast ? 0.3 : 0.48;
             } else if (dist === 3) {
-              scale = 0.74;
-              opacity = isPast ? 0.2 : 0.34;
-              weightClass = 'font-normal';
+              scale = 0.76;
+              opacity = isPast ? 0.22 : 0.36;
             } else if (dist === 4) {
-              scale = 0.7;
-              opacity = isPast ? 0.15 : 0.24;
-              weightClass = 'font-normal';
+              scale = 0.72;
+              opacity = isPast ? 0.16 : 0.26;
             } else {
-              scale = 0.66;
-              opacity = Math.max(0.11, (isPast ? 0.12 : 0.18) - (dist - 5) * 0.012);
-              weightClass = 'font-normal';
+              scale = 0.68;
+              opacity = Math.max(0.12, (isPast ? 0.13 : 0.2) - (dist - 5) * 0.012);
             }
+
+            const hasWordSync = Boolean(isActive && line.words && line.words.length > 0);
+            const translatedLine = translatedLines?.[idx]?.trim();
+            const showTranslated =
+              Boolean(translatedLine) &&
+              translatedLine!.toLowerCase() !== line.text.trim().toLowerCase();
 
             return (
               <div
@@ -1074,6 +1127,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!isSynced) return;
                     manualPauseUntilRef.current = 0;
                     setUserScrolledAway(false);
                     const targetAudioSec = Math.max(0, (line.timeSec - offsetSec) / speed);
@@ -1083,21 +1137,65 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                   style={{
                     transform: `scale3d(${scale}, ${scale}, 1)`,
                     opacity,
-                    textShadow: isActive ? '0 0 18px rgba(165, 153, 255, 0.32)' : 'none',
+                    color: lyricAccentColor,
+                    textShadow: isActive && !hasWordSync ? `0 0 22px ${lyricGlow}` : 'none',
                   }}
-                  className={`block w-full origin-left text-left text-[25px] sm:text-[27px] leading-[1.26] tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out ${weightClass} ${
-                    isActive ? 'text-white' : 'text-[#D7D8EA] hover:text-white'
+                  className={`block w-full origin-left text-left tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out font-bold ${
+                    !isSynced
+                      ? 'text-[22px] sm:text-[24px] leading-[1.32] cursor-default'
+                      : isActive
+                        ? 'text-[27px] sm:text-[30px] leading-[1.22] font-extrabold'
+                        : 'text-[26px] sm:text-[28px] leading-[1.24]'
                   }`}
                 >
-                  {line.text}
+                  {hasWordSync && line.words ? (
+                    line.words.map((word, wi) => (
+                      <span key={`${idx}-${wi}`}>
+                        <span
+                          ref={(el) => {
+                            if (!wordRefs.current[idx]) wordRefs.current[idx] = [];
+                            wordRefs.current[idx][wi] = el;
+                          }}
+                          style={{
+                            WebkitBackgroundClip: 'text',
+                            backgroundClip: 'text',
+                            color: 'transparent',
+                            backgroundImage: `linear-gradient(90deg, ${lyricAccentColor} var(--w-pct, 0%), rgba(255, 255, 255, 0.34) var(--w-pct, 0%))`,
+                          }}
+                          className="inline-block"
+                        >
+                          {word.text}
+                        </span>
+                        {wi < line.words!.length - 1 ? ' ' : ''}
+                      </span>
+                    ))
+                  ) : (
+                    line.text
+                  )}
                 </button>
 
-                {isActive && idx < lines.length - 1 && (
+                {showTranslated && (
+                  <p
+                    style={{
+                      opacity: !isSynced ? 0.68 : isActive ? 0.8 : isPast ? 0.24 : 0.44,
+                      color: lyricAccentColor,
+                      transform: `scale3d(${Math.max(0.84, scale * 0.94)}, ${Math.max(0.84, scale * 0.94)}, 1)`,
+                    }}
+                    className="origin-left text-[13.5px] sm:text-[14.5px] font-medium leading-snug pr-2 will-change-transform transition-[transform,opacity] duration-300"
+                  >
+                    {translatedLine}
+                  </p>
+                )}
+
+                {isSynced && isActive && idx < lines.length - 1 && (
                   <div className="w-24 h-[2.5px] rounded-full bg-white/[0.14] overflow-hidden">
                     <div
                       ref={activeBarRef}
-                      className="w-full h-full origin-left rounded-full bg-gradient-to-r from-[#A599FF] to-white will-change-transform"
-                      style={{ transform: 'scale3d(0.06, 1, 1)' }}
+                      className="w-full h-full origin-left rounded-full will-change-transform"
+                      style={{
+                        transform: 'scale3d(0.06, 1, 1)',
+                        background: `linear-gradient(90deg, ${palette?.accent ?? '#A1A1AA'}, ${lyricAccentColor})`,
+                      }}
                     />
                   </div>
                 )}
@@ -1107,7 +1205,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
         </div>
       </div>
 
-      {userScrolledAway && (
+      {isSynced && userScrolledAway && (
         <button
           type="button"
           onClick={() => {
@@ -1115,7 +1213,8 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
             setUserScrolledAway(false);
             scrollLineToCenter(activeIdx, false);
           }}
-          className="absolute right-2 bottom-2 z-10 px-3 py-1.5 rounded-full bg-[#1E1C36]/95 border border-[#7C6CF6]/55 text-[11px] font-semibold text-white shadow-lg"
+          className="absolute right-2 bottom-2 z-10 px-3 py-1.5 rounded-full bg-[#141418]/95 border text-[11px] font-semibold text-white shadow-lg"
+          style={{ borderColor: palette?.accentBorder ?? 'rgba(255, 255, 255, 0.28)' }}
         >
           {tr('Seguir letra', 'Follow lyrics')}
         </button>
@@ -1124,10 +1223,11 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   );
 });
 
-/** Clean, unified Lyrics panel inside the morphing Player Island (with Sync & Online LRC search built in) */
+/** Clean, unified Lyrics panel inside the morphing Player Island (with Sync, Karaoke, Live Translate & Offline LRC API) */
 function LyricsIslandPanel({
   track,
   isFetchingLyrics = false,
+  palette,
   onSeek,
   onSaveLyrics,
   onAutoFetchLyrics,
@@ -1135,6 +1235,7 @@ function LyricsIslandPanel({
 }: {
   track: Track;
   isFetchingLyrics?: boolean;
+  palette?: CoverAmbientPalette;
   onSeek?: (sec: number) => void;
   onSaveLyrics?: (
     trackId: string,
@@ -1144,7 +1245,7 @@ function LyricsIslandPanel({
   onAutoFetchLyrics?: (track: Track, forceRefresh?: boolean) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const { tr } = useI18n();
+  const { tr, lang } = useI18n();
   const [subView, setSubView] = useState<'lyrics' | 'sync' | 'search' | 'edit'>('lyrics');
   const [cachedRecord, setCachedRecord] = useState<CachedLyricsRecord | null>(null);
   const [syncSettings, setSyncSettings] = useState<LyricsSyncSettings>(() =>
@@ -1158,10 +1259,18 @@ function LyricsIslandPanel({
   const [candidates, setCandidates] = useState<LyricsCandidate[]>([]);
   const [draftText, setDraftText] = useState('');
   const [quickFetching, setQuickFetching] = useState(false);
+  const [liveTranslateEnabled, setLiveTranslateEnabled] = useState(false);
+  const [translatingLyrics, setTranslatingLyrics] = useState(false);
+  const [translatedLines, setTranslatedLines] = useState<string[] | null>(null);
+  const [translateNotice, setTranslateNotice] = useState<string | null>(null);
   const lrcInputRef = useRef<HTMLInputElement | null>(null);
 
   const lines = track.lyrics;
   const hasCustomSync = syncSettings.speed !== 1 || syncSettings.offsetSec !== 0;
+  const isSyncedLyrics =
+    cachedRecord?.synced ??
+    (lines.some((l) => Boolean(l.words?.length)) ||
+      (lines.length > 1 && lines[1].timeSec - lines[0].timeSec !== 4));
 
   useBackHandler(subView !== 'lyrics', () => setSubView('lyrics'));
 
@@ -1178,6 +1287,48 @@ function LyricsIslandPanel({
       cancelled = true;
     };
   }, [track.id, track.artist, track.title, track.lyrics.length]);
+
+  useEffect(() => {
+    setTranslateNotice(null);
+    if (!liveTranslateEnabled || lines.length === 0) {
+      setTranslatedLines(null);
+      setTranslatingLyrics(false);
+      return;
+    }
+
+    const cached = getCachedLyricsTranslationSync(track.artist, track.title, lang, lines);
+    if (cached) {
+      setTranslatedLines(cached);
+      setTranslatingLyrics(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTranslatingLyrics(true);
+    void translateLyricsLive(track.artist, track.title, lines, lang).then((res) => {
+      if (cancelled) return;
+      setTranslatingLyrics(false);
+      if (res.ok) {
+        setTranslatedLines(res.translatedLines);
+      } else {
+        setTranslatedLines(null);
+        setTranslateNotice(
+          res.reason === 'offline'
+            ? tr(
+                'Conecte-se uma vez para traduzir e salvar offline.',
+                'Connect once to translate and cache offline.'
+              )
+            : tr(
+                'Não foi possível traduzir a letra agora.',
+                'Could not translate lyrics right now.'
+              )
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveTranslateEnabled, track.id, track.artist, track.title, lines, lang, tr]);
 
   const updateSync = (patch: Partial<LyricsSyncSettings>) => {
     setSyncSettings((prev) => {
@@ -1299,7 +1450,7 @@ function LyricsIslandPanel({
         className="hidden"
       />
 
-      {/* Unified Island Header matching Fila & Temporizador */}
+      {/* Unified Island Header */}
       <div className="flex items-center justify-between gap-2 pb-2.5 px-0.5 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-[18px] font-bold tracking-tight text-white shrink-0">
@@ -1312,8 +1463,15 @@ function LyricsIslandPanel({
                   : tr('Letras', 'Lyrics')}
           </h3>
           {subView === 'lyrics' && lines.length > 0 && (
-            <span className="px-1.5 py-0.5 rounded-md bg-[#7C6CF6]/20 border border-[#7C6CF6]/35 text-[9.5px] font-semibold uppercase tracking-wide text-[#C4BAFF] shrink-0">
-              {cachedRecord?.synced ? 'LRC · Offline' : 'Offline'}
+            <span
+              className="px-1.5 py-0.5 rounded-md border text-[9.5px] font-semibold uppercase tracking-wide shrink-0"
+              style={{
+                backgroundColor: palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.1)',
+                borderColor: palette?.accentBorder ?? 'rgba(255, 255, 255, 0.2)',
+                color: palette?.accentBright ?? '#FFFFFF',
+              }}
+            >
+              {isSyncedLyrics ? 'LRC · Offline' : 'Offline'}
             </span>
           )}
         </div>
@@ -1323,12 +1481,50 @@ function LyricsIslandPanel({
             <motion.button
               type="button"
               whileTap={{ scale: 0.88 }}
+              onClick={() => {
+                setSubView('lyrics');
+                setLiveTranslateEnabled((v) => !v);
+              }}
+              className={`h-8 px-2.5 rounded-full border flex items-center gap-1 text-[11px] font-semibold transition-colors ${
+                liveTranslateEnabled
+                  ? 'text-black border-transparent'
+                  : 'bg-white/[0.08] border-transparent text-white/85 hover:bg-white/[0.14]'
+              }`}
+              style={
+                liveTranslateEnabled
+                  ? { backgroundColor: palette?.accentBright ?? '#FFFFFF' }
+                  : undefined
+              }
+              aria-label={tr('Traduzir letra ao vivo', 'Live translate lyrics')}
+              title={tr('Traduzir letra ao vivo', 'Live translate lyrics')}
+            >
+              {translatingLyrics ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Languages className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="hidden sm:inline">{tr('Traduzir', 'Translate')}</span>
+            </motion.button>
+          )}
+
+          {lines.length > 0 && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.88 }}
               onClick={() => setSubView((v) => (v === 'sync' ? 'lyrics' : 'sync'))}
               className={`h-8 px-2.5 rounded-full border flex items-center gap-1 text-[11px] font-semibold transition-colors ${
                 subView === 'sync' || hasCustomSync
-                  ? 'bg-[#7C6CF6]/30 border-[#9B8EFF]/55 text-white'
+                  ? 'text-white'
                   : 'bg-white/[0.08] border-transparent text-white/80 hover:bg-white/[0.14]'
               }`}
+              style={
+                subView === 'sync' || hasCustomSync
+                  ? {
+                      backgroundColor: palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.16)',
+                      borderColor: palette?.accentBorder ?? 'rgba(255, 255, 255, 0.34)',
+                    }
+                  : undefined
+              }
               aria-label={tr('Velocidade e sincronização da letra', 'Lyrics speed & sync')}
               title={tr('Velocidade da letra', 'Lyrics speed')}
             >
@@ -1343,9 +1539,17 @@ function LyricsIslandPanel({
             onClick={() => (subView === 'search' ? setSubView('lyrics') : openSearchView())}
             className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
               subView === 'search'
-                ? 'bg-[#7C6CF6]/30 border-[#9B8EFF]/55 text-white'
+                ? 'text-white'
                 : 'bg-white/[0.08] border-transparent text-white/80 hover:bg-white/[0.14]'
             }`}
+            style={
+              subView === 'search'
+                ? {
+                    backgroundColor: palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.16)',
+                    borderColor: palette?.accentBorder ?? 'rgba(255, 255, 255, 0.34)',
+                  }
+                : undefined
+            }
             aria-label={tr('Buscar letra online', 'Search lyrics online')}
             title={tr('Buscar letra (.lrc) online', 'Search (.lrc) lyrics online')}
           >
@@ -1363,6 +1567,19 @@ function LyricsIslandPanel({
           </motion.button>
         </div>
       </div>
+
+      {subView === 'lyrics' && translateNotice && (
+        <div className="mb-2 px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 flex items-center justify-between gap-2 text-[11px] text-zinc-300 shrink-0">
+          <span className="truncate">{translateNotice}</span>
+          <button
+            type="button"
+            onClick={() => setTranslateNotice(null)}
+            className="text-white/60 hover:text-white font-semibold shrink-0"
+          >
+            OK
+          </button>
+        </div>
+      )}
 
       {/* SUB-VIEW 1: SYNC / SPEED CONTROL (100% contained, zero overflow) */}
       {subView === 'sync' ? (
@@ -1395,7 +1612,8 @@ function LyricsIslandPanel({
               value={syncSettings.speed}
               onChange={(e) => updateSync({ speed: Number(e.target.value) })}
               aria-label={tr('Velocidade da letra', 'Lyrics speed')}
-              className="block w-full min-w-0 accent-[#7C6CF6] h-1.5 cursor-pointer"
+              style={{ accentColor: palette?.accentBright ?? '#FFFFFF' }}
+              className="block w-full min-w-0 h-1.5 cursor-pointer"
             />
 
             <div className="grid grid-cols-4 gap-1.5">
@@ -1421,7 +1639,7 @@ function LyricsIslandPanel({
                     onClick={() => updateSync({ speed: preset })}
                     className={`w-full min-w-0 py-1 px-0.5 rounded-lg font-mono text-[10.5px] text-center tabular-nums transition-colors ${
                       active
-                        ? 'bg-[#7C6CF6] text-white font-semibold'
+                        ? 'mono-cta font-semibold'
                         : 'bg-white/[0.05] text-white/60 hover:text-white'
                     }`}
                   >
@@ -1464,7 +1682,7 @@ function LyricsIslandPanel({
               <button
                 type="button"
                 onClick={resetSync}
-                className="px-3 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-[#C8C0FF] flex items-center gap-1.5 shrink-0"
+                className="px-3 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-xs font-medium text-zinc-200 flex items-center gap-1.5 shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 {tr('Resetar', 'Reset')}
@@ -1473,7 +1691,7 @@ function LyricsIslandPanel({
             <button
               type="button"
               onClick={() => setSubView('lyrics')}
-              className="flex-1 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
+              className="flex-1 py-2 rounded-full mono-cta text-xs font-semibold"
             >
               {tr('Ver letra', 'View lyrics')}
             </button>
@@ -1495,21 +1713,21 @@ function LyricsIslandPanel({
                 value={searchTitle}
                 onChange={(e) => setSearchTitle(e.target.value)}
                 placeholder={tr('Música', 'Song')}
-                className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none"
+                className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
               />
               <input
                 type="text"
                 value={searchArtist}
                 onChange={(e) => setSearchArtist(e.target.value)}
                 placeholder={tr('Artista', 'Artist')}
-                className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none"
+                className="w-full min-w-0 rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="submit"
                 disabled={searchingOnline}
-                className="flex-1 min-w-0 py-2 px-3 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-60 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                className="flex-1 min-w-0 py-2 px-3 rounded-xl mono-cta disabled:opacity-60 text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 {searchingOnline ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1540,7 +1758,7 @@ function LyricsIslandPanel({
           <div className="overflow-y-auto no-scrollbar max-h-[30vh] space-y-1.5 pr-0.5">
             {searchingOnline ? (
               <div className="py-7 flex flex-col items-center gap-2 text-white/60">
-                <Loader2 className="w-5 h-5 text-[#A599FF] animate-spin" />
+                <Loader2 className="w-5 h-5 text-white animate-spin" />
                 <span className="text-xs">
                   {tr('Procurando arquivos .lrc...', 'Searching for .lrc files...')}
                 </span>
@@ -1568,7 +1786,7 @@ function LyricsIslandPanel({
                     <span
                       className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-semibold ${
                         cand.synced
-                          ? 'bg-[#17332A] text-[#5EE0B5]'
+                          ? 'bg-white text-black'
                           : 'bg-white/[0.08] text-white/65'
                       }`}
                     >
@@ -1595,7 +1813,7 @@ function LyricsIslandPanel({
               '[00:12.50] Cole a letra ou conteúdo .lrc aqui...',
               '[00:12.50] Paste lyrics or .lrc content here...'
             )}
-            className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3 py-2.5 text-xs font-mono text-white placeholder:text-white/35 focus:border-[#7C6CF6] focus:outline-none leading-relaxed resize-none"
+            className="w-full rounded-2xl bg-white/[0.06] border border-white/10 px-3 py-2.5 text-xs font-mono text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none leading-relaxed resize-none"
           />
           <div className="flex items-center justify-between gap-2">
             <button
@@ -1611,7 +1829,7 @@ function LyricsIslandPanel({
                 onSaveLyrics?.(track.id, draftText, 'manual');
                 setSubView('lyrics');
               }}
-              className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
+              className="px-4 py-2 rounded-full mono-cta text-xs font-semibold"
             >
               {tr('Salvar offline', 'Save offline')}
             </button>
@@ -1622,7 +1840,7 @@ function LyricsIslandPanel({
         <div className="py-5 px-2 text-center space-y-3">
           {isFetchingLyrics || quickFetching ? (
             <div className="py-3 flex flex-col items-center gap-2">
-              <Loader2 className="w-6 h-6 text-[#A599FF] animate-spin" />
+              <Loader2 className="w-6 h-6 text-white animate-spin" />
               <p className="text-xs font-medium text-white/85">
                 {tr('Buscando letra sincronizada...', 'Fetching synced lyrics...')}
               </p>
@@ -1637,7 +1855,7 @@ function LyricsIslandPanel({
               <button
                 type="button"
                 onClick={() => void handleQuickFetch()}
-                className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 rounded-full mono-cta text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <CloudDownload className="w-3.5 h-3.5" />
                 {tr('Buscar letra (.lrc)', 'Fetch lyrics (.lrc)')}
@@ -1671,6 +1889,9 @@ function LyricsIslandPanel({
           durationSec={track.durationSec}
           speed={syncSettings.speed}
           offsetSec={syncSettings.offsetSec}
+          isSynced={isSyncedLyrics}
+          palette={palette}
+          translatedLines={liveTranslateEnabled ? translatedLines : null}
           onSeek={onSeek}
           onActiveLineChange={setActiveLinePreview}
         />
@@ -1689,6 +1910,7 @@ export function PlayerMorphIsland({
   inPlaylist,
   isFetchingLyrics = false,
   hiResDirectMode = true,
+  ambientPalette,
   onToggleHiResDirectMode,
   onSelectTrack,
   onTogglePlay,
@@ -1975,7 +2197,7 @@ export function PlayerMorphIsland({
                     {hasMoreUpNext && (
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#11121B] via-[#11121B]/75 to-transparent rounded-b-2xl"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#111114] via-[#111114]/75 to-transparent rounded-b-2xl"
                       />
                     )}
                   </div>
@@ -1986,7 +2208,7 @@ export function PlayerMorphIsland({
                 <button
                   type="button"
                   onClick={() => setQueueExpanded(true)}
-                  className="w-full py-2 mt-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-[#C6BCFF] hover:text-white transition-colors"
+                  className="w-full py-2 mt-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-zinc-200 hover:text-white transition-colors"
                 >
                   Mostrar mais
                   {upNextAll.length > 3 ? ` (+${upNextAll.length - 3} na fila)` : ''}
@@ -2072,6 +2294,7 @@ export function PlayerMorphIsland({
       <LyricsIslandPanel
         track={track}
         isFetchingLyrics={isFetchingLyrics}
+        palette={ambientPalette}
         onSeek={onSeek}
         onSaveLyrics={onSaveLyrics}
         onAutoFetchLyrics={onAutoFetchLyrics}
@@ -2149,9 +2372,14 @@ export function PlayerMorphIsland({
           onClick={() => onToggleLike(track.id)}
           className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
             track.liked
-              ? 'bg-[#E87564]/20 text-[#E87564]'
+              ? 'bg-white text-black'
               : 'bg-white/[0.08] hover:bg-white/[0.14] text-white/75'
           }`}
+          style={
+            track.liked && ambientPalette
+              ? { backgroundColor: ambientPalette.accentBright, color: '#050507' }
+              : undefined
+          }
           aria-label={
             track.liked
               ? tr('Remover dos favoritos', 'Remove from favorites')
@@ -2174,7 +2402,7 @@ export function PlayerMorphIsland({
               }}
               className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
             >
-              <ListMusic className="w-4 h-4 text-[#A599FF] shrink-0" />
+              <ListMusic className="w-4 h-4 text-zinc-300 shrink-0" />
               <span className="text-[14.5px] font-medium text-white/95 truncate">
                 {tr('Tocar a seguir', 'Play next')}
               </span>
@@ -2189,7 +2417,7 @@ export function PlayerMorphIsland({
               }}
               className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
             >
-              <ListPlus className="w-4 h-4 text-white/75 shrink-0" />
+              <ListPlus className="w-4 h-4 text-zinc-400 shrink-0" />
               <span className="text-[14.5px] font-medium text-white/95 truncate">
                 {tr('Adicionar à fila', 'Add to queue')}
               </span>
@@ -2203,7 +2431,7 @@ export function PlayerMorphIsland({
             }}
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
-            <Music2 className="w-4 h-4 text-[#A599FF] shrink-0" />
+            <Music2 className="w-4 h-4 text-zinc-300 shrink-0" />
             <span className="text-[14.5px] font-medium text-white/95 truncate">
               {tr('Ir para música', 'Go to song')}
             </span>
@@ -2217,7 +2445,7 @@ export function PlayerMorphIsland({
             }}
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
-            <User className="w-4 h-4 text-[#5EE0B5] shrink-0" />
+            <User className="w-4 h-4 text-zinc-300 shrink-0" />
             <span className="text-[14.5px] font-medium text-white/95 truncate">
               {tr('Artista', 'Artist')}
             </span>
@@ -2231,7 +2459,7 @@ export function PlayerMorphIsland({
             }}
             className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
           >
-            <Disc3 className="w-4 h-4 text-[#7C6CF6] shrink-0" />
+            <Disc3 className="w-4 h-4 text-zinc-300 shrink-0" />
             <span className="text-[14.5px] font-medium text-white/95 truncate">
               {tr('Álbum', 'Album')}
             </span>
@@ -2244,7 +2472,7 @@ export function PlayerMorphIsland({
           >
             <span className="flex items-center gap-3 min-w-0">
               <ListPlus
-                className={`w-4 h-4 shrink-0 ${inPlaylist ? 'text-[#5EE0B5]' : 'text-white/75'}`}
+                className={`w-4 h-4 shrink-0 ${inPlaylist ? 'text-white' : 'text-white/75'}`}
               />
               <span className="text-[14.5px] font-medium text-white/95 truncate">
                 {inPlaylist
@@ -2252,10 +2480,10 @@ export function PlayerMorphIsland({
                   : tr('Adicionar à lista de reprodução', 'Add to playlist')}
               </span>
             </span>
-            {inPlaylist && <Check className="w-4 h-4 text-[#5EE0B5] shrink-0" />}
+            {inPlaylist && <Check className="w-4 h-4 text-white shrink-0" />}
           </button>
 
-          {/* 2x2 Secondary Action Grid matching mockup */}
+          {/* 2x2 Secondary Action Grid */}
           <div className="pt-2.5 mt-1.5 border-t border-white/[0.09] grid grid-cols-2 gap-x-3 gap-y-1">
             <button
               type="button"
@@ -2289,7 +2517,7 @@ export function PlayerMorphIsland({
             >
               <FileText
                 className={`w-4 h-4 shrink-0 ${
-                  track.lyrics.length > 0 ? 'text-[#A599FF]' : 'text-white/65'
+                  track.lyrics.length > 0 ? 'text-white' : 'text-white/65'
                 }`}
               />
               <span className="text-[14px] font-medium text-white/90 truncate">
@@ -2302,7 +2530,7 @@ export function PlayerMorphIsland({
               onClick={() => setTagViewOpen(true)}
               className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
             >
-              <Pencil className="w-4 h-4 text-[#A599FF] shrink-0" />
+              <Pencil className="w-4 h-4 text-zinc-300 shrink-0" />
               <span className="text-[14px] font-medium text-white/90 truncate">
                 {tr('Editar informações', 'Edit info')}
               </span>
@@ -2323,8 +2551,8 @@ export function PlayerMorphIsland({
               }}
               className={`flex items-center gap-2.5 px-2 py-2.5 rounded-xl text-left transition-colors ${
                 confirmDelete
-                  ? 'bg-[#E87564]/20 text-[#FF9B8C]'
-                  : 'hover:bg-[#E87564]/15 text-[#E87564]'
+                  ? 'bg-white/[0.16] text-white'
+                  : 'hover:bg-white/[0.08] text-zinc-400 hover:text-white'
               }`}
             >
               <Trash2 className="w-4 h-4 shrink-0" />
@@ -2360,7 +2588,7 @@ export function PlayerMorphIsland({
                 <button
                   type="button"
                   onClick={() => coverInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1F1D3A] hover:bg-[#7C6CF6] text-[11px] font-medium text-[#C8C0FF] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.12] hover:bg-white hover:text-black text-[11px] font-medium text-white transition-colors"
                 >
                   <ImagePlus className="w-3 h-3" />
                   <span>{tr('Capa (galeria)', 'Cover (gallery)')}</span>
@@ -2378,8 +2606,8 @@ export function PlayerMorphIsland({
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
                     onlineSearchOpen
-                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                      : 'bg-[#132924] text-[#5EE0B5] hover:bg-[#1C3D33]'
+                      ? 'mono-cta font-semibold'
+                      : 'bg-white/[0.08] text-zinc-300 hover:bg-white/[0.16] hover:text-white'
                   }`}
                 >
                   <Search className="w-3 h-3" />
@@ -2391,7 +2619,7 @@ export function PlayerMorphIsland({
                   type="checkbox"
                   checked={applyCoverToAlbum}
                   onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
-                  className="accent-[#7C6CF6] rounded"
+                  className="accent-white rounded"
                 />
                 <span>
                   {tr(
@@ -2405,7 +2633,7 @@ export function PlayerMorphIsland({
 
           {/* Online Metadata Search Drawer */}
           {onlineSearchOpen && (
-            <div className="rounded-2xl bg-[#161624] border border-[#7C6CF6]/35 p-2.5 space-y-2">
+            <div className="rounded-2xl bg-[#16161B] border border-white/[0.14] p-2.5 space-y-2">
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
@@ -2415,13 +2643,13 @@ export function PlayerMorphIsland({
                     if (e.key === 'Enter') void handleSearchOnlineMetadata(onlineQuery);
                   }}
                   placeholder={tr('Música, artista ou álbum...', 'Song, artist or album...')}
-                  className="flex-1 min-w-0 bg-white/[0.08] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+                  className="flex-1 min-w-0 bg-white/[0.08] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-white/40 focus:outline-none"
                 />
                 <button
                   type="button"
                   disabled={onlineLoading}
                   onClick={() => void handleSearchOnlineMetadata(onlineQuery)}
-                  className="px-3 py-1.5 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-[11px] font-semibold text-white inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
+                  className="px-3 py-1.5 rounded-xl mono-cta text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
                 >
                   {onlineLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2433,12 +2661,12 @@ export function PlayerMorphIsland({
               </div>
 
               {onlineError && (
-                <p className="text-[11px] text-[#FF9B8C] px-1">{onlineError}</p>
+                <p className="text-[11px] text-zinc-300 px-1">{onlineError}</p>
               )}
 
               {onlineLoading && (
-                <div className="py-3 flex items-center justify-center gap-2 text-xs text-[#9A9BB2]">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C6CF6]" />
+                <div className="py-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
                   <span>{tr('Buscando metadados online...', 'Searching metadata online...')}</span>
                 </div>
               )}
@@ -2455,7 +2683,7 @@ export function PlayerMorphIsland({
                         <CoverArt
                           src={cand.coverThumbUrl || ''}
                           alt={cand.title}
-                          accentColor="#7C6CF6"
+                          accentColor="#A1A1AA"
                           sizeClass="w-10 h-10"
                           roundedClass="rounded-lg"
                         />
@@ -2463,10 +2691,10 @@ export function PlayerMorphIsland({
                           <p className="text-xs font-semibold text-white truncate">
                             {cand.title}
                           </p>
-                          <p className="text-[10.5px] text-[#9A9BB2] truncate">
+                          <p className="text-[10.5px] text-zinc-400 truncate">
                             {cand.artist} · {cand.album}
                           </p>
-                          <p className="text-[9.5px] text-[#6F7085] truncate">
+                          <p className="text-[9.5px] text-zinc-500 truncate">
                             {cand.genre}
                             {cand.year >= 1900 ? ` · ${cand.year}` : ''}
                           </p>
@@ -2475,7 +2703,7 @@ export function PlayerMorphIsland({
                           type="button"
                           disabled={applyingCandidateId !== null}
                           onClick={() => void handleApplyOnlineCandidate(cand)}
-                          className="px-2.5 py-1.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-[10.5px] font-semibold text-white shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
+                          className="px-2.5 py-1.5 rounded-full mono-cta text-[10.5px] font-semibold shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
                         >
                           {isApplying ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -2498,35 +2726,35 @@ export function PlayerMorphIsland({
               value={tagTitle}
               onChange={(e) => setTagTitle(e.target.value)}
               placeholder={tr('Título', 'Title')}
-              className="col-span-2 bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+              className="col-span-2 bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
             />
             <input
               type="text"
               value={tagArtist}
               onChange={(e) => setTagArtist(e.target.value)}
               placeholder={tr('Artista', 'Artist')}
-              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
             />
             <input
               type="text"
               value={tagAlbum}
               onChange={(e) => setTagAlbum(e.target.value)}
               placeholder={tr('Álbum', 'Album')}
-              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
             />
             <input
               type="text"
               value={tagGenre}
               onChange={(e) => setTagGenre(e.target.value)}
               placeholder={tr('Gênero', 'Genre')}
-              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
             />
             <input
               type="number"
               value={tagYear}
               onChange={(e) => setTagYear(e.target.value)}
               placeholder={tr('Ano', 'Year')}
-              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-[#7C6CF6] focus:outline-none"
+              className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-white/40 focus:outline-none"
             />
           </div>
           <p className="font-mono text-[10.5px] text-white/55 truncate">
@@ -2546,7 +2774,7 @@ export function PlayerMorphIsland({
             <button
               type="button"
               onClick={handleSaveInlineTags}
-              className="px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white"
+              className="px-4 py-2 rounded-full mono-cta text-xs font-semibold"
             >
               {tr('Salvar informações', 'Save info')}
             </button>

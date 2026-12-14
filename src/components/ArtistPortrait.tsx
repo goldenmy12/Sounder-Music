@@ -97,13 +97,13 @@ export const ArtistPortrait = memo(function ArtistPortrait({
     <div className={`relative shrink-0 ${sizeClass} ${isPlaying ? 'p-[3px]' : ''}`}>
       {isPlaying && (
         <div
-          className={`artist-playing-ring pointer-events-none absolute inset-0 ${roundedClass} border-2 border-[#7C6CF6]`}
+          className={`artist-playing-ring pointer-events-none absolute inset-0 ${roundedClass} border-2 border-white`}
           aria-hidden="true"
         />
       )}
       <div
-        className={`relative overflow-hidden bg-[#151521] border w-full h-full flex items-center justify-center ${roundedClass} ${
-          isPlaying ? 'border-transparent' : 'border-white/[0.06]'
+        className={`relative overflow-hidden bg-[#141418] border w-full h-full flex items-center justify-center ${roundedClass} ${
+          isPlaying ? 'border-transparent' : 'border-white/[0.08]'
         } ${className}`}
       >
         {showImg ? (
@@ -119,8 +119,8 @@ export const ArtistPortrait = memo(function ArtistPortrait({
             }`}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#23203D] via-[#171726] to-[#0F0F17]">
-            <User className="w-1/3 h-1/3 text-[#7C6CF6]/70" />
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
+            <User className="w-1/3 h-1/3 text-zinc-400" />
           </div>
         )}
 
@@ -129,10 +129,10 @@ export const ArtistPortrait = memo(function ArtistPortrait({
             aria-hidden="true"
             className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 py-1.5 bg-gradient-to-t from-black/75 to-transparent flex items-center justify-center"
           >
-            <span className="inline-flex items-end gap-[2px] h-3 px-1.5 py-0.5 rounded-full bg-black/55 border border-white/15">
-              <span className="artist-eq-bar w-[2px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '0ms' }} />
-              <span className="artist-eq-bar w-[2px] rounded-full bg-[#7C6CF6]" style={{ animationDelay: '160ms' }} />
-              <span className="artist-eq-bar w-[2px] rounded-full bg-[#B7A9FF]" style={{ animationDelay: '320ms' }} />
+            <span className="inline-flex items-end gap-[2px] h-3 px-1.5 py-0.5 rounded-full bg-black/65 border border-white/20">
+              <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
+              <span className="artist-eq-bar w-[2px] rounded-full bg-zinc-300" style={{ animationDelay: '160ms' }} />
+              <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
             </span>
           </div>
         )}

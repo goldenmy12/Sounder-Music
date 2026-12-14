@@ -503,7 +503,7 @@ export function StatsOverviewScreen({
   };
 
   return (
-    <div className="px-4 pt-5 pb-40 space-y-7">
+    <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7">
       {/* Top Header matching image_2ef002d2.png */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">

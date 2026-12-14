@@ -170,7 +170,7 @@ function ChartExplainModal({
             exit={{ opacity: 0, scale: 0.95, y: 8 }}
             transition={{ duration: 0.2, ease: STAT_EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[360px] rounded-3xl bg-[#141422] border border-white/[0.1] p-5 shadow-2xl space-y-4"
+            className="liquid-glass-modal w-full max-w-[360px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">

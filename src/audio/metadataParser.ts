@@ -600,6 +600,65 @@ export function hasLrcTimestamps(rawText: string): boolean {
   return /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(rawText);
 }
 
+function parseTimestampTokens(minsStr: string, secsStr: string, fracStr?: string): number {
+  const mins = Number(minsStr);
+  const secs = Number(secsStr);
+  const frac = fracStr ? Number(fracStr) / Math.pow(10, fracStr.length) : 0;
+  return Math.round((mins * 60 + secs + frac) * 100) / 100;
+}
+
+function parseEnhancedWordsFromRaw(rawContent: string, lineStartSec: number): {
+  cleanText: string;
+  words?: import('../types/music').LyricWord[];
+} {
+  const wordTagRegex = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+  if (!wordTagRegex.test(rawContent)) {
+    return { cleanText: rawContent.trim() };
+  }
+  wordTagRegex.lastIndex = 0;
+
+  const words: import('../types/music').LyricWord[] = [];
+  let cursor = 0;
+  let currentWordTime = lineStartSec;
+  let match: RegExpExecArray | null;
+  let hasTag = false;
+
+  while ((match = wordTagRegex.exec(rawContent)) !== null) {
+    const before = rawContent.slice(cursor, match.index).trim();
+    if (before) {
+      for (const token of before.split(/\s+/)) {
+        if (token) words.push({ timeSec: currentWordTime, text: token });
+      }
+    }
+    hasTag = true;
+    currentWordTime = parseTimestampTokens(match[1], match[2], match[3]);
+    cursor = match.index + match[0].length;
+  }
+
+  const tail = rawContent.slice(cursor).trim();
+  if (tail) {
+    for (const token of tail.split(/\s+/)) {
+      if (token) words.push({ timeSec: currentWordTime, text: token });
+    }
+  }
+
+  const cleanText = rawContent.replace(wordTagRegex, '').replace(/\s+/g, ' ').trim();
+  if (!hasTag || words.length === 0) {
+    return { cleanText };
+  }
+
+  for (let i = 0; i < words.length - 1; i += 1) {
+    const nextTs = words[i + 1].timeSec;
+    if (nextTs > words[i].timeSec) {
+      words[i].endSec = nextTs;
+    } else {
+      words[i].endSec = Math.round((words[i].timeSec + 0.38) * 100) / 100;
+    }
+  }
+
+  return { cleanText, words };
+}
+
 export function parseLyricsTextToLines(rawText: string, durationSec: number): LyricLine[] {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!normalized) return [];
@@ -610,21 +669,37 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
   for (const rawLine of normalized.split('\n')) {
     const matches = [...rawLine.matchAll(lrcRegex)];
     if (matches.length === 0) continue;
-    const lyricText = rawLine.replace(lrcRegex, '').trim();
-    if (!lyricText) continue;
+    const rawContent = rawLine.replace(lrcRegex, '').trim();
+    if (!rawContent) continue;
 
     for (const m of matches) {
-      const mins = Number(m[1]);
-      const secs = Number(m[2]);
-      const fracStr = m[3] ?? '0';
-      const frac = Number(fracStr) / Math.pow(10, fracStr.length);
-      const timeSec = Math.round((mins * 60 + secs + frac) * 100) / 100;
-      timedLines.push({ timeSec, text: lyricText });
+      const timeSec = parseTimestampTokens(m[1], m[2], m[3]);
+      const parsed = parseEnhancedWordsFromRaw(rawContent, timeSec);
+      if (!parsed.cleanText) continue;
+      timedLines.push({
+        timeSec,
+        text: parsed.cleanText,
+        ...(parsed.words ? { words: parsed.words } : {}),
+      });
     }
   }
 
   if (timedLines.length > 0) {
-    return timedLines.sort((a, b) => a.timeSec - b.timeSec);
+    const sorted = timedLines.sort((a, b) => a.timeSec - b.timeSec);
+    for (let i = 0; i < sorted.length; i += 1) {
+      const words = sorted[i].words;
+      if (words && words.length > 0) {
+        const lastWord = words[words.length - 1];
+        const nextLineStart = sorted[i + 1]?.timeSec;
+        if (lastWord.endSec === undefined) {
+          lastWord.endSec =
+            nextLineStart && nextLineStart > lastWord.timeSec
+              ? Math.min(nextLineStart, Math.round((lastWord.timeSec + 1.2) * 100) / 100)
+              : Math.round((lastWord.timeSec + 0.75) * 100) / 100;
+        }
+      }
+    }
+    return sorted;
   }
 
   // Plain unsynchronized lyrics — distribute evenly across track duration
