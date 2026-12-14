@@ -162,7 +162,7 @@ function ChartExplainModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-[90] modal-backdrop-blur bg-black/32 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] modal-backdrop-blur bg-black/52 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 12 }}

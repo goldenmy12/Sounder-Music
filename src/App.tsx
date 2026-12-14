@@ -83,15 +83,6 @@ import {
   saveManualTagOverride,
 } from './audio/tagOverridesStore';
 import { AmbientCoverBackdrop } from './components/AmbientCoverBackdrop';
-import {
-  GlyphFastForward,
-  GlyphHome,
-  GlyphLibrary,
-  GlyphPause,
-  GlyphPlay,
-  GlyphSearch,
-  GlyphStats,
-} from './components/AppleGlassIcons';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
@@ -212,8 +203,8 @@ const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
   }, [trackId, trackDuration, isPlaying]);
 
   return (
-    <div className="px-4 pb-1.5">
-      <div className="w-full h-[2px] rounded-full bg-white/[0.16] overflow-hidden">
+    <div className="px-3.5 pb-2">
+      <div className="w-full h-[3px] rounded-full bg-[#222232] overflow-hidden">
         <div
           ref={barRef}
           className="mini-player-bar w-full h-full origin-left bg-white rounded-full will-change-transform"
@@ -279,6 +270,139 @@ function loadSavedLibrary(): SavedLibraryState | null {
   } catch {
     return null;
   }
+}
+
+/** Exact Figma control bar icons: Home, Biblioteca, Estatísticas, Pesquisa, Play/Pause, Next */
+function HomeNavIcon({ active }: { active: boolean }) {
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M10.7 3.45C11.46 2.85 12.54 2.85 13.3 3.45L19.9 8.66C20.47 9.11 20.8 9.8 20.8 10.53V18.6C20.8 19.93 19.73 21 18.4 21H15.1C14.55 21 14.1 20.55 14.1 20V16.4C14.1 15.24 13.16 14.3 12 14.3C10.84 14.3 9.9 15.24 9.9 16.4V20C9.9 20.55 9.45 21 8.9 21H5.6C4.27 21 3.2 19.93 3.2 18.6V10.53C3.2 9.8 3.53 9.11 4.1 8.66L10.7 3.45Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function LibraryHeartGridIcon({ active }: { active: boolean }) {
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.05 3.65C6.44 2.98 7.4 2.98 7.79 3.65L10.95 9.12C11.34 9.79 10.86 10.62 10.08 10.62H3.76C2.98 10.62 2.5 9.79 2.89 9.12L6.05 3.65Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <path
+        d="M17.4 10.7C17.4 10.7 13.2 8.2 13.2 5.65C13.2 4.18 14.36 3.1 15.72 3.1C16.52 3.1 17.08 3.52 17.4 4.12C17.72 3.52 18.28 3.1 19.08 3.1C20.44 3.1 21.6 4.18 21.6 5.65C21.6 8.2 17.4 10.7 17.4 10.7Z"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <circle
+        cx="6.9"
+        cy="17.1"
+        r="3.85"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect
+        x="13.55"
+        y="13.25"
+        width="7.7"
+        height="7.7"
+        rx="1.9"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function StatsCardNavIcon({ active }: { active: boolean }) {
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="2.8"
+        y="3.8"
+        width="18.4"
+        height="16.4"
+        rx="3.4"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect x="6" y="7" width="12" height="2" rx="1" fill="var(--nav-surface)" />
+      <circle cx="8.8" cy="14.2" r="2.9" fill="var(--nav-surface)" />
+      <circle
+        cx="8.8"
+        cy="14.2"
+        r="1.25"
+        fill={fill}
+        className="transition-colors duration-150"
+      />
+      <rect x="13.5" y="13.4" width="1.9" height="3.7" rx="0.95" fill="var(--nav-surface)" />
+      <rect x="16.4" y="11.2" width="1.9" height="5.9" rx="0.95" fill="var(--nav-surface)" />
+    </svg>
+  );
+}
+
+function SearchNavIcon({ active }: { active: boolean }) {
+  const stroke = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle
+        cx="11"
+        cy="11"
+        r="6.6"
+        stroke={stroke}
+        strokeWidth="2.8"
+        className="transition-colors duration-150"
+      />
+      <path
+        d="M16.1 16.1L20.4 20.4"
+        stroke={stroke}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        className="transition-colors duration-150"
+      />
+    </svg>
+  );
+}
+
+function ControlPlayIcon({ isPlaying }: { isPlaying: boolean }) {
+  if (isPlaying) {
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="5" y="4.2" width="5" height="15.6" rx="2" fill="currentColor" />
+        <rect x="14" y="4.2" width="5" height="15.6" rx="2" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.4 4.45C5.22 3.74 3.72 4.59 3.72 5.97V18.03C3.72 19.41 5.22 20.26 6.4 19.55L16.38 13.52C17.52 12.83 17.52 11.17 16.38 10.48L6.4 4.45Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function ControlNextIcon() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+      <path
+        d="M4.2 6.08C3.22 5.49 2 6.2 2 7.34V16.66C2 17.8 3.22 18.51 4.2 17.92L11.88 13.26C12.81 12.69 12.81 11.31 11.88 10.74L4.2 6.08Z"
+        fill="currentColor"
+      />
+      <path
+        d="M14.6 6.08C13.62 5.49 12.4 6.2 12.4 7.34V16.66C12.4 17.8 13.62 18.51 14.6 17.92L22.28 13.26C23.21 12.69 23.21 11.31 22.28 10.74L14.6 6.08Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
 }
 
 function estimateAudioProfileForGenre(genre: string, _durationSec: number): Track['audioProfile'] {
@@ -2864,104 +2988,36 @@ export default function App() {
     (currentScreen.type === 'stats-overview' ||
       currentScreen.type === 'track-stats');
 
-  const isPlayerBackdropScreen =
-    currentScreen.type === 'player' || currentScreen.type === 'lyrics';
-  const isDetailBackdropScreen =
-    currentScreen.type === 'album-detail' ||
-    currentScreen.type === 'artist-detail' ||
-    currentScreen.type === 'track-stats' ||
-    currentScreen.type === 'playlist-detail' ||
-    currentScreen.type === 'smart-playlist';
-  const showCoverBackdrop = isPlayerBackdropScreen || isDetailBackdropScreen;
-
-  const detailCoverUrl = (() => {
-    if (isPlayerBackdropScreen) return currentTrack?.coverUrl ?? '';
-    if (currentScreen.type === 'album-detail') {
-      return (
-        stats.derivedAlbums.find((a) => a.id === currentScreen.albumId)?.coverUrl ??
-        currentTrack?.coverUrl ??
-        ''
-      );
-    }
-    if (currentScreen.type === 'track-stats') {
-      return (
-        tracks.find((t) => t.id === currentScreen.trackId)?.coverUrl ??
-        currentTrack?.coverUrl ??
-        ''
-      );
-    }
-    if (currentScreen.type === 'artist-detail') {
-      return (
-        stats.derivedAlbums.find((a) => a.artistId === currentScreen.artistId)?.coverUrl ??
-        visibleTracks.find((t) => t.artistId === currentScreen.artistId)?.coverUrl ??
-        currentTrack?.coverUrl ??
-        ''
-      );
-    }
-    if (currentScreen.type === 'playlist-detail') {
-      const pl = playlists.find((p) => p.id === currentScreen.playlistId);
-      const firstId = pl?.trackIds[0];
-      return (
-        (firstId ? visibleTracks.find((t) => t.id === firstId)?.coverUrl : undefined) ??
-        currentTrack?.coverUrl ??
-        ''
-      );
-    }
-    if (currentScreen.type === 'smart-playlist') {
-      const firstId = currentScreen.trackIds[0];
-      return (
-        (firstId ? visibleTracks.find((t) => t.id === firstId)?.coverUrl : undefined) ??
-        currentTrack?.coverUrl ??
-        ''
-      );
-    }
-    return '';
-  })();
-
-  const detailAmbientPalette = useCoverAmbientPalette(
-    isDetailBackdropScreen ? detailCoverUrl : '',
-    '#A1A1AA'
-  );
-  const activeBackdropPalette = isPlayerBackdropScreen
-    ? playerAmbientPalette
-    : detailAmbientPalette;
-
   const isLightTheme = (settings.theme ?? 'dark') === 'light';
-  const monoPrimary = isLightTheme ? '#09090B' : '#FFFFFF';
-  const monoInk = isLightTheme ? '#FFFFFF' : '#09090B';
-  const resolvedCoverAccent = showCoverBackdrop
-    ? (isLightTheme ? activeBackdropPalette.accentDark : activeBackdropPalette.accentBright)
-    : monoPrimary;
-  const resolvedCoverFill = showCoverBackdrop && activeBackdropPalette.hasCover
-    ? (isLightTheme ? activeBackdropPalette.accentDark : activeBackdropPalette.accent)
-    : monoPrimary;
-  const resolvedCoverInk = showCoverBackdrop && activeBackdropPalette.hasCover
-    ? (isLightTheme ? '#FFFFFF' : activeBackdropPalette.accentInk)
-    : monoInk;
-  const resolvedCoverSoft = showCoverBackdrop
-    ? (isLightTheme
-        ? activeBackdropPalette.accentLightSoftBg
-        : activeBackdropPalette.accentSoftBg)
-    : (isLightTheme ? 'rgba(9, 9, 11, 0.08)' : 'rgba(255, 255, 255, 0.14)');
-  const resolvedCoverBorder = showCoverBackdrop
-    ? (isLightTheme
-        ? activeBackdropPalette.accentLightBorder
-        : activeBackdropPalette.accentBorder)
-    : (isLightTheme ? 'rgba(9, 9, 11, 0.18)' : 'rgba(255, 255, 255, 0.22)');
+  const resolvedCoverAccent = isLightTheme
+    ? playerAmbientPalette.accentDark
+    : playerAmbientPalette.accentBright;
+  const resolvedCoverFill = playerAmbientPalette.hasCover
+    ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
+    : (isLightTheme ? '#09090B' : '#FFFFFF');
+  const resolvedCoverInk = playerAmbientPalette.hasCover
+    ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
+    : (isLightTheme ? '#FFFFFF' : '#09090B');
+  const resolvedCoverSoft = isLightTheme
+    ? playerAmbientPalette.accentLightSoftBg
+    : playerAmbientPalette.accentSoftBg;
+  const resolvedCoverBorder = isLightTheme
+    ? playerAmbientPalette.accentLightBorder
+    : playerAmbientPalette.accentBorder;
 
   return (
     <I18nContext.Provider value={i18nValue}>
     <MotionConfig reducedMotion="user">
     <div
       style={{
-        ['--nav-active' as string]: monoPrimary,
+        ['--nav-active' as string]: resolvedCoverAccent,
         ['--cover-accent' as string]: resolvedCoverAccent,
         ['--cover-accent-fill' as string]: resolvedCoverFill,
         ['--cover-accent-ink' as string]: resolvedCoverInk,
         ['--cover-accent-soft' as string]: resolvedCoverSoft,
         ['--cover-accent-border' as string]: resolvedCoverBorder,
       }}
-      className="min-h-dvh w-full bg-[#000000] flex items-center justify-center sm:py-4 sm:px-4"
+      className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4"
     >
       {/* Hidden Real Audio File & Folder Pickers */}
       <input
@@ -2994,14 +3050,12 @@ export default function App() {
 
       {/* Native 6.3" Android Viewport Shell (412x915 dp / 20:9 proportion on desktop, full-bleed on mobile) */}
       <div className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
-        {/* Diffused Cover Backdrop strictly on Now Playing & Artwork Detail pages; Home/Library/Stats/Search stay OLED black */}
-        {showCoverBackdrop && (
-          <AmbientCoverBackdrop
-            coverUrl={detailCoverUrl}
-            palette={activeBackdropPalette}
-            intensity={isPlayerBackdropScreen ? 'player' : 'detail'}
-          />
-        )}
+        {/* Continuous App-Wide Blurred Album Cover Backdrop (envelops Now Playing, Stats & every screen) */}
+        <AmbientCoverBackdrop
+          coverUrl={currentTrack?.coverUrl ?? ''}
+          palette={playerAmbientPalette}
+          intensity={currentScreen.type === 'player' ? 'player' : 'app'}
+        />
 
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>
@@ -3273,7 +3327,6 @@ export default function App() {
                     activeIslandMode={playerIslandMode}
                     onToggleIslandMode={togglePlayerIslandMode}
                     onTogglePlay={() => soundEngine.toggle()}
-                    onToggleLike={handleToggleLike}
                     onNext={handleNextTrack}
                     onPrev={handlePrevTrack}
                     onSeek={(sec) => soundEngine.seek(sec)}
@@ -3405,7 +3458,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
               onClick={() => setContextMenuTrackId(null)}
-              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/32 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/50 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
             >
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
@@ -3413,7 +3466,7 @@ export default function App() {
                 exit={{ opacity: 0, y: 20 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="player-morphed-island liquid-glass-modal rounded-[28px] overflow-clip pb-2"
+                className="player-morphed-island liquid-glass-modal rounded-[28px] overflow-hidden pb-2"
               >
                 <PlayerMorphIsland
                   mode="track-info"
@@ -3470,239 +3523,267 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Unified Floating Frosted Control Capsules: Morphed Player Island OR Separated Mini-Player + 4-Tab Dock */}
-        {showBottomChrome &&
-          (currentScreen.type !== 'player' || (currentTrack !== null && playerIslandMode !== null)) && (
+        {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
+        {showBottomChrome && (
         <div
-          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none flex flex-col gap-2"
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 bg-gradient-to-t from-black/25 via-transparent to-transparent"
         >
-          {/* Morphed Player Island Panel (when expanded on Player Screen) */}
-          <AnimatePresence initial={false} mode="wait">
-            {currentScreen.type === 'player' && currentTrack && playerIslandMode !== null && (
-              <motion.div
-                key={`player-island-${playerIslandMode}`}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="bottom-chrome-card player-morphed-island pointer-events-auto rounded-[28px]"
-              >
-                <PlayerMorphIsland
-                  mode={playerIslandMode}
-                  track={currentTrack}
-                  queue={activeQueue}
-                  isPlaying={isPlaying}
-                  inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
-                  isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
-                  hiResDirectMode={settings.hiResDirectMode ?? true}
-                  ambientPalette={playerAmbientPalette}
-                  onToggleHiResDirectMode={(enabled) =>
-                    setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
-                  }
-                  onSelectTrack={handlePlayTrack}
-                  onTogglePlay={() => soundEngine.toggle()}
-                  onSeek={(sec) => soundEngine.seek(sec)}
-                  onToggleLike={handleToggleLike}
-                  onTogglePlaylist={handleTogglePlaylistTrack}
-                  onUpdateTrackMeta={handleUpdateTrackMeta}
-                  onSaveLyrics={handleSaveLyrics}
-                  onAutoFetchLyrics={handleAutoFetchLyrics}
-                  onSaveDiary={handleSaveDiary}
-                  onDeleteTrack={handleDeleteTrack}
-                  onSwitchMode={setPlayerIslandMode}
-                  onNavigate={navigate}
-                  onClose={() => setPlayerIslandMode(null)}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Attached Scanning / Importing Progress Pill */}
-          <AnimatePresence initial={false}>
-            {importingProgress && currentScreen.type !== 'player' && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.18 }}
-                className="floating-mini-player pointer-events-auto rounded-[20px]"
-              >
-                <div className="px-3.5 py-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
-                    <p className="text-[11px] font-medium text-white/90 truncate">
-                      {importingProgress.label}
-                    </p>
-                  </div>
-                  {importingProgress.total > 1 && (
-                    <span className="font-mono text-[10px] text-zinc-300 tabular-nums shrink-0">
-                      {Math.round((importingProgress.done / Math.max(1, importingProgress.total)) * 100)}%
-                    </span>
-                  )}
-                </div>
-                <div className="w-full h-[2px] bg-white/[0.12] overflow-hidden">
-                  <div
-                    className="w-full h-full origin-left will-change-transform transition-transform duration-200"
-                    style={{
-                      backgroundColor: 'var(--cover-accent)',
-                      transform: `scale3d(${Math.min(
-                        1,
-                        Math.max(0.04, importingProgress.done / Math.max(1, importingProgress.total))
-                      )}, 1, 1)`,
-                    }}
+          <div
+            className={`bottom-chrome-card border pointer-events-auto overflow-hidden transition-colors duration-200 ${
+              currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
+                ? 'player-morphed-island rounded-[28px]'
+                : 'rounded-[24px]'
+            }`}
+          >
+            {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música) */}
+            <AnimatePresence initial={false} mode="wait">
+              {currentScreen.type === 'player' && currentTrack && playerIslandMode !== null && (
+                <motion.div
+                  key={`player-island-${playerIslandMode}`}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden will-change-transform"
+                >
+                  <PlayerMorphIsland
+                    mode={playerIslandMode}
+                    track={currentTrack}
+                    queue={activeQueue}
+                    isPlaying={isPlaying}
+                    inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
+                    isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
+                    hiResDirectMode={settings.hiResDirectMode ?? true}
+                    ambientPalette={playerAmbientPalette}
+                    onToggleHiResDirectMode={(enabled) =>
+                      setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
+                    }
+                    onSelectTrack={handlePlayTrack}
+                    onTogglePlay={() => soundEngine.toggle()}
+                    onSeek={(sec) => soundEngine.seek(sec)}
+                    onToggleLike={handleToggleLike}
+                    onTogglePlaylist={handleTogglePlaylistTrack}
+                    onUpdateTrackMeta={handleUpdateTrackMeta}
+                    onSaveLyrics={handleSaveLyrics}
+                    onAutoFetchLyrics={handleAutoFetchLyrics}
+                    onSaveDiary={handleSaveDiary}
+                    onDeleteTrack={handleDeleteTrack}
+                    onSwitchMode={setPlayerIslandMode}
+                    onNavigate={navigate}
+                    onClose={() => setPlayerIslandMode(null)}
                   />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-          {/* Separated Floating Mini-Player Capsule (Screenshot 2 & 3 style) */}
-          <AnimatePresence initial={false}>
-            {showMiniPlayer && currentTrack && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: 0.18 }}
-                className="floating-mini-player pointer-events-auto rounded-[24px]"
-              >
-                <div className="px-3 py-2 flex items-center gap-2.5 overflow-hidden">
-                  <MiniPlayerSwipeCard
-                    onOpenPlayer={() => navigate({ type: 'player' })}
-                    onNext={handleNextTrack}
-                    onPrev={handlePrevTrack}
-                  >
-                    <CoverArt
-                      src={currentTrack.coverUrl}
-                      alt={currentTrack.title}
-                      accentColor={currentTrack.accentColor}
-                      sizeClass="w-10 h-10"
-                      roundedClass="rounded-[10px]"
-                    />
-                    <div className="min-w-0 flex-1 pr-1">
-                      <MarqueeText
-                        as="p"
-                        text={currentTrack.title}
-                        className="text-[13.5px] font-semibold text-white leading-tight"
-                      />
-                      <MarqueeText
-                        as="p"
-                        text={`${currentTrack.artist} · ${currentTrack.album}`}
-                        className="text-[11.5px] text-zinc-400 mt-0.5"
-                      />
+            {/* Attached Scanning / Importing Progress inside Bottom Island */}
+            <AnimatePresence initial={false}>
+              {importingProgress && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden border-b border-white/[0.06]"
+                >
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white/[0.04]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
+                      <p className="text-[11px] font-medium text-white/90 truncate">
+                        {importingProgress.label}
+                      </p>
                     </div>
-                  </MiniPlayerSwipeCard>
+                    {importingProgress.total > 1 && (
+                      <span className="font-mono text-[10px] text-zinc-300 tabular-nums shrink-0">
+                        {Math.round((importingProgress.done / Math.max(1, importingProgress.total)) * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-full h-[2.5px] bg-white/[0.12] overflow-hidden">
+                    <div
+                      className="w-full h-full origin-left will-change-transform transition-transform duration-200"
+                      style={{
+                        backgroundColor: 'var(--cover-accent)',
+                        transform: `scale3d(${Math.min(
+                          1,
+                          Math.max(0.04, importingProgress.done / Math.max(1, importingProgress.total))
+                        )}, 1, 1)`,
+                      }}
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-                  <div className="flex items-center gap-0.5 shrink-0">
+            {/* Upper Mini-Player Row: Compact cover/title with PixelPlayerOSS-style horizontal swipe-to-skip */}
+            <AnimatePresence initial={false}>
+              {showMiniPlayer && currentTrack && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <div className="px-3.5 py-2 flex items-center gap-2.5 overflow-hidden">
+                    <MiniPlayerSwipeCard
+                      onOpenPlayer={() => navigate({ type: 'player' })}
+                      onNext={handleNextTrack}
+                      onPrev={handlePrevTrack}
+                    >
+                      <CoverArt
+                        src={currentTrack.coverUrl}
+                        alt={currentTrack.title}
+                        accentColor={currentTrack.accentColor}
+                        sizeClass="w-10 h-10"
+                        roundedClass="rounded-[9px]"
+                      />
+                      <div className="min-w-0 flex-1 pr-1">
+                        <MarqueeText
+                          as="p"
+                          text={currentTrack.title}
+                          className="text-[14px] font-semibold text-[#F4F4F6] leading-tight group-hover:text-white transition-colors"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={`${currentTrack.artist} · ${currentTrack.album}`}
+                          className="text-[11.5px] text-zinc-400 mt-0.5"
+                        />
+                      </div>
+                    </MiniPlayerSwipeCard>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.82 }}
+                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
+                        onClick={() => soundEngine.toggle()}
+                        className="w-8 h-8 flex items-center justify-center transition-colors cover-accent-icon"
+                        aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                      >
+                        <motion.span
+                          key={isPlaying ? 'pause' : 'play'}
+                          initial={{ scale: 0.72, opacity: 0.5 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                          className="inline-flex items-center justify-center scale-[0.82]"
+                        >
+                          <ControlPlayIcon isPlaying={isPlaying} />
+                        </motion.span>
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.82, x: 2 }}
+                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
+                        onClick={handleNextTrack}
+                        className="w-8 h-8 flex items-center justify-center cover-accent-icon opacity-75 hover:opacity-100 transition-opacity"
+                        aria-label="Próxima música"
+                      >
+                        <span className="inline-flex items-center justify-center scale-[0.82]">
+                          <ControlNextIcon />
+                        </span>
+                      </motion.button>
+                    </div>
+                  </div>
+
+                  {/* Full-width edge-to-edge time progress line */}
+                  <MiniPlayerProgressBar
+                    trackId={currentTrack.id}
+                    trackDuration={currentTrack.durationSec}
+                    isPlaying={isPlaying}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Bottom 4-Icon Row: Home, Biblioteca, Estatísticas, Pesquisa */}
+            {(() => {
+              const activeNavIdx = isHomeTab
+                ? 0
+                : isLibraryTab
+                  ? 1
+                  : isStatsTab
+                    ? 2
+                    : isSearchTab
+                      ? 3
+                      : -1;
+              return (
+                <nav
+                  className="relative h-[62px] grid grid-cols-4 items-center px-3"
+                  aria-label="Navegação Android"
+                >
+                  {(
+                    [
+                      {
+                        id: 'home',
+                        label: i18nValue.tr('Início', 'Home'),
+                        active: isHomeTab,
+                        onClick: () => navigateRootTab({ type: 'home' }),
+                        icon: <HomeNavIcon active={isHomeTab} />,
+                      },
+                      {
+                        id: 'library',
+                        label: i18nValue.tr('Biblioteca', 'Library'),
+                        active: isLibraryTab,
+                        onClick: () => navigateRootTab({ type: 'library' }),
+                        icon: <LibraryHeartGridIcon active={isLibraryTab} />,
+                      },
+                      {
+                        id: 'stats',
+                        label: i18nValue.tr('Estatísticas', 'Stats'),
+                        active: isStatsTab,
+                        onClick: () => navigateRootTab({ type: 'stats-overview' }),
+                        icon: <StatsCardNavIcon active={isStatsTab} />,
+                      },
+                      {
+                        id: 'search',
+                        label: i18nValue.tr('Pesquisa', 'Search'),
+                        active: isSearchTab,
+                        onClick: () => navigateRootTab({ type: 'search' }),
+                        icon: <SearchNavIcon active={isSearchTab} />,
+                      },
+                    ] as const
+                  ).map((item) => (
                     <motion.button
+                      key={item.id}
                       type="button"
-                      whileTap={{ scale: 0.82 }}
-                      transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                      onClick={() => soundEngine.toggle()}
-                      className="w-9 h-9 flex items-center justify-center transition-colors cover-accent-icon"
-                      aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                      whileTap={{ scale: 0.84 }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                      onClick={item.onClick}
+                      className="relative h-full flex flex-col items-center justify-center"
+                      aria-label={item.label}
                     >
                       <motion.span
-                        key={isPlaying ? 'pause' : 'play'}
-                        initial={{ scale: 0.72, opacity: 0.5 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                        animate={{ scale: item.active ? 1.08 : 1, y: item.active ? -1.5 : 0 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
                         className="inline-flex items-center justify-center"
                       >
-                        {isPlaying ? (
-                          <GlyphPause className="w-5 h-5" />
-                        ) : (
-                          <GlyphPlay className="w-5 h-5" />
-                        )}
+                        {item.icon}
                       </motion.span>
                     </motion.button>
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.82, x: 2 }}
-                      transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                      onClick={handleNextTrack}
-                      className="w-9 h-9 flex items-center justify-center cover-accent-icon opacity-90 hover:opacity-100 transition-opacity"
-                      aria-label="Próxima música"
+                  ))}
+
+                  {/* Pure GPU sliding active tab indicator (zero layoutId reflow) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 bottom-1.5 h-[3px]"
+                  >
+                    <div
+                      className="w-1/4 h-full flex justify-center will-change-transform transition-[transform,opacity] duration-200 ease-out"
+                      style={{
+                        opacity: activeNavIdx >= 0 ? 1 : 0,
+                        transform: `translate3d(${Math.max(0, activeNavIdx) * 100}%, 0, 0)`,
+                      }}
                     >
-                      <GlyphFastForward className="w-5 h-5" />
-                    </motion.button>
+                      <span
+                        className="w-4 h-full rounded-full"
+                        style={{ backgroundColor: 'var(--nav-active)' }}
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <MiniPlayerProgressBar
-                  trackId={currentTrack.id}
-                  trackDuration={currentTrack.durationSec}
-                  isPlaying={isPlaying}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Separated Floating 4-Tab Island ("Ilha de Abas" with Frosted Glass Blur & Active Pill) */}
-          {currentScreen.type !== 'player' && (
-            <nav
-              className="floating-tab-island pointer-events-auto rounded-[32px] p-1.5 grid grid-cols-4 items-center gap-1"
-              aria-label="Navegação Android"
-            >
-              {(
-                [
-                  {
-                    id: 'home',
-                    label: i18nValue.tr('Início', 'Home'),
-                    active: isHomeTab,
-                    onClick: () => navigateRootTab({ type: 'home' }),
-                    icon: <GlyphHome active={isHomeTab} />,
-                  },
-                  {
-                    id: 'library',
-                    label: i18nValue.tr('Biblioteca', 'Library'),
-                    active: isLibraryTab,
-                    onClick: () => navigateRootTab({ type: 'library' }),
-                    icon: <GlyphLibrary active={isLibraryTab} />,
-                  },
-                  {
-                    id: 'stats',
-                    label: 'Stats',
-                    active: isStatsTab,
-                    onClick: () => navigateRootTab({ type: 'stats-overview' }),
-                    icon: <GlyphStats active={isStatsTab} />,
-                  },
-                  {
-                    id: 'search',
-                    label: i18nValue.tr('Pesquisar', 'Search'),
-                    active: isSearchTab,
-                    onClick: () => navigateRootTab({ type: 'search' }),
-                    icon: <GlyphSearch active={isSearchTab} />,
-                  },
-                ] as const
-              ).map((item) => (
-                <motion.button
-                  key={item.id}
-                  type="button"
-                  whileTap={{ scale: 0.9 }}
-                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
-                  onClick={item.onClick}
-                  className={`relative py-1.5 px-1 rounded-[26px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                    item.active
-                      ? isLightTheme
-                        ? 'bg-black/[0.08] text-zinc-950'
-                        : 'bg-white/[0.15] text-white'
-                      : isLightTheme
-                        ? 'text-zinc-500 hover:text-zinc-800'
-                        : 'text-[#9A9AA0] hover:text-white'
-                  }`}
-                  aria-label={item.label}
-                >
-                  <span className="inline-flex items-center justify-center leading-none">
-                    {item.icon}
-                  </span>
-                  <span className="text-[9.5px] font-semibold tracking-tight leading-none truncate max-w-full">
-                    {item.label}
-                  </span>
-                </motion.button>
-              ))}
-            </nav>
-          )}
+                </nav>
+              );
+            })()}
+          </div>
         </div>
         )}
       </div>
