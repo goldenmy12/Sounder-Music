@@ -5,7 +5,7 @@ import { isCoverUrlDecoded, markCoverUrlDecoded } from './CoverArt';
 interface AmbientCoverBackdropProps {
   coverUrl: string;
   palette: CoverAmbientPalette;
-  intensity: 'player' | 'detail';
+  intensity: 'player' | 'app';
 }
 
 interface DualCoverLayerState {
@@ -15,10 +15,10 @@ interface DualCoverLayerState {
 }
 
 /**
- * Full-screen & detail diffused blurred album cover backdrop:
+ * Full-screen & app-wide subtle diffused blurred album cover backdrop:
  * - Pre-decodes new cover images cleanly via `img.decode()` and crossfades via GPU opacity.
- * - Rendered only for Now Playing (`intensity="player"`) and Artwork/Detail screens (`intensity="detail"`).
- * - Main tabs (Home, Library, Stats, Search) preserve crisp OLED black background.
+ * - Rendered once inside an isolated `contain: strict` container behind scrollable pages & Liquid Glass UI.
+ * - Provides richer diffused blur on Now Playing (`intensity="player"`) and subtle atmospheric presence across the whole app & Stats (`intensity="app"`).
  */
 export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   coverUrl,
@@ -102,8 +102,9 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   return (
     <div
       className={`ambient-cover-backdrop absolute inset-0 pointer-events-none overflow-hidden select-none ${
-        isPlayer ? 'ambient-mode-player' : 'ambient-mode-detail'
+        isPlayer ? 'ambient-mode-player' : 'ambient-mode-app'
       }`}
+      style={{ contain: 'strict' }}
       aria-hidden="true"
     >
       {/* Persistent dual-layer softly blurred album artwork filling entire viewport */}

@@ -2,21 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
+  ChevronLeft,
   Download,
+  MoreHorizontal,
+  Play,
   Plus,
+  Shuffle,
   Trash2,
   X,
 } from 'lucide-react';
-import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
-import {
-  GlyphChevronLeft,
-  GlyphHiResPill,
-  GlyphMoreDots,
-  GlyphMoreVert,
-  GlyphPlay,
-  GlyphShuffle,
-} from '../components/AppleGlassIcons';
 import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
 import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { CoverArt } from '../components/CoverArt';
@@ -126,7 +121,6 @@ export function PlaylistDetailScreen({
   onRenamePlaylist,
   onDeletePlaylist,
 }: PlaylistDetailScreenProps & { onOpenTrackMenu?: (track: Track) => void }) {
-  const { tr } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [addingModalOpen, setAddingModalOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -303,8 +297,8 @@ export function PlaylistDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2 text-sm text-[#9A9BB2] hover:text-white"
         >
-          <GlyphChevronLeft className="w-4 h-4" />
-          <span>{tr('Voltar', 'Back')}</span>
+          <ChevronLeft className="w-4 h-4" />
+          <span>Voltar</span>
         </button>
         <p className="text-sm text-[#8E8FA6]">Playlist não encontrada.</p>
       </div>
@@ -354,10 +348,12 @@ export function PlaylistDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
-          aria-label={tr('Voltar', 'Back')}
+          className="inline-flex items-center gap-2.5 text-white hover:text-[#9688FF] transition-colors"
         >
-          <GlyphChevronLeft className="w-[18px] h-[18px]" />
+          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
+            <ChevronLeft className="w-4 h-4" />
+          </span>
+          <span className="text-lg font-medium">Voltar</span>
         </button>
 
         <button
@@ -366,7 +362,7 @@ export function PlaylistDetailScreen({
           className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label="Opções da playlist"
         >
-          <GlyphMoreDots className="w-[18px] h-[18px]" />
+          <MoreHorizontal className="w-4 h-4" />
         </button>
 
         {menuOpen && (
@@ -439,71 +435,72 @@ export function PlaylistDetailScreen({
         </div>
       )}
 
-      {/* Centered Hero Artwork + Identity + Dual Action Pills */}
-      <div className="space-y-4">
-        <div className="w-[64%] max-w-[232px] aspect-square mx-auto rounded-[22px] overflow-hidden border border-white/[0.1] shadow-[0_22px_50px_rgba(0,0,0,0.6)]">
+      {/* Split Hero Card */}
+      <div className="flex items-start gap-4">
+        <div className="w-[136px] h-[136px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
           <PlaylistCollage tracks={playlistTracks} className="w-full h-full" />
         </div>
 
-        <div className="text-center space-y-1 px-2">
-          {renaming ? (
-            <div className="flex items-center justify-center gap-1.5 max-w-[260px] mx-auto">
-              <input
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                className="w-full bg-[#121216] border border-white/35 rounded-lg px-2.5 py-1 text-sm font-semibold text-white focus:outline-none text-center"
-                autoFocus
+        <div className="min-w-0 flex-1 flex flex-col justify-between min-h-[136px] py-0.5">
+          <div>
+            {renaming ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  className="w-full bg-[#121216] border border-white/35 rounded-lg px-2.5 py-1 text-sm font-semibold text-white focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (draftName.trim()) {
+                      onRenamePlaylist(playlist.id, draftName.trim());
+                    }
+                    setRenaming(false);
+                  }}
+                  className="px-2.5 py-1 rounded-full mono-cta text-[11px] font-semibold shrink-0"
+                >
+                  OK
+                </button>
+              </div>
+            ) : (
+              <MarqueeText
+                as="h1"
+                text={playlist.name}
+                className="text-[22px] font-medium text-white leading-tight"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  if (draftName.trim()) {
-                    onRenamePlaylist(playlist.id, draftName.trim());
-                  }
-                  setRenaming(false);
-                }}
-                className="px-2.5 py-1 rounded-full mono-cta text-[11px] font-semibold shrink-0"
-              >
-                OK
-              </button>
+            )}
+            <p className="text-sm text-zinc-300 mt-0.5">
+              {playlistTracks.length} {playlistTracks.length === 1 ? 'Faixa' : 'Faixas'}
+            </p>
+            <div className="font-mono text-[11px] text-zinc-400 leading-snug mt-1.5">
+              <p>{formatDuration(totalSec)} min</p>
+              <p>{playlist.createdAtLabel}</p>
             </div>
-          ) : (
-            <MarqueeText
-              as="h1"
-              text={playlist.name}
-              className="text-[22px] font-bold text-white leading-tight text-center"
-            />
-          )}
-          <p className="text-[13px] font-medium text-white/75">
-            {playlistTracks.length} {playlistTracks.length === 1 ? 'Faixa' : 'Faixas'} ·{' '}
-            {formatDuration(totalSec)} min
-          </p>
-          <p className="font-mono text-[11px] text-zinc-400">
-            {playlist.createdAtLabel}
-          </p>
-        </div>
+          </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => playlistTracks[0] && onPlayTrack(playlistTracks[0])}
-            disabled={playlistTracks.length === 0}
-            className="h-11 rounded-full mono-cta disabled:opacity-40 text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-          >
-            <GlyphPlay className="w-4 h-4" />
-            <span>{tr('Tocar', 'Play')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handlePlayShuffle}
-            disabled={playlistTracks.length === 0}
-            className="liquid-glass-surface h-11 rounded-full disabled:opacity-40 text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-            aria-label={tr('Aleatório', 'Shuffle')}
-          >
-            <GlyphShuffle className="w-4 h-4 cover-accent-icon" />
-            <span>{tr('Aleatório', 'Shuffle')}</span>
-          </button>
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => playlistTracks[0] && onPlayTrack(playlistTracks[0])}
+              disabled={playlistTracks.length === 0}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold transition-colors active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              <span>Tocar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePlayShuffle}
+              disabled={playlistTracks.length === 0}
+              className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full disabled:opacity-40 flex items-center justify-center transition-colors"
+              aria-label="Aleatório"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -651,18 +648,12 @@ export function PlaylistDetailScreen({
                       />
                     </div>
                     <div className="text-right shrink-0 flex items-center gap-1.5">
-                      {(() => {
-                        const quality = analyzeTrackAudioQuality(track);
-                        return quality.isHiRes || quality.isLossless ? (
-                          <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
-                        ) : null;
-                      })()}
                       <div>
                         <p className="font-mono text-[11px] text-zinc-200 tabular-nums">
                           {track.plays}
                         </p>
                         <p className="font-mono text-[10px] text-zinc-500 tabular-nums">
-                          {formatDuration(track.durationSec)}
+                          {formatDuration(track.durationSec)} | {track.formatLabel}
                         </p>
                       </div>
                       {onOpenTrackMenu && (
@@ -672,10 +663,10 @@ export function PlaylistDetailScreen({
                             e.stopPropagation();
                             onOpenTrackMenu(track);
                           }}
-                          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                          className="p-1 text-zinc-400 hover:text-white transition-colors"
                           aria-label={`Opções de ${track.title}`}
                         >
-                          <GlyphMoreVert className="w-4 h-4" />
+                          <MoreHorizontal className="w-4 h-4" />
                         </button>
                       )}
                       <button
@@ -866,12 +857,12 @@ export function SmartPlaylistDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-white hover:text-zinc-300 transition-colors"
+          className="inline-flex items-center gap-2.5 text-white hover:text-zinc-300 transition-colors"
         >
           <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
-            <GlyphChevronLeft className="w-[18px] h-[18px]" />
+            <ChevronLeft className="w-4 h-4" />
           </span>
-          <span className="text-base font-medium">{tr('Voltar', 'Back')}</span>
+          <span className="text-lg font-medium">{tr('Voltar', 'Back')}</span>
         </button>
 
         {onSaveAsPlaylist && tracks.length > 0 && (
@@ -895,49 +886,50 @@ export function SmartPlaylistDetailScreen({
         )}
       </header>
 
-      <div className="space-y-4">
-        <div className="w-[64%] max-w-[232px] aspect-square mx-auto rounded-[22px] overflow-hidden border border-white/[0.1] shadow-[0_22px_50px_rgba(0,0,0,0.6)]">
+      <div className="flex items-start gap-4">
+        <div className="w-[132px] h-[132px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
           <PlaylistCollage tracks={tracks} className="w-full h-full" />
         </div>
 
-        <div className="text-center space-y-1 px-2">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            {tr('Ouça Agora', 'Listen Now')}
-          </p>
-          <MarqueeText
-            as="h1"
-            text={title}
-            className="text-[22px] font-bold text-white tracking-tight text-center"
-          />
-          <p className="text-xs text-zinc-400 line-clamp-2">{subtitle}</p>
-          <p className="font-mono text-[11px] text-zinc-400 pt-0.5 tabular-nums">
-            {tracks.length} {tracks.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
-            {formatDuration(totalSec)}
-          </p>
-        </div>
+        <div className="min-w-0 flex-1 flex flex-col justify-between min-h-[132px] py-0.5">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              {tr('Ouça Agora', 'Listen Now')}
+            </p>
+            <MarqueeText
+              as="h1"
+              text={title}
+              className="text-xl font-semibold text-white tracking-tight mt-0.5"
+            />
+            <p className="text-xs text-zinc-400 mt-0.5 line-clamp-2">{subtitle}</p>
+            <p className="font-mono text-[11px] text-zinc-400 mt-1.5 tabular-nums">
+              {tracks.length} {tracks.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')} ·{' '}
+              {formatDuration(totalSec)}
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => tracks[0] && onPlayTrack(tracks[0], tracks)}
-            className="h-11 rounded-full mono-cta text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-          >
-            <GlyphPlay className="w-4 h-4" />
-            <span>{tr('Tocar', 'Play')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (tracks.length === 0) return;
-              const shuffled = [...tracks].sort(() => Math.random() - 0.5);
-              onPlayTrack(shuffled[0], shuffled);
-            }}
-            className="liquid-glass-surface h-11 rounded-full text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-            aria-label={tr('Aleatório', 'Shuffle')}
-          >
-            <GlyphShuffle className="w-4 h-4 cover-accent-icon" />
-            <span>{tr('Aleatório', 'Shuffle')}</span>
-          </button>
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => tracks[0] && onPlayTrack(tracks[0], tracks)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full mono-cta text-xs font-semibold transition-colors active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              <span>{tr('Tocar tudo', 'Play all')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (tracks.length === 0) return;
+                const shuffled = [...tracks].sort(() => Math.random() - 0.5);
+                onPlayTrack(shuffled[0], shuffled);
+              }}
+              className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
+              aria-label={tr('Aleatório', 'Shuffle')}
+            >
+              <Shuffle className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -956,7 +948,6 @@ export function SmartPlaylistDetailScreen({
           <div className="space-y-2">
             {tracks.map((trk, idx) => {
               const isCurrent = trk.id === currentTrackId;
-              const quality = analyzeTrackAudioQuality(trk);
               return (
                 <div
                   key={trk.id}
@@ -989,27 +980,9 @@ export function SmartPlaylistDetailScreen({
                       className="text-xs text-zinc-400"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {(quality.isHiRes || quality.isLossless) && (
-                      <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
-                    )}
-                    <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                      {formatDuration(trk.durationSec)}
-                    </span>
-                    {onOpenTrackMenu && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenTrackMenu(trk);
-                        }}
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
-                        aria-label={tr(`Opções de ${trk.title}`, `Options for ${trk.title}`)}
-                      >
-                        <GlyphMoreVert className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
+                  <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
+                    {formatDuration(trk.durationSec)}
+                  </span>
                 </div>
               );
             })}
