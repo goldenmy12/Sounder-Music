@@ -118,7 +118,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={handleDismiss}
-          className="fixed inset-0 z-[95] modal-backdrop-blur bg-black/52 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[95] modal-backdrop-blur bg-black/32 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 16 }}
@@ -126,7 +126,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-[392px] max-h-[84dvh] rounded-[28px] flex flex-col overflow-hidden"
+            className="liquid-glass-modal w-full max-w-[392px] max-h-[84dvh] rounded-[28px] flex flex-col overflow-clip"
           >
             {/* Header */}
             <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
