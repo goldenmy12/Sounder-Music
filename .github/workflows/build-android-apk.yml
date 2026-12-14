@@ -123,6 +123,7 @@ jobs:
           '
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
           cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
+          cp android-native/proguard-rules.pro android/app/proguard-rules.pro
           cp -r android-native/res/. android/app/src/main/res/
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
@@ -132,7 +133,7 @@ jobs:
           done
           npx cap sync android
 
-      - name: Configure persistent signing key & incremental versionCode
+      - name: Configure persistent signing key, ProGuard release minification & incremental versionCode
         env:
           RUN_NUM: ${{ github.run_number }}
         run: |
@@ -154,8 +155,15 @@ jobs:
               const signingBlock = `    signingConfigs {\n        debug {\n            storeFile file("sounder-debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {`;
               gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
             }
+
+            // Enable R8/ProGuard minification & resource shrinking for release builds
+            gradle = gradle.replace(
+              /release\s*\{[\s\S]*?\n\s*\}/,
+              `release {\n            minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug\n            proguardFiles getDefaultProguardFile(\x27proguard-android-optimize.txt\x27), \x27proguard-rules.pro\x27\n        }`
+            );
+
             fs.writeFileSync(gradlePath, gradle);
-            console.log(`Configured persistent signing key & versionCode=${versionCode}, versionName=${versionName}`);
+            console.log(`Configured persistent signing key, release minifyEnabled/shrinkResources & versionCode=${versionCode}, versionName=${versionName}`);
           '
 
       - name: Cache Gradle packages

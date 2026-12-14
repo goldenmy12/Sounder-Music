@@ -17,7 +17,6 @@ import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { getPurpleShadeByIntensity } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
@@ -39,9 +38,9 @@ interface HomeScreenProps {
 }
 
 const GENRE_GRADIENTS = [
-  'from-[#6356E5] via-[#3E32B0] to-[#1F176B]',
-  'from-[#51C8B4] via-[#2F6A9A] to-[#1B1E6E]',
-  'from-[#E88565] via-[#924E78] to-[#2B1C63]',
+  'from-[#3A3A44] via-[#222228] to-[#111114]',
+  'from-[#2E2E36] via-[#1C1C22] to-[#0D0D10]',
+  'from-[#44444E] via-[#26262C] to-[#121216]',
 ];
 
 export function HomeScreen({
@@ -141,7 +140,7 @@ export function HomeScreen({
   }, [stats.tagCloud, tracks]);
 
   return (
-    <div className="px-4 pt-5 pb-40 space-y-7">
+    <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7">
       {/* Top Bar: Home + Avatar + Settings */}
       <header className="flex items-center justify-between">
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>
@@ -150,7 +149,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'profile', initialTab: 'Diário' })}
-            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#151524]"
+            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#141418]"
             aria-label="Abrir perfil"
           >
             {profileBannerUrl ? (
@@ -167,7 +166,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
-            className="w-9 h-9 rounded-full bg-[#171722] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-colors"
+            className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition-colors"
             aria-label={tr('Abrir definições', 'Open settings')}
           >
             <Settings className="w-4 h-4" />
@@ -176,7 +175,7 @@ export function HomeScreen({
       </header>
 
       {/* 4-column Real Library Stats Ribbon */}
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl grid grid-cols-4 divide-x divide-white/[0.06] py-2.5">
+      <div className="liquid-glass-surface rounded-2xl grid grid-cols-4 divide-x divide-white/[0.06] py-2.5">
         {statCells.map((cell) => (
           <button
             key={cell.label}
@@ -187,7 +186,7 @@ export function HomeScreen({
             <p className="font-mono text-sm font-semibold leading-none text-white tabular-nums">
               {cell.value}
             </p>
-            <p className="text-[11px] leading-tight text-[#7E7F96] truncate">{cell.label}</p>
+            <p className="text-[11px] leading-tight text-zinc-400 truncate">{cell.label}</p>
           </button>
         ))}
       </div>
@@ -205,8 +204,9 @@ export function HomeScreen({
             todayPlays={stats.todayPlaysCount}
             previousPlays={stats.previousDayPlaysCount}
             animatedCount={false}
+            monochrome
           />
-          <p className="text-sm text-[#9A9BB2] mt-1">
+          <p className="text-sm text-zinc-400 mt-1">
             {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
           </p>
         </button>
@@ -219,17 +219,21 @@ export function HomeScreen({
                 item.count <= 1 || maxDayPlays <= 1
                   ? 0
                   : Math.min(1, (item.count - 1) / Math.max(1, maxDayPlays - 1));
-              const dayPurple = getPurpleShadeByIntensity(intensity);
+              const monoAlpha = 0.78 + intensity * 0.22;
               return (
                 <button
                   key={item.dateKey}
                   type="button"
                   onClick={() => setSelectedDateKey(item.dateKey)}
-                  style={selected ? { backgroundColor: dayPurple } : undefined}
+                  style={
+                    selected
+                      ? { backgroundColor: `rgba(255, 255, 255, ${monoAlpha.toFixed(2)})` }
+                      : undefined
+                  }
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     selected
-                      ? 'text-white'
-                      : 'bg-[#151520] text-[#7E7F96] hover:text-white'
+                      ? 'text-black font-semibold'
+                      : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.05]'
                   }`}
                 >
                   {selected || item.isToday ? item.fullLabel : item.shortLabel}
@@ -242,15 +246,15 @@ export function HomeScreen({
 
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
       {tracks.length === 0 ? (
-        <section className="bg-[#13131C] border border-[#7C6CF6]/35 rounded-3xl p-6 space-y-5">
+        <section className="liquid-glass-surface rounded-3xl p-6 space-y-5">
           <div className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#7C6CF6]">
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-300">
               {tr('Sua biblioteca pessoal', 'Your personal library')}
             </p>
             <h2 className="text-xl font-semibold text-white leading-snug">
               {tr('Importe suas músicas para começar', 'Import your music to get started')}
             </h2>
-            <p className="text-xs text-[#8E8FA6] leading-relaxed">
+            <p className="text-xs text-zinc-400 leading-relaxed">
               {tr(
                 'Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.',
                 'Add your MP3, FLAC, WAV, or M4A files. We automatically read covers, artist, album, year, and genre to generate your real stats.'
@@ -262,7 +266,7 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onTriggerImportFiles}
-              className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+              className="w-full py-3.5 rounded-full mono-cta text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
             >
               <Upload className="w-4 h-4" />
               <span>{tr('Importar arquivos de música', 'Import music files')}</span>
@@ -271,9 +275,9 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onTriggerImportFolder}
-              className="w-full py-3 rounded-full bg-[#191926] hover:bg-[#222234] border border-white/[0.06] text-[#C8C9DA] hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3 rounded-full bg-[#18181D] hover:bg-[#222229] border border-white/[0.08] text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <FolderUp className="w-4 h-4 text-[#5EE0B5]" />
+              <FolderUp className="w-4 h-4 text-white" />
               <span>{tr('Importar pasta inteira', 'Import entire folder')}</span>
             </button>
           </div>
@@ -296,28 +300,28 @@ export function HomeScreen({
                 }
                 className="min-w-0 text-left group"
               >
-                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] group-hover:text-[#A599FF] uppercase transition-colors">
+                <h2 className="text-sm font-semibold tracking-wide text-zinc-200 group-hover:text-white uppercase transition-colors">
                   {tr('MIX DIÁRIO', 'DAILY MIX')}
                 </h2>
-                <p className="text-xs text-[#7E7F96] mt-0.5 truncate">
+                <p className="text-xs text-zinc-400 mt-0.5 truncate">
                   {mixLockHint ?? dailyMix.reason}
                 </p>
               </button>
               <button
                 type="button"
                 onClick={handleRefreshMix}
-                className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
+                className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white transition-colors shrink-0"
                 aria-label={tr('Status do Mix Diário', 'Daily Mix status')}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
-                    spinRefresh ? 'rotate-180 text-[#7C6CF6]' : ''
+                    spinRefresh ? 'rotate-180 text-white' : ''
                   }`}
                 />
               </button>
             </div>
 
-            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-4 flex items-center justify-between gap-4">
+            <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-1">
                   {dailyMixTracks.map((t) => (
@@ -327,8 +331,8 @@ export function HomeScreen({
                       onClick={() => onPlayTrack(t, dailyMixTracks)}
                       className={`block text-left text-xs tracking-wide uppercase truncate w-full transition-colors ${
                         t.id === currentTrackId
-                          ? 'text-[#7C6CF6] font-semibold'
-                          : 'text-[#B5B6C9] hover:text-white'
+                          ? 'text-white font-semibold'
+                          : 'text-zinc-400 hover:text-white'
                       }`}
                     >
                       {t.title}
@@ -341,7 +345,7 @@ export function HomeScreen({
                   onClick={() =>
                     dailyMixTracks[0] && onPlayTrack(dailyMixTracks[0], dailyMixTracks)
                   }
-                  className="theme-keep-dark inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
+                  className="mono-cta inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full text-xs font-semibold transition-colors active:scale-95"
                 >
                   <Play className="w-3.5 h-3.5" fill="currentColor" />
                   <span>Play</span>
@@ -373,21 +377,21 @@ export function HomeScreen({
           {/* ÚLTIMAS FAIXAS (Real Listening Events) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+              <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                 {tr('ÚLTIMAS FAIXAS', 'RECENT TRACKS')}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate({ type: 'profile', initialTab: 'Histórico' })}
-                className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
               >
                 {tr('Ver tudo', 'See all')}
               </button>
             </div>
 
             {events.length === 0 ? (
-              <div className="bg-[#13131C] border border-white/[0.04] rounded-2xl p-4 flex items-center justify-between gap-3">
-                <p className="text-xs text-[#8E8FA6]">
+              <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+                <p className="text-xs text-zinc-400">
                   {tr(
                     'Dê play em uma faixa para registrar suas reproduções recentes.',
                     'Play a track to log your recent listens.'
@@ -396,7 +400,7 @@ export function HomeScreen({
                 <button
                   type="button"
                   onClick={() => tracks[0] && onPlayTrack(tracks[0])}
-                  className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6] theme-keep-dark text-white text-xs font-medium shrink-0"
+                  className="px-3.5 py-1.5 rounded-full mono-cta text-xs font-semibold shrink-0"
                 >
                   {tr('Ouvir agora', 'Listen now')}
                 </button>
@@ -436,25 +440,25 @@ export function HomeScreen({
                             text={ev.title}
                             className={`text-sm font-medium transition-colors ${
                               rowPlaying
-                                ? 'text-[#7C6CF6]'
-                                : 'text-white group-hover:text-[#7C6CF6]'
+                                ? 'text-white font-semibold'
+                                : 'text-zinc-200 group-hover:text-white'
                             }`}
                           />
                           <MarqueeText
                             as="p"
                             text={ev.album}
-                            className="text-xs text-[#7E7F96]"
+                            className="text-xs text-zinc-400"
                           />
                         </div>
                       </button>
-                      <span className="text-[11px] text-[#6F7085] whitespace-nowrap shrink-0">
+                      <span className="text-[11px] text-zinc-500 whitespace-nowrap shrink-0">
                         {formatRelativeTimePt(ev.playedAtIso)}
                       </span>
                       {matched && onOpenTrackMenu && (
                         <button
                           type="button"
                           onClick={() => onOpenTrackMenu(matched)}
-                          className="w-7 h-7 rounded-full flex items-center justify-center text-[#7E7F96] hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
                           aria-label={`Opções de ${ev.title}`}
                         >
                           <span className="text-sm leading-none tracking-tighter">•••</span>
@@ -471,13 +475,13 @@ export function HomeScreen({
           {stats.derivedArtists.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                   {tr('ARTISTAS RECENTES', 'RECENT ARTISTS')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -504,7 +508,7 @@ export function HomeScreen({
                         as="span"
                         text={artist.name}
                         className={`text-xs font-medium w-full text-center ${
-                          isArtistPlaying ? 'text-[#7C6CF6]' : 'text-[#E4E5F0]'
+                          isArtistPlaying ? 'text-white font-semibold' : 'text-zinc-200'
                         }`}
                       />
                     </button>
@@ -518,13 +522,13 @@ export function HomeScreen({
           {stats.derivedAlbums.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                   {tr('ÁLBUNS RECENTES', 'RECENT ALBUMS')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -554,14 +558,14 @@ export function HomeScreen({
                         text={album.title}
                         className={`text-xs font-medium mt-2 transition-colors ${
                           isAlbumPlaying
-                            ? 'text-[#7C6CF6]'
-                            : 'text-white group-hover:text-[#7C6CF6]'
+                            ? 'text-white font-semibold'
+                            : 'text-zinc-200 group-hover:text-white'
                         }`}
                       />
                       <MarqueeText
                         as="p"
                         text={album.artist}
-                        className="text-[11px] text-[#7E7F96] mt-0.5"
+                        className="text-[11px] text-zinc-400 mt-0.5"
                       />
                     </button>
                   );
@@ -574,13 +578,13 @@ export function HomeScreen({
           {topGenreCards.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
                   {tr('OUÇA AGORA', 'LISTEN NOW')}
                 </h2>
                 <button
                   type="button"
                   onClick={onTriggerImportFiles}
-                  className="px-3 py-1 rounded-full bg-[#171722] text-[11px] text-[#7C6CF6] hover:text-white transition-colors"
+                  className="px-3 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-white hover:bg-white/[0.12] transition-colors"
                 >
                   {tr('+ Importar mais', '+ Import more')}
                 </button>

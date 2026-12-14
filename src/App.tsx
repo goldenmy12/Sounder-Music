@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   createStatsBackupPayload,
   normalizeTrackMatchKey,
@@ -17,6 +17,13 @@ import {
 } from './analytics/statsBackup';
 import { computeFullStats, type FullListeningStats } from './analytics/statsEngine';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
+import {
+  evictLookaheadEntry,
+  getLookaheadAudioUrl,
+  scheduleQueueLookahead,
+  seedLookaheadEntry,
+} from './audio/queueLookaheadCache';
+import { useCoverAmbientPalette } from './audio/coverPalette';
 import {
   activateFounderKey,
   getBillingState,
@@ -266,7 +273,7 @@ function loadSavedLibrary(): SavedLibraryState | null {
 
 /** Exact Figma control bar icons: Home, Biblioteca, Estatísticas, Pesquisa, Play/Pause, Next */
 function HomeNavIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
@@ -279,7 +286,7 @@ function HomeNavIcon({ active }: { active: boolean }) {
 }
 
 function LibraryHeartGridIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
@@ -313,7 +320,7 @@ function LibraryHeartGridIcon({ active }: { active: boolean }) {
 }
 
 function StatsCardNavIcon({ active }: { active: boolean }) {
-  const fill = active ? '#7C6CF6' : 'var(--nav-inactive)';
+  const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect
@@ -341,7 +348,7 @@ function StatsCardNavIcon({ active }: { active: boolean }) {
 }
 
 function SearchNavIcon({ active }: { active: boolean }) {
-  const stroke = active ? '#7C6CF6' : 'var(--nav-inactive)';
+  const stroke = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle
@@ -772,16 +779,37 @@ export default function App() {
     };
   }, []);
 
-  // Non-blocking real-data analytics: computed synchronously once on mount, then deferred to idle frames on updates
+  // Instant Cold Start: for small libraries compute synchronously; for large (3,000+) libraries
+  // render the initial UI/queue immediately on frame 1 and hydrate stats right after first paint.
+  const shouldDeferInitialStatsRef = useRef<boolean>(
+    visibleTracks.length > 250 || events.length > 400
+  );
   const [stats, setStats] = useState<FullListeningStats>(() =>
-    computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
+    shouldDeferInitialStatsRef.current
+      ? computeFullStats([], [], [], activeLanguage)
+      : computeFullStats(visibleTracks, events, diaryEntries, activeLanguage)
   );
   const isFirstStatsEffectRef = useRef(true);
   const prevLangRef = useRef(activeLanguage);
   useEffect(() => {
     if (isFirstStatsEffectRef.current) {
       isFirstStatsEffectRef.current = false;
-      return;
+      if (!shouldDeferInitialStatsRef.current) {
+        return;
+      }
+      let cancelIdle: (() => void) | null = null;
+      const raf = window.requestAnimationFrame(() => {
+        cancelIdle = scheduleIdleWork(() => {
+          const nextStats = computeFullStats(visibleTracks, events, diaryEntries, activeLanguage);
+          startTransition(() => {
+            setStats(nextStats);
+          });
+        }, 180);
+      });
+      return () => {
+        window.cancelAnimationFrame(raf);
+        cancelIdle?.();
+      };
     }
     if (prevLangRef.current !== activeLanguage) {
       prevLangRef.current = activeLanguage;
@@ -817,15 +845,19 @@ export default function App() {
     }
   }, [currentScreen.type, playerIslandMode]);
 
-  // Load persisted library state & manual tag overrides from IndexedDB on mount
+  // Defer IndexedDB library hydration & manual tag overrides until after first paint frame
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      loadLibraryStateFromDb<SavedLibraryState>(),
-      loadAllManualTagOverrides(),
-    ]).then(([dbState, overrides]) => {
-      if (cancelled) return;
-      if (dbState?.tracks?.length && tracksRef.current.length === 0) {
+    let cancelIdle: (() => void) | null = null;
+    const raf = window.requestAnimationFrame(() => {
+      cancelIdle = scheduleIdleWork(() => {
+        if (cancelled) return;
+        void Promise.all([
+          loadLibraryStateFromDb<SavedLibraryState>(),
+          loadAllManualTagOverrides(),
+        ]).then(([dbState, overrides]) => {
+          if (cancelled) return;
+          if (dbState?.tracks?.length && tracksRef.current.length === 0) {
         const hydrated =
           overrides.size > 0
             ? dbState.tracks.map((t) => applyManualOverrideIfPresent(t))
@@ -903,9 +935,13 @@ export default function App() {
             })(),
         }));
       }
+        });
+      }, 240);
     });
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(raf);
+      cancelIdle?.();
     };
   }, []);
 
@@ -919,6 +955,11 @@ export default function App() {
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [currentTrack?.id, currentTrack?.localObjectUrl]);
+
+  const playerAmbientPalette = useCoverAmbientPalette(
+    currentTrack?.coverUrl ?? '',
+    currentTrack?.accentColor ?? '#A1A1AA'
+  );
 
   // Lazily hydrate currentTrack's audio URL from native Android URI or IndexedDB when needed
   useEffect(() => {
@@ -1471,7 +1512,21 @@ export default function App() {
       }
 
       let playable = track;
-      if (playable.nativeUri) {
+      const cachedLookaheadUrl = getLookaheadAudioUrl(track.id);
+      const isStaleTrackUrl = Boolean(
+        playable.nativeUri && playable.localObjectUrl?.endsWith('.audio')
+      );
+
+      if (cachedLookaheadUrl) {
+        if (playable.localObjectUrl !== cachedLookaheadUrl) {
+          playable = { ...track, localObjectUrl: cachedLookaheadUrl };
+          setTracks((prev) =>
+            prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: cachedLookaheadUrl } : t))
+          );
+        }
+      } else if (playable.localObjectUrl && !isStaleTrackUrl) {
+        seedLookaheadEntry(playable, playable.localObjectUrl);
+      } else if (playable.nativeUri) {
         // Always ensure cached file exists on disk with real extension (.flac/.mp3/etc.)
         // (instant <1ms if already cached; re-creates cleanly if evicted; falls back to direct native MediaPlayer if null)
         const resolvedUrl = await prepareNativeAudioUrl(
@@ -1481,17 +1536,19 @@ export default function App() {
         );
         if (resolvedUrl && resolvedUrl !== playable.localObjectUrl) {
           playable = { ...track, localObjectUrl: resolvedUrl };
+          seedLookaheadEntry(playable, resolvedUrl);
           setTracks((prev) =>
             prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: resolvedUrl } : t))
           );
         } else if (!resolvedUrl) {
           playable = { ...track, localObjectUrl: undefined };
         }
-      } else if (!playable.localObjectUrl) {
+      } else {
         const blob = await loadAudioBlob(track.id);
         if (!blob) return;
         const resolvedUrl = URL.createObjectURL(blob);
         playable = { ...track, localObjectUrl: resolvedUrl };
+        seedLookaheadEntry(playable, resolvedUrl);
         setTracks((prev) =>
           prev.map((t) => (t.id === track.id ? { ...t, localObjectUrl: resolvedUrl } : t))
         );
@@ -1648,96 +1705,38 @@ export default function App() {
     }, durationMs);
   }, []);
 
-  // Prefetch neighbor album artworks & pre-buffer next track into soundEngine's standby deck (Gapless + Crossfade)
+  // Prefetch next 3 queue tracks (metadata, duration, pre-decoded covers, audio blobs/URLs) via requestIdleCallback into LRU cache
   useEffect(() => {
     if (!currentTrack || activeQueue.length <= 1) {
       soundEngine.preloadNextTrack(null);
       return;
     }
-    const idx = activeQueue.findIndex((t) => t.id === currentTrack.id);
-    if (idx === -1) return;
 
-    const nextNeighbor = shuffle
-      ? activeQueue[(idx + 1 + Math.floor(Math.random() * (activeQueue.length - 1))) % activeQueue.length]
-      : activeQueue[(idx + 1) % activeQueue.length];
-    const prevNeighbor = activeQueue[(idx - 1 + activeQueue.length) % activeQueue.length];
-    const neighbors = [nextNeighbor, prevNeighbor].filter(
-      (n): n is Track => Boolean(n && n.id !== currentTrack.id)
-    );
-
-    // 1. Pre-decode neighbor cover images off the transition frame
-    neighbors.forEach((n) => {
-      if (!n.coverUrl) return;
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = n.coverUrl;
-      if (typeof img.decode === 'function') {
-        void img.decode().catch(() => undefined);
-      }
-    });
-
-    // 2. Pre-buffer next track's audio into standby deck when Gapless or Crossfade is active
-    const shouldPreloadNext =
-      nextNeighbor &&
-      nextNeighbor.id !== currentTrack.id &&
-      ((settings.gaplessPlayback ?? true) || settings.fadeSeconds > 0);
-
-    if (!shouldPreloadNext) {
+    const shouldPreloadAudio =
+      (settings.gaplessPlayback ?? true) || settings.fadeSeconds > 0 || isPlaying;
+    if (!((settings.gaplessPlayback ?? true) || settings.fadeSeconds > 0)) {
       soundEngine.preloadNextTrack(null);
-      return;
     }
 
-    let cancelled = false;
-    const cancelIdle = scheduleIdleWork(() => {
-      if (cancelled || !nextNeighbor) return;
-
-      const finishPreload = (url: string) => {
-        if (cancelled) return;
-        const hydratedNext: Track =
-          nextNeighbor.localObjectUrl === url
-            ? nextNeighbor
-            : { ...nextNeighbor, localObjectUrl: url };
-        soundEngine.preloadNextTrack(hydratedNext);
-      };
-
-      const isStaleLegacy = Boolean(
-        nextNeighbor.nativeUri && nextNeighbor.localObjectUrl?.endsWith('.audio')
-      );
-      if (nextNeighbor.localObjectUrl && !isStaleLegacy) {
-        finishPreload(nextNeighbor.localObjectUrl);
-        return;
-      }
-
-      if (nextNeighbor.nativeUri && isNativeAndroidApp()) {
-        void prepareNativeAudioUrl(
-          nextNeighbor.nativeUri,
-          nextNeighbor.id,
-          nextNeighbor.formatLabel
-        ).then((url) => {
-          if (cancelled || !url) return;
-          setTracks((prev) =>
-            prev.map((t) => (t.id === nextNeighbor.id ? { ...t, localObjectUrl: url } : t))
-          );
-          finishPreload(url);
-        });
-        return;
-      }
-
-      void loadAudioBlob(nextNeighbor.id).then((blob) => {
-        if (cancelled || !blob) return;
-        const url = URL.createObjectURL(blob);
+    const cancelLookahead = scheduleQueueLookahead(activeQueue, currentTrack.id, {
+      isNativeAndroid: isNativeAndroidApp(),
+      shouldPreloadAudio,
+      onAudioUrlResolved: (trackId, url) => {
         setTracks((prev) =>
-          prev.map((t) => (t.id === nextNeighbor.id ? { ...t, localObjectUrl: url } : t))
+          prev.map((t) => (t.id === trackId && t.localObjectUrl !== url ? { ...t, localObjectUrl: url } : t))
         );
-        finishPreload(url);
-      });
-    }, 1200);
+      },
+      onImmediateNextReady: (hydratedNext) => {
+        if ((settings.gaplessPlayback ?? true) || settings.fadeSeconds > 0) {
+          soundEngine.preloadNextTrack(hydratedNext);
+        }
+      },
+    });
 
     return () => {
-      cancelled = true;
-      cancelIdle();
+      cancelLookahead();
     };
-  }, [currentTrack?.id, activeQueue, isPlaying, shuffle, settings.gaplessPlayback, settings.fadeSeconds]);
+  }, [currentTrack?.id, activeQueue, isPlaying, settings.gaplessPlayback, settings.fadeSeconds]);
 
   const handleNextTrack = useCallback(() => {
     const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
@@ -2594,6 +2593,7 @@ export default function App() {
   }, []);
 
   const handleDeleteTrack = useCallback((trackId: string) => {
+    evictLookaheadEntry(trackId);
     void deleteAudioBlob(trackId);
     setTracks((prev) => {
       const target = prev.find((t) => t.id === trackId);
@@ -2989,6 +2989,7 @@ export default function App() {
 
   return (
     <I18nContext.Provider value={i18nValue}>
+    <MotionConfig reducedMotion="user">
     <div className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4">
       {/* Hidden Real Audio File & Folder Pickers */}
       <input
@@ -3430,7 +3431,7 @@ export default function App() {
                 exit={{ opacity: 0, y: 20 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="player-morphed-island bg-[#11121B]/98 rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.85)] overflow-hidden pb-2"
+                className="player-morphed-island liquid-glass-modal rounded-[28px] overflow-hidden pb-2"
               >
                 <PlayerMorphIsland
                   mode="track-info"
@@ -3479,7 +3480,7 @@ export default function App() {
               transition={{ duration: 0.18 }}
               className="pointer-events-none absolute bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
             >
-              <div className="px-3.5 py-2 rounded-full bg-[#19182D]/95 border border-[#7C6CF6]/55 text-xs font-semibold text-white shadow-xl shadow-black/60 max-w-[85%] truncate">
+              <div className="liquid-glass-surface px-3.5 py-2 rounded-full text-xs font-semibold text-white max-w-[85%] truncate">
                 {queueToast}
               </div>
             </motion.div>
@@ -3491,15 +3492,15 @@ export default function App() {
         <div
           className={`bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 ${
             currentScreen.type === 'player' && playerIslandMode !== null
-              ? 'bg-gradient-to-t from-[#060609]/65 via-transparent to-transparent'
-              : 'bg-gradient-to-t from-[#060609] via-[#060609]/85 to-transparent'
+              ? 'bg-gradient-to-t from-[#050507]/65 via-transparent to-transparent'
+              : 'bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent'
           }`}
         >
           <div
             className={`bottom-chrome-card pointer-events-auto overflow-hidden transition-colors duration-200 ${
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
-                ? 'player-morphed-island bg-[#11121B]/96 rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
-                : 'bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)]'
+                ? 'player-morphed-island rounded-[28px]'
+                : 'rounded-[24px]'
             }`}
           >
             {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música) */}
@@ -3521,6 +3522,7 @@ export default function App() {
                     inPlaylist={playlists.some((pl) => pl.trackIds.includes(currentTrack.id))}
                     isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
                     hiResDirectMode={settings.hiResDirectMode ?? true}
+                    ambientPalette={playerAmbientPalette}
                     onToggleHiResDirectMode={(enabled) =>
                       setSettings((prev) => ({ ...prev, hiResDirectMode: enabled }))
                     }
@@ -3552,22 +3554,22 @@ export default function App() {
                   transition={{ duration: 0.18 }}
                   className="overflow-hidden border-b border-white/[0.06]"
                 >
-                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-[#141424]/70">
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-[#141418]/80">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-[#7C6CF6] animate-pulse shrink-0" />
+                      <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
                       <p className="text-[11px] font-medium text-white/90 truncate">
                         {importingProgress.label}
                       </p>
                     </div>
                     {importingProgress.total > 1 && (
-                      <span className="font-mono text-[10px] text-[#A599FF] tabular-nums shrink-0">
+                      <span className="font-mono text-[10px] text-zinc-300 tabular-nums shrink-0">
                         {Math.round((importingProgress.done / Math.max(1, importingProgress.total)) * 100)}%
                       </span>
                     )}
                   </div>
-                  <div className="w-full h-[2.5px] bg-[#222232] overflow-hidden">
+                  <div className="w-full h-[2.5px] bg-white/[0.12] overflow-hidden">
                     <div
-                      className="w-full h-full bg-[#7C6CF6] origin-left will-change-transform transition-transform duration-200"
+                      className="w-full h-full bg-white origin-left will-change-transform transition-transform duration-200"
                       style={{
                         transform: `scale3d(${Math.min(
                           1,
@@ -3606,12 +3608,12 @@ export default function App() {
                         <MarqueeText
                           as="p"
                           text={currentTrack.title}
-                          className="text-[14px] font-semibold text-[#F4F4F8] leading-tight group-hover:text-[#9688FF] transition-colors"
+                          className="text-[14px] font-semibold text-[#F4F4F6] leading-tight group-hover:text-white transition-colors"
                         />
                         <MarqueeText
                           as="p"
                           text={`${currentTrack.artist} · ${currentTrack.album}`}
-                          className="text-[11.5px] text-[#8E8FA6] mt-0.5"
+                          className="text-[11.5px] text-zinc-400 mt-0.5"
                         />
                       </div>
                     </MiniPlayerSwipeCard>
@@ -3622,11 +3624,10 @@ export default function App() {
                         whileTap={{ scale: 0.82 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className={`w-8 h-8 flex items-center justify-center transition-colors ${
-                          isPlaying
-                            ? 'text-[#7C6CF6]'
-                            : 'text-[#3A3B50] hover:text-[#6F7085]'
-                        }`}
+                        className="w-8 h-8 flex items-center justify-center transition-colors"
+                        style={{
+                          color: isPlaying ? 'var(--nav-active)' : 'var(--nav-inactive)',
+                        }}
                         aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                       >
                         <motion.span
@@ -3644,7 +3645,7 @@ export default function App() {
                         whileTap={{ scale: 0.82, x: 2 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-8 h-8 flex items-center justify-center text-[#3A3B50] hover:text-[#6F7085] transition-colors"
+                        className="w-8 h-8 flex items-center justify-center text-zinc-500 hover:text-zinc-300 transition-colors"
                         aria-label="Próxima música"
                       >
                         <span className="inline-flex items-center justify-center scale-[0.82]">
@@ -3743,7 +3744,10 @@ export default function App() {
                         transform: `translate3d(${Math.max(0, activeNavIdx) * 100}%, 0, 0)`,
                       }}
                     >
-                      <span className="w-4 h-full rounded-full bg-[#7C6CF6]" />
+                      <span
+                        className="w-4 h-full rounded-full"
+                        style={{ backgroundColor: 'var(--nav-active)' }}
+                      />
                     </div>
                   </div>
                 </nav>
@@ -3760,6 +3764,7 @@ export default function App() {
       onClose={() => setPaywallFallbackOpen(false)}
       onActivateKey={activateFounderKey}
     />
+    </MotionConfig>
     </I18nContext.Provider>
   );
 }

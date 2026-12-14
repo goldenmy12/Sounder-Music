@@ -139,7 +139,7 @@ function CoverPhotoPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 p-3 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -148,7 +148,7 @@ function CoverPhotoPickerModal({
         exit={{ opacity: 0, y: 20, scale: 0.98 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl bg-[#13131E] border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[86vh]"
+        className="liquid-glass-modal w-full max-w-md rounded-3xl overflow-hidden flex flex-col max-h-[86vh]"
       >
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-3">
@@ -179,10 +179,10 @@ function CoverPhotoPickerModal({
               onClose();
               onPickDevice();
             }}
-            className="w-full py-3 px-4 rounded-2xl bg-[#7C6CF6]/16 hover:bg-[#7C6CF6]/24 border border-[#7C6CF6]/35 flex items-center justify-between gap-3 transition-colors text-left"
+            className="w-full py-3 px-4 rounded-2xl bg-white/[0.1] hover:bg-white/[0.16] border border-white/25 flex items-center justify-between gap-3 transition-colors text-left"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#7C6CF6]/25 flex items-center justify-center text-[#B4A9FF] shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-white/[0.12] flex items-center justify-center text-white shrink-0">
                 <Upload className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -194,13 +194,13 @@ function CoverPhotoPickerModal({
                 </p>
               </div>
             </div>
-            <ImagePlus className="w-4 h-4 text-[#A599FF] shrink-0" />
+            <ImagePlus className="w-4 h-4 text-white shrink-0" />
           </button>
 
           {/* Online Search */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#8E8FA6]">
-              <Globe className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <Globe className="w-3.5 h-3.5 text-zinc-300" />
               <span>{tr('Ou selecionar uma imagem online', 'Or pick an image online')}</span>
             </div>
 
@@ -222,13 +222,13 @@ function CoverPhotoPickerModal({
                       ? tr('Nome do álbum ou artista...', 'Album or artist name...')
                       : tr('Nome do artista ou banda...', 'Artist or band name...')
                   }
-                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0D0D14] border border-white/[0.08] text-xs text-white placeholder:text-[#5E6075] focus:outline-none focus:border-[#7C6CF6]"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0C0C0F] border border-white/[0.08] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searching || !query.trim()}
-                className="px-3.5 py-2 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white disabled:opacity-50 transition-colors shrink-0"
+                className="px-3.5 py-2 rounded-xl mono-cta text-xs font-semibold disabled:opacity-50 transition-colors shrink-0"
               >
                 {searching ? tr('Buscando...', 'Searching...') : tr('Buscar', 'Search')}
               </button>
@@ -263,7 +263,7 @@ function CoverPhotoPickerModal({
                           setApplyingId(null);
                         }
                       }}
-                      className="group relative aspect-square rounded-2xl overflow-hidden bg-[#181826] border border-white/[0.08] hover:border-[#7C6CF6] transition-all text-left disabled:opacity-60"
+                      className="group relative aspect-square rounded-2xl overflow-hidden bg-[#141418] border border-white/[0.08] hover:border-white/50 transition-all text-left disabled:opacity-60"
                     >
                       <img
                         src={item.thumb}
@@ -277,7 +277,7 @@ function CoverPhotoPickerModal({
                       </div>
                       {busy && (
                         <div className="theme-keep-dark absolute inset-0 bg-black/65 flex items-center justify-center">
-                          <RefreshCw className="w-4 h-4 text-[#7C6CF6] animate-spin" />
+                          <RefreshCw className="w-4 h-4 text-white animate-spin" />
                         </div>
                       )}
                     </button>
@@ -543,16 +543,16 @@ function SwipeableMetricCarousel({
             lastPlayedIso={lastPlayedIso}
           />
         </div>
-        <div className="w-full shrink-0 snap-start bg-[#13131C] border border-[#7C6CF6]/25 rounded-2xl p-3 flex flex-col justify-between gap-2">
+        <div className="w-full shrink-0 snap-start liquid-glass-surface rounded-2xl p-3 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="px-2 py-0.5 rounded-full bg-[#1C1B33] text-[10.5px] font-semibold text-[#B7A9FF] shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.12] text-[10.5px] font-semibold text-white shrink-0">
                 {moodLabel}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#181826] font-mono text-[10.5px] text-[#5EE0B5] tabular-nums shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10.5px] text-zinc-200 tabular-nums shrink-0">
                 {summary.avgBpm || '—'} BPM
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#181826] font-mono text-[10.5px] text-white/85 tabular-nums shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10.5px] text-white/85 tabular-nums shrink-0">
                 {summary.avgEnergy}% {tr('Energia', 'Energy')}
               </span>
             </div>
@@ -581,7 +581,7 @@ function SwipeableMetricCarousel({
                 : tr('Ver insights sonoros', 'View audio insights')
             }
             className={`h-1.5 rounded-full transition-all duration-200 ${
-              activePage === idx ? 'w-5 bg-[#7C6CF6]' : 'w-1.5 bg-white/25'
+              activePage === idx ? 'w-5 bg-white' : 'w-1.5 bg-white/25'
             }`}
           />
         ))}
@@ -620,12 +620,12 @@ function MetricTriplet({
         whileInView={{ opacity: 1, y: 0, scale: 1 }}
         viewport={{ once: true, amount: 0.25 }}
         transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3 min-w-0"
+        className="liquid-glass-surface rounded-2xl p-3 min-w-0"
       >
         <MarqueeText
           as="p"
           text={formatRelativeTimePt(lastPlayedIso)}
-          className="text-base font-semibold text-[#5EE0B5]"
+          className="text-base font-semibold text-white"
         />
         <p className="text-[11px] text-[#6F7085] mt-1">{tr('Última repro.', 'Last play')}</p>
       </motion.div>
@@ -634,7 +634,7 @@ function MetricTriplet({
         whileInView={{ opacity: 1, y: 0, scale: 1 }}
         viewport={{ once: true, amount: 0.25 }}
         transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+        className="liquid-glass-surface rounded-2xl p-3"
       >
         <p className="font-mono text-lg font-semibold text-white tabular-nums">
           <AnimatedNumber value={plays} duration={0.7} />
@@ -690,7 +690,7 @@ function TopThreeStrip({
                   isPlaying={playingNow}
                   showEqualizer={playingNow}
                 />
-                <span className="absolute bottom-2 left-2 font-mono text-xs font-bold text-[#9587FF] bg-black/75 px-1.5 py-0.5 rounded-md">
+                <span className="theme-keep-dark absolute bottom-2 left-2 font-mono text-xs font-bold text-white bg-black/75 px-1.5 py-0.5 rounded-md">
                   #{idx + 1}
                 </span>
               </button>
@@ -704,7 +704,7 @@ function TopThreeStrip({
                     as="p"
                     text={t.title}
                     className={`text-[11px] font-semibold transition-colors ${
-                      playingNow ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#7C6CF6]'
+                      playingNow ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                     }`}
                   />
                   <MarqueeText
@@ -823,7 +823,7 @@ export function TrackStatsScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-48 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+                className="liquid-glass-modal absolute right-0 mt-2 w-48 rounded-2xl p-1.5 z-30"
               >
                 <button
                   type="button"
@@ -892,7 +892,7 @@ export function TrackStatsScreen({
             <MarqueeText
               as="span"
               text={track.artist}
-              className="text-[15px] font-normal text-[#7C6CF6] hover:text-[#9C8FFF] transition-colors"
+              className="text-[15px] font-normal text-zinc-300 hover:text-white transition-colors"
             />
           </button>
           <button
@@ -917,7 +917,7 @@ export function TrackStatsScreen({
             <button
               type="button"
               onClick={() => onPlayTrack(track)}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#151520] hover:bg-[#7C6CF6] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] hover:text-white transition-colors active:scale-95"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full mono-cta text-xs font-medium transition-colors active:scale-95"
             >
               <Play className="w-3.5 h-3.5" fill="currentColor" />
               <span>Tocar</span>
@@ -1328,7 +1328,7 @@ export function AlbumDetailScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+                className="liquid-glass-modal absolute right-0 mt-2 w-60 rounded-2xl p-1.5 z-30"
               >
                 <button
                   type="button"
@@ -1338,7 +1338,7 @@ export function AlbumDetailScreen({
                   }}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
-                  <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                  <UserRound className="w-3.5 h-3.5 text-zinc-300" />
                   <span className="truncate">{tr(`Ir para ${album.artist}`, `Go to ${album.artist}`)}</span>
                 </button>
                 {onUpdateAlbumCover && (
@@ -1350,7 +1350,7 @@ export function AlbumDetailScreen({
                     }}
                     className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                   >
-                    <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
+                    <ImagePlus className="w-3.5 h-3.5 text-zinc-300" />
                     <span>{tr('Alterar capa do álbum', 'Change album cover')}</span>
                   </button>
                 )}
@@ -1361,7 +1361,7 @@ export function AlbumDetailScreen({
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 text-[#7C6CF6] ${
+                    className={`w-3.5 h-3.5 text-white ${
                       refreshingAlbumMeta ? 'animate-spin' : ''
                     }`}
                   />
@@ -1413,7 +1413,7 @@ export function AlbumDetailScreen({
       <div className={`relative ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
         {isListeningToAlbum && (
           <div
-            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-[#7C6CF6]/75"
+            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-white/75"
             aria-hidden="true"
           />
         )}
@@ -1427,11 +1427,11 @@ export function AlbumDetailScreen({
 
         {isListeningToAlbum && (
           <div className="theme-keep-dark pointer-events-none absolute top-3.5 right-3.5">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#101014]/92 border border-white/20">
               <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
-                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '0ms' }} />
-                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#7C6CF6]" style={{ animationDelay: '160ms' }} />
-                <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#B7A9FF]" style={{ animationDelay: '320ms' }} />
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-zinc-400" style={{ animationDelay: '160ms' }} />
+                <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
               </span>
               <span className="text-[11px] font-semibold tracking-wide text-white">
                 {tr('Ouvindo agora', 'Listening now')}
@@ -1488,7 +1488,7 @@ export function AlbumDetailScreen({
             onClick={() =>
               displayTracks[0] && onPlayTrack(displayTracks[0], artistContinuousQueue)
             }
-            className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
+            className="w-10 h-10 rounded-full mono-cta flex items-center justify-center transition-colors"
             aria-label={tr('Tocar álbum', 'Play album')}
           >
             <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -1499,7 +1499,7 @@ export function AlbumDetailScreen({
               const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
               if (rand) onPlayTrack(rand, artistContinuousQueue);
             }}
-            className="w-10 h-10 rounded-full bg-[#171724] hover:bg-[#232336] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+            className="w-10 h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
             aria-label={tr('Tocar álbum aleatoriamente', 'Shuffle album')}
           >
             <Shuffle className="w-4 h-4" />
@@ -1540,8 +1540,8 @@ export function AlbumDetailScreen({
                   onClick={() => setAlbumFilterMenuOpen((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     albumTrackFilter !== 'order'
-                      ? 'bg-[#7C6CF6]/20 border-[#7C6CF6]/55 text-[#C8C0FF]'
-                      : 'bg-[#151520] border-white/[0.06] text-[#8E8FA6] hover:text-white'
+                      ? 'bg-white/[0.15] border-white/40 text-white'
+                      : 'bg-[#141418] border-white/[0.08] text-zinc-400 hover:text-white'
                   }`}
                   aria-label={tr('Filtrar músicas', 'Filter songs')}
                 >
@@ -1566,7 +1566,7 @@ export function AlbumDetailScreen({
                       onClick={() => setAlbumFilterMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute left-0 top-8 w-44 rounded-2xl bg-[#151522] border border-white/[0.09] shadow-2xl p-1.5 z-30 space-y-0.5">
+                    <div className="liquid-glass-modal absolute left-0 top-8 w-44 rounded-2xl p-1.5 z-30 space-y-0.5">
                       {(
                         [
                           { id: 'order', label: tr('Ordem do álbum', 'Track order') },
@@ -1587,12 +1587,12 @@ export function AlbumDetailScreen({
                             }}
                             className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between transition-colors ${
                               active
-                                ? 'bg-[#7C6CF6]/25 text-[#D7D0FF] font-semibold'
+                                ? 'bg-white/[0.14] text-white font-semibold'
                                 : 'text-[#C8C9DA] hover:bg-white/[0.06]'
                             }`}
                           >
                             <span>{opt.label}</span>
-                            {active && <Check className="w-3.5 h-3.5 text-[#7C6CF6]" />}
+                            {active && <Check className="w-3.5 h-3.5 text-white" />}
                           </button>
                         );
                       })}
@@ -1611,8 +1611,8 @@ export function AlbumDetailScreen({
                 onClick={() => setViewMode(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   viewMode === tab
-                    ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    ? 'mono-cta'
+                    : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
                 }`}
               >
                 {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
@@ -1628,7 +1628,7 @@ export function AlbumDetailScreen({
           <div className="space-y-7">
             {/* Numbered Tracklist (plays continuously across all albums by this artist) */}
             {filteredAlbumTracks.length === 0 ? (
-              <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
+              <div className="liquid-glass-surface rounded-2xl p-5 text-center">
                 <p className="text-xs text-[#8E8FA6]">
                   {albumTrackFilter === 'liked'
                     ? tr('Nenhuma música amada neste álbum ainda.', 'No loved tracks in this album yet.')
@@ -1668,12 +1668,12 @@ export function AlbumDetailScreen({
                             as="p"
                             text={track.title}
                             className={`text-sm font-semibold min-w-0 flex-1 ${
-                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                              isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                             }`}
                           />
                           {track.liked && (
                             <Heart
-                              className="w-3 h-3 text-[#E87564] shrink-0"
+                              className="w-3 h-3 text-white shrink-0"
                               fill="currentColor"
                               aria-label={tr('Amada', 'Loved')}
                             />
@@ -1742,7 +1742,7 @@ export function AlbumDetailScreen({
                       <button
                         type="button"
                         onClick={() => setShowAllMissing((v) => !v)}
-                        className="px-3.5 py-1.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.06] text-[11px] font-medium text-[#A599FF] hover:text-white transition-colors"
+                        className="px-3.5 py-1.5 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-[11px] font-medium text-zinc-200 hover:text-white transition-colors"
                       >
                         {showAllMissing
                           ? tr('Mostrar menos', 'Show less')
@@ -1754,7 +1754,7 @@ export function AlbumDetailScreen({
                     )}
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#121D1B] border border-[#5EE0B5]/25 text-[10px] text-[#5EE0B5]">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/20 text-[10px] text-zinc-200">
                     <Check className="w-3 h-3" />
                     <span>
                       {tr(
@@ -1779,9 +1779,9 @@ export function AlbumDetailScreen({
                       key={art.id}
                       type="button"
                       onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#151520] hover:bg-[#1E1E2E] border border-white/[0.08] text-xs font-medium text-white transition-colors"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-xs font-medium text-white transition-colors"
                     >
-                      <UserRound className="w-3.5 h-3.5 text-[#7C6CF6] shrink-0" />
+                      <UserRound className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
                       <span>{art.name}</span>
                     </button>
                   ))}
@@ -1817,7 +1817,7 @@ export function AlbumDetailScreen({
                         <MarqueeText
                           as="p"
                           text={rel.title}
-                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                          className="text-sm font-medium text-white mt-2 group-hover:text-zinc-300"
                         />
                         <MarqueeText
                           as="p"
@@ -2242,8 +2242,8 @@ export function ArtistDetailScreen({
               }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 rankingFilter === tab
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                  ? 'mono-cta'
+                  : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
               }`}
             >
               {tab === 'Tudo'
@@ -2260,7 +2260,7 @@ export function ArtistDetailScreen({
             <button
               type="button"
               onClick={() => onPlayTrack(rankingLeader.track)}
-              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-[#4EA6E8]/40"
+              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-white/25"
             >
               <CoverArt
                 src={rankingLeader.track.coverUrl}
@@ -2272,7 +2272,7 @@ export function ArtistDetailScreen({
                 showEqualizer={isPlaying && currentTrackId === rankingLeader.track.id}
               />
               <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end min-w-0">
-                <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
+                <p className="font-mono text-xs text-zinc-200 font-medium tabular-nums">
                   #1 · {rankingLeader.periodPlays}{' '}
                   {rankingLeader.periodPlays === 1
                     ? tr('reprodução', 'play')
@@ -2308,15 +2308,15 @@ export function ArtistDetailScreen({
                       <span
                         className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                           rowPlaying
-                            ? 'bg-[#7C6CF6] text-white'
-                            : 'bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white'
+                            ? 'bg-white text-black'
+                            : 'bg-white/[0.1] text-white group-hover:bg-white group-hover:text-black'
                         }`}
                       >
                         {rowPlaying ? (
                           <span className="flex items-end gap-[2px] h-3" aria-hidden="true">
-                            <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
-                            <span className="artist-eq-bar w-[2px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '160ms' }} />
-                            <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-black" style={{ animationDelay: '0ms' }} />
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-zinc-600" style={{ animationDelay: '160ms' }} />
+                            <span className="artist-eq-bar w-[2px] rounded-full bg-black" style={{ animationDelay: '320ms' }} />
                           </span>
                         ) : (
                           <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
@@ -2326,7 +2326,7 @@ export function ArtistDetailScreen({
                         as="span"
                         text={t.title}
                         className={`text-sm font-medium uppercase flex-1 min-w-0 ${
-                          rowPlaying ? 'text-[#7C6CF6]' : 'text-[#E4E5F0]'
+                          rowPlaying ? 'text-white font-semibold' : 'text-zinc-200'
                         }`}
                       />
                       <span className="font-mono text-sm text-white tabular-nums shrink-0">
@@ -2425,7 +2425,7 @@ export function ArtistDetailScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+                className="liquid-glass-modal absolute right-0 mt-2 w-60 rounded-2xl p-1.5 z-30"
               >
                 <button
                   type="button"
@@ -2435,7 +2435,7 @@ export function ArtistDetailScreen({
                   }}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
-                  <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
+                  <ImagePlus className="w-3.5 h-3.5 text-zinc-300" />
                   <span>{tr('Alterar foto do artista', 'Change artist photo')}</span>
                 </button>
                 <button
@@ -2444,7 +2444,7 @@ export function ArtistDetailScreen({
                   disabled={refreshingMeta}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 text-white ${refreshingMeta ? 'animate-spin' : ''}`} />
                   <span>
                     {refreshingMeta
                       ? tr('Baixando dados...', 'Downloading data...')
@@ -2498,13 +2498,13 @@ export function ArtistDetailScreen({
       <div className={`relative ${isListeningToArtist ? 'p-[3px]' : ''}`}>
         {isListeningToArtist && (
           <div
-            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-[#7C6CF6]/75"
+            className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-white/75"
             aria-hidden="true"
           />
         )}
         <div
-          className={`relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#14141E] border transition-colors ${
-            isListeningToArtist ? 'border-[#7C6CF6]/75' : 'border-white/[0.06]'
+          className={`relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#141418] border transition-colors ${
+            isListeningToArtist ? 'border-white/75' : 'border-white/[0.08]'
           }`}
         >
           {heroPhotoSrc ? (
@@ -2523,7 +2523,7 @@ export function ArtistDetailScreen({
               className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center"
               style={{
                 background:
-                  'radial-gradient(circle at 50% 30%, rgba(124,108,246,0.22), #12121B 74%)',
+                  'radial-gradient(circle at 50% 30%, rgba(255,255,255,0.08), #121216 74%)',
               }}
             >
               <div
@@ -2541,14 +2541,14 @@ export function ArtistDetailScreen({
                   <button
                     type="button"
                     onClick={() => setPhotoPickerOpen(true)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6]/25 hover:bg-[#7C6CF6]/35 border border-[#7C6CF6]/40 text-[11px] font-medium text-white transition-colors"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.14] hover:bg-white/[0.22] border border-white/25 text-[11px] font-medium text-white transition-colors"
                   >
                     {tr('Escolher foto', 'Choose photo')}
                   </button>
                   <button
                     type="button"
                     onClick={handleRefreshArtistMeta}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-[#C6C7D8] transition-colors"
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-[11px] text-zinc-300 transition-colors"
                   >
                     {tr('Buscar automático', 'Auto fetch')}
                   </button>
@@ -2559,11 +2559,11 @@ export function ArtistDetailScreen({
 
           {isListeningToArtist && (
             <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex items-end justify-between">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#101014]/92 border border-white/20">
                 <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
-                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '0ms' }} />
-                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#7C6CF6]" style={{ animationDelay: '160ms' }} />
-                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-[#B7A9FF]" style={{ animationDelay: '320ms' }} />
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-zinc-400" style={{ animationDelay: '160ms' }} />
+                  <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
                 </span>
                 <span className="text-[11px] font-semibold tracking-wide text-white">
                   {tr('Ouvindo agora', 'Listening now')}
@@ -2594,7 +2594,7 @@ export function ArtistDetailScreen({
           <button
             type="button"
             onClick={() => rankedTracks[0] && onPlayTrack(rankedTracks[0], rankedTracks)}
-            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#7C6CF6] text-white flex items-center justify-center transition-colors"
+            className="w-9 h-9 rounded-full mono-cta flex items-center justify-center transition-colors"
             aria-label={`Tocar ${artist.name}`}
           >
             <Play className="w-3.5 h-3.5 ml-0.5" fill="currentColor" />
@@ -2605,7 +2605,7 @@ export function ArtistDetailScreen({
               const rand = rankedTracks[Math.floor(Math.random() * rankedTracks.length)];
               if (rand) onPlayTrack(rand, rankedTracks);
             }}
-            className="w-9 h-9 rounded-full bg-[#171724] hover:bg-[#252538] text-[#B5B6C9] hover:text-white flex items-center justify-center transition-colors"
+            className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
             aria-label={tr('Aleatório', 'Shuffle')}
           >
             <Shuffle className="w-3.5 h-3.5" />
@@ -2640,8 +2640,8 @@ export function ArtistDetailScreen({
                   onClick={() => setArtistFilterMenuOpen((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     artistTrackFilter !== 'all' || selectedAlbumFilterId !== null
-                      ? 'bg-[#7C6CF6]/20 border-[#7C6CF6]/55 text-[#C8C0FF]'
-                      : 'bg-[#151520] border-white/[0.06] text-[#8E8FA6] hover:text-white'
+                      ? 'bg-white/[0.15] border-white/40 text-white'
+                      : 'bg-[#141418] border-white/[0.08] text-zinc-400 hover:text-white'
                   }`}
                   aria-label={tr('Filtrar músicas do artista', 'Filter artist songs')}
                 >
@@ -2669,8 +2669,8 @@ export function ArtistDetailScreen({
                       onClick={() => setArtistFilterMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute left-0 top-8 w-56 max-h-80 overflow-y-auto no-scrollbar rounded-2xl bg-[#151522] border border-white/[0.09] shadow-2xl p-1.5 z-30 space-y-1">
-                      <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[#6F7085]">
+                    <div className="liquid-glass-modal absolute left-0 top-8 w-56 max-h-80 overflow-y-auto no-scrollbar rounded-2xl p-1.5 z-30 space-y-1">
+                      <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                         {tr('Ordenar / Filtrar', 'Sort / Filter')}
                       </p>
                       {(
@@ -2694,12 +2694,12 @@ export function ArtistDetailScreen({
                             }}
                             className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between transition-colors ${
                               active
-                                ? 'bg-[#7C6CF6]/25 text-[#D7D0FF] font-semibold'
+                                ? 'bg-white/[0.14] text-white font-semibold'
                                 : 'text-[#C8C9DA] hover:bg-white/[0.06]'
                             }`}
                           >
                             <span>{opt.label}</span>
-                            {active && <Check className="w-3.5 h-3.5 text-[#7C6CF6]" />}
+                            {active && <Check className="w-3.5 h-3.5 text-white" />}
                           </button>
                         );
                       })}
@@ -2707,7 +2707,7 @@ export function ArtistDetailScreen({
                       {artistAlbums.length > 1 && (
                         <>
                           <div className="h-px bg-white/[0.07] my-1" />
-                          <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[#6F7085]">
+                          <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                             {tr('Por álbum', 'By album')}
                           </p>
                           <button
@@ -2719,13 +2719,13 @@ export function ArtistDetailScreen({
                             }}
                             className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between transition-colors ${
                               selectedAlbumFilterId === null
-                                ? 'bg-[#7C6CF6]/25 text-[#D7D0FF] font-semibold'
+                                ? 'bg-white/[0.14] text-white font-semibold'
                                 : 'text-[#C8C9DA] hover:bg-white/[0.06]'
                             }`}
                           >
                             <span>{tr('Todos os álbuns', 'All albums')}</span>
                             {selectedAlbumFilterId === null && (
-                              <Check className="w-3.5 h-3.5 text-[#7C6CF6]" />
+                              <Check className="w-3.5 h-3.5 text-white" />
                             )}
                           </button>
                           {artistAlbums.map((alb) => {
@@ -2741,12 +2741,12 @@ export function ArtistDetailScreen({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors ${
                                   active
-                                    ? 'bg-[#7C6CF6]/25 text-[#D7D0FF] font-semibold'
+                                    ? 'bg-white/[0.14] text-white font-semibold'
                                     : 'text-[#C8C9DA] hover:bg-white/[0.06]'
                                 }`}
                               >
                                 <span className="truncate">{alb.title}</span>
-                                {active && <Check className="w-3.5 h-3.5 text-[#7C6CF6] shrink-0" />}
+                                {active && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
                               </button>
                             );
                           })}
@@ -2767,8 +2767,8 @@ export function ArtistDetailScreen({
                 onClick={() => setViewMode(tab)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   viewMode === tab
-                    ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                    ? 'mono-cta'
+                    : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
                 }`}
               >
                 {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
@@ -2786,7 +2786,7 @@ export function ArtistDetailScreen({
             <div className="space-y-3">
 
               {visibleTrackList.length === 0 ? (
-                <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center space-y-2">
+                <div className="liquid-glass-surface rounded-2xl p-5 text-center space-y-2">
                   <p className="text-xs text-[#8E8FA6]">
                     {artistTrackFilter === 'liked'
                       ? tr(
@@ -2801,7 +2801,7 @@ export function ArtistDetailScreen({
                       setArtistTrackFilter('all');
                       setSelectedAlbumFilterId(null);
                     }}
-                    className="text-[11px] font-medium text-[#7C6CF6] hover:underline"
+                    className="text-[11px] font-medium text-white hover:underline"
                   >
                     {tr('Limpar filtros', 'Clear filters')}
                   </button>
@@ -2832,12 +2832,12 @@ export function ArtistDetailScreen({
                             as="p"
                             text={track.title}
                             className={`text-sm font-semibold min-w-0 flex-1 ${
-                              isCurrent ? 'text-[#7C6CF6]' : 'text-white group-hover:text-[#A59BFF]'
+                              isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
                             }`}
                           />
                           {track.liked && (
                             <Heart
-                              className="w-3 h-3 text-[#E87564] shrink-0"
+                              className="w-3 h-3 text-white shrink-0"
                               fill="currentColor"
                               aria-label={tr('Favorita', 'Loved')}
                             />
@@ -2864,7 +2864,7 @@ export function ArtistDetailScreen({
                 <button
                   type="button"
                   onClick={() => setShowAllTracks((v) => !v)}
-                  className="w-full py-2.5 mt-1 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                  className="w-full py-2.5 mt-1 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.06] text-xs text-zinc-300 hover:text-white transition-colors"
                 >
                   {showAllTracks
                     ? tr('Ver menos', 'Show less')
@@ -2909,7 +2909,7 @@ export function ArtistDetailScreen({
                         <MarqueeText
                           as="p"
                           text={alb.title}
-                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                          className="text-sm font-medium text-white mt-2 group-hover:text-zinc-300"
                         />
                         <MarqueeText
                           as="p"
@@ -2926,7 +2926,7 @@ export function ArtistDetailScreen({
                   <button
                     type="button"
                     onClick={() => setShowAllAlbums((v) => !v)}
-                    className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                    className="w-full py-2.5 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.06] text-xs text-zinc-300 hover:text-white transition-colors"
                   >
                     {showAllAlbums
                       ? tr('Ver menos', 'Show less')
@@ -2967,7 +2967,7 @@ export function ArtistDetailScreen({
                         <MarqueeText
                           as="p"
                           text={alb.title}
-                          className="text-sm font-medium text-white mt-2 group-hover:text-[#7C6CF6]"
+                          className="text-sm font-medium text-white mt-2 group-hover:text-zinc-300"
                         />
                         <MarqueeText
                           as="p"

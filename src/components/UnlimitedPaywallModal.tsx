@@ -19,11 +19,11 @@ export const UnlimitedBadge: React.FC<{ className?: string; compact?: boolean }>
   compact = false,
 }) => (
   <span
-    className={`unlimited-badge inline-flex items-center gap-1 rounded-full border border-purple-400/50 bg-gradient-to-r from-purple-500/20 via-fuchsia-500/15 to-amber-400/20 text-purple-100 font-semibold tracking-wider uppercase select-none ${
+    className={`unlimited-badge inline-flex items-center gap-1 rounded-full border border-white/25 bg-gradient-to-r from-white/15 via-white/10 to-white/15 text-white font-semibold tracking-wider uppercase select-none ${
       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[10.5px]'
     } ${className}`}
   >
-    <Crown size={compact ? 10 : 11} className="text-amber-300 shrink-0" />
+    <Crown size={compact ? 10 : 11} className="text-zinc-200 shrink-0" />
     <span>UNLIMITED</span>
   </span>
 );
@@ -77,10 +77,10 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl border border-purple-500/30 bg-[#13111c] text-white shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="liquid-glass-modal w-full max-w-md rounded-3xl text-white overflow-hidden max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="unlimited-paywall-header relative px-5 pt-5 pb-4 bg-gradient-to-br from-purple-900/50 via-[#191426] to-[#13111c] border-b border-white/10">
+        <div className="unlimited-paywall-header relative px-5 pt-5 pb-4 bg-gradient-to-br from-white/[0.08] via-white/[0.03] to-transparent border-b border-white/10">
           <button
             type="button"
             onClick={onClose}
@@ -114,7 +114,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               <button
                 type="button"
                 onClick={handleCopyId}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/30 text-[11px] font-semibold text-purple-200 active:scale-95 transition-transform"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-[11px] font-semibold text-white active:scale-95 transition-transform"
               >
                 {copiedId ? <Check size={12} /> : <Copy size={12} />}
                 <span>{copiedId ? 'Copied!' : 'Copy ID'}</span>
@@ -131,9 +131,9 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               href={ITCH_STORE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-purple-900/30 active:scale-[0.98] transition-transform"
+              className="mono-cta w-full py-3 px-4 rounded-2xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform"
             >
-              <Crown size={15} className="text-amber-300 shrink-0" />
+              <Crown size={15} className="shrink-0" />
               <span>1. Get Founder License (itch.io)</span>
               <ExternalLink size={14} className="opacity-80 shrink-0" />
             </a>
@@ -144,7 +144,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               rel="noopener noreferrer"
               className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] border border-white/10 text-white/90 text-xs font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             >
-              <Mail size={14} className="text-[#5EE0B5] shrink-0" />
+              <Mail size={14} className="text-zinc-300 shrink-0" />
               <span>2. Already paid — Send my ID</span>
             </a>
           </div>
@@ -171,13 +171,13 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
                   placeholder="PRO-XXXX-XXXX"
                   autoCapitalize="characters"
                   spellCheck={false}
-                  className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/15 font-mono text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-purple-400"
+                  className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/15 font-mono text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/50"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy || !keyInput.trim()}
-                className="px-4 py-2.5 rounded-xl bg-[#7C6CF6] text-white text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
+                className="mono-cta px-4 py-2.5 rounded-xl text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
               >
                 {busy ? '...' : 'Activate'}
               </button>
@@ -188,7 +188,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
             <div
               className={`rounded-xl px-3 py-2 text-xs border ${
                 feedback.type === 'ok'
-                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                  ? 'bg-white/15 border-white/30 text-white'
                   : 'bg-white/10 border-white/15 text-white/85'
               }`}
             >

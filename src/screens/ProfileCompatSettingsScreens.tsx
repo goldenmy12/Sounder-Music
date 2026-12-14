@@ -282,7 +282,7 @@ export function ProfileScreen({
           roundedClass="rounded-lg"
         />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-white group-hover:text-[#7C6CF6] truncate">
+          <p className="text-sm font-semibold text-white group-hover:text-zinc-300 truncate">
             {ev.title}
           </p>
           <p className="text-xs text-[#7E7F96] truncate">
@@ -310,7 +310,7 @@ export function ProfileScreen({
         <button
           type="button"
           onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200"
           aria-label="Voltar"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -333,10 +333,10 @@ export function ProfileScreen({
 
       {/* Clean Rounded Profile Banner with Illustration */}
       <div
-        className={`relative w-full h-[192px] rounded-[24px] overflow-hidden bg-[#14141E] ${
+        className={`relative w-full h-[192px] rounded-[24px] overflow-hidden bg-[#141418] ${
           isUnlimited
-            ? 'border-2 border-purple-400/70 ring-2 ring-amber-400/50 shadow-lg shadow-purple-900/25'
-            : 'border border-white/[0.06]'
+            ? 'border-2 border-white/60 ring-2 ring-white/25 shadow-lg shadow-black/40'
+            : 'border border-white/[0.08]'
         }`}
       >
         {bannerUrl ? (
@@ -369,8 +369,8 @@ export function ProfileScreen({
             onClick={() => setTab(item)}
             className={`px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
               tab === item
-                ? 'theme-keep-dark bg-[#7C6CF6] text-white'
-                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+                ? 'mono-cta'
+                : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
             }`}
           >
             {item === 'Histórico'
@@ -457,7 +457,7 @@ export function ProfileScreen({
               <button
                 type="button"
                 onClick={() => setComposerOpen(true)}
-                className="theme-keep-dark inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
+                className="mono-cta inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{tr('Escrever primeira nota', 'Write first note')}</span>
@@ -470,7 +470,7 @@ export function ProfileScreen({
                 return (
                   <div
                     key={entry.id}
-                    className="bg-[#12131B] border border-white/[0.05] rounded-[20px] p-4.5 space-y-3.5 relative group"
+                    className="liquid-glass-surface rounded-[20px] p-4.5 space-y-3.5 relative group"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
@@ -486,7 +486,7 @@ export function ProfileScreen({
                         <button
                           type="button"
                           onClick={() => onDeleteDiary(entry.id)}
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-[#6F7085] hover:text-[#E87564] transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-500 hover:text-white transition-opacity"
                           aria-label="Excluir nota"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -500,7 +500,7 @@ export function ProfileScreen({
                       <button
                         type="button"
                         onClick={() => matchedTrack && onPlayTrack(matchedTrack)}
-                        className="w-10 h-10 rounded-full bg-[#09090F] flex items-center justify-center text-[#7C6CF6] hover:bg-[#7C6CF6] hover:text-white transition-colors shrink-0 active:scale-95"
+                        className="w-10 h-10 rounded-full bg-white/[0.1] flex items-center justify-center text-white hover:bg-white hover:text-black transition-colors shrink-0 active:scale-95"
                         aria-label={`Tocar ${entry.trackTitle}`}
                       >
                         <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -528,7 +528,7 @@ export function ProfileScreen({
               <button
                 type="button"
                 onClick={() => setComposerOpen(true)}
-                className="w-full py-3 rounded-full bg-[#151520] hover:bg-[#1D1D2D] border border-white/[0.06] text-xs font-medium text-[#A497FF] inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-3 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-xs font-medium text-white inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{tr('Nova entrada no diário', 'New diary entry')}</span>
@@ -543,7 +543,7 @@ export function ProfileScreen({
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[364px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
+                className="liquid-glass-modal w-full max-w-[364px] rounded-3xl p-5 space-y-4"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-semibold text-white">
@@ -568,8 +568,8 @@ export function ProfileScreen({
                         onClick={() => setDiaryMood(m)}
                         className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                           diaryMood === m
-                            ? 'theme-keep-dark bg-[#7C6CF6] text-white'
-                            : 'bg-[#1A1A28] text-[#8E8FA6]'
+                            ? 'mono-cta font-semibold'
+                            : 'bg-white/[0.08] text-zinc-400'
                         }`}
                       >
                         {moodLabelPt(m)}
@@ -586,7 +586,7 @@ export function ProfileScreen({
                     <select
                       value={diaryTrackId}
                       onChange={(e) => setDiaryTrackId(e.target.value)}
-                      className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+                      className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
                     >
                       {tracks.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -605,14 +605,14 @@ export function ProfileScreen({
                     'Esta música faz-me lembrar...',
                     'This song reminds me of...'
                   )}
-                  className="w-full bg-[#0B0B11] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none"
+                  className="w-full bg-[#0C0C0F] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none resize-none"
                 />
 
                 <button
                   type="button"
                   onClick={handleCreateDiaryNote}
                   disabled={!diaryNote.trim()}
-                  className="theme-keep-dark w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
+                  className="w-full py-2.5 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold"
                 >
                   {tr('Salvar no Diário', 'Save to Diary')}
                 </button>
@@ -625,7 +625,7 @@ export function ProfileScreen({
       {tab === 'Memórias' && (
         <div className="space-y-3.5">
           {dynamicMemories.length === 0 ? (
-            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center space-y-2">
+            <div className="liquid-glass-surface rounded-2xl p-6 text-center space-y-2">
               <p className="text-sm font-medium text-white">
                 {tr('Sem memórias formadas ainda', 'No memories formed yet')}
               </p>
@@ -642,9 +642,9 @@ export function ProfileScreen({
                 key={mem.title}
                 type="button"
                 onClick={() => mem.track && onPlayTrack(mem.track)}
-                className="w-full bg-[#13131C] border border-white/[0.05] hover:border-[#7C6CF6]/50 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-colors"
+                className="w-full liquid-glass-surface hover:border-white/25 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-colors"
               >
-                <div className="w-11 h-11 rounded-xl bg-[#1E1B3A] flex items-center justify-center text-[#7C6CF6] shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-white/[0.1] flex items-center justify-center text-white shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -970,7 +970,7 @@ export function SettingsScreen({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-36 space-y-7"
+      className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7"
     >
       <header className="flex items-center gap-3">
         <button
@@ -996,10 +996,10 @@ export function SettingsScreen({
           {billing?.isUnlimited && <UnlimitedBadge compact />}
         </div>
 
-        <div className="rounded-2xl border border-purple-500/25 bg-[#12121B] p-4 space-y-3">
+        <div className="liquid-glass-surface rounded-2xl p-4 space-y-3">
           {billing?.isUnlimited ? (
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-amber-300 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <Crown className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -1014,7 +1014,7 @@ export function SettingsScreen({
           ) : (
             <>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <Crown className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1039,9 +1039,9 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={() => onOpenPaywall?.()}
-                className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                className="w-full py-2.5 px-3.5 rounded-xl mono-cta text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
               >
-                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <Crown className="w-3.5 h-3.5" />
                 <span>{tr('Desbloquear / Inserir Chave Fundador', 'Unlock / Enter Founder Key')}</span>
               </button>
             </>
@@ -1055,9 +1055,9 @@ export function SettingsScreen({
           {tr('APARÊNCIA', 'APPEARANCE')}
         </h2>
 
-        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
+        <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
               {(settings.theme ?? 'dark') === 'light' ? (
                 <Sun className="w-4 h-4" />
               ) : (
@@ -1076,7 +1076,7 @@ export function SettingsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#121216] border border-white/[0.08]">
             {(
               [
                 { id: 'dark', label: tr('Escuro', 'Dark'), Icon: Moon },
@@ -1091,8 +1091,8 @@ export function SettingsScreen({
                   onClick={() => onUpdateSettings({ theme: id })}
                   className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
-                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                      : 'text-[#8E8FA6] hover:text-white'
+                      ? 'mono-cta'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -1104,9 +1104,9 @@ export function SettingsScreen({
         </div>
 
         {/* Idioma / Language Selector */}
-        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
+        <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
               <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
@@ -1121,7 +1121,7 @@ export function SettingsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#121216] border border-white/[0.08]">
             {(
               [
                 { id: 'pt', label: 'Português' },
@@ -1136,8 +1136,8 @@ export function SettingsScreen({
                   onClick={() => onUpdateSettings({ language: id })}
                   className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
-                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                      : 'text-[#8E8FA6] hover:text-white'
+                      ? 'mono-cta'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <span>{label}</span>
@@ -1160,7 +1160,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <Upload className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1183,7 +1183,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <FolderUp className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1208,7 +1208,7 @@ export function SettingsScreen({
                 className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-white/[0.02] transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#221A34] text-[#C8C0FF] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                     <FolderSearch className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -1232,7 +1232,7 @@ export function SettingsScreen({
               </button>
 
               {showAndroidPathPanel && (
-                <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#12121A] p-3.5 space-y-2.5">
+                <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#121216] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap gap-1.5">
                     {['Android/data/com.symfonium.app', 'Music', 'Download'].map((preset) => (
                       <button
@@ -1241,8 +1241,8 @@ export function SettingsScreen({
                         onClick={() => setAndroidFolderPath(preset)}
                         className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                           androidFolderPath === preset
-                            ? 'bg-[#7C6CF6]/20 border-[#7C6CF6]/50 text-[#D8D0FF]'
-                            : 'bg-white/[0.04] border-white/[0.08] text-[#9A9BB0] hover:text-white'
+                            ? 'bg-white/[0.16] border-white/40 text-white'
+                            : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
                         }`}
                       >
                         {preset}
@@ -1255,7 +1255,7 @@ export function SettingsScreen({
                     value={androidFolderPath}
                     onChange={(e) => setAndroidFolderPath(e.target.value)}
                     placeholder="Android/data/com.symfonium.app"
-                    className="w-full rounded-xl bg-[#0B0B10] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-[#5F6076] focus:outline-none focus:border-[#7C6CF6]/60"
+                    className="w-full rounded-xl bg-[#0C0C0F] border border-white/[0.08] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40"
                   />
 
                   <div className="grid grid-cols-2 gap-2">
@@ -1263,7 +1263,7 @@ export function SettingsScreen({
                       type="button"
                       disabled={androidPathBusy || !androidFolderPath.trim()}
                       onClick={() => void handleScanDirectAndroidPath()}
-                      className="px-3 py-2 rounded-xl bg-[#7C6CF6] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 transition-opacity"
+                      className="px-3 py-2 rounded-xl mono-cta text-xs font-semibold hover:opacity-95 disabled:opacity-50 transition-opacity"
                     >
                       {androidPathBusy
                         ? settings.language === 'en'
@@ -1287,10 +1287,10 @@ export function SettingsScreen({
                     <p
                       className={`text-[11px] leading-relaxed rounded-xl px-3 py-2 border ${
                         androidPathStatus.tone === 'ok'
-                          ? 'bg-[#12261F] border-[#5EE0B5]/30 text-[#7CECC6]'
+                          ? 'bg-white/[0.08] border-white/25 text-white'
                           : androidPathStatus.tone === 'warn'
-                            ? 'bg-[#262012] border-amber-400/30 text-amber-200'
-                            : 'bg-[#281418] border-rose-400/30 text-rose-200'
+                            ? 'bg-white/[0.06] border-white/20 text-zinc-200'
+                            : 'bg-white/[0.05] border-white/20 text-zinc-300'
                       }`}
                     >
                       {androidPathStatus.text}
@@ -1307,11 +1307,11 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1A1B2A] text-[#A293FF] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 {scanning ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : scanDone ? (
-                  <Check className="w-4 h-4 text-[#5EE0B5]" />
+                  <Check className="w-4 h-4 text-white" />
                 ) : (
                   <Folder className="w-4 h-4" />
                 )}
@@ -1336,7 +1336,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors disabled:opacity-75"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 {metadataScanStatus.running ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
@@ -1373,7 +1373,7 @@ export function SettingsScreen({
               className="w-full flex items-center justify-between gap-3 text-left"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#271C36] text-[#B7A9FF] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <Filter className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -1410,13 +1410,13 @@ export function SettingsScreen({
               </div>
               <ChevronRight
                 className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform duration-200 ${
-                  showBlacklistManager ? 'rotate-90 text-[#A99BFF]' : ''
+                  showBlacklistManager ? 'rotate-90 text-white' : ''
                 }`}
               />
             </button>
 
             {showBlacklistManager && (
-              <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-4">
+              <div className="bg-[#121216] border border-white/[0.08] rounded-2xl p-3.5 space-y-4">
                 {/* 1. Filtro de duração mínima */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -1439,8 +1439,8 @@ export function SettingsScreen({
                           onClick={() => onUpdateSettings({ minTrackDurationSec: opt.sec })}
                           className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                             active
-                              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                              : 'bg-[#191926] text-[#9A9BB2] hover:text-white'
+                              ? 'mono-cta'
+                              : 'bg-[#1A1A20] text-zinc-400 hover:text-white'
                           }`}
                         >
                           {opt.label}
@@ -1465,8 +1465,8 @@ export function SettingsScreen({
                           onClick={() => toggleIgnoredFolder(preset)}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors ${
                             ignored
-                              ? 'bg-[#2C1A24] border-[#E87564]/45 text-[#FF9B8D]'
-                              : 'bg-[#171723] border-white/[0.06] text-[#9A9BB2] hover:text-white'
+                              ? 'bg-white/[0.14] border-white/35 text-white'
+                              : 'bg-[#1A1A20] border-white/[0.08] text-zinc-400 hover:text-white'
                           }`}
                         >
                           {ignored && <EyeOff className="w-3 h-3 shrink-0" />}
@@ -1493,18 +1493,18 @@ export function SettingsScreen({
                         return (
                           <div
                             key={folder.name}
-                            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[#171723] border border-white/[0.04]"
+                            className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[#1A1A20] border border-white/[0.06]"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <Folder
                                 className={`w-4 h-4 shrink-0 ${
-                                  ignored ? 'text-[#E87564]' : 'text-[#8F80FF]'
+                                  ignored ? 'text-zinc-500' : 'text-white'
                                 }`}
                               />
                               <div className="min-w-0">
                                 <p
                                   className={`text-xs font-medium truncate ${
-                                    ignored ? 'text-[#8E8FA6] line-through' : 'text-white'
+                                    ignored ? 'text-zinc-500 line-through' : 'text-white'
                                   }`}
                                 >
                                   {folder.name}
@@ -1519,8 +1519,8 @@ export function SettingsScreen({
                               onClick={() => toggleIgnoredFolder(folder.name)}
                               className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                                 ignored
-                                  ? 'bg-[#2C1A24] text-[#FF9B8D] border border-[#E87564]/35'
-                                  : 'bg-[#1D2B27] text-[#5EE0B5] border border-[#5EE0B5]/25'
+                                  ? 'bg-white/[0.06] text-zinc-400 border border-white/15'
+                                  : 'bg-white/[0.14] text-white border border-white/25'
                               }`}
                             >
                               {ignored ? tr('Oculta', 'Hidden') : tr('Incluída', 'Included')}
@@ -1549,13 +1549,13 @@ export function SettingsScreen({
                         }
                       }}
                       placeholder={tr('Ex: Telegram Audio, Podcasts...', 'E.g. Telegram Audio, Podcasts...')}
-                      className="flex-1 min-w-0 bg-[#171723] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-[#5F6075] outline-none focus:border-[#7C6CF6]/60"
+                      className="flex-1 min-w-0 bg-[#0C0C0F] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-white/40"
                     />
                     <button
                       type="button"
                       onClick={handleAddCustomIgnoredFolder}
                       disabled={!customIgnoredFolder.trim()}
-                      className="w-9 h-9 rounded-xl bg-[#7C6CF6] theme-keep-dark text-white flex items-center justify-center shrink-0 disabled:opacity-40"
+                      className="w-9 h-9 rounded-xl mono-cta flex items-center justify-center shrink-0 disabled:opacity-40"
                       aria-label={tr('Adicionar pasta à lista negra', 'Add folder to blacklist')}
                     >
                       <Plus className="w-4 h-4" />
@@ -1567,7 +1567,7 @@ export function SettingsScreen({
                       {customOnlyIgnoredFolders.map((name) => (
                         <span
                           key={name}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#2C1A24] border border-[#E87564]/40 text-[11px] text-[#FF9B8D]"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.1] border border-white/25 text-[11px] text-zinc-200"
                         >
                           <EyeOff className="w-3 h-3 shrink-0" />
                           <span className="truncate max-w-[160px]">{name}</span>
@@ -1590,7 +1590,7 @@ export function SettingsScreen({
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1612,13 +1612,13 @@ export function SettingsScreen({
               aria-checked={settings.autoUpdate}
               onClick={() => onUpdateSettings({ autoUpdate: !settings.autoUpdate })}
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                settings.autoUpdate ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+                settings.autoUpdate ? 'bg-white' : 'bg-[#1D1D22]'
               }`}
               aria-label={tr('Alternar auto atualização', 'Toggle auto update')}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                  settings.autoUpdate ? 'translate-x-5' : 'translate-x-0'
+                className={`block w-5 h-5 rounded-full transition-transform ${
+                  settings.autoUpdate ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>
@@ -1635,7 +1635,7 @@ export function SettingsScreen({
           <div className="py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -1664,13 +1664,13 @@ export function SettingsScreen({
                   onUpdateSettings({ hiResDirectMode: !(settings.hiResDirectMode ?? true) })
                 }
                 className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                  (settings.hiResDirectMode ?? true) ? 'bg-emerald-500' : 'bg-[#232334]'
+                  (settings.hiResDirectMode ?? true) ? 'bg-white' : 'bg-[#1D1D22]'
                 }`}
                 aria-label={tr('Alternar Hi-Res Direct PCM', 'Toggle Hi-Res Direct PCM')}
               >
                 <span
-                  className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                    (settings.hiResDirectMode ?? true) ? 'translate-x-5' : 'translate-x-0'
+                  className={`block w-5 h-5 rounded-full transition-transform ${
+                    (settings.hiResDirectMode ?? true) ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                   }`}
                 />
               </button>
@@ -1680,20 +1680,20 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={onOpenAudioPipeline}
-                className="w-full py-2 px-3 rounded-xl bg-[#161724] border border-white/[0.06] flex items-center justify-between text-xs text-emerald-300 font-medium hover:bg-[#1B1D2E] transition-colors"
+                className="w-full py-2 px-3 rounded-xl liquid-glass-surface flex items-center justify-between text-xs text-white font-medium hover:bg-white/[0.08] transition-colors"
               >
                 <span className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
                   <span>{tr('Ver Motor de Áudio na ilha (DAC & Codec)', 'Open Audio Engine in island (DAC & Codec)')}</span>
                 </span>
-                <ChevronRight className="w-3.5 h-3.5 text-[#6F7085]" />
+                <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
               </button>
             )}
           </div>
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#7C6CF6] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <FastForward className="w-4 h-4" fill="currentColor" />
               </div>
               <div className="min-w-0">
@@ -1722,13 +1722,13 @@ export function SettingsScreen({
                 onUpdateSettings({ gaplessPlayback: !(settings.gaplessPlayback ?? true) })
               }
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                (settings.gaplessPlayback ?? true) ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+                (settings.gaplessPlayback ?? true) ? 'bg-white' : 'bg-[#1D1D22]'
               }`}
               aria-label={tr('Alternar reprodução sem pausas (Gapless)', 'Toggle gapless playback')}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                  (settings.gaplessPlayback ?? true) ? 'translate-x-5' : 'translate-x-0'
+                className={`block w-5 h-5 rounded-full transition-transform ${
+                  (settings.gaplessPlayback ?? true) ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>
@@ -1737,7 +1737,7 @@ export function SettingsScreen({
           <div className="py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#221F3B] text-[#8E7FF9] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <Sliders className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -1757,7 +1757,7 @@ export function SettingsScreen({
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-xs font-semibold text-[#A598FF] tabular-nums shrink-0">
+              <span className="font-mono text-xs font-semibold text-white tabular-nums shrink-0">
                 {settings.fadeSeconds === 0 ? 'OFF' : `${settings.fadeSeconds}s`}
               </span>
             </div>
@@ -1772,8 +1772,8 @@ export function SettingsScreen({
                     onClick={() => onUpdateSettings({ fadeSeconds: sec })}
                     className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                       active
-                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                        ? 'mono-cta'
+                        : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
                     }`}
                   >
                     {sec === 0 ? tr('Desativado', 'Off') : `${sec}s`}
@@ -1785,7 +1785,7 @@ export function SettingsScreen({
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#162338] text-[#6AA9FF] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <Bluetooth className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1811,7 +1811,7 @@ export function SettingsScreen({
                 })
               }
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                settings.autoPlayOnBluetoothConnect ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+                settings.autoPlayOnBluetoothConnect ? 'bg-white' : 'bg-[#1D1D22]'
               }`}
               aria-label={tr(
                 'Alternar tocar automaticamente ao conectar Bluetooth ou fone',
@@ -1819,8 +1819,8 @@ export function SettingsScreen({
               )}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                  settings.autoPlayOnBluetoothConnect ? 'translate-x-5' : 'translate-x-0'
+                className={`block w-5 h-5 rounded-full transition-transform ${
+                  settings.autoPlayOnBluetoothConnect ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>
@@ -1829,7 +1829,7 @@ export function SettingsScreen({
           <div className="py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#152925] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
                 </div>
                 <div className="min-w-0">
@@ -1844,7 +1844,7 @@ export function SettingsScreen({
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-sm font-semibold text-[#5EE0B5] tabular-nums shrink-0">
+              <span className="font-mono text-sm font-semibold text-white tabular-nums shrink-0">
                 {settings.playCountThresholdPct ?? 90}%
               </span>
             </div>
@@ -1859,8 +1859,8 @@ export function SettingsScreen({
                     onClick={() => onUpdateSettings({ playCountThresholdPct: pct })}
                     className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold transition-colors ${
                       active
-                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                        : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                        ? 'mono-cta'
+                        : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
                     }`}
                   >
                     {pct}%
@@ -1883,14 +1883,14 @@ export function SettingsScreen({
                   'Porcentagem mínima para contabilizar reprodução',
                   'Minimum percentage to count playback'
                 )}
-                className="w-full accent-[#7C6CF6] h-1.5 bg-[#222234] rounded-full cursor-pointer"
+                className="w-full accent-white h-1.5 bg-white/[0.12] rounded-full cursor-pointer"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#2D1A1C] text-[#E87564] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <RefreshCw className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1910,13 +1910,13 @@ export function SettingsScreen({
               aria-checked={settings.replayGain}
               onClick={() => onUpdateSettings({ replayGain: !settings.replayGain })}
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                settings.replayGain ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+                settings.replayGain ? 'bg-white' : 'bg-[#1D1D22]'
               }`}
               aria-label={tr('Alternar Replay gain', 'Toggle Replay gain')}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                  settings.replayGain ? 'translate-x-5' : 'translate-x-0'
+                className={`block w-5 h-5 rounded-full transition-transform ${
+                  settings.replayGain ? 'translate-x-5 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>
@@ -1928,7 +1928,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1E1B3A] text-[#7C6CF6] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1968,16 +1968,12 @@ export function SettingsScreen({
         {backupNotice && (
           <div
             role="status"
-            className={`rounded-2xl px-3.5 py-3 border flex items-start gap-2.5 text-xs leading-relaxed ${
-              backupNotice.kind === 'success'
-                ? 'bg-[#122620] border-[#5EE0B5]/35 text-[#A7F3D0]'
-                : 'bg-[#2B161B] border-[#E87564]/40 text-[#FCA5A5]'
-            }`}
+            className="liquid-glass-surface rounded-2xl px-3.5 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-zinc-200"
           >
             {backupNotice.kind === 'success' ? (
-              <ShieldCheck className="w-4 h-4 text-[#5EE0B5] shrink-0 mt-0.5" />
+              <ShieldCheck className="w-4 h-4 text-white shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-[#E87564] shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-zinc-300 shrink-0 mt-0.5" />
             )}
             <span className="flex-1">{backupNotice.message}</span>
             <button
@@ -2004,9 +2000,9 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                 {billing && !billing.hasFullAccess ? (
-                  <Lock className="w-4 h-4 text-amber-300" />
+                  <Lock className="w-4 h-4 text-zinc-300" />
                 ) : (
                   <Download className="w-4 h-4" />
                 )}
@@ -2029,9 +2025,9 @@ export function SettingsScreen({
               </div>
             </div>
             {billing && !billing.hasFullAccess ? (
-              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+              <Lock className="w-4 h-4 text-zinc-300 shrink-0" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
             )}
           </button>
 
@@ -2047,9 +2043,9 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#8E7FF9] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/[0.08] text-white flex items-center justify-center shrink-0">
                 {billing && !billing.hasFullAccess ? (
-                  <Lock className="w-4 h-4 text-amber-300" />
+                  <Lock className="w-4 h-4 text-zinc-300" />
                 ) : (
                   <FileUp className="w-4 h-4" />
                 )}
@@ -2058,7 +2054,7 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Importar e restaurar backup', 'Import & restore backup')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-zinc-400 mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
                     ? tr(
                         'Disponível no Sounder Unlimited · Toque para desbloquear',
@@ -2072,9 +2068,9 @@ export function SettingsScreen({
               </div>
             </div>
             {billing && !billing.hasFullAccess ? (
-              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+              <Lock className="w-4 h-4 text-zinc-300 shrink-0" />
             ) : (
-              <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
             )}
           </button>
 
@@ -2084,7 +2080,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#2B171B] text-[#E87564] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/[0.08] text-zinc-300 flex items-center justify-center shrink-0">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -2093,7 +2089,7 @@ export function SettingsScreen({
                     ? tr('Estatísticas zeradas!', 'Statistics cleared!')
                     : tr('Zerar histórico de estatísticas', 'Clear statistics history')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
+                <p className="text-xs text-zinc-400 mt-0.5">
                   {tr(
                     `Mantém suas músicas importadas (${playsCount} plays registrados)`,
                     `Keeps your imported music (${playsCount} plays recorded)`
@@ -2109,14 +2105,14 @@ export function SettingsScreen({
               onClick={() => setConfirmClearStatsOpen(false)}
             >
               <div
-                className="w-full max-w-sm rounded-3xl bg-[#151520] border border-white/10 p-5 space-y-4 shadow-2xl"
+                className="liquid-glass-modal w-full max-w-sm rounded-3xl p-5 space-y-4"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="space-y-1.5">
                   <h3 className="text-base font-semibold text-white">
                     {tr('Zerar todas as estatísticas?', 'Clear all statistics?')}
                   </h3>
-                  <p className="text-xs text-[#9A9BB2] leading-relaxed">
+                  <p className="text-xs text-zinc-400 leading-relaxed">
                     {tr(
                       'Tem certeza de que deseja apagar todo o seu histórico de reprodução, sequências e métricas? Suas músicas e playlists serão mantidas.',
                       'Are you sure you want to delete all your listening history, streaks, and metrics? Your imported songs and playlists will be kept.'
@@ -2127,7 +2123,7 @@ export function SettingsScreen({
                   <button
                     type="button"
                     onClick={() => setConfirmClearStatsOpen(false)}
-                    className="px-4 py-2 rounded-full bg-white/[0.06] text-xs font-medium text-[#C6C7D6] hover:bg-white/[0.1] transition-colors"
+                    className="px-4 py-2 rounded-full bg-white/[0.08] text-xs font-medium text-zinc-200 hover:bg-white/[0.14] transition-colors"
                   >
                     {tr('Cancelar', 'Cancel')}
                   </button>
@@ -2139,7 +2135,7 @@ export function SettingsScreen({
                       setClearedToast(true);
                       window.setTimeout(() => setClearedToast(false), 2200);
                     }}
-                    className="px-4 py-2 rounded-full bg-[#E87564] text-xs font-semibold text-white hover:brightness-110 transition-all"
+                    className="px-4 py-2 rounded-full mono-cta text-xs font-semibold transition-all"
                   >
                     {tr('Apagar tudo', 'Delete all')}
                   </button>
@@ -2152,7 +2148,7 @@ export function SettingsScreen({
 
       {/* FEEDBACK E SUPORTE (Bugs e Sugestões) */}
       <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+        <h2 className="text-xs font-medium tracking-wider uppercase text-zinc-400 pb-0.5">
           {tr('FEEDBACK E SUPORTE', 'FEEDBACK & SUPPORT')}
         </h2>
 
@@ -2162,17 +2158,17 @@ export function SettingsScreen({
             setFeedbackCopied(false);
             setFeedbackOpen(true);
           }}
-          className="w-full bg-[#12121B] border border-white/[0.06] hover:border-[#7C6CF6]/45 rounded-2xl p-4 flex items-center justify-between gap-3 text-left transition-colors"
+          className="w-full liquid-glass-surface hover:border-white/25 rounded-2xl p-4 flex items-center justify-between gap-3 text-left transition-colors"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#1E1D36] text-[#A599FF] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
               <MessageSquarePlus className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-medium text-white">
                 {tr('Enviar bug ou sugestão', 'Report a bug or suggestion')}
               </p>
-              <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+              <p className="text-xs text-zinc-400 mt-0.5 leading-snug">
                 {tr(
                   'Ajude a melhorar o Sounder Music com ideias ou relatos de erros',
                   'Help improve Sounder Music with ideas or issue reports'
@@ -2180,17 +2176,17 @@ export function SettingsScreen({
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
         </button>
       </section>
 
       <footer className="pt-4 pb-2 text-center">
-        <p className="text-xs text-[#8E8FA6]">
-          {tr('Feito com', 'Made with')} <span className="text-[#E87564]">♥</span>{' '}
+        <p className="text-xs text-zinc-400">
+          {tr('Feito com', 'Made with')} <span className="text-white">♥</span>{' '}
           {tr('por', 'by')}{' '}
           <strong className="font-semibold text-white">Mauro Vemba</strong>{' '}
           {tr('em', 'in')}{' '}
-          <strong className="font-semibold text-[#A599FF]">Angola</strong>
+          <strong className="font-semibold text-white">Angola</strong>
         </p>
       </footer>
 
@@ -2205,22 +2201,22 @@ export function SettingsScreen({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[400px] bg-[#14141F] border border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+            className="liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#1E1D36] text-[#A599FF] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   {feedbackKind === 'bug' ? (
-                    <Bug className="w-4 h-4 text-[#E87564]" />
+                    <Bug className="w-4 h-4 text-white" />
                   ) : (
-                    <Lightbulb className="w-4 h-4 text-[#5EE0B5]" />
+                    <Lightbulb className="w-4 h-4 text-white" />
                   )}
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-base font-semibold text-white">
                     {tr('Enviar feedback', 'Send feedback')}
                   </h3>
-                  <p className="text-[11px] text-[#7E7F96]">
+                  <p className="text-[11px] text-zinc-400">
                     {tr('Sounder Music v1.0', 'Sounder Music v1.0')}
                   </p>
                 </div>
@@ -2228,14 +2224,14 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={() => setFeedbackOpen(false)}
-                className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-full bg-white/[0.08] text-zinc-400 hover:text-white flex items-center justify-center shrink-0"
                 aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#171722] border border-white/[0.05]">
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#121216] border border-white/[0.08]">
               {(
                 [
                   { id: 'bug', label: tr('Reportar bug', 'Report bug'), Icon: Bug },
@@ -2250,8 +2246,8 @@ export function SettingsScreen({
                     onClick={() => setFeedbackKind(id)}
                     className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                       active
-                        ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                        : 'text-[#8E8FA6] hover:text-white'
+                        ? 'mono-cta'
+                        : 'text-zinc-400 hover:text-white'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -2262,7 +2258,7 @@ export function SettingsScreen({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-[#9A9BB2] block">
+              <label className="text-[11px] font-medium text-zinc-400 block">
                 {feedbackKind === 'bug'
                   ? tr('Descreva o problema encontrado', 'Describe the issue you found')
                   : tr('Descreva sua ideia ou sugestão', 'Describe your idea or suggestion')}
@@ -2282,7 +2278,7 @@ export function SettingsScreen({
                         'E.g.: It would be great to have X...'
                       )
                 }
-                className="w-full rounded-2xl bg-[#0E0E16] border border-white/[0.08] px-3.5 py-2.5 text-xs text-white placeholder:text-[#5E6075] focus:outline-none focus:border-[#7C6CF6] resize-none"
+                className="w-full rounded-2xl bg-[#0C0C0F] border border-white/[0.1] px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40 resize-none"
               />
             </div>
 
@@ -2299,11 +2295,11 @@ export function SettingsScreen({
                     // ignore clipboard fallback errors
                   }
                 }}
-                className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#D2D3E4] inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 {feedbackCopied ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-[#5EE0B5]" />
+                    <Check className="w-3.5 h-3.5 text-white" />
                     <span>{tr('Copiado!', 'Copied!')}</span>
                   </>
                 ) : (
@@ -2327,7 +2323,7 @@ export function SettingsScreen({
                   setFeedbackMessage('');
                   setFeedbackOpen(false);
                 }}
-                className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 py-2.5 rounded-full mono-cta text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{tr('Enviar', 'Send')}</span>
@@ -2348,24 +2344,24 @@ export function SettingsScreen({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[400px] bg-[#14141F] border border-white/[0.08] rounded-3xl p-5 space-y-4 shadow-2xl"
+            className="liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4.5 h-4.5" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-base font-semibold text-white">
                     {tr('Backup validado', 'Backup validated')}
                   </h3>
-                  <p className="text-[11px] text-[#7E7F96] truncate">{pendingRestore.filename}</p>
+                  <p className="text-[11px] text-zinc-400 truncate">{pendingRestore.filename}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
-                className="w-8 h-8 rounded-full bg-[#1C1C2A] text-[#9A9BB2] hover:text-white flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-full bg-white/[0.08] text-zinc-400 hover:text-white flex items-center justify-center shrink-0"
                 aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
@@ -2373,33 +2369,33 @@ export function SettingsScreen({
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-center">
-              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+              <div className="rounded-xl bg-white/[0.06] border border-white/[0.06] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalEvents}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">{tr('Reproduções', 'Plays')}</p>
+                <p className="text-[11px] text-zinc-400">{tr('Reproduções', 'Plays')}</p>
               </div>
-              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+              <div className="rounded-xl bg-white/[0.06] border border-white/[0.06] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalDiaryEntries}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">{tr('Notas no Diário', 'Diary notes')}</p>
+                <p className="text-[11px] text-zinc-400">{tr('Notas no Diário', 'Diary notes')}</p>
               </div>
-              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+              <div className="rounded-xl bg-white/[0.06] border border-white/[0.06] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalTracksWithStats}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">{tr('Faixas com dados', 'Tracks with data')}</p>
+                <p className="text-[11px] text-zinc-400">{tr('Faixas com dados', 'Tracks with data')}</p>
               </div>
-              <div className="rounded-xl bg-[#191927] py-2.5 px-2">
+              <div className="rounded-xl bg-white/[0.06] border border-white/[0.06] py-2.5 px-2">
                 <p className="font-mono text-base font-semibold text-white tabular-nums">
                   {pendingRestore.preview.totalPlaylists}
                 </p>
-                <p className="text-[11px] text-[#7E7F96]">Playlists</p>
+                <p className="text-[11px] text-zinc-400">Playlists</p>
               </div>
             </div>
 
-            <p className="text-xs text-[#9A9BB2] leading-relaxed">
+            <p className="text-xs text-zinc-400 leading-relaxed">
               {tr('Exportado em ', 'Exported on ')}
               <strong className="text-white font-medium">
                 {new Date(pendingRestore.preview.exportedAtIso).toLocaleString(
@@ -2423,14 +2419,14 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
-                className="flex-1 py-2.5 rounded-full bg-[#1C1C2A] hover:bg-[#252538] text-xs font-medium text-[#B8B9CC] transition-colors"
+                className="flex-1 py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-zinc-200 transition-colors"
               >
                 {tr('Cancelar', 'Cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRestore}
-                className="flex-1 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-xs font-semibold text-white transition-colors"
+                className="flex-1 py-2.5 rounded-full mono-cta text-xs font-semibold transition-colors"
               >
                 {tr('Aplicar backup', 'Apply backup')}
               </button>

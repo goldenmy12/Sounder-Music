@@ -19,6 +19,7 @@ interface StreakDaysDisplayProps {
   todayPlays?: number;
   previousPlays?: number;
   animatedCount?: boolean;
+  monochrome?: boolean;
 }
 
 export const StreakDaysDisplay = memo(function StreakDaysDisplay({
@@ -27,6 +28,7 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
   todayPlays,
   previousPlays,
   animatedCount = true,
+  monochrome = false,
 }: StreakDaysDisplayProps) {
   const tier = getStreakHeatTier(days);
   const isHeated = tier >= 5;
@@ -45,8 +47,13 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
           ? 'Menos músicas que no dia anterior'
           : 'Mesma quantidade do dia anterior';
 
-  const iconStroke =
-    trend === 'up'
+  const iconStroke = monochrome
+    ? trend === 'up'
+      ? '#FFFFFF'
+      : trend === 'down'
+        ? '#A1A1AA'
+        : '#71717A'
+    : trend === 'up'
       ? isHeated
         ? `url(#streak-arrow-${gradId})`
         : '#5EE0B5'
@@ -55,13 +62,15 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
         : '#9A9BB2';
 
   return (
-    <div className={`streak-tier-${tier} relative inline-flex items-start gap-1.5`}>
-      {/* Streak Number (no background glow, smooth animated gradient like Mood) */}
+    <div className={`${monochrome ? '' : `streak-tier-${tier} `}relative inline-flex items-start gap-1.5`}>
+      {/* Streak Number (no background glow; monochrome on Home, animated gradient tier on Stats) */}
       <span
-        className={`relative font-mono text-[56px] leading-none font-medium tracking-tight tabular-nums ${
-          isHeated
-            ? 'streak-number-heated animate-gradient-text'
-            : 'text-white group-hover:text-[#A497FF] transition-colors'
+        className={`relative font-mono text-[56px] leading-none font-semibold tracking-tight tabular-nums ${
+          monochrome
+            ? 'text-white group-hover:text-zinc-300 transition-colors'
+            : isHeated
+              ? 'streak-number-heated animate-gradient-text'
+              : 'text-white group-hover:text-[#A497FF] transition-colors'
         }`}
       >
         {animatedCount ? <AnimatedNumber value={days} duration={0.75} /> : days}

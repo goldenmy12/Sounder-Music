@@ -81,7 +81,7 @@ export function FastScrollbar({ scrollElRef, active }: FastScrollbarProps) {
       e.stopPropagation();
       draggingRef.current = true;
       thumb.style.width = '7px';
-      thumb.style.backgroundColor = '#7C6CF6';
+      thumb.style.backgroundColor = '#71717a';
       showThumb();
       try {
         track.setPointerCapture(e.pointerId);
@@ -146,7 +146,7 @@ export function FastScrollbar({ scrollElRef, active }: FastScrollbarProps) {
           opacity: 0,
           transition: 'opacity 220ms ease, width 140ms ease',
         }}
-        className="rounded-full bg-[#7C6CF6]/80 shadow-md will-change-transform"
+        className="rounded-full bg-zinc-400/75 shadow-md will-change-transform"
       />
     </div>
   );
