@@ -118,7 +118,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={handleDismiss}
-          className="fixed inset-0 z-[95] bg-black/78 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[95] modal-backdrop-blur bg-black/52 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 16 }}
@@ -131,7 +131,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             {/* Header */}
             <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-white/[0.09] border border-white/15 flex items-center justify-center text-white shrink-0">
+                <div className="liquid-glass-surface w-10 h-10 rounded-2xl flex items-center justify-center cover-accent-icon shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">

@@ -162,7 +162,7 @@ function ChartExplainModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-[90] bg-black/76 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] modal-backdrop-blur bg-black/52 flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
@@ -174,7 +174,7 @@ function ChartExplainModal({
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/40 flex items-center justify-center text-[#A89DFF] shrink-0">
+                <span className="liquid-glass-surface w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon shrink-0">
                   <Info className="w-4 h-4" />
                 </span>
                 <MarqueeText
@@ -186,7 +186,7 @@ function ChartExplainModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#9A9BB2] hover:text-white shrink-0"
+                className="liquid-glass-surface w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon shrink-0"
                 aria-label={tr('Fechar explicação', 'Close explanation')}
               >
                 <X className="w-4 h-4" />
@@ -194,7 +194,7 @@ function ChartExplainModal({
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-2xl bg-[#1A1A2B] border border-white/[0.06] p-3.5 space-y-1">
+              <div className="liquid-glass-surface rounded-2xl p-3.5 space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A89DFF]">
                   {tr('O que significa', 'What it means')}
                 </p>
@@ -203,7 +203,7 @@ function ChartExplainModal({
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-[#1A1A2B] border border-white/[0.06] p-3.5 space-y-1">
+              <div className="liquid-glass-surface rounded-2xl p-3.5 space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5EE0B5]">
                   {tr('Como funciona', 'How it works')}
                 </p>
@@ -252,7 +252,7 @@ function ChartExplainTitle({
       <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2] group-hover:text-white transition-colors">
         {title}
       </h3>
-      <span className="w-4 h-4 rounded-full bg-white/[0.06] group-hover:bg-[#7C6CF6]/25 flex items-center justify-center text-[#7E7F96] group-hover:text-[#B7A9FF] transition-colors shrink-0">
+      <span className="liquid-glass-surface w-4 h-4 rounded-full flex items-center justify-center cover-accent-icon transition-colors shrink-0">
         <Info className="w-2.5 h-2.5" />
       </span>
     </button>
@@ -649,7 +649,7 @@ export function TimelineBarChart({
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
               }`}
             >
               {label}
@@ -661,10 +661,10 @@ export function TimelineBarChart({
           className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             customDateKey
               ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-              : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+              : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
           <span>
             {customDateKey
               ? customDateKey.slice(5).split('-').reverse().join('/')
@@ -1234,25 +1234,25 @@ export function PeakHourClockChart({
                   setPeriod(tab);
                   setActiveHour(null);
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                    : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
-                }`}
-              >
-                {tabLabel}
-              </motion.button>
-            );
-          })}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+                  }`}
+                >
+                  {tabLabel}
+                </motion.button>
+              );
+            })}
 
-          <label
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              customDateKey
-                ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <label
+              className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                customDateKey
+                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
             <span>
               {customDateKey
                 ? customDateKey.slice(5).split('-').reverse().join('/')
@@ -1439,7 +1439,7 @@ export function PeakHourClockChart({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: STAT_EASE }}
-            className="bg-[#12121B] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3"
+            className="liquid-glass-surface border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -1456,7 +1456,7 @@ export function PeakHourClockChart({
                 <button
                   type="button"
                   onClick={() => setActiveHour((selectedHourDetails.hour + 23) % 24)}
-                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
+                  className="liquid-glass-surface w-6 h-6 rounded-full text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
                   aria-label={tr('Hora anterior', 'Previous hour')}
                 >
                   ‹
@@ -1464,7 +1464,7 @@ export function PeakHourClockChart({
                 <button
                   type="button"
                   onClick={() => setActiveHour((selectedHourDetails.hour + 1) % 24)}
-                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
+                  className="liquid-glass-surface w-6 h-6 rounded-full text-[#9A9BB2] hover:text-white text-xs font-mono flex items-center justify-center"
                   aria-label={tr('Próxima hora', 'Next hour')}
                 >
                   ›
@@ -1472,7 +1472,7 @@ export function PeakHourClockChart({
                 <button
                   type="button"
                   onClick={() => setActiveHour(null)}
-                  className="w-6 h-6 rounded-full bg-[#191926] text-[#9A9BB2] hover:text-white flex items-center justify-center ml-0.5"
+                  className="liquid-glass-surface cover-accent-icon w-6 h-6 rounded-full flex items-center justify-center ml-0.5"
                   aria-label={tr('Fechar inspeção da hora', 'Close hour inspection')}
                 >
                   <X className="w-3 h-3" />

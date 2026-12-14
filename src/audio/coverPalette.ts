@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 
 export interface CoverAmbientPalette {
+  hasCover: boolean;
   top: string;
   mid: string;
   glowBottom: string;
   accent: string;
   accentBright: string;
+  accentDark: string;
   accentSoftBg: string;
   accentBorder: string;
+  accentLightSoftBg: string;
+  accentLightBorder: string;
   accentInk: string;
 }
 
@@ -32,47 +36,82 @@ function parseColorToRgb(color: string): [number, number, number] {
       return [r, g, b];
     }
   }
-  return [160, 160, 175];
+  return [180, 180, 192];
 }
 
 function relativeLuminance([r, g, b]: [number, number, number]): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+function buildNeutralMonochromePalette(): CoverAmbientPalette {
+  return {
+    hasCover: false,
+    top: 'rgb(38, 38, 44)',
+    mid: 'rgb(28, 28, 34)',
+    glowBottom: 'rgb(20, 20, 26)',
+    accent: '#FFFFFF',
+    accentBright: '#FFFFFF',
+    accentDark: '#09090B',
+    accentSoftBg: 'rgba(255, 255, 255, 0.14)',
+    accentBorder: 'rgba(255, 255, 255, 0.24)',
+    accentLightSoftBg: 'rgba(9, 9, 11, 0.09)',
+    accentLightBorder: 'rgba(9, 9, 11, 0.18)',
+    accentInk: '#09090B',
+  };
+}
+
 function buildAdaptivePalette(
   topRgb: [number, number, number],
   midRgb: [number, number, number]
 ): CoverAmbientPalette {
-  // Choose the livelier RGB between top & mid for adaptive UI controls
   const topSpread = Math.max(...topRgb) - Math.min(...topRgb);
   const midSpread = Math.max(...midRgb) - Math.min(...midRgb);
   let [ar, ag, ab] = midSpread > topSpread ? midRgb : topRgb;
 
-  // Lift too-dark covers gently so buttons & highlights stay vibrant and legible
+  // Lift too-dark covers gently so dark-mode icons & controls stay vibrant and legible
   const lum = relativeLuminance([ar, ag, ab]);
-  if (lum < 0.28) {
-    const lift = 0.28 - lum;
-    ar = clampByte(ar + (255 - ar) * (lift * 1.45));
-    ag = clampByte(ag + (255 - ag) * (lift * 1.45));
-    ab = clampByte(ab + (255 - ab) * (lift * 1.45));
+  if (lum < 0.34) {
+    const lift = 0.34 - lum;
+    ar = clampByte(ar + (255 - ar) * (lift * 1.48));
+    ag = clampByte(ag + (255 - ag) * (lift * 1.48));
+    ab = clampByte(ab + (255 - ab) * (lift * 1.48));
   }
 
-  // Bright variant (~40% mixed toward white) for highlighted lyrics, icons, and subtle borders
-  const br = clampByte(ar + (255 - ar) * 0.4);
-  const bg = clampByte(ag + (255 - ag) * 0.4);
-  const bb = clampByte(ab + (255 - ab) * 0.4);
+  // Bright variant for dark backgrounds
+  const br = clampByte(ar + (255 - ar) * 0.38);
+  const bg = clampByte(ag + (255 - ag) * 0.38);
+  const bb = clampByte(ab + (255 - ab) * 0.38);
+
+  // Rich deeper variant for light-mode contrast on translucent pale glass
+  const rawBase = midSpread > topSpread ? midRgb : topRgb;
+  let [dr, dg, db] = rawBase;
+  const darkLum = relativeLuminance([dr, dg, db]);
+  if (darkLum > 0.38) {
+    const scale = 0.36 / Math.max(0.08, darkLum);
+    dr = clampByte(dr * scale);
+    dg = clampByte(dg * scale);
+    db = clampByte(db * scale);
+  } else if (darkLum < 0.06) {
+    dr = 24;
+    dg = 24;
+    db = 28;
+  }
 
   const finalLum = relativeLuminance([ar, ag, ab]);
-  const accentInk = finalLum > 0.6 ? '#09090B' : '#FFFFFF';
+  const accentInk = finalLum > 0.58 ? '#09090B' : '#FFFFFF';
 
   return {
+    hasCover: true,
     top: `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`,
     mid: `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`,
     glowBottom: `rgb(${ar}, ${ag}, ${ab})`,
     accent: `rgb(${ar}, ${ag}, ${ab})`,
     accentBright: `rgb(${br}, ${bg}, ${bb})`,
+    accentDark: `rgb(${dr}, ${dg}, ${db})`,
     accentSoftBg: `rgba(${ar}, ${ag}, ${ab}, 0.22)`,
-    accentBorder: `rgba(${br}, ${bg}, ${bb}, 0.44)`,
+    accentBorder: `rgba(${br}, ${bg}, ${bb}, 0.42)`,
+    accentLightSoftBg: `rgba(${dr}, ${dg}, ${db}, 0.14)`,
+    accentLightBorder: `rgba(${dr}, ${dg}, ${db}, 0.32)`,
     accentInk,
   };
 }
@@ -102,7 +141,7 @@ function sampleCoverZoneRgb(
       const sat = max === 0 ? 0 : (max - min) / max;
       const lum = (r + g + b) / (3 * 255);
       const lumWeight = lum > 0.08 && lum < 0.92 ? 1.2 : 0.35;
-      const w = (0.35 + sat * 1.85) * lumWeight;
+      const w = (0.35 + sat * 1.95) * lumWeight;
 
       rSum += r * w;
       gSum += g * w;
@@ -125,14 +164,17 @@ function schedulePaletteIdle(fn: () => void): () => void {
     cancelIdleCallback?: (id: number) => void;
   };
   if (typeof win.requestIdleCallback === 'function') {
-    const idleId = win.requestIdleCallback(fn, { timeout: 260 });
+    const idleId = win.requestIdleCallback(fn, { timeout: 220 });
     return () => win.cancelIdleCallback?.(idleId);
   }
-  const timerId = window.setTimeout(fn, 64);
+  const timerId = window.setTimeout(fn, 48);
   return () => window.clearTimeout(timerId);
 }
 
-export function buildFallbackCoverPalette(fallbackAccent: string): CoverAmbientPalette {
+export function buildFallbackCoverPalette(fallbackAccent: string, hasCover = false): CoverAmbientPalette {
+  if (!hasCover) {
+    return buildNeutralMonochromePalette();
+  }
   const rgb = parseColorToRgb(fallbackAccent || '#A1A1AA');
   return buildAdaptivePalette(rgb, rgb);
 }
@@ -145,12 +187,12 @@ export function useCoverAmbientPalette(
     if (coverUrl && coverPaletteCache.has(coverUrl)) {
       return coverPaletteCache.get(coverUrl)!;
     }
-    return buildFallbackCoverPalette(fallbackAccent);
+    return buildFallbackCoverPalette(fallbackAccent, Boolean(coverUrl));
   });
 
   useEffect(() => {
     if (!coverUrl) {
-      setPalette(buildFallbackCoverPalette(fallbackAccent));
+      setPalette(buildFallbackCoverPalette(fallbackAccent, false));
       return;
     }
     const cached = coverPaletteCache.get(coverUrl);
@@ -158,7 +200,7 @@ export function useCoverAmbientPalette(
       setPalette(cached);
       return;
     }
-    setPalette(buildFallbackCoverPalette(fallbackAccent));
+    setPalette(buildFallbackCoverPalette(fallbackAccent, true));
 
     let cancelled = false;
     let cancelIdle: (() => void) | null = null;
@@ -173,7 +215,7 @@ export function useCoverAmbientPalette(
           await img.decode().catch(() => undefined);
         }
         if (cancelled) return;
-        const size = 10;
+        const size = 12;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -182,8 +224,8 @@ export function useCoverAmbientPalette(
         ctx.drawImage(img, 0, 0, size, size);
         const { data } = ctx.getImageData(0, 0, size, size);
         const fallbackRgb = parseColorToRgb(fallbackAccent);
-        const topRgb = sampleCoverZoneRgb(data, size, 0, 5) ?? fallbackRgb;
-        const midRgb = sampleCoverZoneRgb(data, size, 5, 10) ?? topRgb;
+        const topRgb = sampleCoverZoneRgb(data, size, 0, 6) ?? fallbackRgb;
+        const midRgb = sampleCoverZoneRgb(data, size, 6, 12) ?? topRgb;
         const next = buildAdaptivePalette(topRgb, midRgb);
         if (coverPaletteCache.size >= 200) {
           const oldest = coverPaletteCache.keys().next().value;
@@ -218,4 +260,27 @@ export function useCoverAmbientPalette(
   }, [coverUrl, fallbackAccent]);
 
   return palette;
+}
+
+export function useIsLightTheme(): boolean {
+  const [isLight, setIsLight] = useState<boolean>(() =>
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.theme === 'light'
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const sync = () => {
+      setIsLight(document.documentElement.dataset.theme === 'light');
+    };
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => obs.disconnect();
+  }, []);
+
+  return isLight;
 }

@@ -73,7 +73,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/80 p-3 sm:p-5"
+      className="fixed inset-0 z-[120] modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/52 p-3 sm:p-5"
       onClick={onClose}
     >
       <div
@@ -85,7 +85,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/75 active:scale-95 transition-transform"
+            className="liquid-glass-surface cover-accent-icon absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition-transform"
           >
             <X size={16} />
           </button>

@@ -166,7 +166,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
-            className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition-colors"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-colors"
             aria-label={tr('Abrir definições', 'Open settings')}
           >
             <Settings className="w-4 h-4" />
@@ -275,9 +275,9 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onTriggerImportFolder}
-              className="w-full py-3 rounded-full bg-[#18181D] hover:bg-[#222229] border border-white/[0.08] text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
+              className="liquid-glass-surface w-full py-3 rounded-full text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <FolderUp className="w-4 h-4 text-white" />
+              <FolderUp className="w-4 h-4 cover-accent-icon" />
               <span>{tr('Importar pasta inteira', 'Import entire folder')}</span>
             </button>
           </div>
@@ -310,12 +310,12 @@ export function HomeScreen({
               <button
                 type="button"
                 onClick={handleRefreshMix}
-                className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white transition-colors shrink-0"
+                className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
                 aria-label={tr('Status do Mix Diário', 'Daily Mix status')}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
-                    spinRefresh ? 'rotate-180 text-white' : ''
+                    spinRefresh ? 'rotate-180' : ''
                   }`}
                 />
               </button>
@@ -383,7 +383,7 @@ export function HomeScreen({
               <button
                 type="button"
                 onClick={() => onNavigate({ type: 'profile', initialTab: 'Histórico' })}
-                className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
+                className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
               >
                 {tr('Ver tudo', 'See all')}
               </button>
@@ -481,7 +481,7 @@ export function HomeScreen({
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
-                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
+                  className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -528,7 +528,7 @@ export function HomeScreen({
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
-                  className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white transition-colors"
+                  className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
@@ -584,7 +584,7 @@ export function HomeScreen({
                 <button
                   type="button"
                   onClick={onTriggerImportFiles}
-                  className="px-3 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-white hover:bg-white/[0.12] transition-colors"
+                  className="liquid-glass-surface px-3 py-1 rounded-full text-[11px] text-white hover:bg-white/[0.12] transition-colors"
                 >
                   {tr('+ Importar mais', '+ Import more')}
                 </button>
@@ -623,7 +623,7 @@ export function HomeScreen({
                         });
                       }
                     }}
-                    className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
+                    className={`theme-keep-dark liquid-glass-surface relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
                       GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
                     } active:scale-[0.98] transition-transform cursor-pointer`}
                   >
@@ -645,7 +645,7 @@ export function HomeScreen({
                           );
                         }
                       }}
-                      className="self-end w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors"
+                      className="liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                       aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
                     >
                       <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
