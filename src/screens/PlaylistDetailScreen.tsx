@@ -350,7 +350,7 @@ export function PlaylistDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2.5 text-white hover:text-[#9688FF] transition-colors"
         >
-          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
           </span>
           <span className="text-lg font-medium">Voltar</span>
@@ -359,7 +359,7 @@ export function PlaylistDetailScreen({
         <button
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
-          className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200 hover:text-white"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label="Opções da playlist"
         >
           <MoreHorizontal className="w-4 h-4" />
@@ -383,7 +383,7 @@ export function PlaylistDetailScreen({
               }}
               className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
-              <Plus className="w-3.5 h-3.5 text-zinc-200" />
+              <Plus className="w-3.5 h-3.5 cover-accent-icon" />
               <span>Adicionar / remover faixas</span>
             </button>
             <button
@@ -391,7 +391,7 @@ export function PlaylistDetailScreen({
               onClick={() => void handleExportM3u()}
               className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
-              <Download className="w-3.5 h-3.5 text-zinc-200" />
+              <Download className="w-3.5 h-3.5 cover-accent-icon" />
               <span>Exportar playlist (.m3u)</span>
             </button>
             <button
@@ -414,7 +414,7 @@ export function PlaylistDetailScreen({
               }}
               className="w-full px-3.5 py-2.5 text-left text-xs text-zinc-300 hover:text-white hover:bg-white/[0.08] flex items-center gap-2.5"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5 cover-accent-icon" />
               <span>Excluir playlist</span>
             </button>
           </div>
@@ -495,7 +495,7 @@ export function PlaylistDetailScreen({
               type="button"
               onClick={handlePlayShuffle}
               disabled={playlistTracks.length === 0}
-              className="w-8 h-8 rounded-full bg-[#16161B] hover:bg-[#222229] border border-white/[0.08] disabled:opacity-40 flex items-center justify-center text-zinc-300 hover:text-white transition-colors"
+              className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full disabled:opacity-40 flex items-center justify-center transition-colors"
               aria-label="Aleatório"
             >
               <Shuffle className="w-3.5 h-3.5" />
@@ -555,9 +555,9 @@ export function PlaylistDetailScreen({
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={() => setAddingModalOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs text-white hover:bg-white/[0.1] transition-colors"
+            className="liquid-glass-surface inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs text-white transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 cover-accent-icon" />
             <span>Adicionar faixas</span>
           </motion.button>
         ) : (
@@ -727,7 +727,7 @@ export function PlaylistDetailScreen({
       {/* Pick Tracks Modal */}
       {addingModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
           onClick={() => setAddingModalOpen(false)}
         >
           <div
@@ -739,7 +739,7 @@ export function PlaylistDetailScreen({
               <button
                 type="button"
                 onClick={() => setAddingModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
+                className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
@@ -859,7 +859,7 @@ export function SmartPlaylistDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2.5 text-white hover:text-zinc-300 transition-colors"
         >
-          <span className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200">
+          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
           </span>
           <span className="text-lg font-medium">{tr('Voltar', 'Back')}</span>
@@ -869,16 +869,16 @@ export function SmartPlaylistDetailScreen({
           <button
             type="button"
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs font-medium text-white hover:bg-white/[0.1] transition-colors"
+            className="liquid-glass-surface inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white transition-colors"
           >
             {savedNotice ? (
               <>
-                <Check className="w-3.5 h-3.5 text-white" />
+                <Check className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>{tr('Salva!', 'Saved!')}</span>
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5 text-white" />
+                <Plus className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>{tr('Salvar playlist', 'Save playlist')}</span>
               </>
             )}
@@ -924,7 +924,7 @@ export function SmartPlaylistDetailScreen({
                 const shuffled = [...tracks].sort(() => Math.random() - 0.5);
                 onPlayTrack(shuffled[0], shuffled);
               }}
-              className="w-9 h-9 rounded-full bg-[#16161B] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
+              className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
               aria-label={tr('Aleatório', 'Shuffle')}
             >
               <Shuffle className="w-4 h-4" />

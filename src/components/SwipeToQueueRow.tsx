@@ -50,7 +50,7 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
         style={{ opacity: 0, transform: 'scale3d(0.6, 0.6, 1)' }}
         className="pointer-events-none absolute inset-y-0 left-3 flex items-center gap-1.5 text-white will-change-transform"
       >
-        <span className="w-8 h-8 rounded-full bg-white/[0.14] border border-white/25 flex items-center justify-center">
+        <span className="w-8 h-8 rounded-full liquid-glass-surface flex items-center justify-center cover-accent-icon">
           <ListEnd className="w-4 h-4" />
         </span>
         <span className="text-[11px] font-semibold tracking-tight">A seguir</span>
@@ -144,7 +144,7 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
             suppressNextClickRef.current = false;
           }
         }}
-        className="relative bg-[#0A0A0E] will-change-transform"
+        className="relative bg-transparent will-change-transform"
       >
         {children}
       </div>

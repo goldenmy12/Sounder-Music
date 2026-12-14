@@ -310,7 +310,7 @@ export function ProfileScreen({
         <button
           type="button"
           onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label="Voltar"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -538,7 +538,7 @@ export function ProfileScreen({
 
           {composerOpen && (
             <div
-              className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
+              className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
               onClick={() => setComposerOpen(false)}
             >
               <div
@@ -552,7 +552,7 @@ export function ProfileScreen({
                   <button
                     type="button"
                     onClick={() => setComposerOpen(false)}
-                    className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                    className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
                     aria-label={tr('Fechar', 'Close')}
                   >
                     <X className="w-4 h-4" />
@@ -976,7 +976,7 @@ export function SettingsScreen({
         <button
           type="button"
           onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label={tr('Voltar', 'Back')}
         >
           <ChevronLeft className="w-4 h-4" />
@@ -999,7 +999,7 @@ export function SettingsScreen({
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3">
           {billing?.isUnlimited ? (
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 <Crown className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -1014,7 +1014,7 @@ export function SettingsScreen({
           ) : (
             <>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                   <Crown className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1057,7 +1057,7 @@ export function SettingsScreen({
 
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+            <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
               {(settings.theme ?? 'dark') === 'light' ? (
                 <Sun className="w-4 h-4" />
               ) : (
@@ -1106,7 +1106,7 @@ export function SettingsScreen({
         {/* Idioma / Language Selector */}
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+            <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
               <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
@@ -1121,7 +1121,7 @@ export function SettingsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#121216] border border-white/[0.08]">
+          <div className="liquid-glass-surface grid grid-cols-2 gap-1.5 p-1 rounded-full">
             {(
               [
                 { id: 'pt', label: 'Português' },
@@ -1160,7 +1160,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 <Upload className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1635,7 +1635,7 @@ export function SettingsScreen({
           <div className="py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -1683,7 +1683,7 @@ export function SettingsScreen({
                 className="w-full py-2 px-3 rounded-xl liquid-glass-surface flex items-center justify-between text-xs text-white font-medium hover:bg-white/[0.08] transition-colors"
               >
                 <span className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-300" />
+                  <ShieldCheck className="w-3.5 h-3.5 cover-accent-icon" />
                   <span>{tr('Ver Motor de Áudio na ilha (DAC & Codec)', 'Open Audio Engine in island (DAC & Codec)')}</span>
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
@@ -1890,7 +1890,7 @@ export function SettingsScreen({
 
           <div className="flex items-center justify-between gap-3 py-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 <RefreshCw className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1928,7 +1928,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -1971,7 +1971,7 @@ export function SettingsScreen({
             className="liquid-glass-surface rounded-2xl px-3.5 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-zinc-200"
           >
             {backupNotice.kind === 'success' ? (
-              <ShieldCheck className="w-4 h-4 text-white shrink-0 mt-0.5" />
+              <ShieldCheck className="w-4 h-4 cover-accent-icon shrink-0 mt-0.5" />
             ) : (
               <AlertCircle className="w-4 h-4 text-zinc-300 shrink-0 mt-0.5" />
             )}
@@ -2000,9 +2000,9 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 {billing && !billing.hasFullAccess ? (
-                  <Lock className="w-4 h-4 text-zinc-300" />
+                  <Lock className="w-4 h-4" />
                 ) : (
                   <Download className="w-4 h-4" />
                 )}
@@ -2043,9 +2043,9 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/[0.08] text-white flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 {billing && !billing.hasFullAccess ? (
-                  <Lock className="w-4 h-4 text-zinc-300" />
+                  <Lock className="w-4 h-4" />
                 ) : (
                   <FileUp className="w-4 h-4" />
                 )}
@@ -2080,7 +2080,7 @@ export function SettingsScreen({
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/[0.08] border border-white/[0.08] text-zinc-300 flex items-center justify-center shrink-0">
+              <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -2101,7 +2101,7 @@ export function SettingsScreen({
 
           {confirmClearStatsOpen && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-5"
+              className="fixed inset-0 z-50 modal-backdrop-blur flex items-center justify-center bg-black/52 px-5"
               onClick={() => setConfirmClearStatsOpen(false)}
             >
               <div
@@ -2194,7 +2194,7 @@ export function SettingsScreen({
       {feedbackOpen && (
         <div
           onClick={() => setFeedbackOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -2205,11 +2205,11 @@ export function SettingsScreen({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                <div className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
                   {feedbackKind === 'bug' ? (
-                    <Bug className="w-4 h-4 text-white" />
+                    <Bug className="w-4 h-4" />
                   ) : (
-                    <Lightbulb className="w-4 h-4 text-white" />
+                    <Lightbulb className="w-4 h-4" />
                   )}
                 </div>
                 <div className="min-w-0">
@@ -2337,7 +2337,7 @@ export function SettingsScreen({
       {pendingRestore && (
         <div
           onClick={() => setPendingRestore(null)}
-          className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -2348,7 +2348,7 @@ export function SettingsScreen({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                <div className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4.5 h-4.5" />
                 </div>
                 <div className="min-w-0">

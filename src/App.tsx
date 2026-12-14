@@ -82,6 +82,7 @@ import {
   loadAllManualTagOverrides,
   saveManualTagOverride,
 } from './audio/tagOverridesStore';
+import { AmbientCoverBackdrop } from './components/AmbientCoverBackdrop';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
@@ -2987,10 +2988,37 @@ export default function App() {
     (currentScreen.type === 'stats-overview' ||
       currentScreen.type === 'track-stats');
 
+  const isLightTheme = (settings.theme ?? 'dark') === 'light';
+  const resolvedCoverAccent = isLightTheme
+    ? playerAmbientPalette.accentDark
+    : playerAmbientPalette.accentBright;
+  const resolvedCoverFill = playerAmbientPalette.hasCover
+    ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
+    : (isLightTheme ? '#09090B' : '#FFFFFF');
+  const resolvedCoverInk = playerAmbientPalette.hasCover
+    ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
+    : (isLightTheme ? '#FFFFFF' : '#09090B');
+  const resolvedCoverSoft = isLightTheme
+    ? playerAmbientPalette.accentLightSoftBg
+    : playerAmbientPalette.accentSoftBg;
+  const resolvedCoverBorder = isLightTheme
+    ? playerAmbientPalette.accentLightBorder
+    : playerAmbientPalette.accentBorder;
+
   return (
     <I18nContext.Provider value={i18nValue}>
     <MotionConfig reducedMotion="user">
-    <div className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4">
+    <div
+      style={{
+        ['--nav-active' as string]: resolvedCoverAccent,
+        ['--cover-accent' as string]: resolvedCoverAccent,
+        ['--cover-accent-fill' as string]: resolvedCoverFill,
+        ['--cover-accent-ink' as string]: resolvedCoverInk,
+        ['--cover-accent-soft' as string]: resolvedCoverSoft,
+        ['--cover-accent-border' as string]: resolvedCoverBorder,
+      }}
+      className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4"
+    >
       {/* Hidden Real Audio File & Folder Pickers */}
       <input
         ref={fileInputRef}
@@ -3021,7 +3049,14 @@ export default function App() {
       />
 
       {/* Native 6.3" Android Viewport Shell (412x915 dp / 20:9 proportion on desktop, full-bleed on mobile) */}
-      <div className="relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] bg-[#0A0A0E] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+      <div className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+        {/* Continuous App-Wide Blurred Album Cover Backdrop (envelops Now Playing, Stats & every screen) */}
+        <AmbientCoverBackdrop
+          coverUrl={currentTrack?.coverUrl ?? ''}
+          palette={playerAmbientPalette}
+          intensity={currentScreen.type === 'player' ? 'player' : 'app'}
+        />
+
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>
           {showLaunchSplash && (
@@ -3076,7 +3111,7 @@ export default function App() {
             const targetTab = rootOrder[nextIdx];
             navigateRootTab({ type: targetTab });
           }}
-          className="flex-1 relative overflow-hidden"
+          className="relative z-10 flex-1 overflow-hidden"
         >
           {/* Keep-Alive Root Tab 1: HOME */}
           {(visitedRootTabs.home || currentScreen.type === 'home') && (
@@ -3423,7 +3458,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
               onClick={() => setContextMenuTrackId(null)}
-              className="absolute inset-0 z-40 bg-black/68 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/50 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
             >
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
@@ -3439,6 +3474,7 @@ export default function App() {
                   queue={activeQueue}
                   isPlaying={isPlaying && currentTrack?.id === contextMenuTrack.id}
                   inPlaylist={playlists.some((pl) => pl.trackIds.includes(contextMenuTrack.id))}
+                  ambientPalette={playerAmbientPalette}
                   onSelectTrack={handlePlayTrack}
                   onToggleLike={handleToggleLike}
                   onTogglePlaylist={handleTogglePlaylistTrack}
@@ -3490,14 +3526,10 @@ export default function App() {
         {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
         {showBottomChrome && (
         <div
-          className={`bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 ${
-            currentScreen.type === 'player' && playerIslandMode !== null
-              ? 'bg-gradient-to-t from-[#050507]/65 via-transparent to-transparent'
-              : 'bg-gradient-to-t from-[#050507] via-[#050507]/85 to-transparent'
-          }`}
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 bg-gradient-to-t from-black/25 via-transparent to-transparent"
         >
           <div
-            className={`bottom-chrome-card pointer-events-auto overflow-hidden transition-colors duration-200 ${
+            className={`bottom-chrome-card border pointer-events-auto overflow-hidden transition-colors duration-200 ${
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
                 ? 'player-morphed-island rounded-[28px]'
                 : 'rounded-[24px]'
@@ -3554,7 +3586,7 @@ export default function App() {
                   transition={{ duration: 0.18 }}
                   className="overflow-hidden border-b border-white/[0.06]"
                 >
-                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-[#141418]/80">
+                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white/[0.04]">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
                       <p className="text-[11px] font-medium text-white/90 truncate">
@@ -3569,8 +3601,9 @@ export default function App() {
                   </div>
                   <div className="w-full h-[2.5px] bg-white/[0.12] overflow-hidden">
                     <div
-                      className="w-full h-full bg-white origin-left will-change-transform transition-transform duration-200"
+                      className="w-full h-full origin-left will-change-transform transition-transform duration-200"
                       style={{
+                        backgroundColor: 'var(--cover-accent)',
                         transform: `scale3d(${Math.min(
                           1,
                           Math.max(0.04, importingProgress.done / Math.max(1, importingProgress.total))
@@ -3624,10 +3657,7 @@ export default function App() {
                         whileTap={{ scale: 0.82 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className="w-8 h-8 flex items-center justify-center transition-colors"
-                        style={{
-                          color: isPlaying ? 'var(--nav-active)' : 'var(--nav-inactive)',
-                        }}
+                        className="w-8 h-8 flex items-center justify-center transition-colors cover-accent-icon"
                         aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                       >
                         <motion.span
@@ -3645,7 +3675,7 @@ export default function App() {
                         whileTap={{ scale: 0.82, x: 2 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-8 h-8 flex items-center justify-center text-zinc-500 hover:text-zinc-300 transition-colors"
+                        className="w-8 h-8 flex items-center justify-center cover-accent-icon opacity-75 hover:opacity-100 transition-opacity"
                         aria-label="Próxima música"
                       >
                         <span className="inline-flex items-center justify-center scale-[0.82]">

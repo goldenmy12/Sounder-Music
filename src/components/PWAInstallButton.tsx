@@ -131,7 +131,7 @@ function InstallGuideModal({
 }: InstallGuideModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
+      className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -140,7 +140,7 @@ function InstallGuideModal({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/10 text-white flex items-center justify-center shrink-0">
+            <div className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
               <Smartphone className="w-4 h-4" />
             </div>
             <h3 className="text-base font-semibold text-white">Testar no Celular</h3>
@@ -148,7 +148,7 @@ function InstallGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-zinc-400 hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
             aria-label="Fechar"
           >
             <X className="w-4 h-4" />

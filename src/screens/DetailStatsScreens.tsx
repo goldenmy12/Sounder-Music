@@ -139,7 +139,7 @@ function CoverPhotoPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 p-3 sm:p-4"
+      className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/52 p-3 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -163,7 +163,7 @@ function CoverPhotoPickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#B8B9CC]"
+            className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
             aria-label={tr('Fechar', 'Close')}
           >
             <X className="w-4 h-4" />
@@ -792,7 +792,7 @@ export function TrackStatsScreen({
         <button
           type="button"
           onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
           aria-label="Voltar"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -802,7 +802,7 @@ export function TrackStatsScreen({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
             aria-label={tr('Opções da música', 'Song options')}
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -1297,7 +1297,7 @@ export function AlbumDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2 text-base font-medium text-white"
         >
-          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
           </span>
           <span>{tr('Voltar', 'Back')}</span>
@@ -1307,7 +1307,7 @@ export function AlbumDetailScreen({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Opções do álbum', 'Album options')}
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -1499,7 +1499,7 @@ export function AlbumDetailScreen({
               const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
               if (rand) onPlayTrack(rand, artistContinuousQueue);
             }}
-            className="w-10 h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
+            className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-full flex items-center justify-center transition-colors"
             aria-label={tr('Tocar álbum aleatoriamente', 'Shuffle album')}
           >
             <Shuffle className="w-4 h-4" />
@@ -1541,11 +1541,11 @@ export function AlbumDetailScreen({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     albumTrackFilter !== 'order'
                       ? 'bg-white/[0.15] border-white/40 text-white'
-                      : 'bg-[#141418] border-white/[0.08] text-zinc-400 hover:text-white'
+                      : 'liquid-glass-surface text-zinc-400 hover:text-white'
                   }`}
                   aria-label={tr('Filtrar músicas', 'Filter songs')}
                 >
-                  <SlidersHorizontal className="w-3 h-3" />
+                  <SlidersHorizontal className="w-3 h-3 cover-accent-icon" />
                   {albumTrackFilter !== 'order' && (
                     <span>
                       {albumTrackFilter === 'liked'
@@ -2394,7 +2394,7 @@ export function ArtistDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2 text-base font-medium text-white"
         >
-          <span className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]">
+          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
           </span>
           <span>Voltar</span>
@@ -2404,7 +2404,7 @@ export function ArtistDetailScreen({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Opções do artista', 'Artist options')}
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -2605,7 +2605,7 @@ export function ArtistDetailScreen({
               const rand = rankedTracks[Math.floor(Math.random() * rankedTracks.length)];
               if (rand) onPlayTrack(rand, rankedTracks);
             }}
-            className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 hover:text-white flex items-center justify-center transition-colors"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
             aria-label={tr('Aleatório', 'Shuffle')}
           >
             <Shuffle className="w-3.5 h-3.5" />
@@ -2641,11 +2641,11 @@ export function ArtistDetailScreen({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                     artistTrackFilter !== 'all' || selectedAlbumFilterId !== null
                       ? 'bg-white/[0.15] border-white/40 text-white'
-                      : 'bg-[#141418] border-white/[0.08] text-zinc-400 hover:text-white'
+                      : 'liquid-glass-surface text-zinc-400 hover:text-white'
                   }`}
                   aria-label={tr('Filtrar músicas do artista', 'Filter artist songs')}
                 >
-                  <SlidersHorizontal className="w-3 h-3" />
+                  <SlidersHorizontal className="w-3 h-3 cover-accent-icon" />
                   {(artistTrackFilter !== 'all' || selectedAlbumFilterId !== null) && (
                     <span className="truncate max-w-[110px]">
                       {selectedAlbumFilterId

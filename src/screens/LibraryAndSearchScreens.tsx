@@ -738,7 +738,7 @@ export function LibraryScreen({
           <button
             type="button"
             onClick={onBack}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label="Voltar"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -767,7 +767,7 @@ export function LibraryScreen({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="w-9 h-9 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-200 hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label="Mais opções da biblioteca"
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -792,7 +792,7 @@ export function LibraryScreen({
                   }}
                   className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-zinc-200" />
+                  <RefreshCw className="w-3.5 h-3.5 cover-accent-icon" />
                   <span>Atualizar / re-escanear</span>
                 </button>
               )}
@@ -804,7 +804,7 @@ export function LibraryScreen({
                 }}
                 className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <Plus className="w-3.5 h-3.5 text-zinc-200" />
+                <Plus className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>Criar nova playlist</span>
               </button>
               <button
@@ -815,7 +815,7 @@ export function LibraryScreen({
                 }}
                 className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <Upload className="w-3.5 h-3.5 text-zinc-200" />
+                <Upload className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>Importar músicas (MP3/WAV)</span>
               </button>
               <button
@@ -826,7 +826,7 @@ export function LibraryScreen({
                 }}
                 className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
-                <FolderUp className="w-3.5 h-3.5 text-zinc-200" />
+                <FolderUp className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>Importar pasta de músicas</span>
               </button>
             </div>
@@ -856,7 +856,7 @@ export function LibraryScreen({
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 tab === item
                   ? 'mono-cta font-semibold'
-                  : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.06]'
+                  : 'liquid-glass-surface text-zinc-400 hover:text-white'
               }`}
             >
               {tabLabelMap[item]}
@@ -1592,14 +1592,14 @@ export function LibraryScreen({
                       <button
                         type="button"
                         onClick={() => setSelectedFolderName(null)}
-                        className="w-9 h-9 rounded-full bg-white/[0.08] border border-white/[0.1] flex items-center justify-center text-white/85 hover:text-white shrink-0"
+                        className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center shrink-0"
                         aria-label={tr('Voltar para pastas', 'Back to folders')}
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-zinc-300 font-semibold">
-                          <Folder className="w-3 h-3 shrink-0" />
+                          <Folder className="w-3 h-3 cover-accent-icon shrink-0" />
                           <span>{tr('Pasta', 'Folder')}</span>
                         </div>
                         <h3 className="text-base font-semibold text-white truncate">
@@ -1634,9 +1634,9 @@ export function LibraryScreen({
                           );
                           if (shuffled[0]) onPlayTrack(shuffled[0], shuffled);
                         }}
-                        className="py-2.5 px-3 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
+                        className="liquid-glass-surface py-2.5 px-3 rounded-full text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
                       >
-                        <Shuffle className="w-3.5 h-3.5 text-zinc-300" />
+                        <Shuffle className="w-3.5 h-3.5 cover-accent-icon" />
                         <span>{tr('Aleatório', 'Shuffle')}</span>
                       </button>
                     </div>
@@ -1671,7 +1671,7 @@ export function LibraryScreen({
       {/* Create Playlist Modal */}
       {createPlOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/78 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
           onClick={() => setCreatePlOpen(false)}
         >
           <div
@@ -1683,7 +1683,7 @@ export function LibraryScreen({
               <button
                 type="button"
                 onClick={() => setCreatePlOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
+                className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
@@ -1767,7 +1767,7 @@ export function LibraryScreen({
       {/* Tag Editor Modal */}
       {editingTrack && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-center justify-center p-4"
           onClick={() => setEditingTrack(null)}
         >
           <div
@@ -1781,7 +1781,7 @@ export function LibraryScreen({
               <button
                 type="button"
                 onClick={() => setEditingTrack(null)}
-                className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white"
+                className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
                 aria-label={tr('Fechar', 'Close')}
               >
                 <X className="w-4 h-4" />
@@ -2067,7 +2067,7 @@ export function SearchScreen({
           <button
             type="button"
             onClick={onBack}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Voltar', 'Back')}
           >
             <ChevronLeft className="w-4 h-4" />
@@ -2077,7 +2077,7 @@ export function SearchScreen({
         <button
           type="button"
           onClick={() => onNavigate({ type: 'settings' })}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label={tr('Definições', 'Settings')}
         >
           <MoreHorizontal className="w-4 h-4" />
@@ -2088,7 +2088,7 @@ export function SearchScreen({
         className="relative flex items-center"
         onClick={() => searchInputRef.current?.focus()}
       >
-        <Search className="w-4 h-4 text-[#8E8FA6] absolute left-4 pointer-events-none" />
+        <Search className="w-4 h-4 cover-accent-icon opacity-85 absolute left-4 pointer-events-none z-10" />
         <input
           ref={searchInputRef}
           type="search"
@@ -2104,7 +2104,7 @@ export function SearchScreen({
             'Buscar músicas, artistas, álbuns ou gêneros...',
             'Search songs, artists, albums, or genres...'
           )}
-          className="w-full bg-[#121216] border border-white/25 rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
+          className="liquid-glass-surface w-full rounded-xl pl-11 pr-10 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none"
         />
         {query && (
           <button

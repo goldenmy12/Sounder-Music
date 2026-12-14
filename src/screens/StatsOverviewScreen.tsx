@@ -205,7 +205,7 @@ export function StatsOverviewScreen({
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
               }`}
             >
               {opt.label}
@@ -217,10 +217,10 @@ export function StatsOverviewScreen({
           className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             current.mode === 'date'
               ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-              : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+              : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
           <span>
             {current.mode === 'date'
               ? current.dateKey.slice(5).split('-').reverse().join('/')
@@ -308,7 +308,7 @@ export function StatsOverviewScreen({
                           className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                             rowPlaying
                               ? 'bg-[#7C6CF6] text-white'
-                              : 'bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white'
+                              : 'liquid-glass-surface cover-accent-icon group-hover:bg-[#7C6CF6] group-hover:text-white'
                           }`}
                         >
                           {rowPlaying ? (
@@ -341,14 +341,14 @@ export function StatsOverviewScreen({
                 <button
                   type="button"
                   onClick={() => setShowAllRanking((v) => !v)}
-                  className="w-full py-2.5 rounded-full bg-[#151520] hover:bg-[#1E1E2E] text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                  className="liquid-glass-surface w-full py-2.5 rounded-full text-xs text-[#9A9BB2] hover:text-white transition-colors"
                 >
                   {showAllRanking ? tr('Ver menos', 'Show less') : tr('Ver mais', 'Show more')}
                 </button>
               )}
             </>
           ) : (
-            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
+            <div className="liquid-glass-surface rounded-2xl p-6 text-center">
               <p className="text-xs text-[#8E8FA6]">
                 {tr(
                   'Reproduza suas faixas importadas para construir seu ranking real.',
@@ -424,7 +424,7 @@ export function StatsOverviewScreen({
           )}
         </div>
       ) : (
-        <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
+        <div className="liquid-glass-surface rounded-2xl p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">{tr('Nenhum artista importado ainda.', 'No artists imported yet.')}</p>
         </div>
       );
@@ -494,7 +494,7 @@ export function StatsOverviewScreen({
         )}
       </div>
     ) : (
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-6 text-center">
+      <div className="liquid-glass-surface rounded-2xl p-6 text-center">
         <p className="text-xs text-[#8E8FA6]">
           {tr('Nenhum álbum importado ainda.', 'No albums imported yet.')}
         </p>
@@ -510,7 +510,7 @@ export function StatsOverviewScreen({
           <button
             type="button"
             onClick={onBack}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Voltar', 'Back')}
           >
             <ChevronLeft className="w-4 h-4" />
@@ -525,8 +525,8 @@ export function StatsOverviewScreen({
       </header>
 
       {!hasFullAccess ? (
-        <div className="rounded-3xl border border-purple-500/30 bg-[#13111c] p-6 space-y-4">
-          <div className="w-11 h-11 rounded-2xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center text-purple-300">
+        <div className="liquid-glass-modal rounded-3xl p-6 space-y-4">
+          <div className="liquid-glass-surface cover-accent-icon w-11 h-11 rounded-2xl flex items-center justify-center">
             <Lock className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
@@ -545,7 +545,7 @@ export function StatsOverviewScreen({
             onClick={() => onOpenPaywall?.()}
             className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
           >
-            <Crown className="w-4 h-4 text-amber-300" />
+            <Crown className="w-4 h-4 cover-accent-icon" />
             <span>{tr('Desbloquear Sounder Unlimited', 'Unlock Sounder Unlimited')}</span>
           </button>
         </div>
@@ -572,7 +572,7 @@ export function StatsOverviewScreen({
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
               }`}
             >
               {tabLabels[tab]}
@@ -583,7 +583,7 @@ export function StatsOverviewScreen({
 
       {/* Empty Library Callout if user hasn't imported audio yet */}
       {tracks.length === 0 && (
-        <div className="bg-[#13131F] border border-[#7C6CF6]/40 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div className="liquid-glass-surface border-[#7C6CF6]/40 rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white">
               {tr('Suas estatísticas reais começam aqui', 'Your real stats start here')}
@@ -600,7 +600,7 @@ export function StatsOverviewScreen({
             onClick={onTriggerImport}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-3.5 h-3.5 cover-accent-icon" />
             <span>{tr('Importar', 'Import')}</span>
           </button>
         </div>
@@ -639,7 +639,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Repetição por música', 'Repeats per song')}
@@ -657,7 +657,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Músicas por dia', 'Songs per day')}
@@ -675,7 +675,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Descobertas na semana', 'Weekly discoveries')}
@@ -693,7 +693,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B] border border-white/[0.04] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Músicas novas no mês', 'New songs this month')}
@@ -776,10 +776,10 @@ export function StatsOverviewScreen({
                     handlePlayObsessed();
                   }
                 }}
-                className={`w-full bg-[#12121B] border rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors group ${
+                className={`w-full liquid-glass-surface border rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors group ${
                   isObsessedPlaying
                     ? 'border-[#7C6CF6]/60'
-                    : 'border-white/[0.04] hover:border-[#7C6CF6]/45'
+                    : 'hover:border-[#7C6CF6]/45'
                 }`}
                 aria-label={
                   obsessed
@@ -842,7 +842,7 @@ export function StatsOverviewScreen({
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isObsessedPlaying
                         ? 'bg-[#7C6CF6] text-white'
-                        : 'bg-[#19182D] text-[#7C6CF6] group-hover:bg-[#7C6CF6] group-hover:text-white'
+                        : 'liquid-glass-surface cover-accent-icon group-hover:bg-[#7C6CF6] group-hover:text-white'
                     }`}
                     aria-label={
                       isObsessedPlaying ? `Pausar ${obsessed.title}` : `Tocar ${obsessed.title}`
@@ -941,7 +941,7 @@ export function StatsOverviewScreen({
                   className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                     active
                       ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                      : 'bg-[#171722] text-[#8E8FA6] hover:text-white'
+                      : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
                   }`}
                 >
                   {label}
