@@ -9,14 +9,15 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --nav-inactive: #52525b;
+    --nav-inactive: #8e8e93;
     --nav-active: #ffffff;
     --nav-surface: #0d0d10;
+    --nav-cutout: #1c1c22;
     --cover-accent: #ffffff;
     --cover-accent-fill: #ffffff;
     --cover-accent-ink: #09090b;
-    --cover-accent-soft: rgba(255, 255, 255, 0.14);
-    --cover-accent-border: rgba(255, 255, 255, 0.22);
+    --cover-accent-soft: rgba(255, 255, 255, 0.16);
+    --cover-accent-border: rgba(255, 255, 255, 0.24);
     --chart-track: #181924;
     --chart-wedge-bg: #191b26;
     --chart-stroke: #0a0a0e;
@@ -29,26 +30,28 @@
     --chart-decade-top: #3ee6d0;
     --player-scrim: linear-gradient(
       180deg,
-      rgba(8, 8, 10, 0.16) 0%,
-      rgba(8, 8, 10, 0.34) 44%,
-      rgba(8, 8, 10, 0.72) 78%,
-      rgba(8, 8, 10, 0.88) 100%
+      rgba(6, 6, 10, 0.18) 0%,
+      rgba(6, 6, 10, 0.26) 44%,
+      rgba(6, 6, 10, 0.56) 78%,
+      rgba(6, 6, 10, 0.78) 100%
     );
-    --app-scrim: linear-gradient(
+    --detail-scrim: linear-gradient(
       180deg,
-      rgba(8, 8, 10, 0.56) 0%,
-      rgba(8, 8, 10, 0.66) 50%,
-      rgba(8, 8, 10, 0.78) 100%
+      rgba(6, 6, 10, 0.22) 0%,
+      rgba(4, 4, 8, 0.52) 44%,
+      rgba(0, 0, 0, 0.88) 76%,
+      #000000 100%
     );
     --scrubber-fill: #ffffff;
-    --scrubber-track: rgba(255, 255, 255, 0.14);
+    --scrubber-track: rgba(255, 255, 255, 0.2);
   }
 
   :root[data-theme="light"] {
     color-scheme: light;
-    --nav-inactive: #a1a1aa;
+    --nav-inactive: #71717a;
     --nav-active: #09090b;
     --nav-surface: #ffffff;
+    --nav-cutout: #f4f4f7;
     --cover-accent: #09090b;
     --cover-accent-fill: #09090b;
     --cover-accent-ink: #ffffff;
@@ -71,11 +74,12 @@
       rgba(245, 245, 248, 0.82) 78%,
       rgba(245, 245, 248, 0.92) 100%
     );
-    --app-scrim: linear-gradient(
+    --detail-scrim: linear-gradient(
       180deg,
-      rgba(244, 244, 247, 0.64) 0%,
-      rgba(244, 244, 247, 0.74) 55%,
-      rgba(244, 244, 247, 0.84) 100%
+      rgba(244, 244, 247, 0.42) 0%,
+      rgba(244, 244, 247, 0.72) 48%,
+      rgba(244, 244, 247, 0.96) 80%,
+      #f4f4f7 100%
     );
     --scrubber-fill: #09090b;
     --scrubber-track: rgba(9, 9, 11, 0.14);
@@ -97,7 +101,7 @@
     height: 100%;
     font-size: 1rem;
     font-family: var(--font-sans);
-    background-color: #050506;
+    background-color: #000000;
     color: #f4f4f5;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
@@ -619,46 +623,57 @@ html[data-theme="light"] .text-\[\#6AA9FF\] {
   color: #2563eb;
 }
 
-/* Floating Bottom Chrome & Mini-Player (Liquid Glass: subtle thin stroke + backdrop blur) */
+/* Floating Bottom Chrome, Mini-Player Capsule & Tab Island (Real GPU Backdrop Blur) */
+.floating-mini-player,
+.floating-tab-island,
 .bottom-chrome-card {
-  background-color: rgba(18, 18, 22, 0.48);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-color: rgba(255, 255, 255, 0.13);
-  box-shadow: none;
+  background-color: rgba(26, 26, 32, 0.44);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 30px rgba(0, 0, 0, 0.38);
+  overflow: clip;
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 .bottom-chrome-card.player-morphed-island {
-  background-color: rgba(16, 16, 20, 0.62);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: none;
+  background-color: rgba(22, 22, 28, 0.56);
+  backdrop-filter: blur(34px) saturate(190%);
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 14px 40px rgba(0, 0, 0, 0.48);
+}
+
+.bottom-chrome-fade {
+  background: transparent;
 }
 
 html[data-theme="light"] .bottom-chrome-fade {
-  background-image: linear-gradient(
-    to top,
-    rgba(244, 244, 247, 0.55) 0%,
-    rgba(244, 244, 247, 0.18) 55%,
-    transparent 100%
-  );
+  background: transparent;
 }
 
+html[data-theme="light"] .floating-mini-player,
+html[data-theme="light"] .floating-tab-island,
 html[data-theme="light"] .bottom-chrome-card {
-  background-color: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-color: rgba(9, 9, 11, 0.1);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(9, 9, 11, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 8px 24px rgba(0, 0, 0, 0.08);
 }
 
 html[data-theme="light"] .bottom-chrome-card.player-morphed-island {
-  background-color: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border-color: rgba(9, 9, 11, 0.12);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(34px) saturate(185%);
+  -webkit-backdrop-filter: blur(34px) saturate(185%);
+  border-color: rgba(9, 9, 11, 0.14);
 }
 
 html[data-theme="light"] .player-morph-row-active {
@@ -1064,26 +1079,26 @@ html[data-theme="light"] .insight-tone-nostalgia { color: #be185d; }
 html[data-theme="light"] .insight-tone-focus { color: #4f46e5; }
 html[data-theme="light"] .insight-tone-modern { color: #0e7490; }
 
-/* Full-Screen & App-Wide Diffused Album Cover Blur Backdrop */
+/* Full-Screen (Player) & Detail Diffused Album Cover Blur Backdrop (Home/Library/Stats/Search stay pure OLED black) */
 .app-shell-canvas {
-  background-color: #08080a;
+  background-color: #000000;
 }
 html[data-theme="light"] .app-shell-canvas {
-  background-color: #f3f4f7;
+  background-color: #f4f4f7;
 }
 
 .ambient-cover-art-layer {
   transition: opacity 420ms ease;
 }
 .ambient-cover-img {
-  filter: blur(54px) saturate(140%);
+  filter: blur(56px) saturate(145%);
   transition: opacity 420ms ease, transform 420ms ease;
 }
 .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.48;
+  opacity: 0.62;
 }
-.ambient-mode-app .ambient-cover-art-layer {
-  opacity: 0.3;
+.ambient-mode-detail .ambient-cover-art-layer {
+  opacity: 0.42;
 }
 
 .ambient-glow-blob-top,
@@ -1091,38 +1106,38 @@ html[data-theme="light"] .app-shell-canvas {
 .ambient-glow-blob-bottom {
   transition: background 420ms ease, opacity 420ms ease;
 }
-.ambient-mode-player .ambient-glow-blob-top { opacity: 0.38; }
-.ambient-mode-player .ambient-glow-blob-mid { opacity: 0.28; }
-.ambient-mode-player .ambient-glow-blob-bottom { opacity: 0.22; }
-.ambient-mode-app .ambient-glow-blob-top { opacity: 0.24; }
-.ambient-mode-app .ambient-glow-blob-mid { opacity: 0.18; }
-.ambient-mode-app .ambient-glow-blob-bottom { opacity: 0.14; }
+.ambient-mode-player .ambient-glow-blob-top { opacity: 0.45; }
+.ambient-mode-player .ambient-glow-blob-mid { opacity: 0.34; }
+.ambient-mode-player .ambient-glow-blob-bottom { opacity: 0.26; }
+.ambient-mode-detail .ambient-glow-blob-top { opacity: 0.34; }
+.ambient-mode-detail .ambient-glow-blob-mid { opacity: 0.14; }
+.ambient-mode-detail .ambient-glow-blob-bottom { opacity: 0; }
 
 .ambient-mode-player .ambient-cover-scrim {
   background: var(--player-scrim);
 }
-.ambient-mode-app .ambient-cover-scrim {
-  background: var(--app-scrim);
+.ambient-mode-detail .ambient-cover-scrim {
+  background: var(--detail-scrim);
 }
 
 html[data-theme="light"] .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.34;
+  opacity: 0.36;
 }
-html[data-theme="light"] .ambient-mode-app .ambient-cover-art-layer {
+html[data-theme="light"] .ambient-mode-detail .ambient-cover-art-layer {
   opacity: 0.22;
 }
 html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-top { opacity: 0.24; }
 html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-mid { opacity: 0.18; }
 html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-bottom { opacity: 0.14; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-top { opacity: 0.16; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-mid { opacity: 0.12; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-bottom { opacity: 0.1; }
+html[data-theme="light"] .ambient-mode-detail .ambient-glow-blob-top { opacity: 0.2; }
+html[data-theme="light"] .ambient-mode-detail .ambient-glow-blob-mid { opacity: 0.08; }
+html[data-theme="light"] .ambient-mode-detail .ambient-glow-blob-bottom { opacity: 0; }
 
 html[data-theme="light"] .bg-white\/25 {
   background-color: rgba(9, 9, 11, 0.2);
 }
 
-/* Cover-adaptive icon & highlight helpers across entire app + Stats */
+/* Cover-adaptive icon & highlight helpers across Player & Detail screens */
 .cover-accent-icon {
   color: var(--cover-accent);
   transition: color 360ms ease;
@@ -1226,43 +1241,51 @@ html[data-theme="light"] .mono-cta:hover {
   background-color: #27272a;
 }
 
-/* Liquid Glass Surfaces (One UI style: clean translucent glass, thin 1px subtle stroke + backdrop blur) */
+/* Liquid Glass Surfaces (Apple / One UI inspired: thin 1px specular stroke + crisp GPU backdrop blur) */
 .liquid-glass-surface {
-  background-color: rgba(255, 255, 255, 0.055);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: none;
+  background-color: rgba(36, 36, 44, 0.42);
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 html[data-theme="light"] .liquid-glass-surface {
-  background-color: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  border: 1px solid rgba(9, 9, 11, 0.09);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgba(9, 9, 11, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
-/* Liquid Glass Pop-ups, Modals & Bottom Sheets (thin 1px subtle stroke + backdrop blur) */
+/* Liquid Glass Pop-ups, Modals, Dropdowns & Bottom Sheets */
 .liquid-glass-modal {
-  background-color: rgba(18, 18, 22, 0.56);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.26);
+  background-color: rgba(28, 28, 36, 0.46);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.21);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 20px 50px rgba(0, 0, 0, 0.48);
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 html[data-theme="light"] .liquid-glass-modal {
-  background-color: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid rgba(9, 9, 11, 0.11);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.1);
+  background-color: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  border: 1px solid rgba(9, 9, 11, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 18px 42px rgba(0, 0, 0, 0.12);
 }
 
+/* Scrim overlay stays blur-free so child .liquid-glass-modal directly blurs the live sharp page behind it */
 .modal-backdrop-blur {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: rgba(0, 0, 0, 0.34);
 }
 
 /* Additional Light Mode Surfaces, Genre Cloud Circle & Contrast Tweaks */

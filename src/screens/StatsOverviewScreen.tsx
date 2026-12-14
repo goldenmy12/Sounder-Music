@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Calendar, ChevronLeft, Crown, Lock, Pause, Play, Upload } from 'lucide-react';
+import { Calendar, Crown, Lock, Upload } from 'lucide-react';
 import { computeFullStats, type FullListeningStats } from '../analytics/statsEngine';
 import { toLocalDateKey } from '../data/musicData';
+import {
+  GlyphChevronLeft,
+  GlyphPause,
+  GlyphPlay,
+} from '../components/AppleGlassIcons';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
@@ -318,7 +323,7 @@ export function StatsOverviewScreen({
                               <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
                             </span>
                           ) : (
-                            <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                            <GlyphPlay className="w-3 h-3 ml-0.5" />
                           )}
                         </span>
                         <MarqueeText
@@ -513,7 +518,7 @@ export function StatsOverviewScreen({
             className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Voltar', 'Back')}
           >
-            <ChevronLeft className="w-4 h-4" />
+            <GlyphChevronLeft className="w-[18px] h-[18px]" />
           </button>
           <div className="flex items-center gap-2.5 min-w-0">
             <h1 className="text-2xl font-medium tracking-tight text-white truncate">
@@ -849,9 +854,9 @@ export function StatsOverviewScreen({
                     }
                   >
                     {isObsessedPlaying ? (
-                      <Pause className="w-4 h-4" fill="currentColor" />
+                      <GlyphPause className="w-4 h-4" />
                     ) : (
-                      <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                      <GlyphPlay className="w-4 h-4 ml-0.5" />
                     )}
                   </motion.button>
                 )}

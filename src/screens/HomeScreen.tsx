@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   FolderUp,
-  Play,
   RotateCw,
   Settings,
   Upload,
@@ -12,6 +11,7 @@ import {
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
+import { GlyphPlay } from '../components/AppleGlassIcons';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
@@ -347,7 +347,7 @@ export function HomeScreen({
                   }
                   className="mono-cta inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full text-xs font-semibold transition-colors active:scale-95"
                 >
-                  <Play className="w-3.5 h-3.5" fill="currentColor" />
+                  <GlyphPlay className="w-3.5 h-3.5" />
                   <span>Play</span>
                 </button>
               </div>
@@ -648,7 +648,7 @@ export function HomeScreen({
                       className="liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                       aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
                     >
-                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                      <GlyphPlay className="w-3 h-3 ml-0.5" />
                     </button>
                   </div>
                 ))}

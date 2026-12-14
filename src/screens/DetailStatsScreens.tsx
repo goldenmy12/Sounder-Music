@@ -2,23 +2,30 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
-  ChevronLeft,
   Copy,
   Globe,
   Heart,
   ImagePlus,
-  MoreHorizontal,
-  Play,
   RefreshCw,
   Search,
-  Shuffle,
   SlidersHorizontal,
   Sparkles,
   Upload,
   UserRound,
   X,
 } from 'lucide-react';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
+import {
+  GlyphChevronLeft,
+  GlyphHiResPill,
+  GlyphMoreDots,
+  GlyphMoreVert,
+  GlyphPlay,
+  GlyphSearch,
+  GlyphShuffle,
+  GlyphSortLines,
+} from '../components/AppleGlassIcons';
 import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { MarqueeText } from '../components/MarqueeText';
 import {
@@ -139,7 +146,7 @@ function CoverPhotoPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/52 p-3 sm:p-4"
+      className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/32 p-3 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -148,7 +155,7 @@ function CoverPhotoPickerModal({
         exit={{ opacity: 0, y: 20, scale: 0.98 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-modal w-full max-w-md rounded-3xl overflow-hidden flex flex-col max-h-[86vh]"
+        className="liquid-glass-modal w-full max-w-md rounded-3xl overflow-clip flex flex-col max-h-[86vh]"
       >
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-3">
@@ -795,7 +802,7 @@ export function TrackStatsScreen({
           className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
           aria-label="Voltar"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <GlyphChevronLeft className="w-[18px] h-[18px]" />
         </button>
 
         <div className="relative">
@@ -805,7 +812,7 @@ export function TrackStatsScreen({
             className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
             aria-label={tr('Opções da música', 'Song options')}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <GlyphMoreDots className="w-[18px] h-[18px]" />
           </button>
 
           {menuOpen && (
@@ -919,7 +926,7 @@ export function TrackStatsScreen({
               onClick={() => onPlayTrack(track)}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-full mono-cta text-xs font-medium transition-colors active:scale-95"
             >
-              <Play className="w-3.5 h-3.5" fill="currentColor" />
+              <GlyphPlay className="w-3.5 h-3.5" />
               <span>Tocar</span>
             </button>
           </div>
@@ -1178,7 +1185,7 @@ export function AlbumDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2 text-sm text-white"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <GlyphChevronLeft className="w-4 h-4" />
           <span>{tr('Voltar', 'Back')}</span>
         </button>
         <p className="text-sm text-[#8E8FA6]">
@@ -1295,23 +1302,60 @@ export function AlbumDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-base font-medium text-white"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
+          aria-label={tr('Voltar', 'Back')}
         >
-          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
-            <ChevronLeft className="w-4 h-4" />
-          </span>
-          <span>{tr('Voltar', 'Back')}</span>
+          <GlyphChevronLeft className="w-[18px] h-[18px]" />
         </button>
 
         <div className="relative">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
-            aria-label={tr('Opções do álbum', 'Album options')}
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+          <div className="liquid-glass-surface rounded-full flex items-center h-9 px-1">
+            <button
+              type="button"
+              onClick={() => onNavigate({ type: 'search' })}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Pesquisar', 'Search')}
+            >
+              <span className="scale-[0.82] inline-flex">
+                <GlyphSearch active={false} />
+              </span>
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('Músicas');
+                setAlbumTrackFilter((prev) => {
+                  const order: Array<'order' | 'liked' | 'name' | 'plays' | 'duration'> = [
+                    'order',
+                    'plays',
+                    'name',
+                    'liked',
+                    'duration',
+                  ];
+                  return order[(order.indexOf(prev) + 1) % order.length];
+                });
+              }}
+              className={`relative w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors ${
+                albumTrackFilter !== 'order' ? 'text-white' : ''
+              }`}
+              aria-label={tr('Alternar filtro de faixas', 'Cycle track filter')}
+            >
+              <GlyphSortLines className="w-4 h-4" />
+              {albumTrackFilter !== 'order' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white" />
+              )}
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Opções do álbum', 'Album options')}
+            >
+              <GlyphMoreDots className="w-[18px] h-[18px]" />
+            </button>
+          </div>
 
           {menuOpen && (
             <div
@@ -1409,8 +1453,8 @@ export function AlbumDetailScreen({
         />
       )}
 
-      {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
-      <div className={`relative ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
+      {/* Centered Square Album Cover + Artist Miniature Redirect */}
+      <div className={`relative w-[68%] max-w-[244px] mx-auto ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
         {isListeningToAlbum && (
           <div
             className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-white/75"
@@ -1420,7 +1464,7 @@ export function AlbumDetailScreen({
         <CoverArt
           src={album.coverUrl}
           alt={album.title}
-          sizeClass="w-full aspect-square"
+          sizeClass="w-full aspect-square shadow-[0_22px_50px_rgba(0,0,0,0.6)]"
           roundedClass="rounded-[24px]"
           isPlaying={isListeningToAlbum}
         />
@@ -1443,7 +1487,7 @@ export function AlbumDetailScreen({
         <button
           type="button"
           onClick={() => onNavigate({ type: 'artist-detail', artistId: primaryArtistId })}
-          className="absolute bottom-3.5 left-3.5 w-14 h-14 rounded-full overflow-hidden bg-[#171724] ring-2 ring-black/65 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
+          className="absolute bottom-3 left-3 w-12 h-12 rounded-full overflow-hidden bg-[#171724] ring-2 ring-black/65 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
           aria-label={`Ver artista ${albumArtists[0]?.name ?? album.artist}`}
           title={`Ver ${albumArtists[0]?.name ?? album.artist}`}
         >
@@ -1458,40 +1502,44 @@ export function AlbumDetailScreen({
               className="w-full h-full object-cover object-top"
             />
           ) : (
-            <UserRound className="w-6 h-6 text-white/70" />
+            <UserRound className="w-5 h-5 text-white/70" />
           )}
         </button>
       </div>
 
-      {/* Album Title + Subtitle + Play / Shuffle */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      {/* Centered Album Title + Subtitle + Dual Equal Wide Play / Shuffle Buttons */}
+      <div className="space-y-4">
+        <div className="text-center space-y-1 px-2">
           <MarqueeText
             as="h1"
             text={album.title}
-            className="text-xl font-semibold text-white tracking-tight"
+            className="text-[22px] font-bold text-white tracking-tight text-center"
           />
-          <MarqueeText
-            as="p"
-            text={`${displayTracks.length} ${
-              displayTracks.length === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')
-            } | ${formatDuration(totalSec)} min | ${tr('Ano', 'Year')}: ${
-              album.year >= 1900 ? album.year : '—'
-            }`}
-            className="text-xs text-[#7E7F96] mt-0.5"
-          />
+          <button
+            type="button"
+            onClick={() => onNavigate({ type: 'artist-detail', artistId: primaryArtistId })}
+            className="text-[15px] font-medium text-white/80 hover:text-white transition-colors truncate max-w-full inline-block"
+          >
+            {album.artist}
+          </button>
+          <p className="text-xs text-white/55">
+            {displayTracks.length}{' '}
+            {displayTracks.length === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')} ·{' '}
+            {formatDuration(totalSec)} min · {album.year >= 1900 ? album.year : '—'}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={() =>
               displayTracks[0] && onPlayTrack(displayTracks[0], artistContinuousQueue)
             }
-            className="w-10 h-10 rounded-full mono-cta flex items-center justify-center transition-colors"
+            className="mono-cta h-11 rounded-full text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             aria-label={tr('Tocar álbum', 'Play album')}
           >
-            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+            <GlyphPlay className="w-4 h-4" />
+            <span>{tr('Tocar', 'Play')}</span>
           </button>
           <button
             type="button"
@@ -1499,10 +1547,11 @@ export function AlbumDetailScreen({
               const rand = displayTracks[Math.floor(Math.random() * displayTracks.length)];
               if (rand) onPlayTrack(rand, artistContinuousQueue);
             }}
-            className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-full flex items-center justify-center transition-colors"
+            className="liquid-glass-surface h-11 rounded-full text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             aria-label={tr('Tocar álbum aleatoriamente', 'Shuffle album')}
           >
-            <Shuffle className="w-4 h-4" />
+            <GlyphShuffle className="w-4 h-4 cover-accent-icon" />
+            <span>{tr('Aleatório', 'Shuffle')}</span>
           </button>
         </div>
       </div>
@@ -1639,6 +1688,7 @@ export function AlbumDetailScreen({
               <div className="space-y-3">
                 {filteredAlbumTracks.map((track, idx) => {
                   const isCurrent = track.id === currentTrackId;
+                  const quality = analyzeTrackAudioQuality(track);
                   return (
                     <div
                       key={track.id}
@@ -1686,12 +1736,28 @@ export function AlbumDetailScreen({
                         />
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {(quality.isHiRes || quality.isLossless) && (
+                          <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
+                        )}
                         <div className="text-right font-mono tabular-nums">
                           <p className="text-xs text-white">{track.plays}</p>
                           <p className="text-[10px] text-[#6F7085]">
-                            {formatDuration(track.durationSec)} | {track.formatLabel}
+                            {formatDuration(track.durationSec)}
                           </p>
                         </div>
+                        {onOpenTrackMenu && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTrackMenu(track);
+                            }}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                            aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
+                          >
+                            <GlyphMoreVert className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -2095,7 +2161,7 @@ export function ArtistDetailScreen({
           onClick={onBack}
           className="inline-flex items-center gap-2 text-sm text-white"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <GlyphChevronLeft className="w-4 h-4" />
           <span>Voltar</span>
         </button>
         <p className="text-sm text-[#8E8FA6]">Nenhum artista encontrado na sua biblioteca.</p>
@@ -2319,7 +2385,7 @@ export function ArtistDetailScreen({
                             <span className="artist-eq-bar w-[2px] rounded-full bg-black" style={{ animationDelay: '320ms' }} />
                           </span>
                         ) : (
-                          <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
+                          <GlyphPlay className="w-3 h-3 ml-0.5" />
                         )}
                       </span>
                       <MarqueeText
@@ -2392,23 +2458,60 @@ export function ArtistDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-base font-medium text-white"
+          className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
+          aria-label={tr('Voltar', 'Back')}
         >
-          <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
-            <ChevronLeft className="w-4 h-4" />
-          </span>
-          <span>Voltar</span>
+          <GlyphChevronLeft className="w-[18px] h-[18px]" />
         </button>
 
         <div className="relative">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
-            aria-label={tr('Opções do artista', 'Artist options')}
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+          <div className="liquid-glass-surface rounded-full flex items-center h-9 px-1">
+            <button
+              type="button"
+              onClick={() => onNavigate({ type: 'search' })}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Pesquisar', 'Search')}
+            >
+              <span className="scale-[0.82] inline-flex">
+                <GlyphSearch active={false} />
+              </span>
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('Músicas');
+                setArtistTrackFilter((prev) => {
+                  const order: Array<'all' | 'liked' | 'name' | 'plays' | 'date'> = [
+                    'all',
+                    'plays',
+                    'name',
+                    'liked',
+                    'date',
+                  ];
+                  return order[(order.indexOf(prev) + 1) % order.length];
+                });
+              }}
+              className={`relative w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors ${
+                artistTrackFilter !== 'all' ? 'text-white' : ''
+              }`}
+              aria-label={tr('Alternar filtro de músicas', 'Cycle song filter')}
+            >
+              <GlyphSortLines className="w-4 h-4" />
+              {artistTrackFilter !== 'all' && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white" />
+              )}
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Opções do artista', 'Artist options')}
+            >
+              <GlyphMoreDots className="w-[18px] h-[18px]" />
+            </button>
+          </div>
 
           {menuOpen && (
             <div
@@ -2494,8 +2597,8 @@ export function ArtistDetailScreen({
         }}
       />
 
-      {/* Square Artist Portrait (Strictly photo of the person/group, never an album cover) */}
-      <div className={`relative ${isListeningToArtist ? 'p-[3px]' : ''}`}>
+      {/* Centered Artist Portrait (Strictly photo of the person/group, never an album cover) */}
+      <div className={`relative w-[70%] max-w-[252px] mx-auto ${isListeningToArtist ? 'p-[3px]' : ''}`}>
         {isListeningToArtist && (
           <div
             className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-white/75"
@@ -2503,8 +2606,8 @@ export function ArtistDetailScreen({
           />
         )}
         <div
-          className={`relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#141418] border transition-colors ${
-            isListeningToArtist ? 'border-white/75' : 'border-white/[0.08]'
+          className={`relative overflow-hidden shrink-0 w-full aspect-square rounded-[24px] bg-[#141418] border shadow-[0_22px_50px_rgba(0,0,0,0.6)] transition-colors ${
+            isListeningToArtist ? 'border-white/75' : 'border-white/[0.1]'
           }`}
         >
           {heroPhotoSrc ? (
@@ -2574,30 +2677,31 @@ export function ArtistDetailScreen({
         </div>
       </div>
 
-      {/* Artist Identity + Play / Shuffle / Compare Friend Action Row */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      {/* Centered Artist Identity + Equal Wide Play / Shuffle Buttons */}
+      <div className="space-y-4">
+        <div className="text-center space-y-1 px-2">
           <MarqueeText
             as="h1"
             text={artist.name}
-            className="text-2xl font-semibold text-white tracking-tight"
+            className="text-[22px] font-bold text-white tracking-tight text-center"
           />
-          <p className="text-xs text-[#7E7F96] mt-0.5">
+          <p className="text-[13px] font-medium text-white/75">
             {artistAlbums.length}{' '}
-            {artistAlbums.length === 1 ? tr('Álbum', 'Album') : tr('Álbuns', 'Albums')} |{' '}
+            {artistAlbums.length === 1 ? tr('Álbum', 'Album') : tr('Álbuns', 'Albums')} ·{' '}
             {displayTracks.length}{' '}
             {displayTracks.length === 1 ? tr('Música', 'Song') : tr('Músicas', 'Songs')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={() => rankedTracks[0] && onPlayTrack(rankedTracks[0], rankedTracks)}
-            className="w-9 h-9 rounded-full mono-cta flex items-center justify-center transition-colors"
+            className="mono-cta h-11 rounded-full text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             aria-label={`Tocar ${artist.name}`}
           >
-            <Play className="w-3.5 h-3.5 ml-0.5" fill="currentColor" />
+            <GlyphPlay className="w-4 h-4" />
+            <span>{tr('Tocar', 'Play')}</span>
           </button>
           <button
             type="button"
@@ -2605,10 +2709,11 @@ export function ArtistDetailScreen({
               const rand = rankedTracks[Math.floor(Math.random() * rankedTracks.length)];
               if (rand) onPlayTrack(rand, rankedTracks);
             }}
-            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors"
+            className="liquid-glass-surface h-11 rounded-full text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             aria-label={tr('Aleatório', 'Shuffle')}
           >
-            <Shuffle className="w-3.5 h-3.5" />
+            <GlyphShuffle className="w-4 h-4 cover-accent-icon" />
+            <span>{tr('Aleatório', 'Shuffle')}</span>
           </button>
         </div>
       </div>
@@ -2809,6 +2914,7 @@ export function ArtistDetailScreen({
               ) : (
                 visibleTrackList.map((track) => {
                   const isCurrent = track.id === currentTrackId;
+                  const quality = analyzeTrackAudioQuality(track);
                   return (
                     <div
                       key={track.id}
@@ -2849,11 +2955,29 @@ export function ArtistDetailScreen({
                           className="text-xs text-[#7E7F96]"
                         />
                       </div>
-                      <div className="text-right font-mono tabular-nums shrink-0">
-                        <p className="text-xs text-white">{track.plays}</p>
-                        <p className="text-[10px] text-[#6F7085]">
-                          {formatDuration(track.durationSec)} | {track.formatLabel}
-                        </p>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(quality.isHiRes || quality.isLossless) && (
+                          <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
+                        )}
+                        <div className="text-right font-mono tabular-nums">
+                          <p className="text-xs text-white">{track.plays}</p>
+                          <p className="text-[10px] text-[#6F7085]">
+                            {formatDuration(track.durationSec)}
+                          </p>
+                        </div>
+                        {onOpenTrackMenu && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTrackMenu(track);
+                            }}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                            aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
+                          >
+                            <GlyphMoreVert className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

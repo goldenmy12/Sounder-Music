@@ -1,9 +1,7 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownWideNarrow,
   Check,
   CheckSquare,
-  ChevronLeft,
   ChevronRight,
   FileUp,
   Folder,
@@ -12,17 +10,25 @@ import {
   ImagePlus,
   ListMusic,
   ListPlus,
-  MoreHorizontal,
-  Play,
   Plus,
   RefreshCw,
   Search,
-  Shuffle,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { parseM3uAndMatchTracks } from '../audio/m3uPlaylist';
+import {
+  GlyphChevronLeft,
+  GlyphHiResPill,
+  GlyphMoreDots,
+  GlyphMoreVert,
+  GlyphPlay,
+  GlyphSearch,
+  GlyphShuffle,
+  GlyphSortLines,
+} from '../components/AppleGlassIcons';
 import {
   extractTrackArtists,
   getGenreGroupKey,
@@ -183,10 +189,29 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
           />
         </div>
 
-        <div className="flex items-center shrink-0">
-          <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
-            {formatDuration(track.durationSec)} | {track.formatLabel}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(() => {
+            const quality = analyzeTrackAudioQuality(track);
+            return quality.isHiRes || quality.isLossless ? (
+              <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
+            ) : null;
+          })()}
+          <span className="font-mono text-[11px] text-[#7E7F96] tabular-nums whitespace-nowrap">
+            {formatDuration(track.durationSec)}
           </span>
+          {!selectionMode && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onLongPress(track);
+              }}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+              aria-label={`Opções de ${track.title}`}
+            >
+              <GlyphMoreVert className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </SwipeToQueueRow>
@@ -741,7 +766,7 @@ export function LibraryScreen({
             className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label="Voltar"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <GlyphChevronLeft className="w-[18px] h-[18px]" />
           </button>
           <h1 className="text-xl font-semibold text-white">
             {tab === 'Playlist'
@@ -764,14 +789,36 @@ export function LibraryScreen({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
-            aria-label="Mais opções da biblioteca"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+          <div className="liquid-glass-surface rounded-full flex items-center h-9 px-1">
+            <button
+              type="button"
+              onClick={() => onNavigate({ type: 'search' })}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Pesquisar na biblioteca', 'Search library')}
+            >
+              <span className="scale-[0.82] inline-flex">
+                <GlyphSearch active={false} />
+              </span>
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label={tr('Alternar ordenação', 'Toggle sort order')}
+            >
+              <GlyphSortLines className="w-4 h-4" />
+            </button>
+            <span className="w-px h-4 bg-white/[0.12]" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              className="w-8 h-8 rounded-full flex items-center justify-center cover-accent-icon hover:bg-white/[0.08] transition-colors"
+              aria-label="Mais opções da biblioteca"
+            >
+              <GlyphMoreDots className="w-[18px] h-[18px]" />
+            </button>
+          </div>
 
           {menuOpen && (
             <div
@@ -805,7 +852,7 @@ export function LibraryScreen({
                 className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.08] flex items-center gap-2.5"
               >
                 <Plus className="w-3.5 h-3.5 cover-accent-icon" />
-                <span>Criar nova playlist</span>
+                <span>Criar playlist</span>
               </button>
               <button
                 type="button"
@@ -932,7 +979,7 @@ export function LibraryScreen({
               onClick={() => setSortMode((s) => (s === 'A-Z' ? 'Plays' : 'A-Z'))}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors"
             >
-              <ArrowDownWideNarrow className="w-3.5 h-3.5" />
+              <GlyphSortLines className="w-3.5 h-3.5" />
               <span>
                 {sortMode === 'A-Z'
                   ? 'A-Z'
@@ -975,6 +1022,34 @@ export function LibraryScreen({
         <div className="relative">
           {tab === 'Músicas' && (
             <div className="space-y-3">
+              {!selectionMode && sortedTracks.length > 0 && (
+                <div className="grid grid-cols-2 gap-3 pt-0.5 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(sortedTracks[0], sortedTracks)}
+                    className="mono-cta h-11 rounded-full text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                  >
+                    <GlyphPlay className="w-4 h-4" />
+                    <span>{tr('Tocar', 'Play')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shuffled = [...sortedTracks];
+                      for (let i = shuffled.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                      }
+                      onPlayTrack(shuffled[0], shuffled);
+                    }}
+                    className="liquid-glass-surface h-11 rounded-full text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                  >
+                    <GlyphShuffle className="w-4 h-4 cover-accent-icon" />
+                    <span>{tr('Aleatório', 'Shuffle')}</span>
+                  </button>
+                </div>
+              )}
+
               {selectionMode && (
                 <div className="liquid-glass-surface rounded-2xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1229,7 +1304,7 @@ export function LibraryScreen({
                     className="w-8 h-8 rounded-full bg-[#141418] border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white active:scale-95 transition-colors"
                     aria-label={tr('Reproduzir artistas aleatoriamente', 'Shuffle artists')}
                   >
-                    <Shuffle className="w-3.5 h-3.5" />
+                    <GlyphShuffle className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
@@ -1325,7 +1400,7 @@ export function LibraryScreen({
                             className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-white/24 hover:bg-white/32 flex items-center justify-center text-white active:scale-95 transition-colors"
                             aria-label={`Tocar ${pers.title}`}
                           >
-                            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                            <GlyphPlay className="w-4 h-4 ml-0.5" />
                           </button>
                         </div>
                       );
@@ -1444,7 +1519,7 @@ export function LibraryScreen({
                               className="absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.45)] active:scale-95 transition-colors z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
-                              <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                              <GlyphPlay className="w-4 h-4 ml-0.5" />
                             </button>
                           </div>
 
@@ -1502,7 +1577,7 @@ export function LibraryScreen({
                       }}
                       className="self-start inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.12] hover:bg-white hover:text-black text-white text-xs font-medium transition-colors active:scale-95"
                     >
-                      <Play className="w-3.5 h-3.5" fill="currentColor" />
+                      <GlyphPlay className="w-3.5 h-3.5" />
                       <span>{tr('Tocar', 'Play')}</span>
                     </button>
                   </div>
@@ -1576,7 +1651,7 @@ export function LibraryScreen({
                             className="w-9 h-9 rounded-full bg-white/[0.12] hover:bg-white hover:text-black text-white flex items-center justify-center transition-colors active:scale-90"
                             aria-label={tr(`Tocar pasta ${group.folder}`, `Play folder ${group.folder}`)}
                           >
-                            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+                            <GlyphPlay className="w-4 h-4 ml-0.5" />
                           </button>
                           <ChevronRight className="w-4 h-4 text-[#6F7085]" />
                         </div>
@@ -1595,7 +1670,7 @@ export function LibraryScreen({
                         className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center shrink-0"
                         aria-label={tr('Voltar para pastas', 'Back to folders')}
                       >
-                        <ChevronLeft className="w-4 h-4" />
+                        <GlyphChevronLeft className="w-[18px] h-[18px]" />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-zinc-300 font-semibold">
@@ -1623,7 +1698,7 @@ export function LibraryScreen({
                         }}
                         className="py-2.5 px-3 rounded-full mono-cta text-xs font-semibold flex items-center justify-center gap-1.5"
                       >
-                        <Play className="w-3.5 h-3.5" fill="currentColor" />
+                        <GlyphPlay className="w-3.5 h-3.5" />
                         <span>{tr('Tocar tudo', 'Play all')}</span>
                       </button>
                       <button
@@ -1636,7 +1711,7 @@ export function LibraryScreen({
                         }}
                         className="liquid-glass-surface py-2.5 px-3 rounded-full text-white/90 text-xs font-medium flex items-center justify-center gap-1.5"
                       >
-                        <Shuffle className="w-3.5 h-3.5 cover-accent-icon" />
+                        <GlyphShuffle className="w-3.5 h-3.5 cover-accent-icon" />
                         <span>{tr('Aleatório', 'Shuffle')}</span>
                       </button>
                     </div>
@@ -2070,7 +2145,7 @@ export function SearchScreen({
             className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
             aria-label={tr('Voltar', 'Back')}
           >
-            <ChevronLeft className="w-4 h-4" />
+            <GlyphChevronLeft className="w-[18px] h-[18px]" />
           </button>
           <h1 className="text-xl font-semibold text-white">{tr('Pesquisa', 'Search')}</h1>
         </div>
@@ -2080,7 +2155,7 @@ export function SearchScreen({
           className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
           aria-label={tr('Definições', 'Settings')}
         >
-          <MoreHorizontal className="w-4 h-4" />
+          <GlyphMoreDots className="w-[18px] h-[18px]" />
         </button>
       </header>
 
@@ -2346,9 +2421,15 @@ export function SearchScreen({
                             className="text-xs text-zinc-400"
                           />
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(() => {
+                            const quality = analyzeTrackAudioQuality(track);
+                            return quality.isHiRes || quality.isLossless ? (
+                              <GlyphHiResPill label={quality.isHiRes ? 'Hi-Res' : 'Lossless'} />
+                            ) : null;
+                          })()}
                           <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                            {formatDuration(track.durationSec)} | {track.formatLabel}
+                            {formatDuration(track.durationSec)}
                           </span>
                           {onOpenTrackMenu && (
                             <button
@@ -2360,7 +2441,7 @@ export function SearchScreen({
                               className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
                               aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
                             >
-                              <MoreHorizontal className="w-4 h-4" />
+                              <GlyphMoreVert className="w-4 h-4" />
                             </button>
                           )}
                         </div>
