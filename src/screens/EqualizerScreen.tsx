@@ -332,7 +332,7 @@ export function EqualizerScreen({
                   <div className="absolute inset-x-2 top-1/2 h-px bg-white/15 pointer-events-none" />
                   {/* Thumb indicator */}
                   <div
-                    className="absolute bottom-0 -mb-[9px] w-4.5 h-4.5 rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.6)] border-2 border-zinc-800 pointer-events-none transition-transform duration-75 will-change-transform"
+                    className="absolute bottom-0 -mb-[9px] w-4.5 h-4.5 rounded-full bg-white border-2 border-zinc-800 pointer-events-none transition-transform duration-75 will-change-transform"
                     style={{
                       transform: `translate3d(0, ${-((fillPct / 100) * 164)}px, 0)`,
                       opacity: eqState.enabled ? 1 : 0.45,

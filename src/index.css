@@ -215,7 +215,7 @@ input[type="range"].sounder-scrubber::-webkit-slider-thumb {
   border-radius: 9999px;
   background: #ffffff;
   margin-top: -4px;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+  box-shadow: none;
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -231,7 +231,7 @@ input[type="range"].sounder-scrubber::-moz-range-thumb {
   border: none;
   border-radius: 9999px;
   background: #ffffff;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+  box-shadow: none;
 }
 
 input[type="range"].sounder-scrubber:active::-webkit-slider-thumb {
@@ -448,11 +448,7 @@ html[data-theme="light"] .bg-\[\#09090F\] {
   background-color: #f4f5fa;
 }
 
-html[data-theme="light"] .sm\:shadow-\[0_24px_80px_rgba\(0\,0\,0\,0\.85\)\] {
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
-}
-
-/* Elevated Primary Cards, Modals & Bottom Sheets */
+/* Elevated Primary Cards, Modals & Bottom Sheets (zero shadow, clean flat elevation) */
 html[data-theme="light"] .bg-\[\#0B0B11\],
 html[data-theme="light"] .bg-\[\#0C0C12\],
 html[data-theme="light"] .bg-\[\#0C0C13\],
@@ -474,19 +470,19 @@ html[data-theme="light"] .bg-\[\#141422\],
 html[data-theme="light"] .bg-\[\#141427\],
 html[data-theme="light"] .bg-\[\#181825\] {
   background-color: #ffffff;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045);
+  box-shadow: none;
 }
 
 html[data-theme="light"] .bg-\[\#11121B\]\/96,
 html[data-theme="light"] .bg-\[\#11121B\]\/98 {
   background-color: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+  box-shadow: none;
 }
 
 html[data-theme="light"] .bg-\[\#13131E\]\/90,
 html[data-theme="light"] .bg-\[\#141424\]\/70 {
   background-color: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+  box-shadow: none;
 }
 
 /* Secondary Chips, Pills, Icon Circles, Progress Wells, Inputs */
@@ -543,7 +539,7 @@ html[data-theme="light"] .bg-\[\#2A2A42\] {
 html[data-theme="light"] .bg-\[\#19182D\]\/95,
 html[data-theme="light"] .bg-\[\#1E1C36\]\/95 {
   background-color: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  box-shadow: none;
 }
 
 /* Hover States on Secondary Light Surfaces */
@@ -619,51 +615,51 @@ html[data-theme="light"] .text-\[\#6AA9FF\] {
   color: #2563eb;
 }
 
-/* Dedicated Borderless Liquid Glass Class (Android WebView Chromium-safe pure blur, zero contours) */
+/* Dedicated Borderless & Shadowless Liquid Glass Class (Android WebView Chromium-safe pure blur) */
 .liquid-glass {
-  background-color: var(--glass-bg, rgba(24, 24, 28, 0.48)) !important;
+  background-color: var(--glass-bg, rgba(44, 44, 52, 0.54)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
   outline: none;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.34);
+  box-shadow: none !important;
 }
 
 .liquid-glass.liquid-glass-pill {
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .liquid-glass {
-  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.54)) !important;
+  background-color: var(--glass-bg-light, rgba(236, 236, 242, 0.72)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .liquid-glass.liquid-glass-pill {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  box-shadow: none !important;
 }
 
-/* Floating Unified Bottom Chrome & Mini-Player (Borderless Liquid Glass) */
+/* Floating Unified Bottom Chrome & Mini-Player (Borderless, Shadowless Frosted Gray Glass — stays distinct over #000000) */
 .bottom-chrome-fade {
   background: transparent;
 }
 
 .bottom-chrome-card {
-  background-color: var(--glass-bg, rgba(24, 24, 28, 0.46)) !important;
+  background-color: var(--glass-bg, rgba(54, 54, 62, 0.56)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.36);
+  box-shadow: none !important;
 }
 
 .bottom-chrome-card.player-morphed-island {
-  background-color: var(--glass-bg, rgba(20, 22, 28, 0.48)) !important;
+  background-color: var(--glass-bg, rgba(46, 46, 54, 0.62)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
   backdrop-filter: blur(28px) saturate(170%) !important;
   border: none !important;
-  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.42);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .bottom-chrome-fade {
@@ -671,29 +667,29 @@ html[data-theme="light"] .bottom-chrome-fade {
 }
 
 html[data-theme="light"] .bottom-chrome-card {
-  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.54)) !important;
+  background-color: var(--glass-bg-light, rgba(232, 232, 238, 0.72)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.09);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .bottom-chrome-card.player-morphed-island {
-  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.62)) !important;
+  background-color: var(--glass-bg-light, rgba(238, 238, 244, 0.78)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
   backdrop-filter: blur(28px) saturate(170%) !important;
   border: none !important;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .player-morph-row-active {
   background-color: rgba(9, 9, 11, 0.075);
-  border-color: rgba(9, 9, 11, 0.14);
+  border-color: transparent;
 }
 
 html[data-theme="light"] .player-morph-pill {
   background-color: rgba(9, 9, 11, 0.06);
-  border-color: rgba(9, 9, 11, 0.09);
+  border-color: transparent;
 }
 
 html[data-theme="light"] .player-morph-pill:hover {
@@ -706,7 +702,7 @@ html[data-theme="light"] .timer-tick-bar {
 
 html[data-theme="light"] .timer-tick-bar.timer-tick-active {
   background-color: var(--cover-accent);
-  box-shadow: 0 0 10px var(--cover-accent-soft);
+  box-shadow: none;
 }
 
 .mini-player-bar {
@@ -879,18 +875,18 @@ html[data-theme="light"] .text-\[\#3A3B50\] {
 
 html[data-theme="light"] input[type="range"].sounder-scrubber::-webkit-slider-thumb {
   background: #151624;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+  box-shadow: none;
 }
 
 html[data-theme="light"] input[type="range"].sounder-scrubber::-moz-range-thumb {
   background: #151624;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+  box-shadow: none;
 }
 
-/* Mood Musical & Era Favorita Light Pastel Gradient Cards */
+/* Mood Musical & Era Favorita Light Pastel Gradient Cards (borderless, shadowless) */
 html[data-theme="light"] .stat-mood-card {
   background-image: linear-gradient(135deg, #eae5ff 0%, #f5f2ff 56%, #ffffff 100%);
-  border-color: rgba(124, 108, 246, 0.28);
+  border-color: transparent;
 }
 
 html[data-theme="light"] .stat-mood-card > p:first-child {
@@ -903,7 +899,7 @@ html[data-theme="light"] .stat-mood-card .animate-gradient-text {
 
 html[data-theme="light"] .stat-era-card {
   background-image: linear-gradient(135deg, #ffe7e2 0%, #fff4f1 56%, #ffffff 100%);
-  border-color: rgba(232, 117, 100, 0.3);
+  border-color: transparent;
 }
 
 html[data-theme="light"] .stat-era-card > p:first-child {
@@ -969,7 +965,7 @@ html[data-theme="light"] .theme-keep-dark .text-\[\#12121B\] {
 /* Keep Toggle Switch Thumbs Pure White */
 html[data-theme="light"] [role="switch"] > span.bg-white {
   background-color: #ffffff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  box-shadow: none;
 }
 
 /* ============================================================================
@@ -1111,8 +1107,11 @@ html[data-theme="light"] .app-shell-canvas {
   transition: opacity 420ms ease;
 }
 .ambient-cover-img {
-  filter: blur(26px) saturate(148%);
-  transition: opacity 420ms ease, transform 420ms ease;
+  filter: blur(96px) saturate(170%);
+  transition: opacity 480ms ease, transform 480ms ease;
+}
+.ambient-gradient-layer {
+  transition: opacity 520ms ease;
 }
 .ambient-mode-player .ambient-cover-art-layer {
   opacity: 0.92;
@@ -1253,38 +1252,38 @@ html[data-theme="light"] .mono-cta:hover {
   background-color: #27272a;
 }
 
-/* Liquid Glass Icon Buttons & Surfaces (borderless pure backdrop blur, zero contours) */
+/* Liquid Glass Icon Buttons & Surfaces (borderless & shadowless pure backdrop blur) */
 .liquid-glass-surface {
-  background-color: var(--glass-bg, rgba(255, 255, 255, 0.11)) !important;
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.085)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
-  box-shadow: none;
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .liquid-glass-surface {
-  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.56)) !important;
+  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.72)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   border: none !important;
-  box-shadow: none;
+  box-shadow: none !important;
 }
 
-/* Liquid Glass Pop-ups, Modals & Bottom Sheets (borderless pure live blur, zero contours) */
+/* Liquid Glass Pop-ups, Modals & Bottom Sheets (borderless & shadowless frosted gray live blur) */
 .liquid-glass-modal {
-  background-color: var(--glass-bg, rgba(24, 24, 28, 0.48)) !important;
+  background-color: var(--glass-bg, rgba(44, 44, 52, 0.58)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
   backdrop-filter: blur(28px) saturate(170%) !important;
   border: none !important;
-  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.42);
+  box-shadow: none !important;
 }
 
 html[data-theme="light"] .liquid-glass-modal {
-  background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.62)) !important;
+  background-color: var(--glass-bg-light, rgba(238, 238, 244, 0.78)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
   backdrop-filter: blur(28px) saturate(170%) !important;
   border: none !important;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12);
+  box-shadow: none !important;
 }
 
 /* Scrim overlay intentionally has NO backdrop-filter so sibling/child .liquid-glass directly blurs live page content behind it */
@@ -1302,7 +1301,7 @@ html[data-theme="light"] .bg-\[\#181826\] {
 html[data-theme="light"] .bg-\[\#12121B\]\/55,
 html[data-theme="light"] .bg-\[\#12121B\]\/60 {
   background-color: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.055);
+  box-shadow: none;
 }
 html[data-theme="light"] .text-\[\#73758D\] {
   color: #52525b;

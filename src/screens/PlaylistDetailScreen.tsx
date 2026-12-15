@@ -90,7 +90,7 @@ export function PlaylistCollage({
           {covers.slice(0, 4).map((trk, idx) => (
             <div
               key={`${trk.id}-${idx}`}
-              className="w-full h-full rounded-[10px] overflow-hidden bg-[#181924] shadow-md"
+              className="w-full h-full rounded-[10px] overflow-hidden bg-[#181924]"
             >
               <CoverArt
                 src={trk.coverUrl}
@@ -437,7 +437,7 @@ export function PlaylistDetailScreen({
 
       {/* Split Hero Card */}
       <div className="flex items-start gap-4">
-        <div className="w-[136px] h-[136px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
+        <div className="w-[136px] h-[136px] rounded-[18px] overflow-hidden shrink-0">
           <PlaylistCollage tracks={playlistTracks} className="w-full h-full" />
         </div>
 
@@ -887,7 +887,7 @@ export function SmartPlaylistDetailScreen({
       </header>
 
       <div className="flex items-start gap-4">
-        <div className="w-[132px] h-[132px] rounded-[18px] overflow-hidden border border-white/[0.08] shadow-xl shrink-0">
+        <div className="w-[132px] h-[132px] rounded-[18px] overflow-hidden shrink-0">
           <PlaylistCollage tracks={tracks} className="w-full h-full" />
         </div>
 

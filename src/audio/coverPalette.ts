@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 
 export interface CoverAmbientPalette {
   hasCover: boolean;
+  sampledFromPixels: boolean;
   top: string;
   mid: string;
   glowBottom: string;
+  ambientGradientDark: string;
+  ambientGradientLight: string;
   accent: string;
   accentBright: string;
   accentDark: string;
@@ -135,9 +138,14 @@ function hslToRgb([h, s, l]: [number, number, number]): Rgb {
 function buildNeutralMonochromePalette(): CoverAmbientPalette {
   return {
     hasCover: false,
+    sampledFromPixels: true,
     top: 'rgb(42, 42, 48)',
     mid: 'rgb(28, 28, 34)',
     glowBottom: 'rgb(18, 18, 22)',
+    ambientGradientDark:
+      'radial-gradient(ellipse 110% 62% at 50% 10%, rgba(56, 56, 66, 0.85) 0%, transparent 74%), linear-gradient(180deg, rgb(32, 32, 38) 0%, rgb(18, 18, 22) 52%, rgb(10, 10, 13) 100%)',
+    ambientGradientLight:
+      'radial-gradient(ellipse 110% 62% at 50% 10%, rgba(210, 212, 222, 0.72) 0%, transparent 74%), linear-gradient(180deg, rgb(232, 234, 240) 0%, rgb(244, 244, 247) 100%)',
     accent: '#FFFFFF',
     accentBright: '#FFFFFF',
     accentDark: '#09090B',
@@ -153,9 +161,9 @@ function buildNeutralMonochromePalette(): CoverAmbientPalette {
     topHandleColor: 'rgba(255, 255, 255, 0.34)',
     deepBg: 'rgb(10, 10, 13)',
     playerScrim:
-      'linear-gradient(180deg, rgba(8, 8, 10, 0.08) 0%, rgba(10, 10, 13, 0.28) 46%, rgba(10, 10, 13, 0.60) 76%, rgba(8, 8, 10, 0.76) 100%)',
+      'linear-gradient(180deg, rgba(8, 8, 10, 0.06) 0%, rgba(10, 10, 13, 0.24) 48%, rgba(10, 10, 13, 0.56) 78%, rgba(8, 8, 10, 0.72) 100%)',
     playerScrimLight:
-      'linear-gradient(180deg, rgba(245, 245, 248, 0.26) 0%, rgba(245, 245, 248, 0.58) 52%, rgba(245, 245, 248, 0.88) 82%, rgba(245, 245, 248, 0.95) 100%)',
+      'linear-gradient(180deg, rgba(245, 245, 248, 0.18) 0%, rgba(245, 245, 248, 0.50) 54%, rgba(245, 245, 248, 0.84) 84%, rgba(245, 245, 248, 0.94) 100%)',
     titleColor: '#F4F4F6',
     subtitleColor: 'rgba(212, 212, 218, 0.68)',
     controlMuted: 'rgba(228, 228, 234, 0.38)',
@@ -164,10 +172,10 @@ function buildNeutralMonochromePalette(): CoverAmbientPalette {
     glassBtnBorder: 'transparent',
     glassBtnActiveBg: 'rgba(255, 255, 255, 0.24)',
     glassBtnActiveBorder: 'transparent',
-    playerNavBg: 'rgba(24, 24, 28, 0.42)',
+    playerNavBg: 'rgba(56, 56, 64, 0.56)',
     playerNavBorder: 'transparent',
-    playerNavInactive: 'rgba(180, 180, 192, 0.45)',
-    playerModalBg: 'rgba(20, 20, 26, 0.48)',
+    playerNavInactive: 'rgba(186, 186, 198, 0.52)',
+    playerModalBg: 'rgba(42, 42, 50, 0.60)',
     playerModalGlow: 'rgba(255, 255, 255, 0.06)',
   };
 }
@@ -176,18 +184,32 @@ function buildAdaptivePalette(
   topRgb: Rgb,
   midRgb: Rgb,
   dominantRgb: Rgb,
-  topRawAvgLum: number
+  topRawAvgLum: number,
+  zones?: {
+    topLeft: Rgb;
+    topRight: Rgb;
+    bottomLeft: Rgb;
+    bottomRight: Rgb;
+    sampledFromPixels: boolean;
+  }
 ): CoverAmbientPalette {
   const [domH, domS] = rgbToHsl(dominantRgb);
   const isNeutralCover = domS < 0.12;
 
-  // Deep atmospheric base tinted smoothly with the cover's authentic hue (e.g. deep ocean navy for blue cover)
+  // Deep atmospheric base tinted smoothly with the cover's authentic hue
   const deepBgRgb: Rgb = isNeutralCover
     ? [10, 10, 13]
     : hslToRgb([domH, Math.min(0.62, Math.max(0.32, domS * 0.78)), 0.065]);
   const midScrimRgb: Rgb = isNeutralCover
-    ? [12, 12, 16]
-    : hslToRgb([domH, Math.min(0.58, Math.max(0.28, domS * 0.72)), 0.11]);
+    ? [14, 14, 18]
+    : hslToRgb([domH, Math.min(0.58, Math.max(0.28, domS * 0.72)), 0.12]);
+  // Lifted frosted surface tint for the bottom floating dock so it stays distinct on dark covers
+  const dockSurfaceRgb: Rgb = isNeutralCover
+    ? [56, 56, 64]
+    : hslToRgb([domH, Math.min(0.40, Math.max(0.18, domS * 0.48)), 0.19]);
+  const modalSurfaceRgb: Rgb = isNeutralCover
+    ? [44, 44, 52]
+    : hslToRgb([domH, Math.min(0.42, Math.max(0.18, domS * 0.50)), 0.15]);
 
   // Expressive foreground accent guaranteed >= 5.5:1 WCAG contrast against deepBgRgb
   let accentS = isNeutralCover ? 0 : Math.min(0.76, Math.max(0.46, domS * 0.92));
@@ -216,7 +238,7 @@ function buildAdaptivePalette(
     darkRgb = hslToRgb([domH, isNeutralCover ? 0 : Math.min(0.78, Math.max(0.45, domS)), darkL]);
   }
 
-  // Determine top-strip contrast (bright top like Billie Eilish door -> dark glass ink; dark top -> crisp light ink)
+  // Determine top-strip contrast (bright top -> dark glass ink; dark top -> crisp light ink)
   const topIsLight = topRawAvgLum > 0.36;
   const topInkRgb: Rgb = isNeutralCover
     ? [20, 22, 28]
@@ -239,21 +261,48 @@ function buildAdaptivePalette(
   const [sr, sg, sb] = subRgb;
   const [dbr, dbg, dbb] = deepBgRgb;
   const [mr, mg, mb] = midScrimRgb;
+  const [dkr, dkg, dkb] = dockSurfaceRgb;
+  const [mdr, mdg, mdb] = modalSurfaceRgb;
+
+  const tl = zones?.topLeft ?? topRgb;
+  const tr = zones?.topRight ?? topRgb;
+  const bl = zones?.bottomLeft ?? midScrimRgb;
+  const bRight = zones?.bottomRight ?? deepBgRgb;
+
+  // Silky, 100% textureless multi-zone ambient gradient derived directly from the album cover
+  const ambientGradientDark = [
+    `radial-gradient(ellipse 105% 60% at 14% 6%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.92) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 105% 60% at 88% 10%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.88) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 125% 66% at 50% 42%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.72) 0%, transparent 76%)`,
+    `radial-gradient(ellipse 98% 58% at 18% 82%, rgba(${bl[0]}, ${bl[1]}, ${bl[2]}, 0.44) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 98% 58% at 84% 86%, rgba(${bRight[0]}, ${bRight[1]}, ${bRight[2]}, 0.44) 0%, transparent 74%)`,
+    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.94) 0%, rgba(${mr}, ${mg}, ${mb}, 0.96) 52%, rgb(${dbr}, ${dbg}, ${dbb}) 100%)`,
+  ].join(', ');
+
+  const ambientGradientLight = [
+    `radial-gradient(ellipse 105% 60% at 14% 8%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.48) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 105% 60% at 88% 12%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.44) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 125% 66% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.34) 0%, transparent 76%)`,
+    `linear-gradient(180deg, rgba(246, 247, 250, 0.28) 0%, rgba(246, 247, 250, 0.70) 56%, rgb(246, 247, 250) 100%)`,
+  ].join(', ');
 
   const finalLum = relativeLuminance(accentRgb);
   const accentInk = finalLum > 0.56 ? '#09090B' : '#FFFFFF';
 
   const playerScrim = `linear-gradient(180deg, rgba(${dbr}, ${dbg}, ${dbb}, ${
-    topIsLight ? '0.03' : '0.14'
-  }) 0%, rgba(${mr}, ${mg}, ${mb}, 0.22) 44%, rgba(${dbr}, ${dbg}, ${dbb}, 0.58) 74%, rgba(${dbr}, ${dbg}, ${dbb}, 0.74) 100%)`;
+    topIsLight ? '0.02' : '0.12'
+  }) 0%, rgba(${mr}, ${mg}, ${mb}, 0.20) 46%, rgba(${dbr}, ${dbg}, ${dbb}, 0.58) 76%, rgba(${dbr}, ${dbg}, ${dbb}, 0.78) 100%)`;
 
-  const playerScrimLight = `linear-gradient(180deg, rgba(246, 247, 250, 0.24) 0%, rgba(246, 247, 250, 0.56) 50%, rgba(246, 247, 250, 0.88) 80%, rgba(246, 247, 250, 0.96) 100%)`;
+  const playerScrimLight = `linear-gradient(180deg, rgba(246, 247, 250, 0.16) 0%, rgba(246, 247, 250, 0.48) 54%, rgba(246, 247, 250, 0.84) 84%, rgba(246, 247, 250, 0.95) 100%)`;
 
   return {
     hasCover: true,
+    sampledFromPixels: Boolean(zones?.sampledFromPixels),
     top: `rgb(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]})`,
     mid: `rgb(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]})`,
     glowBottom: `rgb(${ar}, ${ag}, ${ab})`,
+    ambientGradientDark,
+    ambientGradientLight,
     accent: `rgb(${ar}, ${ag}, ${ab})`,
     accentBright: `rgb(${br}, ${bg}, ${bb})`,
     accentDark: `rgb(${dr}, ${dg}, ${db})`,
@@ -278,11 +327,11 @@ function buildAdaptivePalette(
     glassBtnBorder: 'transparent',
     glassBtnActiveBg: `rgba(${ar}, ${ag}, ${ab}, 0.30)`,
     glassBtnActiveBorder: 'transparent',
-    playerNavBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.40)`,
+    playerNavBg: `rgba(${dkr}, ${dkg}, ${dkb}, 0.54)`,
     playerNavBorder: 'transparent',
-    playerNavInactive: `rgba(${ar}, ${ag}, ${ab}, 0.54)`,
-    playerModalBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.48)`,
-    playerModalGlow: `rgba(${ar}, ${ag}, ${ab}, 0.16)`,
+    playerNavInactive: `rgba(${ar}, ${ag}, ${ab}, 0.56)`,
+    playerModalBg: `rgba(${mdr}, ${mdg}, ${mdb}, 0.58)`,
+    playerModalGlow: `rgba(${ar}, ${ag}, ${ab}, 0.14)`,
   };
 }
 
@@ -291,7 +340,9 @@ function sampleCoverZoneRgb(
   width: number,
   yStart: number,
   yEnd: number,
-  preferVivid = true
+  preferVivid = true,
+  xStart = 0,
+  xEnd = width
 ): { rgb: Rgb; avgLum: number } | null {
   let rSum = 0;
   let gSum = 0;
@@ -301,7 +352,7 @@ function sampleCoverZoneRgb(
   let count = 0;
 
   for (let y = yStart; y < yEnd; y++) {
-    for (let x = 0; x < width; x++) {
+    for (let x = xStart; x < xEnd; x++) {
       const idx = (y * width + x) * 4;
       const r = data[idx];
       const g = data[idx + 1];
@@ -391,6 +442,7 @@ export function useCoverAmbientPalette(
         }
         if (cancelled) return;
         const size = 16;
+        const half = 8;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -403,13 +455,23 @@ export function useCoverAmbientPalette(
         const topSample = sampleCoverZoneRgb(data, size, 0, 5, false);
         const midSample = sampleCoverZoneRgb(data, size, 4, 12, true);
         const fullVivid = sampleCoverZoneRgb(data, size, 0, size, true);
+        const tlSample = sampleCoverZoneRgb(data, size, 0, 7, false, 0, half);
+        const trSample = sampleCoverZoneRgb(data, size, 0, 7, false, half, size);
+        const blSample = sampleCoverZoneRgb(data, size, 8, size, true, 0, half);
+        const brSample = sampleCoverZoneRgb(data, size, 8, size, true, half, size);
 
         const topRgb = topSample?.rgb ?? fallbackRgb;
         const midRgb = midSample?.rgb ?? topRgb;
         const domRgb = fullVivid?.rgb ?? midRgb;
         const topRawLum = topSample?.avgLum ?? relativeLuminance(topRgb);
 
-        const next = buildAdaptivePalette(topRgb, midRgb, domRgb, topRawLum);
+        const next = buildAdaptivePalette(topRgb, midRgb, domRgb, topRawLum, {
+          topLeft: tlSample?.rgb ?? topRgb,
+          topRight: trSample?.rgb ?? topRgb,
+          bottomLeft: blSample?.rgb ?? midRgb,
+          bottomRight: brSample?.rgb ?? domRgb,
+          sampledFromPixels: true,
+        });
         if (coverPaletteCache.size >= 200) {
           const oldest = coverPaletteCache.keys().next().value;
           if (oldest !== undefined) coverPaletteCache.delete(oldest);

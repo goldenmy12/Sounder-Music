@@ -486,7 +486,7 @@ export function InsightCallout({ text }: { text: string }) {
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.42, delay: 0.08, ease: STAT_EASE }}
-      className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
+      className="bg-[#14141F] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -1443,7 +1443,7 @@ export function PeakHourClockChart({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: STAT_EASE }}
-            className="liquid-glass-surface border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3"
+            className="liquid-glass-surface rounded-2xl p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -1566,14 +1566,14 @@ export function PeakHourClockChart({
                   }
                   if (!moodMsg) return null;
                   return (
-                    <p className="text-[11px] text-[#A599FF] bg-[#1C1B33]/70 border border-[#7C6CF6]/20 rounded-xl px-3 py-2">
+                    <p className="text-[11px] text-[#A599FF] bg-[#1C1B33]/70 rounded-xl px-3 py-2">
                       {moodMsg}
                     </p>
                   );
                 })()}
 
                 {selectedHourDetails.topTracks.length > 0 && (
-                  <div className="space-y-1.5 pt-1 border-t border-white/[0.05]">
+                  <div className="space-y-1.5 pt-1">
                     <p className="text-[10px] uppercase tracking-wider text-[#7E7F96]">
                       {tr('Mais ouvidas nessa hora', 'Most played at this hour')}
                     </p>
@@ -1797,7 +1797,7 @@ export function MusicalRadarChart({
             whileInView={{ opacity: 1, y: 0, scale: 1 }}
             viewport={STAT_VIEWPORT}
             transition={{ duration: 0.36, delay: 0.12 + idx * 0.05, ease: STAT_EASE }}
-            className="px-4 py-1.5 rounded-full bg-[#171722] border border-white/[0.05] text-xs text-[#C6C7D6]"
+            className="px-4 py-1.5 rounded-full bg-[#171722] text-xs text-[#C6C7D6]"
           >
             {trait}
           </motion.span>
@@ -1950,7 +1950,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
           <>
             <InsightCallout text={dynamicInsight} />
             {topDecadeTracks.length > 0 && activeDecade && (
-              <div className="bg-[#12121B] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+              <div className="bg-[#14141F] rounded-2xl p-3.5 space-y-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
                   {tr(
                     `Mais ouvidas em ${activeDecade.label}`,
@@ -2155,7 +2155,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
       />
 
       {tags.length === 0 ? (
-        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-6 text-center">
+        <div className="bg-[#14141F] rounded-2xl p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">
             {tr(
               'Os gêneros das suas faixas importadas formarão sua nuvem sonora aqui.',
@@ -2165,7 +2165,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         </div>
       ) : packedTags.length > 0 ? (
         <div className="py-1 flex justify-center">
-          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 border border-white/[0.06] overflow-hidden">
+          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 overflow-hidden">
             {packedTags.map((node, idx) => (
               <motion.button
                 key={node.item.genre}
@@ -2193,7 +2193,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         </div>
       ) : (
         <div className="py-1 flex justify-center">
-          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 border border-white/[0.06] flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
+          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
             {tags.slice(0, 14).map((item, idx) => {
               const cfg = tierStyle[item.tier];
               return (
@@ -2427,7 +2427,7 @@ export function MusicalImpressionChart({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: inView ? 1 : 0, y: inView ? 0 : 12 }}
               transition={{ duration: 0.42, delay: 0.08 + idx * 0.06, ease: STAT_EASE }}
-              className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3.5 space-y-2.5"
+              className="bg-[#14141F] rounded-2xl p-3.5 space-y-2.5"
             >
               <p className="text-xs text-[#9A9BB2]">{card.title}</p>
               <div className="h-2.5 w-full rounded-full bg-[#1E1F2E] overflow-hidden">
@@ -2542,7 +2542,7 @@ export function AlbumDonutChart({
             animate={{ opacity: 1, scale: 1 }}
             whileTap={{ scale: 0.92 }}
             onClick={() => setSelectedIdx(null)}
-            className="px-2.5 py-1 rounded-full bg-[#171722] border border-white/[0.07] text-[10.5px] font-medium text-[#A497FF] hover:text-white shrink-0"
+            className="px-2.5 py-1 rounded-full bg-[#171722] text-[10.5px] font-medium text-[#A497FF] hover:text-white shrink-0"
           >
             {tr('Ver total', 'Show total')}
           </motion.button>
@@ -2689,7 +2689,7 @@ export function AlbumDonutChart({
 
         {/* Interactive Breakdown Rows with Proportional Progress Bars */}
         {arcs.length > 0 && (
-          <div className="pt-3.5 border-t border-white/[0.06] space-y-2">
+          <div className="pt-3.5 space-y-2">
             {arcs.map((arc) => {
               const isSelected = selectedIdx === arc.idx;
               const isDimmed = selectedIdx !== null && !isSelected;
@@ -2705,8 +2705,8 @@ export function AlbumDonutChart({
                   transition={{ duration: 0.2 }}
                   className={`w-full rounded-xl px-2.5 py-2 text-left transition-colors space-y-1.5 ${
                     isSelected
-                      ? 'bg-white/[0.07] border border-white/[0.09]'
-                      : 'hover:bg-white/[0.04] border border-transparent'
+                      ? 'bg-white/[0.08]'
+                      : 'hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5 text-xs">
@@ -2781,7 +2781,7 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.5, ease: STAT_EASE }}
-      className="bg-[#13131C] border border-white/[0.05] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
+      className="bg-[#14141F] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
     >
       <div className="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
         <svg viewBox="8 8 144 144" className="w-full h-full -rotate-90">

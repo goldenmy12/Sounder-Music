@@ -8,17 +8,17 @@ interface AmbientCoverBackdropProps {
   intensity: 'player' | 'app';
 }
 
-interface DualCoverLayerState {
+interface DualGradientLayerState {
   slots: [string, string];
   frontSlot: 0 | 1;
-  visible: boolean;
 }
 
 /**
- * Full-screen diffused blurred album cover backdrop for Now Playing & Lyrics:
- * - Pre-decodes new cover images cleanly via `img.decode()` and crossfades via GPU opacity.
- * - Uses cover-derived vertical gradient scrim so top luminance stays faithful and bottom deepens cleanly for contrast.
- * - Omits `contain: strict` so sibling Liquid Glass pills, pop-ups, and the bottom island genuinely blur the backdrop on Android WebView.
+ * Pure, textureless multi-zone ambient gradient backdrop for Now Playing & Lyrics:
+ * - Crossfades smoothly between two pure CSS multi-radial gradient layers derived from
+ *   the album cover's spatial color zones (ZERO visible photo texture, ZERO shapes, 60fps GPU opacity).
+ * - Only falls back to an ultra-diffused (96px blurred + 1.65x scaled) cover wash if CORS
+ *   blocks pixel sampling on an external URL.
  */
 export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   coverUrl,
@@ -26,77 +26,65 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   intensity,
 }: AmbientCoverBackdropProps) {
   const isLight = useIsLightTheme();
-  const normalized = coverUrl?.trim() ?? '';
-  const cached = Boolean(normalized && isCoverUrlDecoded(normalized));
+  const activeGradient = isLight ? palette.ambientGradientLight : palette.ambientGradientDark;
 
-  const [layers, setLayers] = useState<DualCoverLayerState>(() => ({
-    slots: [cached ? normalized : '', ''],
+  const [gradLayers, setGradLayers] = useState<DualGradientLayerState>(() => ({
+    slots: [activeGradient, activeGradient],
     frontSlot: 0,
-    visible: cached,
   }));
-  const layersRef = useRef(layers);
-  layersRef.current = layers;
-  const tokenRef = useRef(0);
+  const gradLayersRef = useRef(gradLayers);
+  gradLayersRef.current = gradLayers;
 
   useEffect(() => {
-    const seq = ++tokenRef.current;
-    if (!normalized) {
-      setLayers((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    const cur = gradLayersRef.current;
+    if (cur.slots[cur.frontSlot] === activeGradient) return;
+    const nextSlot: 0 | 1 = cur.frontSlot === 0 ? 1 : 0;
+    setGradLayers((prev) => {
+      const nextSlots: [string, string] = [...prev.slots] as [string, string];
+      nextSlots[nextSlot] = activeGradient;
+      return { slots: nextSlots, frontSlot: nextSlot };
+    });
+  }, [activeGradient]);
+
+  // Rare fallback: only decode cover <img> if external CORS prevented pixel sampling
+  const normalized = coverUrl?.trim() ?? '';
+  const needsBlurFallback = Boolean(normalized && !palette.sampledFromPixels);
+  const [fallbackImgUrl, setFallbackImgUrl] = useState<string>(() =>
+    needsBlurFallback && isCoverUrlDecoded(normalized) ? normalized : ''
+  );
+
+  useEffect(() => {
+    if (!needsBlurFallback) {
+      setFallbackImgUrl('');
       return;
     }
-
-    const snap = layersRef.current;
-    if (snap.visible && snap.slots[snap.frontSlot] === normalized) {
-      return;
-    }
-
-    let cancelled = false;
-    const commit = (url: string) => {
-      if (cancelled || seq !== tokenRef.current) return;
-      markCoverUrlDecoded(url);
-      const cur = layersRef.current;
-      const nextSlot: 0 | 1 = cur.visible ? (cur.frontSlot === 0 ? 1 : 0) : cur.frontSlot;
-      setLayers((prev) => {
-        const nextSlots: [string, string] = [...prev.slots] as [string, string];
-        nextSlots[nextSlot] = url;
-        return { slots: nextSlots, frontSlot: nextSlot, visible: true };
-      });
-    };
-
     if (isCoverUrlDecoded(normalized)) {
-      commit(normalized);
-      return () => {
-        cancelled = true;
-      };
+      setFallbackImgUrl(normalized);
+      return;
     }
-
+    let cancelled = false;
     const img = new Image();
     img.decoding = 'async';
-    const done = () => {
-      if (cancelled || seq !== tokenRef.current) return;
-      if (typeof img.decode === 'function') {
-        img.decode().then(() => commit(normalized)).catch(() => commit(normalized));
-      } else {
-        commit(normalized);
-      }
+    const commit = () => {
+      if (cancelled) return;
+      markCoverUrlDecoded(normalized);
+      setFallbackImgUrl(normalized);
     };
-    img.onload = done;
-    img.onerror = () => {
-      if (!cancelled && seq === tokenRef.current) {
-        setLayers((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(commit).catch(commit);
+      } else {
+        commit();
       }
     };
     img.src = normalized;
-    if (img.complete && img.naturalWidth > 0) done();
-
+    if (img.complete && img.naturalWidth > 0) commit();
     return () => {
       cancelled = true;
-      tokenRef.current += 1;
       img.onload = null;
-      img.onerror = null;
       img.src = '';
     };
-  }, [normalized]);
+  }, [needsBlurFallback, normalized]);
 
   const isPlayer = intensity === 'player';
 
@@ -106,41 +94,42 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
         isPlayer ? 'ambient-mode-player' : 'ambient-mode-app'
       }`}
       style={{
-        backgroundColor: isPlayer && !isLight ? palette.deepBg : undefined,
+        backgroundColor: isLight ? '#f4f4f7' : palette.deepBg,
       }}
       aria-hidden="true"
     >
-      {/* Persistent dual-layer softly blurred album artwork filling entire viewport */}
-      <div className="ambient-cover-art-layer absolute inset-0 overflow-hidden">
-        {([0, 1] as const).map((slotIdx) => {
-          const url = layers.slots[slotIdx];
-          const isFront = layers.visible && layers.frontSlot === slotIdx && Boolean(url);
-          return (
-            <img
-              key={slotIdx}
-              src={url || undefined}
-              alt=""
-              decoding="async"
-              draggable={false}
-              className="ambient-cover-img absolute inset-0 w-full h-full object-cover will-change-[opacity,transform]"
-              style={{
-                opacity: isFront ? 1 : 0,
-                transform: isFront ? 'scale3d(1.18, 1.18, 1)' : 'scale3d(1.24, 1.24, 1)',
-              }}
-            />
-          );
-        })}
-      </div>
+      {/* Rare CORS fallback: ultra-diffused blur wash (never rendered when pixel gradient succeeds) */}
+      {needsBlurFallback && fallbackImgUrl && (
+        <div className="ambient-cover-art-layer absolute inset-0 overflow-hidden">
+          <img
+            src={fallbackImgUrl}
+            alt=""
+            decoding="async"
+            draggable={false}
+            className="ambient-cover-img absolute inset-0 w-full h-full object-cover"
+            style={{
+              transform: 'scale3d(1.65, 1.65, 1)',
+            }}
+          />
+        </div>
+      )}
 
-      {/* Subtle atmospheric color reinforcement extracted from cover art */}
-      <div
-        className="ambient-glow-blob-mid absolute top-[18%] inset-x-[-24%] h-[58%]"
-        style={{
-          background: `radial-gradient(ellipse 92% 76% at 50% 45%, ${palette.mid} 0%, transparent 78%)`,
-        }}
-      />
+      {/* Dual-layer pure textureless gradient crossfade derived from album cover color zones */}
+      {([0, 1] as const).map((slotIdx) => {
+        const isFront = gradLayers.frontSlot === slotIdx;
+        return (
+          <div
+            key={slotIdx}
+            className="ambient-gradient-layer absolute inset-0"
+            style={{
+              background: gradLayers.slots[slotIdx],
+              opacity: isFront ? (needsBlurFallback && fallbackImgUrl ? 0.68 : 1) : 0,
+            }}
+          />
+        );
+      })}
 
-      {/* Cover-tinted vertical readability scrim: preserves authentic cover top while grounding lower controls */}
+      {/* Cover-tinted vertical readability scrim: preserves authentic bright top while grounding lower controls */}
       <div
         className="ambient-cover-scrim absolute inset-0 transition-[background] duration-500"
         style={

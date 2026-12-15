@@ -149,7 +149,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'profile', initialTab: 'Diário' })}
-            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#141418]"
+            className="w-9 h-9 rounded-full overflow-hidden shrink-0 active:scale-95 transition-transform bg-[#141418]"
             aria-label="Abrir perfil"
           >
             {profileBannerUrl ? (
@@ -233,7 +233,7 @@ export function HomeScreen({
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     selected
                       ? 'text-black font-semibold'
-                      : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.05]'
+                      : 'bg-[#18181E] text-zinc-400 hover:text-white'
                   }`}
                 >
                   {selected || item.isToday ? item.fullLabel : item.shortLabel}

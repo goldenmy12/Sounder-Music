@@ -534,7 +534,7 @@ function TimerIslandPanel({
                   transition={{ type: 'spring', stiffness: 460, damping: 28 }}
                   className={`timer-tick-bar block w-[3.5px] h-[42px] origin-bottom will-change-transform rounded-full transition-colors ${
                     isSelected
-                      ? 'timer-tick-active bg-white shadow-[0_0_12px_rgba(255,255,255,0.45)]'
+                      ? 'timer-tick-active bg-white'
                       : 'bg-white/75 group-hover:bg-white'
                   }`}
                 />
@@ -1230,11 +1230,8 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
             setUserScrolledAway(false);
             scrollLineToCenter(activeIdx, false);
           }}
-          className="liquid-glass-surface absolute right-2 bottom-2 z-10 px-3 py-1.5 rounded-full text-[11px] font-semibold shadow-lg"
+          className="liquid-glass liquid-glass-pill absolute right-2 bottom-2 z-10 px-3 py-1.5 rounded-full text-[11px] font-semibold"
           style={{
-            borderColor: isLightTheme
-              ? (palette?.accentLightBorder ?? 'rgba(9, 9, 11, 0.24)')
-              : (palette?.accentBorder ?? 'rgba(255, 255, 255, 0.28)'),
             color: lyricAccentColor,
           }}
         >

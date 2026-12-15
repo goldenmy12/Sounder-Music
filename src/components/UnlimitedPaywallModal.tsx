@@ -131,7 +131,7 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
               href={ITCH_STORE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mono-cta w-full py-3 px-4 rounded-2xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform"
+              className="mono-cta w-full py-3 px-4 rounded-2xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             >
               <Crown size={15} className="shrink-0" />
               <span>1. Get Founder License (itch.io)</span>

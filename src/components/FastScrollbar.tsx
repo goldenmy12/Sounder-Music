@@ -146,7 +146,7 @@ export function FastScrollbar({ scrollElRef, active }: FastScrollbarProps) {
           opacity: 0,
           transition: 'opacity 220ms ease, width 140ms ease',
         }}
-        className="rounded-full bg-zinc-400/75 shadow-md will-change-transform"
+        className="rounded-full bg-zinc-400/75 will-change-transform"
       />
     </div>
   );
