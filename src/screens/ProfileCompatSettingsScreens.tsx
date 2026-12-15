@@ -334,9 +334,7 @@ export function ProfileScreen({
       {/* Clean Rounded Profile Banner with Illustration */}
       <div
         className={`relative w-full h-[192px] rounded-[24px] overflow-hidden bg-[#141418] ${
-          isUnlimited
-            ? 'border-2 border-white/60 ring-2 ring-white/25 shadow-lg shadow-black/40'
-            : 'border border-white/[0.08]'
+          isUnlimited ? 'ring-2 ring-white/30' : ''
         }`}
       >
         {bannerUrl ? (

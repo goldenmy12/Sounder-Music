@@ -262,7 +262,7 @@ export function StatsOverviewScreen({
               <button
                 type="button"
                 onClick={() => onPlayTrack(leader)}
-                className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-[#4EA6E8]/40"
+                className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block"
               >
                 <CoverArt
                   src={leader.coverUrl}
@@ -371,7 +371,7 @@ export function StatsOverviewScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'artist-detail', artistId: leader.id })}
-            className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-[#7C6CF6]/40"
+            className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block"
           >
             <CoverArt
               src={leader.avatarUrl}
@@ -440,7 +440,7 @@ export function StatsOverviewScreen({
         <button
           type="button"
           onClick={() => onNavigate({ type: 'album-detail', albumId: leader.id })}
-          className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-[#5EE0B5]/40"
+          className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block"
         >
           <CoverArt
             src={leader.coverUrl}
@@ -583,7 +583,7 @@ export function StatsOverviewScreen({
 
       {/* Empty Library Callout if user hasn't imported audio yet */}
       {tracks.length === 0 && (
-        <div className="liquid-glass-surface border-[#7C6CF6]/40 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white">
               {tr('Suas estatísticas reais começam aqui', 'Your real stats start here')}
@@ -627,7 +627,7 @@ export function StatsOverviewScreen({
           </p>
         </motion.section>
 
-        {/* INFORMAÇÕES RÁPIDAS (compact label-to-value spacing with fluid reveal) */}
+        {/* INFORMAÇÕES RÁPIDAS (borderless, shadowless frosted cards) */}
         <section className="space-y-2.5">
           <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
             {tr('INFORMAÇÕES RÁPIDAS', 'QUICK INSIGHTS')}
@@ -639,7 +639,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Repetição por música', 'Repeats per song')}
@@ -657,7 +657,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Músicas por dia', 'Songs per day')}
@@ -675,7 +675,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Descobertas na semana', 'Weekly discoveries')}
@@ -693,7 +693,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#12121B]/72 backdrop-blur-md border border-white/[0.08] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
               <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
                 {tr('Músicas novas no mês', 'New songs this month')}
@@ -711,7 +711,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
-              className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] border border-[#7C6CF6]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
               <p className="relative text-xs text-[#A9A6CF] truncate">
                 {tr('Mood Musical', 'Musical Mood')}
@@ -728,7 +728,7 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
-              className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] border border-[#E87564]/30 rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
               <p className="relative text-xs text-[#CFA5A0] truncate">
                 {tr('Era favorita', 'Favorite Era')}
@@ -776,11 +776,7 @@ export function StatsOverviewScreen({
                     handlePlayObsessed();
                   }
                 }}
-                className={`w-full liquid-glass-surface border rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors group ${
-                  isObsessedPlaying
-                    ? 'border-[#7C6CF6]/60'
-                    : 'hover:border-[#7C6CF6]/45'
-                }`}
+                className="w-full liquid-glass-surface rounded-2xl p-3.5 flex items-center gap-3.5 text-left transition-colors group"
                 aria-label={
                   obsessed
                     ? tr(
@@ -862,7 +858,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* RADAR MUSICAL */}
-      <div ref={radarRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={radarRef} className="scroll-mt-5 pt-2">
         <MusicalRadarChart
           profile={stats.radarProfile}
           traits={stats.radarTraits}
@@ -871,7 +867,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* COEFICIENTE MUSICAL (3 Concentric Rings) */}
-      <div ref={coefRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={coefRef} className="scroll-mt-5 pt-2">
         <MusicalCoefficientChart
           score={coefData.sectionStats.coefficientScore}
           tracksCount={coefData.sectionStats.uniqueTracksPlayed}
@@ -884,7 +880,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* HORÁRIO DE PICO (24h Polar Clock) */}
-      <div ref={peakRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={peakRef} className="scroll-mt-5 pt-2">
         <PeakHourClockChart
           hourlyValues={stats.hourlyCounts}
           peakHour={stats.peakHour}
@@ -895,12 +891,12 @@ export function StatsOverviewScreen({
       </div>
 
       {/* LINHA DO TEMPO */}
-      <div className="pt-2 border-t border-white/[0.06]">
+      <div className="pt-2">
         <TimelineBarChart timelineByFilter={stats.timelineByFilter} events={events} />
       </div>
 
       {/* MÚSICA POR DÉCADA */}
-      <div ref={decadeRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={decadeRef} className="scroll-mt-5 pt-2">
         <DecadeBarsChart
           decades={stats.decadeBars}
           insight={stats.decadeInsight}
@@ -909,7 +905,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* RANKING (Músicas | Artistas | Álbum) */}
-      <div ref={rankingRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={rankingRef} className="scroll-mt-5 pt-2">
         <motion.section
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -965,7 +961,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* NUVEM DE ETIQUETAS */}
-      <div className="pt-2 border-t border-white/[0.06]">
+      <div className="pt-2">
         <TagCloudChart
           tags={stats.tagCloud}
           onSelectGenre={(genre) =>
@@ -975,7 +971,7 @@ export function StatsOverviewScreen({
       </div>
 
       {/* IMPRESSÃO MUSICAL */}
-      <div ref={impressionRef} className="scroll-mt-5 pt-2 border-t border-white/[0.06]">
+      <div ref={impressionRef} className="scroll-mt-5 pt-2">
         <MusicalImpressionChart
           axes={stats.impressionAxes}
           cards={stats.impressionCards}

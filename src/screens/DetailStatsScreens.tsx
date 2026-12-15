@@ -607,7 +607,7 @@ function MetricTriplet({
         whileInView={{ opacity: 1, y: 0, scale: 1 }}
         viewport={{ once: true, amount: 0.25 }}
         transition={{ duration: 0.42, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-3"
+        className="bg-[#14141F] rounded-2xl p-3"
       >
         <p className="font-mono text-lg font-semibold text-white tabular-nums">
           <AnimatedNumber value={totalMinutes} duration={0.7} />
@@ -1427,7 +1427,7 @@ export function AlbumDetailScreen({
 
         {isListeningToAlbum && (
           <div className="theme-keep-dark pointer-events-none absolute top-3.5 right-3.5">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#101014]/92 border border-white/20">
+            <div className="liquid-glass liquid-glass-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full">
               <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
                 <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
                 <span className="artist-eq-bar w-[2.5px] rounded-full bg-zinc-400" style={{ animationDelay: '160ms' }} />
@@ -1443,7 +1443,7 @@ export function AlbumDetailScreen({
         <button
           type="button"
           onClick={() => onNavigate({ type: 'artist-detail', artistId: primaryArtistId })}
-          className="absolute bottom-3.5 left-3.5 w-14 h-14 rounded-full overflow-hidden bg-[#171724] ring-2 ring-black/65 shadow-[0_8px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
+          className="absolute bottom-3.5 left-3.5 w-14 h-14 rounded-full overflow-hidden bg-[#171724] hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
           aria-label={`Ver artista ${albumArtists[0]?.name ?? album.artist}`}
           title={`Ver ${albumArtists[0]?.name ?? album.artist}`}
         >
@@ -2243,7 +2243,7 @@ export function ArtistDetailScreen({
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 rankingFilter === tab
                   ? 'mono-cta'
-                  : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
+                  : 'liquid-glass-surface text-zinc-400 hover:text-white'
               }`}
             >
               {tab === 'Tudo'
@@ -2260,7 +2260,7 @@ export function ArtistDetailScreen({
             <button
               type="button"
               onClick={() => onPlayTrack(rankingLeader.track)}
-              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block border border-white/25"
+              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block"
             >
               <CoverArt
                 src={rankingLeader.track.coverUrl}
@@ -2349,7 +2349,7 @@ export function ArtistDetailScreen({
             )}
           </>
         ) : (
-          <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-5 text-center">
+          <div className="bg-[#14141F] rounded-2xl p-5 text-center">
             <p className="text-xs text-[#8E8FA6]">
               Nenhuma faixa de {artist.name} reproduzida ainda.
             </p>
@@ -2358,7 +2358,7 @@ export function ArtistDetailScreen({
       </section>
 
       {/* Artist Radar Musical */}
-      <div className="pt-2 border-t border-white/[0.06]">
+      <div className="pt-2">
         <MusicalRadarChart
           profile={artistRadarProfile}
           traits={radarMeta.traits}
@@ -2367,7 +2367,7 @@ export function ArtistDetailScreen({
       </div>
 
       {/* Artist-Specific Horário de Pico (strictly events for THIS artist) */}
-      <div className="pt-2 border-t border-white/[0.06]">
+      <div className="pt-2">
         <PeakHourClockChart
           hourlyValues={peakClock.hourlyCounts}
           peakHour={peakClock.peakHour}
@@ -2559,7 +2559,7 @@ export function ArtistDetailScreen({
 
           {isListeningToArtist && (
             <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex items-end justify-between">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#101014]/92 border border-white/20">
+              <div className="liquid-glass liquid-glass-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full">
                 <span className="flex items-end gap-[2.5px] h-3.5" aria-hidden="true">
                   <span className="artist-eq-bar w-[2.5px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
                   <span className="artist-eq-bar w-[2.5px] rounded-full bg-zinc-400" style={{ animationDelay: '160ms' }} />

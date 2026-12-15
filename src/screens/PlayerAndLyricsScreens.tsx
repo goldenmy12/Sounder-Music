@@ -937,7 +937,7 @@ export function PlayerScreen({
               className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
-              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.48)] relative">
+              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden relative">
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}

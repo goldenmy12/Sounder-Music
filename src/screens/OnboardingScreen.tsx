@@ -192,7 +192,7 @@ export function OnboardingScreen({
                 <span className="absolute inset-0 rounded-full bg-[#6F62F6]/20 blur-md" />
                 <span className="absolute inset-1 rounded-full bg-[#6F62F6]/25" />
                 <span className="absolute inset-2.5 rounded-full bg-[#6F62F6]/45" />
-                <span className="relative w-8 h-8 rounded-full bg-[#6F62F6] flex items-center justify-center shadow-[0_0_20px_rgba(111,98,246,0.75)]">
+                <span className="relative w-8 h-8 rounded-full bg-[#6F62F6] flex items-center justify-center">
                   <svg width="13" height="14" viewBox="0 0 13 14" fill="none">
                     <path d="M2 1.8L11.5 7L2 12.2V1.8Z" fill="#FFFFFF" />
                   </svg>

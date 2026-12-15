@@ -58,7 +58,7 @@ export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
             initial={{ scale: 0.3, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 320, damping: 20, delay: 0.12 }}
-            className="relative w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-[0_0_24px_rgba(255,255,255,0.45)]"
+            className="relative w-9 h-9 rounded-full bg-white flex items-center justify-center"
           >
             <svg width="14" height="15" viewBox="0 0 13 14" fill="none" aria-hidden="true">
               <path d="M2.2 1.8L11.6 7L2.2 12.2V1.8Z" fill="#09090B" />

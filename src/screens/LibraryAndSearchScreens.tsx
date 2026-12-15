@@ -1286,7 +1286,7 @@ export function LibraryScreen({
                       return (
                         <div
                           key={pers.id}
-                          className={`theme-keep-dark relative rounded-[20px] p-4 min-h-[196px] flex flex-col justify-between bg-gradient-to-br ${pers.gradient} shadow-lg overflow-hidden`}
+                          className={`theme-keep-dark relative rounded-[20px] p-4 min-h-[196px] flex flex-col justify-between bg-gradient-to-br ${pers.gradient} overflow-hidden`}
                         >
                           <div className="flex items-start justify-between">
                             <button
@@ -1441,7 +1441,7 @@ export function LibraryScreen({
                                 e.stopPropagation();
                                 if (plTracks[0]) onPlayTrack(plTracks[0]);
                               }}
-                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center shadow-[0_6px_18px_rgba(0,0,0,0.45)] active:scale-95 transition-colors z-10"
+                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center active:scale-95 transition-colors z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
                               <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
