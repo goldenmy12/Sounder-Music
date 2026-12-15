@@ -1032,12 +1032,17 @@ export default function App() {
   // Update Android native Media Notification & AudioFocus whenever track or playstate changes
   useEffect(() => {
     if (!currentTrack) return;
+    let abandonTimer: number | null = null;
     if (isPlaying && isNativeAndroidApp()) {
       void requestAudioFocusNative();
     } else if (!isPlaying && isNativeAndroidApp()) {
-      // Only abandon focus if not paused by transient focus loss (e.g. another video)
+      // Debounce abandoning focus so track-to-track transitions while screen-off never drop focus
       if (!pausedByAudioFocusRef.current) {
-        abandonAudioFocusNative();
+        abandonTimer = window.setTimeout(() => {
+          if (!soundEngine.isPlaying() && !pausedByAudioFocusRef.current) {
+            abandonAudioFocusNative();
+          }
+        }, 1800);
       }
     }
     updateNativeMediaNotification({
@@ -1049,6 +1054,11 @@ export default function App() {
       durationSec: currentTrack.durationSec,
       positionSec: soundEngine.getCurrentTime(),
     });
+    return () => {
+      if (abandonTimer !== null) {
+        window.clearTimeout(abandonTimer);
+      }
+    };
   }, [currentTrack, isPlaying]);
 
   const syncRootTabParams = useCallback((screen: AppScreen) => {
@@ -3277,7 +3287,9 @@ export default function App() {
             <div
               ref={detailScrollRef}
               className={`absolute inset-0 overflow-y-auto no-scrollbar ${
-                currentScreen.type !== 'player' ? 'pt-[env(safe-area-inset-top,0px)]' : ''
+                currentScreen.type !== 'player' && currentScreen.type !== 'artist-detail'
+                  ? 'pt-[env(safe-area-inset-top,0px)]'
+                  : ''
               }`}
             >
               <AnimatePresence initial={false}>
@@ -3667,10 +3679,11 @@ export default function App() {
                   transition={{ duration: 0.18 }}
                 >
                   <div className="px-4 pt-3.5 pb-2 flex items-center gap-3 overflow-hidden">
-                    <MiniPlayerSwipeCard
-                      onOpenPlayer={() => navigate({ type: 'player' })}
-                      onNext={handleNextTrack}
-                      onPrev={handlePrevTrack}
+                    <button
+                      type="button"
+                      onClick={() => navigate({ type: 'player' })}
+                      className="shrink-0 rounded-[12px] overflow-hidden focus:outline-none"
+                      aria-label="Abrir player"
                     >
                       <CoverArt
                         src={currentTrack.coverUrl}
@@ -3679,62 +3692,74 @@ export default function App() {
                         sizeClass="w-[52px] h-[52px]"
                         roundedClass="rounded-[12px]"
                       />
-                      <div className="min-w-0 flex-1 pr-1 flex flex-col justify-between gap-2">
-                        <div className="min-w-0">
-                          <MarqueeText
-                            as="p"
-                            text={currentTrack.title}
-                            className="text-[15.5px] font-medium text-white leading-tight"
-                          />
-                          <MarqueeText
-                            as="p"
-                            text={
-                              currentTrack.album
-                                ? `${currentTrack.artist} - ${currentTrack.album}`
-                                : currentTrack.artist
-                            }
-                            className="text-[12px] text-[#8E92A4] mt-0.5 leading-tight"
-                          />
+                    </button>
+
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <MiniPlayerSwipeCard
+                          onOpenPlayer={() => navigate({ type: 'player' })}
+                          onNext={handleNextTrack}
+                          onPrev={handlePrevTrack}
+                        >
+                          <div className="min-w-0 flex-1 pr-1">
+                            <MarqueeText
+                              as="p"
+                              text={currentTrack.title}
+                              className="text-[15.5px] font-medium text-white leading-tight"
+                            />
+                            <MarqueeText
+                              as="p"
+                              text={
+                                currentTrack.album
+                                  ? `${currentTrack.artist} - ${currentTrack.album}`
+                                  : currentTrack.artist
+                              }
+                              className="text-[12px] text-[#8E92A4] mt-0.5 leading-tight"
+                            />
+                          </div>
+                        </MiniPlayerSwipeCard>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.82 }}
+                            transition={{ type: 'spring', stiffness: 480, damping: 24 }}
+                            onClick={() => soundEngine.toggle()}
+                            className="w-8 h-8 flex items-center justify-center transition-colors text-white/45 hover:text-white/90"
+                            aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                          >
+                            <motion.span
+                              key={isPlaying ? 'pause' : 'play'}
+                              initial={{ scale: 0.72, opacity: 0.5 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                              className="inline-flex items-center justify-center"
+                            >
+                              <ControlPlayIcon isPlaying={isPlaying} />
+                            </motion.span>
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.82, x: 2 }}
+                            transition={{ type: 'spring', stiffness: 480, damping: 24 }}
+                            onClick={handleNextTrack}
+                            className="w-8 h-8 flex items-center justify-center text-white/45 hover:text-white/90 transition-colors"
+                            aria-label="Próxima música"
+                          >
+                            <span className="inline-flex items-center justify-center">
+                              <ControlNextIcon />
+                            </span>
+                          </motion.button>
                         </div>
+                      </div>
+
+                      <div className="w-full pr-0.5">
                         <MiniPlayerProgressBar
                           trackId={currentTrack.id}
                           trackDuration={currentTrack.durationSec}
                           isPlaying={isPlaying}
                         />
                       </div>
-                    </MiniPlayerSwipeCard>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.82 }}
-                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                        onClick={() => soundEngine.toggle()}
-                        className="w-9 h-9 flex items-center justify-center transition-colors text-white/45 hover:text-white/90"
-                        aria-label={isPlaying ? 'Pausar' : 'Tocar'}
-                      >
-                        <motion.span
-                          key={isPlaying ? 'pause' : 'play'}
-                          initial={{ scale: 0.72, opacity: 0.5 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                          className="inline-flex items-center justify-center"
-                        >
-                          <ControlPlayIcon isPlaying={isPlaying} />
-                        </motion.span>
-                      </motion.button>
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.82, x: 2 }}
-                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                        onClick={handleNextTrack}
-                        className="w-9 h-9 flex items-center justify-center text-white/45 hover:text-white/90 transition-colors"
-                        aria-label="Próxima música"
-                      >
-                        <span className="inline-flex items-center justify-center">
-                          <ControlNextIcon />
-                        </span>
-                      </motion.button>
                     </div>
                   </div>
                 </motion.div>

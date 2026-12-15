@@ -60,12 +60,25 @@ jobs:
               "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
               "    <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" tools:ignore=\"ScopedStorage\" />",
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
-              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
+              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
+              "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\" />",
+              "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK\" />"
             ];
             for (const p of perms) {
               if (!xml.includes(p.trim())) {
                 xml = xml.replace("<application", p + "\n    <application");
               }
+            }
+            if (!xml.includes("SounderPlaybackService")) {
+              const serviceBlock = [
+                "        <service",
+                "            android:name=\".SounderPlaybackService\"",
+                "            android:enabled=\"true\"",
+                "            android:exported=\"false\"",
+                "            android:foregroundServiceType=\"mediaPlayback\" />",
+                "    </application>"
+              ].join("\n");
+              xml = xml.replace("</application>", serviceBlock);
             }
             if (!xml.includes("SounderWidgetProvider")) {
               const widgetReceiver = [
@@ -120,13 +133,14 @@ jobs:
                 );
                 java = java.replace(
                   "public class MainActivity extends BridgeActivity {}",
-                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n}"
+                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n    @Override\n    public void onPause() {\n        super.onPause();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n    @Override\n    public void onStop() {\n        super.onStop();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n}"
                 );
                 fs.writeFileSync(mainAct, java);
               }
             }
           '
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
+          cp android-native/SounderPlaybackService.java android/app/src/main/java/com/sounder/music/SounderPlaybackService.java
           cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
           cp android-native/proguard-rules.pro android/app/proguard-rules.pro
           cp -r android-native/res/. android/app/src/main/res/

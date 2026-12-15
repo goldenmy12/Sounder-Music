@@ -36,6 +36,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Base64;
@@ -132,6 +133,10 @@ public class SounderNativePlugin extends Plugin {
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private AudioManager.OnAudioFocusChangeListener audioFocusListener;
+    private PowerManager.WakeLock playbackWakeLock;
+    private Runnable wakeLockReleaseRunnable;
+    private volatile Notification lastBuiltNotification;
+    private boolean notificationPermissionRequested = false;
 
     private static class ScannedDoc {
         Uri uri;
@@ -148,6 +153,85 @@ public class SounderNativePlugin extends Plugin {
         if (instance == null || action == null) return false;
         instance.emitMediaAction(action);
         return true;
+    }
+
+    private void acquirePlaybackWakeLock() {
+        if (wakeLockReleaseRunnable != null) {
+            mainHandler.removeCallbacks(wakeLockReleaseRunnable);
+            wakeLockReleaseRunnable = null;
+        }
+        try {
+            if (playbackWakeLock == null) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    playbackWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SounderMusic:PluginAudioLock");
+                    playbackWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (playbackWakeLock != null && !playbackWakeLock.isHeld()) {
+                playbackWakeLock.acquire(4L * 60L * 60L * 1000L);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void scheduleReleasePlaybackWakeLock(long delayMs) {
+        if (wakeLockReleaseRunnable != null) {
+            mainHandler.removeCallbacks(wakeLockReleaseRunnable);
+            wakeLockReleaseRunnable = null;
+        }
+        if (delayMs <= 0L) {
+            releasePlaybackWakeLockNow();
+            return;
+        }
+        wakeLockReleaseRunnable = () -> {
+            wakeLockReleaseRunnable = null;
+            if (!SounderPlaybackService.isPlayingNow() && !directPcmActive) {
+                releasePlaybackWakeLockNow();
+            }
+        };
+        mainHandler.postDelayed(wakeLockReleaseRunnable, delayMs);
+    }
+
+    private void releasePlaybackWakeLockNow() {
+        if (wakeLockReleaseRunnable != null) {
+            mainHandler.removeCallbacks(wakeLockReleaseRunnable);
+            wakeLockReleaseRunnable = null;
+        }
+        try {
+            if (playbackWakeLock != null && playbackWakeLock.isHeld()) {
+                playbackWakeLock.release();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean requestAudioFocusInternal() {
+        ensureAudioFocusSetup();
+        if (audioManager == null) return false;
+        try {
+            int result;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (audioFocusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build();
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(attrs)
+                        .setOnAudioFocusChangeListener(audioFocusListener, mainHandler)
+                        .build();
+                }
+                result = audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                result = audioManager.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                );
+            }
+            return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @Override
@@ -207,6 +291,8 @@ public class SounderNativePlugin extends Plugin {
             mediaSession = null;
         }
         releaseNativePlayer();
+        releasePlaybackWakeLockNow();
+        SounderPlaybackService.stopServiceNow(getContext());
         scanExecutor.shutdownNow();
         playbackExecutor.shutdownNow();
     }
@@ -280,7 +366,9 @@ public class SounderNativePlugin extends Plugin {
     private String classifyExternalAudioDevice(AudioDeviceInfo device) {
         if (device == null || !device.isSink()) return null;
         int type = device.getType();
-        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+        // Exclude TYPE_BLUETOOTH_SCO (voice-call channel) which Android tears down
+        // routinely on screen-off or notifications without disconnecting A2DP music.
+        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
             return "bluetooth";
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
@@ -457,9 +545,19 @@ public class SounderNativePlugin extends Plugin {
                     @Override
                     public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
                         if (System.currentTimeMillis() - pluginLoadedAtMs < 1500L) return;
+                        AudioDeviceInfo activeRouted = null;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && directPcmTrack != null) {
+                            try {
+                                activeRouted = directPcmTrack.getRoutedDevice();
+                            } catch (Exception ignored) {}
+                        }
                         for (AudioDeviceInfo dev : removedDevices) {
                             String kind = classifyExternalAudioDevice(dev);
                             if (kind != null) {
+                                // Skip unrelated device removals if audio is actively routed to a different sink
+                                if (activeRouted != null && activeRouted.getId() != dev.getId()) {
+                                    continue;
+                                }
                                 pauseNativePlayerForDisconnect();
                                 emitAudioOutputChanged("disconnected", kind);
                                 return;
@@ -2311,6 +2409,7 @@ public class SounderNativePlugin extends Plugin {
     private void startMediaPlayerFallback(Uri uri, String ext, double startSec, final long sessionId) {
         try {
             MediaPlayer mp = new MediaPlayer();
+            mp.setWakeMode(getContext(), PowerManager.PARTIAL_WAKE_LOCK);
             mp.setAudioAttributes(
                 new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -2330,6 +2429,7 @@ public class SounderNativePlugin extends Plugin {
                         player.seekTo((int) (startSec * 1000.0));
                     } catch (Exception ignored) {}
                 }
+                acquirePlaybackWakeLock();
                 player.start();
                 startNativeProgressLoop(sessionId);
 
@@ -2394,6 +2494,9 @@ public class SounderNativePlugin extends Plugin {
 
         mainHandler.post(() -> {
             releaseNativePlayer();
+            acquirePlaybackWakeLock();
+            requestAudioFocusInternal();
+            SounderPlaybackService.syncPlaybackState(getContext(), lastBuiltNotification, true);
             final long sessionId = ++nativePlaySessionId;
             activeNativeUri = uri;
             activeFormatLabel = ext;
@@ -2522,6 +2625,8 @@ public class SounderNativePlugin extends Plugin {
                     if (nativePlayer.isPlaying()) nativePlayer.pause();
                 } catch (Exception ignored) {}
             }
+            scheduleReleasePlaybackWakeLock(15_000L);
+            SounderPlaybackService.syncPlaybackState(getContext(), lastBuiltNotification, false);
             call.resolve();
         });
     }
@@ -2537,6 +2642,9 @@ public class SounderNativePlugin extends Plugin {
             } catch (Exception ignored) {}
         }
         mainHandler.post(() -> {
+            acquirePlaybackWakeLock();
+            requestAudioFocusInternal();
+            SounderPlaybackService.syncPlaybackState(getContext(), lastBuiltNotification, true);
             if (nativePlayer != null && nativePlayerPrepared) {
                 try {
                     if (!nativePlayer.isPlaying()) nativePlayer.start();
@@ -2578,6 +2686,8 @@ public class SounderNativePlugin extends Plugin {
     public void nativeAudioStop(PluginCall call) {
         mainHandler.post(() -> {
             releaseNativePlayer();
+            scheduleReleasePlaybackWakeLock(15_000L);
+            SounderPlaybackService.syncPlaybackState(getContext(), lastBuiltNotification, false);
             call.resolve();
         });
     }
@@ -2732,13 +2842,20 @@ public class SounderNativePlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(
-                    getActivity(),
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    4092
-                );
-                call.resolve();
-                return;
+                Activity activity = getActivity();
+                if (activity != null && !notificationPermissionRequested) {
+                    notificationPermissionRequested = true;
+                    try {
+                        ActivityCompat.requestPermissions(
+                            activity,
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            4092
+                        );
+                    } catch (Exception ignored) {}
+                }
+                // Do NOT return early: Android 13+ still allows startForeground() with
+                // FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK even if banners are muted,
+                // keeping background & screen-off playback alive.
             }
         }
 
@@ -2795,10 +2912,15 @@ public class SounderNativePlugin extends Plugin {
             builder.setLargeIcon(coverBitmap);
         }
 
-        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.notify(NOTIFICATION_ID, builder.build());
+        Notification built = builder.build();
+        lastBuiltNotification = built;
+
+        if (isPlaying) {
+            acquirePlaybackWakeLock();
+        } else {
+            scheduleReleasePlaybackWakeLock(15_000L);
         }
+        SounderPlaybackService.syncPlaybackState(getContext(), built, isPlaying);
         call.resolve();
     }
 

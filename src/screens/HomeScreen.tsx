@@ -58,20 +58,6 @@ export function HomeScreen({
   onTriggerImportFolder,
 }: HomeScreenProps) {
   const { tr } = useI18n();
-  const recordedDays = stats.recordedDays;
-  const maxDayPlays = useMemo(
-    () => Math.max(...recordedDays.map((d) => d.count), 1),
-    [recordedDays]
-  );
-  const defaultDateKey =
-    recordedDays.find((d) => d.isToday)?.dateKey ??
-    recordedDays[recordedDays.length - 1]?.dateKey ??
-    null;
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(defaultDateKey);
-  const activeDateKey =
-    selectedDateKey && recordedDays.some((d) => d.dateKey === selectedDateKey)
-      ? selectedDateKey
-      : defaultDateKey;
 
   const [mixClockMs, setMixClockMs] = useState(() => Date.now());
   const [mixRefreshSalt, setMixRefreshSalt] = useState(0);
@@ -192,8 +178,8 @@ export function HomeScreen({
         ))}
       </div>
 
-      {/* Giant Real Streak Section */}
-      <section className="space-y-3">
+      {/* Giant Real Streak Section (clean, without date pills underneath) */}
+      <section>
         <button
           type="button"
           onClick={() => onNavigate({ type: 'stats-overview' })}
@@ -211,38 +197,6 @@ export function HomeScreen({
             {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
           </p>
         </button>
-
-        {recordedDays.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            {recordedDays.map((item) => {
-              const selected = activeDateKey === item.dateKey;
-              const intensity =
-                item.count <= 1 || maxDayPlays <= 1
-                  ? 0
-                  : Math.min(1, (item.count - 1) / Math.max(1, maxDayPlays - 1));
-              const monoAlpha = 0.78 + intensity * 0.22;
-              return (
-                <button
-                  key={item.dateKey}
-                  type="button"
-                  onClick={() => setSelectedDateKey(item.dateKey)}
-                  style={
-                    selected
-                      ? { backgroundColor: `rgba(255, 255, 255, ${monoAlpha.toFixed(2)})` }
-                      : undefined
-                  }
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    selected
-                      ? 'text-black font-semibold'
-                      : 'bg-[#18181E] text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {selected || item.isToday ? item.fullLabel : item.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </section>
 
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
