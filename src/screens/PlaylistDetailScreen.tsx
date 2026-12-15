@@ -12,8 +12,10 @@ import {
   X,
 } from 'lucide-react';
 import { buildTimelineForEvents } from '../analytics/statsEngine';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { exportPlaylistAsM3u } from '../audio/m3uPlaylist';
 import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
+import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { VirtualList } from '../components/VirtualWindow';
@@ -77,12 +79,12 @@ export function PlaylistCollage({
   return (
     <div className={`relative overflow-hidden bg-[#0E0F17] ${className}`}>
       {covers.length === 0 ? (
-        <div className="w-full h-full bg-gradient-to-br from-[#2B2560] via-[#171726] to-[#0D0D14] flex items-center justify-center">
+        <div className="w-full h-full bg-gradient-to-br from-[#26262C] via-[#18181D] to-[#0E0E12] flex items-center justify-center">
           <div className="grid grid-cols-2 gap-1.5 -rotate-12 opacity-40">
-            <div className="w-12 h-12 rounded-xl bg-[#7C6CF6]/50" />
-            <div className="w-12 h-12 rounded-xl bg-[#5EE0B5]/40" />
-            <div className="w-12 h-12 rounded-xl bg-[#E87564]/40" />
-            <div className="w-12 h-12 rounded-xl bg-[#7C6CF6]/30" />
+            <div className="w-12 h-12 rounded-xl bg-white/25" />
+            <div className="w-12 h-12 rounded-xl bg-white/15" />
+            <div className="w-12 h-12 rounded-xl bg-white/15" />
+            <div className="w-12 h-12 rounded-xl bg-white/10" />
           </div>
         </div>
       ) : (
@@ -280,7 +282,7 @@ export function PlaylistDetailScreen({
     });
     const sorted = Array.from(artistMap.entries()).sort((a, b) => b[1] - a[1]);
     const denom = sorted.reduce((s, [, v]) => s + v, 0) || 1;
-    const colors = ['#E87564', '#5EE0B5', '#7C6CF6'];
+    const colors = ['#E87564', '#5EE0B5', '#E4E4E7'];
     const segments = sorted.slice(0, 3).map(([label, val], idx) => ({
       label,
       pct: Math.max(1, Math.round((val / denom) * 100)),
@@ -348,7 +350,7 @@ export function PlaylistDetailScreen({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2.5 text-white hover:text-[#9688FF] transition-colors"
+          className="inline-flex items-center gap-2.5 text-white hover:text-zinc-300 transition-colors"
         >
           <span className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
@@ -648,12 +650,18 @@ export function PlaylistDetailScreen({
                       />
                     </div>
                     <div className="text-right shrink-0 flex items-center gap-1.5">
+                      <TrackQualityPill track={track} />
                       <div>
                         <p className="font-mono text-[11px] text-zinc-200 tabular-nums">
                           {track.plays}
                         </p>
                         <p className="font-mono text-[10px] text-zinc-500 tabular-nums">
-                          {formatDuration(track.durationSec)} | {track.formatLabel}
+                          {(() => {
+                            const q = analyzeTrackAudioQuality(track);
+                            return q.isHiRes || q.isLossless
+                              ? formatDuration(track.durationSec)
+                              : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                          })()}
                         </p>
                       </div>
                       {onOpenTrackMenu && (
@@ -980,9 +988,12 @@ export function SmartPlaylistDetailScreen({
                       className="text-xs text-zinc-400"
                     />
                   </div>
-                  <span className="font-mono text-[11px] text-zinc-400 tabular-nums shrink-0">
-                    {formatDuration(trk.durationSec)}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <TrackQualityPill track={trk} />
+                    <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                      {formatDuration(trk.durationSec)}
+                    </span>
+                  </div>
                 </div>
               );
             })}

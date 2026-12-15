@@ -14,6 +14,7 @@ import type { FullListeningStats } from '../analytics/statsEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -451,6 +452,7 @@ export function HomeScreen({
                           />
                         </div>
                       </button>
+                      {matched && <TrackQualityPill track={matched} />}
                       <span className="text-[11px] text-zinc-500 whitespace-nowrap shrink-0">
                         {formatRelativeTimePt(ev.playedAtIso)}
                       </span>

@@ -70,7 +70,7 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
             ? 'text-white group-hover:text-zinc-300 transition-colors'
             : isHeated
               ? 'streak-number-heated animate-gradient-text'
-              : 'text-white group-hover:text-[#A497FF] transition-colors'
+              : 'text-white group-hover:text-zinc-200 transition-colors'
         }`}
       >
         {animatedCount ? <AnimatedNumber value={days} duration={0.75} /> : days}

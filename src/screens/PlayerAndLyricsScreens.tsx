@@ -17,6 +17,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { formatDuration, slugifyId, toLocalDateKey } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
 import type { AppScreen, ListeningEvent, Track } from '../types/music';
+import { LosslessWaveIcon } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
@@ -141,26 +142,6 @@ function PlayerFastForwardGlyph({ className = 'w-10 h-8' }: { className?: string
       <path
         d="M17.9 5.15C16.65 4.4 15 5.3 15 6.76V17.24C15 18.7 16.65 19.6 17.9 18.85L27.1 13.61C28.34 12.9 28.34 11.1 27.1 10.39L17.9 5.15Z"
         fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-/** Dedicated discrete Lossless waveform seal icon (double smooth wave matching mockup) */
-function LosslessWaveIcon({ className = 'w-4 h-3.5' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 22 14"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        d="M1.5 9.5C3.2 4 5.2 4 6.9 9.5C8.6 14 10.6 1.8 12.3 9.5C14 13.4 16 4.2 17.7 9.5C18.6 11.4 19.6 10.5 20.5 7.5"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        strokeLinejoin="round"
       />
     </svg>
   );
@@ -722,9 +703,9 @@ export function PlayerScreen({
         ['--player-accent' as string]: coverTitle,
         ['--player-accent-bright' as string]: coverBright,
       }}
-      className="relative min-h-full bg-transparent px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.8rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
+      className="relative min-h-full bg-transparent px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(6.4rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
     >
-      {/* Foreground Content (sits directly over full-screen blurred cover AmbientCoverBackdrop) */}
+      {/* Foreground Content (sits directly over full-screen pure gradient AmbientCoverBackdrop) */}
       <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1.5">
         {/* Subtle Android Swipe-Down Handle */}
         <div className="flex justify-center pt-0.5 pb-1">
@@ -806,8 +787,8 @@ export function PlayerScreen({
           </div>
         </header>
 
-        {/* Album Artwork Slot — Swipe left/right to skip, hold for Dados da música, bottom-left glass Lyrics button */}
-        <div className="my-1.5 w-full aspect-square relative">
+        {/* Album Artwork Slot — Slightly enlarged edge-to-edge proportion, swipe to skip, hold for Dados da música */}
+        <div className="my-1 w-[calc(100%+16px)] -mx-2 aspect-square relative">
           <div ref={coverDragRef} className="w-full h-full">
             <div
               role="button"
@@ -1109,8 +1090,8 @@ export function PlayerScreen({
                         style={{ color: coverBright }}
                       >
                         <span className="opacity-45">|</span>
-                        <LosslessWaveIcon className="w-3.5 h-3 shrink-0" />
-                        <span>Lossless</span>
+                        <LosslessWaveIcon className="w-[18px] h-[11px] shrink-0" />
+                        <span>{qualityInfo.isHiRes ? 'Hi-Res' : 'Lossless'}</span>
                       </span>
                     )}
                   </>

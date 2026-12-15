@@ -4,12 +4,12 @@ import { Calendar, ChevronLeft, Crown, Lock, Pause, Play, Upload } from 'lucide-
 import { computeFullStats, type FullListeningStats } from '../analytics/statsEngine';
 import { toLocalDateKey } from '../data/musicData';
 import { CoverArt } from '../components/CoverArt';
+import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import {
   AnimatedNumber,
   DecadeBarsChart,
-  getPurpleShadeByIntensity,
   MusicalCoefficientChart,
   MusicalImpressionChart,
   MusicalRadarChart,
@@ -204,8 +204,8 @@ export function StatsOverviewScreen({
               onClick={() => setFilterFor(sec, { mode: opt.mode })}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+                  ? 'mono-cta font-semibold'
+                  : 'liquid-glass-surface text-zinc-400 hover:text-white'
               }`}
             >
               {opt.label}
@@ -216,11 +216,11 @@ export function StatsOverviewScreen({
         <label
           className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             current.mode === 'date'
-              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-              : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+              ? 'mono-cta font-semibold'
+              : 'liquid-glass-surface text-zinc-400 hover:text-white'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
           <span>
             {current.mode === 'date'
               ? current.dateKey.slice(5).split('-').reverse().join('/')
@@ -274,7 +274,7 @@ export function StatsOverviewScreen({
                   showEqualizer={isPlaying && currentTrackId === leader.id}
                 />
                 <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end min-w-0">
-                  <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
+                  <p className="font-mono text-xs text-zinc-200 font-medium tabular-nums">
                     #1 · {leader.plays} {leader.plays === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
                   </p>
                   <MarqueeText
@@ -285,7 +285,7 @@ export function StatsOverviewScreen({
                   <MarqueeText
                     as="p"
                     text={`${leader.album} - ${leader.artist}`}
-                    className="text-xs text-[#A9ABC0]"
+                    className="text-xs text-zinc-300"
                   />
                 </div>
               </button>
@@ -301,21 +301,21 @@ export function StatsOverviewScreen({
                         onClick={() => onPlayTrack(t)}
                         className="w-full flex items-center gap-3 py-2.5 text-left group min-w-0"
                       >
-                        <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                        <span className="font-mono text-xs text-zinc-500 w-6 shrink-0 tabular-nums">
                           #{idx + 2}
                         </span>
                         <span
                           className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                             rowPlaying
-                              ? 'bg-[#7C6CF6] text-white'
-                              : 'liquid-glass-surface cover-accent-icon group-hover:bg-[#7C6CF6] group-hover:text-white'
+                              ? 'mono-cta'
+                              : 'liquid-glass-surface text-zinc-200 group-hover:bg-white group-hover:text-black'
                           }`}
                         >
                           {rowPlaying ? (
                             <span className="flex items-end gap-[2px] h-3" aria-hidden="true">
-                              <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
-                              <span className="artist-eq-bar w-[2px] rounded-full bg-[#5EE0B5]" style={{ animationDelay: '160ms' }} />
-                              <span className="artist-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
+                              <span className="artist-eq-bar w-[2px] rounded-full bg-current" style={{ animationDelay: '0ms' }} />
+                              <span className="artist-eq-bar w-[2px] rounded-full bg-current opacity-65" style={{ animationDelay: '160ms' }} />
+                              <span className="artist-eq-bar w-[2px] rounded-full bg-current" style={{ animationDelay: '320ms' }} />
                             </span>
                           ) : (
                             <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
@@ -325,9 +325,10 @@ export function StatsOverviewScreen({
                           as="span"
                           text={t.title}
                           className={`text-sm font-medium uppercase flex-1 min-w-0 ${
-                            rowPlaying ? 'text-[#7C6CF6]' : 'text-[#E4E5F0]'
+                            rowPlaying ? 'text-white font-semibold' : 'text-zinc-200 group-hover:text-white'
                           }`}
                         />
+                        <TrackQualityPill track={t} />
                         <span className="font-mono text-sm text-white tabular-nums shrink-0">
                           {t.plays}
                         </span>
@@ -341,7 +342,7 @@ export function StatsOverviewScreen({
                 <button
                   type="button"
                   onClick={() => setShowAllRanking((v) => !v)}
-                  className="liquid-glass-surface w-full py-2.5 rounded-full text-xs text-[#9A9BB2] hover:text-white transition-colors"
+                  className="liquid-glass-surface w-full py-2.5 rounded-full text-xs text-zinc-300 hover:text-white transition-colors"
                 >
                   {showAllRanking ? tr('Ver menos', 'Show less') : tr('Ver mais', 'Show more')}
                 </button>
@@ -349,7 +350,7 @@ export function StatsOverviewScreen({
             </>
           ) : (
             <div className="liquid-glass-surface rounded-2xl p-6 text-center">
-              <p className="text-xs text-[#8E8FA6]">
+              <p className="text-xs text-zinc-400">
                 {tr(
                   'Reproduza suas faixas importadas para construir seu ranking real.',
                   'Play your imported songs to build your real ranking.'
@@ -382,7 +383,7 @@ export function StatsOverviewScreen({
               showEqualizer={isPlaying && Boolean(currentTrackId) && leader.trackIds.includes(currentTrackId!)}
             />
             <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end min-w-0">
-              <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
+              <p className="font-mono text-xs text-zinc-200 font-medium tabular-nums">
                 #1 · {leader.totalPlays}{' '}
                 {leader.totalPlays === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
               </p>
@@ -391,7 +392,7 @@ export function StatsOverviewScreen({
                 text={leader.name}
                 className="text-xl font-semibold text-white tracking-tight mt-0.5"
               />
-              <p className="text-xs text-[#A9ABC0]">
+              <p className="text-xs text-zinc-300">
                 {leader.primaryGenre} · {leader.trackIds.length}{' '}
                 {leader.trackIds.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')}
               </p>
@@ -407,13 +408,13 @@ export function StatsOverviewScreen({
                   onClick={() => onNavigate({ type: 'artist-detail', artistId: art.id })}
                   className="w-full flex items-center gap-3 py-2.5 text-left group min-w-0"
                 >
-                  <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                  <span className="font-mono text-xs text-zinc-500 w-6 shrink-0 tabular-nums">
                     #{idx + 2}
                   </span>
                   <MarqueeText
                     as="span"
                     text={art.name}
-                    className="text-sm font-medium text-[#E4E5F0] group-hover:text-[#7C6CF6] flex-1 min-w-0"
+                    className="text-sm font-medium text-zinc-200 group-hover:text-white flex-1 min-w-0"
                   />
                   <span className="font-mono text-sm text-white tabular-nums shrink-0">
                     {art.totalPlays}
@@ -425,7 +426,7 @@ export function StatsOverviewScreen({
         </div>
       ) : (
         <div className="liquid-glass-surface rounded-2xl p-6 text-center">
-          <p className="text-xs text-[#8E8FA6]">{tr('Nenhum artista importado ainda.', 'No artists imported yet.')}</p>
+          <p className="text-xs text-zinc-400">{tr('Nenhum artista importado ainda.', 'No artists imported yet.')}</p>
         </div>
       );
     }
@@ -451,7 +452,7 @@ export function StatsOverviewScreen({
             showEqualizer={isPlaying && Boolean(currentTrackId) && leader.trackIds.includes(currentTrackId!)}
           />
           <div className="theme-keep-dark absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 flex flex-col justify-end min-w-0">
-            <p className="font-mono text-xs text-[#5EE0B5] font-medium tabular-nums">
+            <p className="font-mono text-xs text-zinc-200 font-medium tabular-nums">
               #1 · {leader.totalPlays}{' '}
               {leader.totalPlays === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
             </p>
@@ -463,7 +464,7 @@ export function StatsOverviewScreen({
             <MarqueeText
               as="p"
               text={`${leader.artist}${leader.year >= 1900 ? ` · ${leader.year}` : ''}`}
-              className="text-xs text-[#A9ABC0]"
+              className="text-xs text-zinc-300"
             />
           </div>
         </button>
@@ -477,13 +478,13 @@ export function StatsOverviewScreen({
                 onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
                 className="w-full flex items-center gap-3 py-2.5 text-left group min-w-0"
               >
-                <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                <span className="font-mono text-xs text-zinc-500 w-6 shrink-0 tabular-nums">
                   #{idx + 2}
                 </span>
                 <MarqueeText
                   as="span"
                   text={alb.title}
-                  className="text-sm font-medium text-[#E4E5F0] group-hover:text-[#7C6CF6] flex-1 min-w-0"
+                  className="text-sm font-medium text-zinc-200 group-hover:text-white flex-1 min-w-0"
                 />
                 <span className="font-mono text-sm text-white tabular-nums shrink-0">
                   {alb.totalPlays}
@@ -543,9 +544,9 @@ export function StatsOverviewScreen({
           <button
             type="button"
             onClick={() => onOpenPaywall?.()}
-            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            className="mono-cta w-full py-3.5 px-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
           >
-            <Crown className="w-4 h-4 cover-accent-icon" />
+            <Crown className="w-4 h-4" />
             <span>{tr('Desbloquear Sounder Unlimited', 'Unlock Sounder Unlimited')}</span>
           </button>
         </div>
@@ -571,8 +572,8 @@ export function StatsOverviewScreen({
               onClick={() => scrollToSection(tab)}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+                  ? 'mono-cta font-semibold'
+                  : 'liquid-glass-surface text-zinc-400 hover:text-white'
               }`}
             >
               {tabLabels[tab]}
@@ -588,7 +589,7 @@ export function StatsOverviewScreen({
             <p className="text-sm font-semibold text-white">
               {tr('Suas estatísticas reais começam aqui', 'Your real stats start here')}
             </p>
-            <p className="text-xs text-[#8E8FA6] mt-0.5 leading-relaxed">
+            <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
               {tr(
                 'Importe seus arquivos MP3, FLAC ou WAV e dê play para preencher todos os gráficos ao vivo.',
                 'Import your MP3, FLAC, or WAV files and press play to populate every chart live.'
@@ -598,9 +599,9 @@ export function StatsOverviewScreen({
           <button
             type="button"
             onClick={onTriggerImport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+            className="mono-cta inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
           >
-            <Upload className="w-3.5 h-3.5 cover-accent-icon" />
+            <Upload className="w-3.5 h-3.5" />
             <span>{tr('Importar', 'Import')}</span>
           </button>
         </div>
@@ -621,15 +622,16 @@ export function StatsOverviewScreen({
             todayPlays={stats.todayPlaysCount}
             previousPlays={stats.previousDayPlaysCount}
             animatedCount
+            monochrome
           />
-          <p className="text-sm text-[#8E8FA6]">
+          <p className="text-sm text-zinc-400">
             {tr('Dias ouvindo música sem parar', 'Days listening to music nonstop')}
           </p>
         </motion.section>
 
-        {/* INFORMAÇÕES RÁPIDAS (borderless, shadowless frosted cards) */}
+        {/* INFORMAÇÕES RÁPIDAS (borderless, shadowless frosted neutral cards) */}
         <section className="space-y-2.5">
-          <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+          <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
             {tr('INFORMAÇÕES RÁPIDAS', 'QUICK INSIGHTS')}
           </h2>
 
@@ -639,14 +641,14 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.03, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#151518] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+              <p className="text-[11.5px] text-zinc-400 leading-snug truncate">
                 {tr('Repetição por música', 'Repeats per song')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgRepeatsPerTrack} decimals={1} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                <span className="text-xs font-sans font-normal text-zinc-500 ml-0.5">
                   {tr('/Vezes', '/Times')}
                 </span>
               </p>
@@ -657,14 +659,14 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.08, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#151518] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+              <p className="text-[11.5px] text-zinc-400 leading-snug truncate">
                 {tr('Músicas por dia', 'Songs per day')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                <span className="text-xs font-sans font-normal text-zinc-500 ml-0.5">
                   {tr('/dia', '/day')}
                 </span>
               </p>
@@ -675,14 +677,14 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.13, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#151518] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+              <p className="text-[11.5px] text-zinc-400 leading-snug truncate">
                 {tr('Descobertas na semana', 'Weekly discoveries')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast7d} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                <span className="text-xs font-sans font-normal text-zinc-500 ml-0.5">
                   {tr('/Faixas', '/Tracks')}
                 </span>
               </p>
@@ -693,14 +695,14 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.42, delay: 0.18, ease: CARD_EASE }}
-              className="h-full justify-between bg-[#14141F] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
+              className="h-full justify-between bg-[#151518] rounded-2xl px-3.5 py-3 flex flex-col gap-1"
             >
-              <p className="text-[11.5px] text-[#7E7F96] leading-snug truncate">
+              <p className="text-[11.5px] text-zinc-400 leading-snug truncate">
                 {tr('Músicas novas no mês', 'New songs this month')}
               </p>
               <p className="font-mono text-2xl font-medium text-white tabular-nums leading-tight">
                 <AnimatedNumber value={stats.newTracksLast30d} duration={0.7} />
-                <span className="text-xs font-sans font-normal text-[#6F7085] ml-0.5">
+                <span className="text-xs font-sans font-normal text-zinc-500 ml-0.5">
                   {tr('/mês', '/mo')}
                 </span>
               </p>
@@ -711,15 +713,15 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.23, ease: CARD_EASE }}
-              className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#271F54] via-[#17152D] to-[#11111B] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#27272E] via-[#1B1B20] to-[#121215] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <p className="relative text-xs text-[#A9A6CF] truncate">
+              <p className="relative text-xs text-zinc-400 truncate">
                 {tr('Mood Musical', 'Musical Mood')}
               </p>
               <MarqueeText
                 as="p"
                 text={stats.dominantMood}
-                className="relative text-lg font-semibold bg-gradient-to-r from-[#D1C7FF] via-[#7C6CF6] to-[#5EE0FF] bg-clip-text text-transparent animate-gradient-text leading-snug"
+                className="relative text-lg font-semibold bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent animate-gradient-text leading-snug"
               />
             </motion.div>
 
@@ -728,15 +730,15 @@ export function StatsOverviewScreen({
               whileInView={{ opacity: 1, y: 0, scale: 1 }}
               viewport={CARD_VIEWPORT}
               transition={{ duration: 0.45, delay: 0.28, ease: CARD_EASE }}
-              className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#421F28] via-[#22151E] to-[#11111B] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
+              className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#2B2422] via-[#1C1817] to-[#121215] rounded-2xl px-3.5 py-3 flex flex-col gap-0.5"
             >
-              <p className="relative text-xs text-[#CFA5A0] truncate">
+              <p className="relative text-xs text-zinc-400 truncate">
                 {tr('Era favorita', 'Favorite Era')}
               </p>
               <MarqueeText
                 as="p"
                 text={stats.favoriteEra}
-                className="relative text-lg font-semibold bg-gradient-to-r from-[#FFC28A] via-[#E87564] to-[#F45D9B] bg-clip-text text-transparent animate-gradient-text leading-snug"
+                className="relative text-lg font-semibold bg-gradient-to-r from-white via-[#F5C5A8] to-[#E87564] bg-clip-text text-transparent animate-gradient-text leading-snug"
               />
             </motion.div>
           </div>
@@ -789,17 +791,17 @@ export function StatsOverviewScreen({
                 <CoverArt
                   src={obsessed?.coverUrl ?? ''}
                   alt={obsessed?.title ?? tr('Sem faixa favorita', 'No favorite track')}
-                  accentColor={obsessed?.accentColor ?? '#7C6CF6'}
+                  accentColor={obsessed?.accentColor ?? '#E4E4E7'}
                   sizeClass="w-14 h-14"
                   roundedClass="rounded-xl"
                   isPlaying={isObsessedPlaying}
                   showEqualizer={isObsessedPlaying}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-[#7E7F96]">
+                  <p className="text-xs text-zinc-400">
                     {tr('Você não vive sem', "Can't live without")}
                     {isObsessedPlaying && (
-                      <span className="ml-1.5 text-[#7C6CF6] font-medium">
+                      <span className="ml-1.5 text-white font-semibold">
                         · {tr('Tocando', 'Playing')}
                       </span>
                     )}
@@ -807,7 +809,7 @@ export function StatsOverviewScreen({
                   <MarqueeText
                     as="p"
                     text={obsessed ? obsessed.title : tr('Nenhuma faixa reproduzida', 'No tracks played yet')}
-                    className="text-base font-semibold text-white group-hover:text-[#A497FF] transition-colors mt-0.5"
+                    className="text-base font-semibold text-white group-hover:text-zinc-200 transition-colors mt-0.5"
                   />
                   <MarqueeText
                     as="p"
@@ -823,7 +825,7 @@ export function StatsOverviewScreen({
                               'Tap to import and play your first song'
                             )
                     }
-                    className="text-xs text-[#8E8FA6]"
+                    className="text-xs text-zinc-400"
                   />
                 </div>
 
@@ -837,8 +839,8 @@ export function StatsOverviewScreen({
                     }}
                     className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isObsessedPlaying
-                        ? 'bg-[#7C6CF6] text-white'
-                        : 'liquid-glass-surface cover-accent-icon group-hover:bg-[#7C6CF6] group-hover:text-white'
+                        ? 'mono-cta'
+                        : 'liquid-glass-surface text-white group-hover:bg-white group-hover:text-black'
                     }`}
                     aria-label={
                       isObsessedPlaying ? `Pausar ${obsessed.title}` : `Tocar ${obsessed.title}`
@@ -913,7 +915,7 @@ export function StatsOverviewScreen({
           transition={{ duration: 0.5, ease: CARD_EASE }}
           className="space-y-4"
         >
-          <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+          <h3 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
             RANKING
           </h3>
 
@@ -936,8 +938,8 @@ export function StatsOverviewScreen({
                   }}
                   className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                     active
-                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
-                      : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+                      ? 'mono-cta font-semibold'
+                      : 'liquid-glass-surface text-zinc-400 hover:text-white'
                   }`}
                 >
                   {label}

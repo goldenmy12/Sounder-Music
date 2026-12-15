@@ -80,12 +80,12 @@ export function formatRelativeTimePt(iso?: string): string {
 }
 
 export const ACCENT_PALETTE = [
-  '#7C6CF6',
+  '#E4E4E7',
   '#5EE0B5',
   '#E87564',
   '#5B8DEF',
   '#E5A93C',
-  '#C084FC',
+  '#A1A1AA',
 ];
 
 export function pickAccentForString(str: string): string {

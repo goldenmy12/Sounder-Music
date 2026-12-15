@@ -42,7 +42,9 @@ import type {
   Track,
   UserPlaylist,
 } from '../types/music';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { ArtistPortrait } from '../components/ArtistPortrait';
+import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
@@ -183,9 +185,15 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
           />
         </div>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <TrackQualityPill track={track} />
           <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
-            {formatDuration(track.durationSec)} | {track.formatLabel}
+            {(() => {
+              const q = analyzeTrackAudioQuality(track);
+              return q.isHiRes || q.isLossless
+                ? formatDuration(track.durationSec)
+                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+            })()}
           </span>
         </div>
       </div>
@@ -2346,9 +2354,15 @@ export function SearchScreen({
                             className="text-xs text-zinc-400"
                           />
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <TrackQualityPill track={track} />
                           <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                            {formatDuration(track.durationSec)} | {track.formatLabel}
+                            {(() => {
+                              const q = analyzeTrackAudioQuality(track);
+                              return q.isHiRes || q.isLossless
+                                ? formatDuration(track.durationSec)
+                                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                            })()}
                           </span>
                           {onOpenTrackMenu && (
                             <button

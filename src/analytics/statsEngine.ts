@@ -843,10 +843,10 @@ export function computeFullStats(
   };
 
   const impressionCards = {
-    consistencia: toLevel(consistenciaScore, '#7C6CF6', lang),
+    consistencia: toLevel(consistenciaScore, '#E4E4E7', lang),
     repeticao: toLevel(repeatScore, '#5EE0B5', lang),
     descoberta: toLevel(discoveryScore, '#5EE0B5', lang),
-    foco: toLevel(focoScore, '#7C6CF6', lang),
+    foco: toLevel(focoScore, '#E4E4E7', lang),
   };
 
   // =========================================================================

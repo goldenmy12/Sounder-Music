@@ -247,7 +247,7 @@ export function ProfileScreen({
   }, [stats, tr]);
 
   const moodBadgeStyle = (mood: DiaryEntry['mood'], index: number) => {
-    if (mood === 'Nostálgico') return 'bg-[#1D1B3B] text-[#8E7FF9]';
+    if (mood === 'Nostálgico') return 'bg-white/[0.10] text-zinc-200';
     if (mood === 'Calmo') {
       return index % 2 === 1
         ? 'bg-[#2C1A1C] text-[#DC6D64]'
