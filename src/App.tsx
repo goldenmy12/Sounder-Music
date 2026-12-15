@@ -3472,7 +3472,7 @@ export default function App() {
           {contextMenuTrack && (
             <div
               key="context-menu-track-sheet"
-              className="absolute inset-0 z-40 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+              className="absolute inset-0 z-40 flex flex-col justify-end p-2.5 pb-[calc(1.2rem+env(safe-area-inset-bottom,0px))]"
             >
               {/* Sibling scrim (never wraps .liquid-glass so Chromium never creates an opacity Backdrop Root) */}
               <motion.div
@@ -3537,7 +3537,7 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.18 }}
-              className="pointer-events-none absolute bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
+              className="pointer-events-none absolute bottom-[calc(10.25rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
             >
               <div className="liquid-glass liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-semibold text-white max-w-[85%] truncate">
                 {queueToast}
@@ -3549,7 +3549,7 @@ export default function App() {
         {/* Unified Floating Liquid Glass Control Dock: Morphing Player Island / Mini-Player + 4-Tab Nav */}
         {showBottomChrome && (
         <div
-          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(1.2rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
         >
           {(() => {
             const isMorphedOnPlayer =

@@ -8,6 +8,8 @@ export interface CoverAmbientPalette {
   glowBottom: string;
   ambientGradientDark: string;
   ambientGradientLight: string;
+  partialTopGradientDark: string;
+  partialTopGradientLight: string;
   accent: string;
   accentBright: string;
   accentDark: string;
@@ -146,6 +148,10 @@ function buildNeutralMonochromePalette(): CoverAmbientPalette {
       'radial-gradient(ellipse 110% 62% at 50% 10%, rgba(56, 56, 66, 0.85) 0%, transparent 74%), linear-gradient(180deg, rgb(32, 32, 38) 0%, rgb(18, 18, 22) 52%, rgb(10, 10, 13) 100%)',
     ambientGradientLight:
       'radial-gradient(ellipse 110% 62% at 50% 10%, rgba(210, 212, 222, 0.72) 0%, transparent 74%), linear-gradient(180deg, rgb(232, 234, 240) 0%, rgb(244, 244, 247) 100%)',
+    partialTopGradientDark:
+      'linear-gradient(180deg, rgba(56, 56, 66, 0.58) 0%, rgba(28, 28, 34, 0.28) 54%, rgba(0, 0, 0, 0) 100%)',
+    partialTopGradientLight:
+      'linear-gradient(180deg, rgba(206, 208, 218, 0.55) 0%, rgba(226, 228, 236, 0.24) 54%, rgba(244, 244, 247, 0) 100%)',
     accent: '#FFFFFF',
     accentBright: '#FFFFFF',
     accentDark: '#09090B',
@@ -286,6 +292,21 @@ function buildAdaptivePalette(
     `linear-gradient(180deg, rgba(246, 247, 250, 0.28) 0%, rgba(246, 247, 250, 0.70) 56%, rgb(246, 247, 250) 100%)`,
   ].join(', ');
 
+  // Partial top-half gradient for Artist detail page: rich diffused cover tint at top fading smoothly to pure transparent by bottom edge
+  const partialTopGradientDark = [
+    `radial-gradient(ellipse 95% 68% at 18% 12%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.78) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 95% 68% at 84% 16%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.72) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 110% 62% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.46) 0%, transparent 74%)`,
+    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.62) 0%, rgba(${mr}, ${mg}, ${mb}, 0.38) 54%, rgba(0, 0, 0, 0) 100%)`,
+  ].join(', ');
+
+  const partialTopGradientLight = [
+    `radial-gradient(ellipse 95% 68% at 18% 12%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.42) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 95% 68% at 84% 16%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.38) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 110% 62% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.24) 0%, transparent 74%)`,
+    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.30) 0%, rgba(244, 244, 247, 0.14) 56%, rgba(244, 244, 247, 0) 100%)`,
+  ].join(', ');
+
   const finalLum = relativeLuminance(accentRgb);
   const accentInk = finalLum > 0.56 ? '#09090B' : '#FFFFFF';
 
@@ -303,6 +324,8 @@ function buildAdaptivePalette(
     glowBottom: `rgb(${ar}, ${ag}, ${ab})`,
     ambientGradientDark,
     ambientGradientLight,
+    partialTopGradientDark,
+    partialTopGradientLight,
     accent: `rgb(${ar}, ${ag}, ${ab})`,
     accentBright: `rgb(${br}, ${bg}, ${bb})`,
     accentDark: `rgb(${dr}, ${dg}, ${db})`,

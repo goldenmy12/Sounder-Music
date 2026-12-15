@@ -55,9 +55,9 @@ function FingerprintGlyph() {
     <svg width="118" height="118" viewBox="0 0 120 120" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="obFingerGrad" x1="16" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6D5EF6" />
-          <stop offset="48%" stopColor="#8CC6FF" />
-          <stop offset="100%" stopColor="#6D63F7" />
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="48%" stopColor="#D4D4D8" />
+          <stop offset="100%" stopColor="#8A8A96" />
         </linearGradient>
       </defs>
       <path
@@ -99,13 +99,13 @@ function PieStatsGlyph() {
     <svg width="118" height="118" viewBox="0 0 120 120" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="obPieA" x1="20" y1="24" x2="84" y2="96" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#8AC7FF" />
-          <stop offset="55%" stopColor="#7784F8" />
-          <stop offset="100%" stopColor="#6353EE" />
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="55%" stopColor="#C4C4CC" />
+          <stop offset="100%" stopColor="#71717A" />
         </linearGradient>
         <linearGradient id="obPieB" x1="62" y1="18" x2="104" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#94D2FF" />
-          <stop offset="100%" stopColor="#6F65F6" />
+          <stop offset="0%" stopColor="#F4F4F5" />
+          <stop offset="100%" stopColor="#A1A1AA" />
         </linearGradient>
       </defs>
       {/* Main left/bottom 3/4 pie */}
@@ -189,19 +189,19 @@ export function OnboardingScreen({
             <div className="flex items-center gap-4">
               {/* Glowing concentric play orb matching image_fbff1f79.png */}
               <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
-                <span className="absolute inset-0 rounded-full bg-[#6F62F6]/20 blur-md" />
-                <span className="absolute inset-1 rounded-full bg-[#6F62F6]/25" />
-                <span className="absolute inset-2.5 rounded-full bg-[#6F62F6]/45" />
-                <span className="relative w-8 h-8 rounded-full bg-[#6F62F6] flex items-center justify-center">
+                <span className="absolute inset-0 rounded-full bg-white/15 blur-md" />
+                <span className="absolute inset-1 rounded-full bg-white/15" />
+                <span className="absolute inset-2.5 rounded-full bg-white/25" />
+                <span className="relative w-8 h-8 rounded-full bg-white flex items-center justify-center">
                   <svg width="13" height="14" viewBox="0 0 13 14" fill="none">
-                    <path d="M2 1.8L11.5 7L2 12.2V1.8Z" fill="#FFFFFF" />
+                    <path d="M2 1.8L11.5 7L2 12.2V1.8Z" fill="#09090B" />
                   </svg>
                 </span>
               </div>
               <div>
                 <h1 className="text-[28px] font-medium tracking-tight leading-none">
-                  <span className="text-[#6F62F6]">Sounder</span>{' '}
-                  <span className="text-white">Music</span>
+                  <span className="text-white font-semibold">Sounder</span>{' '}
+                  <span className="text-zinc-400">Music</span>
                 </h1>
                 <p className="text-[12px] text-[#8E8FA6] mt-1.5">Ouça música como nunca</p>
               </div>
@@ -231,18 +231,18 @@ export function OnboardingScreen({
             <div className="space-y-10 pb-2">
               <div className="min-h-[112px]">
                 {step === 1 && (
-                  <h2 className="text-[27px] leading-[1.24] font-normal tracking-tight text-white">
+                  <h2 className="text-[27px] leading-[1.24] font-normal tracking-tight text-zinc-300">
                     Todas as suas
                     <br />
-                    músicas <span className="text-[#6F62F6]">offline</span> em
+                    músicas <span className="text-white font-semibold">offline</span> em
                     <br />
                     um único lugar
                   </h2>
                 )}
                 {step === 2 && (
-                  <h2 className="text-[27px] leading-[1.24] font-normal tracking-tight text-white">
-                    <span className="text-[#6F62F6]">Monitore</span> e{' '}
-                    <span className="text-[#6F62F6]">aprenda</span>
+                  <h2 className="text-[27px] leading-[1.24] font-normal tracking-tight text-zinc-300">
+                    <span className="text-white font-semibold">Monitore</span> e{' '}
+                    <span className="text-white font-semibold">aprenda</span>
                     <br />
                     como é o seu padrão
                     <br />

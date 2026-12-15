@@ -190,10 +190,10 @@ function drawHeaderAndFooter(
     ctx.fillStyle = isUnlimited
       ? idx % 2 === 0
         ? '#F6C453'
-        : '#A99BFF'
+        : '#E4E4E7'
       : idx % 2 === 0
-      ? '#7C6CF6'
-      : '#A99BFF';
+      ? '#FFFFFF'
+      : '#A1A1AA';
     ctx.fill();
   });
 
@@ -213,7 +213,7 @@ function drawGlassPanel(
   borderTint = 'rgba(255,255,255,0.09)'
 ) {
   drawRoundedRect(ctx, x, y, w, h, 42);
-  ctx.fillStyle = 'rgba(18, 18, 29, 0.84)';
+  ctx.fillStyle = 'rgba(21, 21, 24, 0.88)';
   ctx.fill();
   ctx.strokeStyle = borderTint;
   ctx.lineWidth = 2;
@@ -221,24 +221,24 @@ function drawGlassPanel(
 }
 
 function drawMoodCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) {
-  drawAmbientBackdrop(ctx, 'rgba(124, 108, 246, 0.36)', 'rgba(94, 224, 255, 0.22)');
-  drawHeaderAndFooter(ctx, 'Mood Musical', '#7C6CF6');
+  drawAmbientBackdrop(ctx, 'rgba(255, 255, 255, 0.14)', 'rgba(94, 224, 255, 0.16)');
+  drawHeaderAndFooter(ctx, 'Mood Musical', '#E4E4E7');
 
   // Main Hero Panel
-  drawGlassPanel(ctx, 84, 254, CARD_W - 168, 520, 'rgba(124, 108, 246, 0.35)');
+  drawGlassPanel(ctx, 84, 254, CARD_W - 168, 520, 'rgba(255, 255, 255, 0.14)');
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#A9A6CF';
+  ctx.fillStyle = '#A1A1AA';
   ctx.font = `500 32px ${FONT_SANS}`;
   ctx.fillText('SEU CLIMA SONORO ATUAL', CARD_W / 2, 344);
 
   // Gradient Mood Title
   ctx.font = `800 84px ${FONT_SANS}`;
   const moodGrad = ctx.createLinearGradient(180, 420, CARD_W - 180, 500);
-  moodGrad.addColorStop(0, '#E2DBFF');
-  moodGrad.addColorStop(0.5, '#8F80FF');
-  moodGrad.addColorStop(1, '#5EE0FF');
+  moodGrad.addColorStop(0, '#FFFFFF');
+  moodGrad.addColorStop(0.5, '#E4E4E7');
+  moodGrad.addColorStop(1, '#A1A1AA');
   ctx.fillStyle = moodGrad;
   const moodLines = wrapTextLines(ctx, stats.dominantMood || 'Descoberta', CARD_W - 240, 2);
   moodLines.forEach((line, idx) => {
@@ -257,12 +257,12 @@ function drawMoodCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) 
     traits.forEach((trait, idx) => {
       const cw = chipWidths[idx];
       drawRoundedRect(ctx, cx, cy, cw, 54, 27);
-      ctx.fillStyle = 'rgba(124, 108, 246, 0.18)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(124, 108, 246, 0.45)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.fillStyle = '#D7D0FF';
+      ctx.fillStyle = '#F4F4F5';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(trait, cx + cw / 2, cy + 28);
@@ -279,9 +279,9 @@ function drawMoodCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) 
   ctx.fillText('DNA DO SEU PERFIL', 142, 902);
 
   const metrics = [
-    { label: 'Energia', value: stats.radarProfile.energia, color: '#7C6CF6' },
+    { label: 'Energia', value: stats.radarProfile.energia, color: '#FFFFFF' },
     { label: 'Alegria', value: stats.radarProfile.alegria, color: '#5EE0B5' },
-    { label: 'Melancolia', value: stats.radarProfile.melancolia, color: '#A598FF' },
+    { label: 'Melancolia', value: stats.radarProfile.melancolia, color: '#D4D4D8' },
     { label: 'Dançabilidade', value: stats.radarProfile.dancabilidade, color: '#5EE0FF' },
     { label: 'Atmosfera', value: stats.radarProfile.atmosfera, color: '#E87564' },
   ];
@@ -415,7 +415,7 @@ async function drawRankingCard(
   stats: FullListeningStats,
   rankingTab: ShareRankingTab
 ) {
-  drawAmbientBackdrop(ctx, 'rgba(124, 108, 246, 0.34)', 'rgba(94, 224, 181, 0.24)');
+  drawAmbientBackdrop(ctx, 'rgba(255, 255, 255, 0.14)', 'rgba(94, 224, 181, 0.20)');
 
   const heading =
     rankingTab === 'Artistas'
@@ -443,7 +443,7 @@ async function drawRankingCard(
       subtitle: `${a.primaryGenre} · ${a.trackIds.length} ${a.trackIds.length === 1 ? 'faixa' : 'faixas'}`,
       plays: a.totalPlays,
       coverUrl: a.avatarUrl,
-      accentColor: '#7C6CF6',
+      accentColor: '#E4E4E7',
     }));
   } else if (rankingTab === 'Álbum') {
     const played = stats.derivedAlbums.filter((a) => a.totalPlays > 0);
@@ -463,7 +463,7 @@ async function drawRankingCard(
       subtitle: t.artist,
       plays: t.plays,
       coverUrl: t.coverUrl,
-      accentColor: t.accentColor || '#7C6CF6',
+      accentColor: t.accentColor || '#E4E4E7',
     }));
   }
 
@@ -491,7 +491,7 @@ async function drawRankingCard(
     ctx.drawImage(img, sx, sy, sw, sh, artX, artY, artSize, artSize);
   } else {
     const ph = ctx.createLinearGradient(artX, artY, artX + artSize, artY + artSize);
-    ph.addColorStop(0, leader?.accentColor || '#7C6CF6');
+    ph.addColorStop(0, leader?.accentColor || '#E4E4E7');
     ph.addColorStop(1, '#1A1A2E');
     ctx.fillStyle = ph;
     ctx.fillRect(artX, artY, artSize, artSize);
@@ -573,7 +573,7 @@ async function drawRankingCard(
 }
 
 function drawStreakCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) {
-  drawAmbientBackdrop(ctx, 'rgba(94, 224, 181, 0.34)', 'rgba(124, 108, 246, 0.30)');
+  drawAmbientBackdrop(ctx, 'rgba(94, 224, 181, 0.30)', 'rgba(255, 255, 255, 0.14)');
   drawHeaderAndFooter(ctx, 'Sequência Musical', '#5EE0B5');
 
   // Giant Hero Streak Panel
@@ -588,7 +588,7 @@ function drawStreakCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats
   const numGrad = ctx.createLinearGradient(260, 420, CARD_W - 260, 620);
   numGrad.addColorStop(0, '#FFFFFF');
   numGrad.addColorStop(0.55, '#8FF5D4');
-  numGrad.addColorStop(1, '#7C6CF6');
+  numGrad.addColorStop(1, '#E4E4E7');
   ctx.fillStyle = numGrad;
   ctx.font = `800 230px ${FONT_MONO}`;
   ctx.fillText(String(stats.streakDays), CARD_W / 2, 608);
@@ -615,13 +615,13 @@ function drawStreakCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats
     const dy = 794;
     days.forEach((d) => {
       drawRoundedRect(ctx, dx, dy, pillW, 50, 25);
-      ctx.fillStyle = d.isToday ? '#7C6CF6' : 'rgba(94, 224, 181, 0.16)';
+      ctx.fillStyle = d.isToday ? '#FFFFFF' : 'rgba(94, 224, 181, 0.16)';
       ctx.fill();
-      ctx.strokeStyle = d.isToday ? '#A99BFF' : 'rgba(94, 224, 181, 0.35)';
+      ctx.strokeStyle = d.isToday ? 'rgba(255, 255, 255, 0.45)' : 'rgba(94, 224, 181, 0.35)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = d.isToday ? '#09090B' : '#FFFFFF';
       ctx.font = `600 22px ${FONT_MONO}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -635,7 +635,7 @@ function drawStreakCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats
     {
       label: 'Total de reproduções',
       val: String(stats.totalPlays),
-      accent: '#7C6CF6',
+      accent: '#E4E4E7',
     },
     {
       label: 'Média por dia ativo',

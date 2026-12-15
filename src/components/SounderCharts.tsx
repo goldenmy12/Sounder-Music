@@ -57,9 +57,9 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     meaningEn:
       'Summarizes your listening breadth from 0 to 100, measuring how much of your library you actively explore.',
     howPt:
-      'Os 3 anéis concêntricos representam a proporção de faixas (coral), álbuns (verde) e artistas (roxo) únicos ouvidos frente ao total da sua biblioteca. Quanto mais completos os anéis, maior o coeficiente.',
+      'Os 3 anéis concêntricos representam a proporção de faixas (coral), álbuns (verde) e artistas (prata) únicos ouvidos frente ao total da sua biblioteca. Quanto mais completos os anéis, maior o coeficiente.',
     howEn:
-      'The 3 concentric rings track unique songs (coral), albums (teal), and artists (purple) played relative to your library size. Fuller rings produce a higher score.',
+      'The 3 concentric rings track unique songs (coral), albums (teal), and artists (silver) played relative to your library size. Fuller rings produce a higher score.',
   },
   peakHour: {
     titlePt: 'Horário de Pico',
@@ -69,9 +69,9 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     meaningEn:
       'Reveals which hours of the day (00h–23h) you listen the most and your dominant listening window.',
     howPt:
-      'Cada raio no relógio 24h cresce conforme o volume de plays naquela hora e muda de cor do roxo (calmo) ao coral/vermelho (pico). Toque em qualquer hora para inspecionar os detalhes.',
+      'Cada raio no relógio 24h cresce conforme o volume de plays naquela hora e muda de cor do prata (calmo) ao coral/vermelho (pico). Toque em qualquer hora para inspecionar os detalhes.',
     howEn:
-      'Each spoke on the 24-hour clock grows with play volume and shifts from purple (calm) to coral/red (peak). Tap any hour to inspect exact counts.',
+      'Each spoke on the 24-hour clock grows with play volume and shifts from silver (calm) to coral/red (peak). Tap any hour to inspect exact counts.',
   },
   radar: {
     titlePt: 'Radar Musical',
@@ -199,7 +199,7 @@ function ChartExplainModal({
 
             <div className="space-y-3">
               <div className="liquid-glass-surface rounded-2xl p-3.5 space-y-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A89DFF]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
                   {tr('O que significa', 'What it means')}
                 </p>
                 <p className="text-xs text-[#D8D9E8] leading-relaxed">
@@ -220,7 +220,7 @@ function ChartExplainModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] theme-keep-dark text-white text-xs font-semibold transition-colors"
+              className="w-full py-2.5 rounded-full mono-cta text-xs font-semibold transition-colors"
             >
               {tr('Entendi', 'Got it')}
             </button>
@@ -321,18 +321,27 @@ function lerpRgb(
 }
 
 /**
- * Quantity-responsive signature purple:
- * Lower count (0) -> standard brand purple (#7C6CF6)
- * Higher count (1) -> progressively deeper, darker violet (#352599)
+ * Quantity-responsive monochrome silver/white intensity scale (theme-aware):
+ * Dark mode: subtle graphite silver -> bright crisp white
+ * Light mode: soft slate -> deep charcoal ink
  */
 export function getPurpleShadeByIntensity(intensity: number): string {
   const t = clamp01(intensity);
-  const stops: Array<[number, [number, number, number]]> = [
-    [0, [124, 108, 246]], // #7C6CF6 standard brand purple
-    [0.45, [96, 80, 219]], // #6050DB medium-deep violet
-    [0.75, [71, 55, 186]], // #4737BA deep violet
-    [1, [50, 35, 148]], // #322394 darkest rich purple
-  ];
+  const isLight =
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
+  const stops: Array<[number, [number, number, number]]> = isLight
+    ? [
+        [0, [156, 160, 172]], // cool mid-silver
+        [0.45, [104, 108, 120]], // slate graphite
+        [0.75, [56, 58, 68]], // deep graphite
+        [1, [18, 18, 24]], // crisp charcoal black
+      ]
+    : [
+        [0, [118, 122, 134]], // subtle neutral silver
+        [0.45, [168, 172, 184]], // clean brushed silver
+        [0.75, [216, 218, 226]], // bright silver
+        [1, [246, 246, 250]], // crisp pure white
+      ];
   for (let i = 0; i < stops.length - 1; i++) {
     const [p0, c0] = stops[i];
     const [p1, c1] = stops[i + 1];
@@ -344,17 +353,17 @@ export function getPurpleShadeByIntensity(intensity: number): string {
 }
 
 /**
- * Thermal peak-hour gradient:
- * Low listening (0) -> brand identity purple (#7C6CF6)
- * Growing intensity -> violet-magenta -> warm coral -> hot red (#E5383B)
+ * Thermal peak-hour gradient (zero purple):
+ * Low listening (0) -> cool silver
+ * Growing intensity -> bright silver -> warm amber -> warm coral -> hot red (#E5353B)
  */
 function getPeakThermalColor(heat: number): string {
   const t = clamp01(heat);
   const stops: Array<[number, [number, number, number]]> = [
-    [0, [124, 108, 246]], // #7C6CF6 identity purple
-    [0.25, [166, 94, 236]], // #A65EEC warm violet
-    [0.5, [220, 91, 162]], // #DC5BA2 magenta
-    [0.76, [242, 107, 86]], // #F26B56 warm coral-orange
+    [0, [138, 142, 154]], // cool silver
+    [0.28, [202, 206, 216]], // bright silver
+    [0.54, [244, 168, 114]], // warm amber
+    [0.78, [242, 107, 86]], // warm coral-orange
     [1, [229, 53, 59]], // #E5353B hot red
   ];
   for (let i = 0; i < stops.length - 1; i++) {
@@ -415,7 +424,7 @@ function formatInsightBody(body: string, keyPrefix: string) {
     if (!part) return null;
     if (part.startsWith('"') && part.endsWith('"')) {
       return (
-        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-[#C4BCFF]">
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-white">
           {part}
         </strong>
       );
@@ -448,7 +457,7 @@ function formatInsightBody(body: string, keyPrefix: string) {
     }
     if (/^(?:músicas?|faixas?|álbu(?:m|ns)|artistas?)$/i.test(part)) {
       return (
-        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-[#A497FF]">
+        <strong key={`${keyPrefix}-${idx}`} className="font-semibold text-zinc-200">
           {part}
         </strong>
       );
@@ -486,7 +495,7 @@ export function InsightCallout({ text }: { text: string }) {
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.42, delay: 0.08, ease: STAT_EASE }}
-      className="bg-[#14141F] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
+      className="bg-[#151518] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -504,7 +513,7 @@ export function InsightCallout({ text }: { text: string }) {
             className="shrink-0 mt-0.5 inline-flex"
           >
             <Info
-              className={`w-4 h-4 ${tone ? `insight-tone-${tone}` : 'text-[#7C6CF6]'}`}
+              className={`w-4 h-4 ${tone ? `insight-tone-${tone}` : 'text-white'}`}
             />
           </motion.span>
           <p className="text-xs leading-relaxed text-[#A6A7BD]">
@@ -622,7 +631,7 @@ export function TimelineBarChart({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 4, scale: 0.96 }}
               transition={{ duration: 0.2, ease: STAT_EASE }}
-              className="font-mono text-xs text-[#7C6CF6] tabular-nums"
+              className="font-mono text-xs text-white tabular-nums"
             >
               {selectedDay}: {data.find((d) => d.day === selectedDay)?.value ?? 0}{' '}
               {tr('reprod.', 'plays')}
@@ -652,7 +661,7 @@ export function TimelineBarChart({
               }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                  ? 'mono-cta font-semibold'
                   : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
               }`}
             >
@@ -664,7 +673,7 @@ export function TimelineBarChart({
         <label
           className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             customDateKey
-              ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+              ? 'mono-cta font-semibold'
               : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
           }`}
         >
@@ -714,8 +723,7 @@ export function TimelineBarChart({
                   item.value === 0 ? 4 : Math.max(12, Math.min(100, (item.value / scaleMax) * 100));
                 const isZero = item.value === 0;
                 const isSelected = selectedDay === item.day;
-                // Less plays = standard purple (#7C6CF6), more plays = progressively darker purple
-                const purpleIntensity =
+                const intensity =
                   item.value <= 1
                     ? 0
                     : rawMax <= 1
@@ -723,7 +731,7 @@ export function TimelineBarChart({
                       : Math.min(1, (item.value - 1) / Math.max(1, rawMax - 1));
                 const barFill = isZero
                   ? 'var(--chart-bar-zero)'
-                  : getPurpleShadeByIntensity(purpleIntensity);
+                  : getPurpleShadeByIntensity(intensity);
 
                 return (
                   <motion.button
@@ -751,7 +759,7 @@ export function TimelineBarChart({
                       }}
                       className={`w-full max-w-[34px] rounded-t-xl rounded-b-sm origin-bottom will-change-transform ${
                         isSelected
-                          ? 'ring-2 ring-[#A99CFF]/80 brightness-110'
+                          ? 'ring-2 ring-white/75 brightness-110'
                           : 'group-hover:brightness-110'
                       }`}
                     />
@@ -1240,7 +1248,7 @@ export function PeakHourClockChart({
                 }}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                      ? 'mono-cta font-semibold'
                       : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
                   }`}
                 >
@@ -1252,7 +1260,7 @@ export function PeakHourClockChart({
             <label
               className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 customDateKey
-                  ? 'bg-[#7C6CF6] theme-keep-dark text-white'
+                  ? 'mono-cta font-semibold'
                   : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
               }`}
             >
@@ -1328,7 +1336,7 @@ export function PeakHourClockChart({
                 key={`bg-${hourIdx}`}
                 d={createWedgePath(hourIdx, rInner, rOuterBg)}
                 fill="var(--chart-wedge-bg)"
-                stroke={isSelectedEmpty ? '#7C6CF6' : 'var(--chart-stroke)'}
+                stroke={isSelectedEmpty ? 'var(--chart-selected-stroke)' : 'var(--chart-stroke)'}
                 strokeWidth={isSelectedEmpty ? '1.8' : '1.2'}
                 className="cursor-pointer transition-opacity hover:opacity-90"
                 onClick={() => setActiveHour(activeHour === hourIdx ? null : hourIdx)}
@@ -1443,15 +1451,15 @@ export function PeakHourClockChart({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: STAT_EASE }}
-            className="liquid-glass-surface rounded-2xl p-4 space-y-3"
+            className="bg-[#151518] rounded-2xl p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono text-xs font-semibold text-[#A599FF] tabular-nums">
+                <span className="font-mono text-xs font-semibold text-white tabular-nums">
                   {String(selectedHourDetails.hour).padStart(2, '0')}h –{' '}
                   {String(selectedHourDetails.nextHour).padStart(2, '0')}h
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#1C1B33] text-[10px] font-mono text-[#5EE0B5] tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-mono text-[#5EE0B5] tabular-nums">
                   {selectedHourDetails.sharePct}% {tr('do período', 'of period')}
                 </span>
               </div>
@@ -1494,7 +1502,7 @@ export function PeakHourClockChart({
             ) : (
               <>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                  <div className="rounded-xl bg-white/[0.06] py-2 px-2">
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.count}
                     </p>
@@ -1502,7 +1510,7 @@ export function PeakHourClockChart({
                       {selectedHourDetails.count === 1 ? 'Play' : 'Plays'}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                  <div className="rounded-xl bg-white/[0.06] py-2 px-2">
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.totalMinutes} min
                     </p>
@@ -1510,7 +1518,7 @@ export function PeakHourClockChart({
                       {tr('Ouvidos', 'Listened')}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#161623] py-2 px-2">
+                  <div className="rounded-xl bg-white/[0.06] py-2 px-2">
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.uniqueTracks}
                     </p>
@@ -1566,7 +1574,7 @@ export function PeakHourClockChart({
                   }
                   if (!moodMsg) return null;
                   return (
-                    <p className="text-[11px] text-[#A599FF] bg-[#1C1B33]/70 rounded-xl px-3 py-2">
+                    <p className="text-[11px] text-zinc-200 bg-white/[0.07] rounded-xl px-3 py-2">
                       {moodMsg}
                     </p>
                   );
@@ -1695,7 +1703,7 @@ export function MusicalRadarChart({
               <polygon
                 key={lvl}
                 points={pts}
-                fill={lvl === 0.5 ? 'rgba(124,108,246,0.06)' : 'none'}
+                fill={lvl === 0.5 ? 'rgba(255,255,255,0.04)' : 'none'}
                 stroke="var(--chart-grid)"
                 strokeWidth="1"
               />
@@ -1797,7 +1805,7 @@ export function MusicalRadarChart({
             whileInView={{ opacity: 1, y: 0, scale: 1 }}
             viewport={STAT_VIEWPORT}
             transition={{ duration: 0.36, delay: 0.12 + idx * 0.05, ease: STAT_EASE }}
-            className="px-4 py-1.5 rounded-full bg-[#171722] text-xs text-[#C6C7D6]"
+            className="px-4 py-1.5 rounded-full liquid-glass-surface text-xs text-zinc-200"
           >
             {trait}
           </motion.span>
@@ -1887,7 +1895,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
               >
                 {item.label}
               </span>
-              <div className="col-span-9 h-4 rounded-md bg-[#1A1B26] overflow-hidden">
+              <div className="col-span-9 h-4 rounded-md bg-white/[0.07] overflow-hidden">
                 {item.pct > 0 && (
                   <motion.div
                     initial={{ scaleX: 0, opacity: 0.4 }}
@@ -1950,7 +1958,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
           <>
             <InsightCallout text={dynamicInsight} />
             {topDecadeTracks.length > 0 && activeDecade && (
-              <div className="bg-[#14141F] rounded-2xl p-3.5 space-y-2">
+              <div className="bg-[#151518] rounded-2xl p-3.5 space-y-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
                   {tr(
                     `Mais ouvidas em ${activeDecade.label}`,
@@ -1964,7 +1972,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
                       className="flex items-center justify-between gap-2 text-xs min-w-0"
                     >
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-mono text-[#7C6CF6] shrink-0">{i + 1}.</span>
+                        <span className="font-mono text-zinc-300 shrink-0">{i + 1}.</span>
                         <MarqueeText
                           as="span"
                           text={`${t.title} · ${t.artist}`}
@@ -2155,7 +2163,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
       />
 
       {tags.length === 0 ? (
-        <div className="bg-[#14141F] rounded-2xl p-6 text-center">
+        <div className="bg-[#151518] rounded-2xl p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">
             {tr(
               'Os gêneros das suas faixas importadas formarão sua nuvem sonora aqui.',
@@ -2165,7 +2173,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         </div>
       ) : packedTags.length > 0 ? (
         <div className="py-1 flex justify-center">
-          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 overflow-hidden">
+          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#151518]/80 overflow-hidden">
             {packedTags.map((node, idx) => (
               <motion.button
                 key={node.item.genre}
@@ -2183,7 +2191,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
                   fontWeight: node.fontWeight,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className={`absolute whitespace-nowrap leading-none tracking-tight hover:text-[#7C6CF6] transition-colors ${node.colorClass}`}
+                className={`absolute whitespace-nowrap leading-none tracking-tight hover:text-white transition-colors ${node.colorClass}`}
                 title={`${node.item.genre} (${node.item.count})`}
               >
                 {node.item.genre}
@@ -2193,7 +2201,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         </div>
       ) : (
         <div className="py-1 flex justify-center">
-          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#12121B]/55 flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
+          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#151518]/80 flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
             {tags.slice(0, 14).map((item, idx) => {
               const cfg = tierStyle[item.tier];
               return (
@@ -2207,7 +2215,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
                   whileTap={{ scale: 0.92 }}
                   onClick={() => onSelectGenre(item.genre)}
                   style={{ fontSize: `${Math.round(cfg.fontSize * 0.88)}px`, fontWeight: cfg.fontWeight }}
-                  className={`leading-none tracking-tight hover:text-[#7C6CF6] transition-colors ${cfg.colorClass}`}
+                  className={`leading-none tracking-tight hover:text-white transition-colors ${cfg.colorClass}`}
                   title={`${item.genre} (${item.count})`}
                 >
                   {item.genre}
@@ -2416,8 +2424,9 @@ export function MusicalImpressionChart({
       {/* 2x2 Metric Level Cards */}
       <div className="grid grid-cols-2 gap-3">
         {cardRows.map((card, idx) => {
-          const isPurpleCard = card.data.color === '#7C6CF6';
-          const barColor = isPurpleCard
+          const isMonoCard =
+            card.data.color === '#7C6CF6' || card.data.color === '#E4E4E7';
+          const barColor = isMonoCard
             ? getPurpleShadeByIntensity(card.data.score / 100)
             : card.data.color;
           const barWidth = `${Math.max(8, card.data.score)}%`;
@@ -2427,10 +2436,10 @@ export function MusicalImpressionChart({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: inView ? 1 : 0, y: inView ? 0 : 12 }}
               transition={{ duration: 0.42, delay: 0.08 + idx * 0.06, ease: STAT_EASE }}
-              className="bg-[#14141F] rounded-2xl p-3.5 space-y-2.5"
+              className="bg-[#151518] rounded-2xl p-3.5 space-y-2.5"
             >
               <p className="text-xs text-[#9A9BB2]">{card.title}</p>
-              <div className="h-2.5 w-full rounded-full bg-[#1E1F2E] overflow-hidden">
+              <div className="h-2.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                 <motion.div
                   initial={{ scaleX: 0 }}
                   animate={{ scaleX: inView ? 1 : 0 }}
@@ -2482,7 +2491,9 @@ export function AlbumDonutChart({
   const resolvedSegments = segments.map((seg) => ({
     ...seg,
     resolvedColor:
-      seg.color === '#7C6CF6' ? getPurpleShadeByIntensity(seg.pct / 100) : seg.color,
+      seg.color === '#7C6CF6' || seg.color === '#E4E4E7'
+        ? getPurpleShadeByIntensity(seg.pct / 100)
+        : seg.color,
   }));
 
   const sumPct = resolvedSegments.reduce((s, item) => s + Math.max(1, item.pct), 0) || 100;
@@ -2542,7 +2553,7 @@ export function AlbumDonutChart({
             animate={{ opacity: 1, scale: 1 }}
             whileTap={{ scale: 0.92 }}
             onClick={() => setSelectedIdx(null)}
-            className="px-2.5 py-1 rounded-full bg-[#171722] text-[10.5px] font-medium text-[#A497FF] hover:text-white shrink-0"
+            className="px-2.5 py-1 rounded-full liquid-glass-surface text-[10.5px] font-medium text-zinc-200 hover:text-white shrink-0"
           >
             {tr('Ver total', 'Show total')}
           </motion.button>
@@ -2772,7 +2783,7 @@ interface CompatibilityGaugeProps {
 export function CompatibilityGauge({ scorePct, peerName, verdict }: CompatibilityGaugeProps) {
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
-  const ringColor = scorePct >= 70 ? '#5EE0B5' : scorePct >= 50 ? '#7C6CF6' : '#E87564';
+  const ringColor = scorePct >= 70 ? '#5EE0B5' : scorePct >= 50 ? '#E4E4E7' : '#E87564';
   const strokeDashoffset = circumference * (1 - scorePct / 100);
 
   return (
@@ -2781,7 +2792,7 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.5, ease: STAT_EASE }}
-      className="bg-[#14141F] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
+      className="bg-[#151518] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
     >
       <div className="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
         <svg viewBox="8 8 144 144" className="w-full h-full -rotate-90">

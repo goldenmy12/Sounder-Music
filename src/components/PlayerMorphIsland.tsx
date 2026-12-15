@@ -68,6 +68,7 @@ import {
 import { formatDuration } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
+import { TrackQualityPill } from './AudioQualityBadge';
 import type { AppScreen, DiaryEntry, DiaryMood, LyricLine, Track } from '../types/music';
 import { CoverArt } from './CoverArt';
 import { MarqueeText } from './MarqueeText';
@@ -2164,7 +2165,8 @@ export function PlayerMorphIsland({
             />
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <TrackQualityPill track={item} />
             <div className="text-right leading-tight">
               {itemFormat && (
                 <p className="font-mono text-[9px] uppercase tracking-wider text-white/40">
