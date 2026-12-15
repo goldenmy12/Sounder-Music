@@ -2194,14 +2194,14 @@ export function SettingsScreen({
       {feedbackOpen && (
         <div
           onClick={() => setFeedbackOpen(false)}
-          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center p-4"
         >
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={{ y: 20, scale: 0.97 }}
+            animate={{ y: 0, scale: 1 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
+            className="liquid-glass liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -2337,14 +2337,14 @@ export function SettingsScreen({
       {pendingRestore && (
         <div
           onClick={() => setPendingRestore(null)}
-          className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center p-4"
         >
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={{ y: 20, scale: 0.97 }}
+            animate={{ y: 0, scale: 1 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
+            className="liquid-glass liquid-glass-modal w-full max-w-[400px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">

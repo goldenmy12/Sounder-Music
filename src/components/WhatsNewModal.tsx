@@ -112,21 +112,25 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={handleDismiss}
-          className="fixed inset-0 z-[95] modal-backdrop-blur bg-black/34 flex items-center justify-center p-4"
+        <div
+          key="whats-new-modal"
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={handleDismiss}
+            className="modal-backdrop-blur absolute inset-0"
+          />
+          <motion.div
+            initial={{ scale: 0.96, y: 14 }}
+            animate={{ scale: 1, y: 0 }}
+            exit={{ scale: 0.96, y: 10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-[392px] max-h-[84dvh] rounded-[28px] flex flex-col overflow-clip"
+            className="relative z-10 liquid-glass liquid-glass-modal w-full max-w-[392px] max-h-[84dvh] rounded-[28px] flex flex-col"
           >
             {/* Header */}
             <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
@@ -226,7 +230,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
               </button>
             </div>
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>,
     document.body

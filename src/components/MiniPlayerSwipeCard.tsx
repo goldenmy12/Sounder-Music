@@ -48,10 +48,23 @@ export function MiniPlayerSwipeCard({
     setChromeDragging(false);
     const el = cardRef.current;
     if (!el) return;
+    if (!el.style.transform) {
+      el.style.transition = '';
+      el.style.opacity = '';
+      return;
+    }
     el.style.transition =
       'transform 260ms cubic-bezier(0.22, 1.25, 0.36, 1), opacity 180ms ease-out';
     el.style.transform = 'translate3d(0px, 0px, 0px)';
     el.style.opacity = '1';
+    window.setTimeout(() => {
+      const node = cardRef.current;
+      if (node && !isHorizontalRef.current && !swapInFlightRef.current) {
+        node.style.transition = '';
+        node.style.transform = '';
+        node.style.opacity = '';
+      }
+    }, 270);
   };
 
   const commitSwap = (direction: -1 | 1) => {
@@ -91,6 +104,12 @@ export function MiniPlayerSwipeCard({
 
       window.setTimeout(() => {
         swapInFlightRef.current = false;
+        const node = cardRef.current;
+        if (node && !isHorizontalRef.current) {
+          node.style.transition = '';
+          node.style.transform = '';
+          node.style.opacity = '';
+        }
       }, 270);
     }, 125);
   };
@@ -212,7 +231,7 @@ export function MiniPlayerSwipeCard({
           onOpenPlayer();
         }
       }}
-      className="flex items-center gap-2.5 min-w-0 flex-1 text-left group will-change-transform touch-pan-y select-none cursor-pointer"
+      className="flex items-center gap-2.5 min-w-0 flex-1 text-left group touch-pan-y select-none cursor-pointer"
       aria-label="Abrir player ou deslizar para trocar de faixa"
     >
       {children}

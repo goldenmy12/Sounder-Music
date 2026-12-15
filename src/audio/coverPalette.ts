@@ -148,26 +148,26 @@ function buildNeutralMonochromePalette(): CoverAmbientPalette {
     accentInk: '#09090B',
     topIsLight: false,
     topPillBg: 'rgba(255, 255, 255, 0.14)',
-    topPillBorder: 'rgba(255, 255, 255, 0.18)',
+    topPillBorder: 'transparent',
     topPillText: 'rgba(255, 255, 255, 0.92)',
     topHandleColor: 'rgba(255, 255, 255, 0.34)',
     deepBg: 'rgb(10, 10, 13)',
     playerScrim:
-      'linear-gradient(180deg, rgba(8, 8, 10, 0.10) 0%, rgba(10, 10, 13, 0.42) 48%, rgba(10, 10, 13, 0.88) 76%, rgba(8, 8, 10, 0.96) 100%)',
+      'linear-gradient(180deg, rgba(8, 8, 10, 0.08) 0%, rgba(10, 10, 13, 0.28) 46%, rgba(10, 10, 13, 0.60) 76%, rgba(8, 8, 10, 0.76) 100%)',
     playerScrimLight:
       'linear-gradient(180deg, rgba(245, 245, 248, 0.26) 0%, rgba(245, 245, 248, 0.58) 52%, rgba(245, 245, 248, 0.88) 82%, rgba(245, 245, 248, 0.95) 100%)',
     titleColor: '#F4F4F6',
     subtitleColor: 'rgba(212, 212, 218, 0.68)',
     controlMuted: 'rgba(228, 228, 234, 0.38)',
     scrubberTrack: 'rgba(255, 255, 255, 0.16)',
-    glassBtnBg: 'rgba(255, 255, 255, 0.10)',
-    glassBtnBorder: 'rgba(255, 255, 255, 0.16)',
-    glassBtnActiveBg: 'rgba(255, 255, 255, 0.22)',
-    glassBtnActiveBorder: 'rgba(255, 255, 255, 0.34)',
-    playerNavBg: 'rgba(18, 18, 22, 0.62)',
-    playerNavBorder: 'rgba(255, 255, 255, 0.12)',
+    glassBtnBg: 'rgba(255, 255, 255, 0.12)',
+    glassBtnBorder: 'transparent',
+    glassBtnActiveBg: 'rgba(255, 255, 255, 0.24)',
+    glassBtnActiveBorder: 'transparent',
+    playerNavBg: 'rgba(24, 24, 28, 0.42)',
+    playerNavBorder: 'transparent',
     playerNavInactive: 'rgba(180, 180, 192, 0.45)',
-    playerModalBg: 'rgba(14, 14, 18, 0.74)',
+    playerModalBg: 'rgba(20, 20, 26, 0.48)',
     playerModalGlow: 'rgba(255, 255, 255, 0.06)',
   };
 }
@@ -223,13 +223,11 @@ function buildAdaptivePalette(
     : hslToRgb([domH, Math.min(0.42, domS * 0.55), 0.13]);
 
   const topPillBg = topIsLight
-    ? 'rgba(255, 255, 255, 0.30)'
+    ? 'rgba(255, 255, 255, 0.34)'
     : 'rgba(255, 255, 255, 0.14)';
-  const topPillBorder = topIsLight
-    ? 'rgba(255, 255, 255, 0.28)'
-    : 'rgba(255, 255, 255, 0.18)';
+  const topPillBorder = 'transparent';
   const topPillText = topIsLight
-    ? `rgba(${topInkRgb[0]}, ${topInkRgb[1]}, ${topInkRgb[2]}, 0.86)`
+    ? `rgba(${topInkRgb[0]}, ${topInkRgb[1]}, ${topInkRgb[2]}, 0.88)`
     : 'rgba(255, 255, 255, 0.92)';
   const topHandleColor = topIsLight
     ? `rgba(${topInkRgb[0]}, ${topInkRgb[1]}, ${topInkRgb[2]}, 0.36)`
@@ -246,8 +244,8 @@ function buildAdaptivePalette(
   const accentInk = finalLum > 0.56 ? '#09090B' : '#FFFFFF';
 
   const playerScrim = `linear-gradient(180deg, rgba(${dbr}, ${dbg}, ${dbb}, ${
-    topIsLight ? '0.04' : '0.16'
-  }) 0%, rgba(${mr}, ${mg}, ${mb}, 0.28) 44%, rgba(${dbr}, ${dbg}, ${dbb}, 0.82) 70%, rgba(${dbr}, ${dbg}, ${dbb}, 0.95) 100%)`;
+    topIsLight ? '0.03' : '0.14'
+  }) 0%, rgba(${mr}, ${mg}, ${mb}, 0.22) 44%, rgba(${dbr}, ${dbg}, ${dbb}, 0.58) 74%, rgba(${dbr}, ${dbg}, ${dbb}, 0.74) 100%)`;
 
   const playerScrimLight = `linear-gradient(180deg, rgba(246, 247, 250, 0.24) 0%, rgba(246, 247, 250, 0.56) 50%, rgba(246, 247, 250, 0.88) 80%, rgba(246, 247, 250, 0.96) 100%)`;
 
@@ -276,15 +274,15 @@ function buildAdaptivePalette(
     subtitleColor: `rgba(${sr}, ${sg}, ${sb}, 0.70)`,
     controlMuted: `rgba(${ar}, ${ag}, ${ab}, 0.42)`,
     scrubberTrack: `rgba(${ar}, ${ag}, ${ab}, 0.22)`,
-    glassBtnBg: `rgba(${ar}, ${ag}, ${ab}, 0.14)`,
-    glassBtnBorder: `rgba(${br}, ${bg}, ${bb}, 0.20)`,
-    glassBtnActiveBg: `rgba(${ar}, ${ag}, ${ab}, 0.28)`,
-    glassBtnActiveBorder: `rgba(${br}, ${bg}, ${bb}, 0.44)`,
-    playerNavBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.56)`,
-    playerNavBorder: `rgba(${br}, ${bg}, ${bb}, 0.14)`,
-    playerNavInactive: `rgba(${ar}, ${ag}, ${ab}, 0.50)`,
-    playerModalBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.74)`,
-    playerModalGlow: `rgba(${ar}, ${ag}, ${ab}, 0.18)`,
+    glassBtnBg: `rgba(${ar}, ${ag}, ${ab}, 0.16)`,
+    glassBtnBorder: 'transparent',
+    glassBtnActiveBg: `rgba(${ar}, ${ag}, ${ab}, 0.30)`,
+    glassBtnActiveBorder: 'transparent',
+    playerNavBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.40)`,
+    playerNavBorder: 'transparent',
+    playerNavInactive: `rgba(${ar}, ${ag}, ${ab}, 0.54)`,
+    playerModalBg: `rgba(${dbr}, ${dbg}, ${dbb}, 0.48)`,
+    playerModalGlow: `rgba(${ar}, ${ag}, ${ab}, 0.16)`,
   };
 }
 

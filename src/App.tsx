@@ -3129,7 +3129,7 @@ export default function App() {
             const targetTab = rootOrder[nextIdx];
             navigateRootTab({ type: targetTab });
           }}
-          className="relative z-10 flex-1 overflow-hidden"
+          className="relative flex-1 overflow-hidden"
         >
           {/* Keep-Alive Root Tab 1: HOME */}
           {(visitedRootTabs.home || currentScreen.type === 'home') && (
@@ -3470,21 +3470,26 @@ export default function App() {
         {/* Global Track Context Menu Sheet (Same "Dados da música" menu as Now Playing cover tap) */}
         <AnimatePresence>
           {contextMenuTrack && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => setContextMenuTrackId(null)}
-              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/34 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            <div
+              key="context-menu-track-sheet"
+              className="absolute inset-0 z-40 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
             >
+              {/* Sibling scrim (never wraps .liquid-glass so Chromium never creates an opacity Backdrop Root) */}
               <motion.div
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setContextMenuTrackId(null)}
+                className="modal-backdrop-blur absolute inset-0"
+              />
+              <motion.div
+                initial={{ y: 24 }}
+                animate={{ y: 0 }}
+                exit={{ y: 20 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="player-morphed-island liquid-glass-modal rounded-[30px] overflow-clip pb-2"
+                className="relative z-10 player-morphed-island liquid-glass liquid-glass-modal rounded-[30px] pb-2"
               >
                 <PlayerMorphIsland
                   mode="track-info"
@@ -3504,7 +3509,7 @@ export default function App() {
                   onClose={() => setContextMenuTrackId(null)}
                 />
               </motion.div>
-            </motion.div>
+            </div>
           )}
         </AnimatePresence>
 
@@ -3534,7 +3539,7 @@ export default function App() {
               transition={{ duration: 0.18 }}
               className="pointer-events-none absolute bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
             >
-              <div className="liquid-glass-surface px-3.5 py-2 rounded-full text-xs font-semibold text-white max-w-[85%] truncate">
+              <div className="liquid-glass liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-semibold text-white max-w-[85%] truncate">
                 {queueToast}
               </div>
             </motion.div>
@@ -3553,10 +3558,9 @@ export default function App() {
               currentScreen.type === 'player' && !isLightTheme && playerAmbientPalette.hasCover;
             const dockInlineStyle: React.CSSProperties | undefined = usePlayerDockTint
               ? {
-                  backgroundColor: isMorphedOnPlayer
+                  ['--glass-bg' as string]: isMorphedOnPlayer
                     ? playerAmbientPalette.playerModalBg
                     : playerAmbientPalette.playerNavBg,
-                  borderColor: playerAmbientPalette.playerNavBorder,
                   backgroundImage: isMorphedOnPlayer
                     ? `radial-gradient(ellipse 85% 42% at 72% 68%, ${playerAmbientPalette.playerModalGlow} 0%, transparent 72%)`
                     : undefined,
@@ -3566,7 +3570,7 @@ export default function App() {
             return (
           <div
             style={dockInlineStyle}
-            className={`bottom-chrome-card border pointer-events-auto transition-[background-color,border-color,border-radius] duration-300 ${
+            className={`bottom-chrome-card liquid-glass pointer-events-auto transition-[border-radius] duration-300 ${
               isMorphedOnPlayer
                 ? 'player-morphed-island rounded-[30px]'
                 : showMiniPlayer && currentTrack
@@ -3579,11 +3583,10 @@ export default function App() {
               {isMorphedOnPlayer && (
                 <motion.div
                   key={`player-island-${playerIslandMode}`}
-                  initial={{ opacity: 0, y: 14 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="overflow-hidden will-change-transform"
+                  exit={{ opacity: 0, y: 8 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <PlayerMorphIsland
                     mode={playerIslandMode}
