@@ -203,14 +203,12 @@ const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
   }, [trackId, trackDuration, isPlaying]);
 
   return (
-    <div className="px-3.5 pb-2">
-      <div className="w-full h-[3px] rounded-full bg-[#222232] overflow-hidden">
-        <div
-          ref={barRef}
-          className="mini-player-bar w-full h-full origin-left bg-white rounded-full will-change-transform"
-          style={{ transform: 'scale3d(0.02, 1, 1)' }}
-        />
-      </div>
+    <div className="w-full h-[5px] rounded-full bg-white/[0.18] overflow-hidden">
+      <div
+        ref={barRef}
+        className="mini-player-bar w-full h-full origin-left rounded-full will-change-transform"
+        style={{ transform: 'scale3d(0.02, 1, 1)' }}
+      />
     </div>
   );
 });
@@ -272,13 +270,13 @@ function loadSavedLibrary(): SavedLibraryState | null {
   }
 }
 
-/** Exact Figma control bar icons: Home, Biblioteca, Estatísticas, Pesquisa, Play/Pause, Next */
+/** Exact Sounder art direction control bar icons: Início, Biblioteca, Stats, Pesquisa, Play/Pause, Next */
 function HomeNavIcon({ active }: { active: boolean }) {
   const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M10.7 3.45C11.46 2.85 12.54 2.85 13.3 3.45L19.9 8.66C20.47 9.11 20.8 9.8 20.8 10.53V18.6C20.8 19.93 19.73 21 18.4 21H15.1C14.55 21 14.1 20.55 14.1 20V16.4C14.1 15.24 13.16 14.3 12 14.3C10.84 14.3 9.9 15.24 9.9 16.4V20C9.9 20.55 9.45 21 8.9 21H5.6C4.27 21 3.2 19.93 3.2 18.6V10.53C3.2 9.8 3.53 9.11 4.1 8.66L10.7 3.45Z"
+        d="M10.8 3.7C11.52 3.12 12.48 3.12 13.2 3.7L19.45 8.7C20.06 9.19 20.4 9.93 20.4 10.71V18.3C20.4 19.68 19.28 20.8 17.9 20.8H15C14.45 20.8 14 20.35 14 19.8V16.2C14 15.1 13.1 14.2 12 14.2C10.9 14.2 10 15.1 10 16.2V19.8C10 20.35 9.55 20.8 9 20.8H6.1C4.72 20.8 3.6 19.68 3.6 18.3V10.71C3.6 9.93 3.94 9.19 4.55 8.7L10.8 3.7Z"
         fill={fill}
         className="transition-colors duration-150"
       />
@@ -290,30 +288,34 @@ function LibraryHeartGridIcon({ active }: { active: boolean }) {
   const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M6.05 3.65C6.44 2.98 7.4 2.98 7.79 3.65L10.95 9.12C11.34 9.79 10.86 10.62 10.08 10.62H3.76C2.98 10.62 2.5 9.79 2.89 9.12L6.05 3.65Z"
-        fill={fill}
-        className="transition-colors duration-150"
-      />
-      <path
-        d="M17.4 10.7C17.4 10.7 13.2 8.2 13.2 5.65C13.2 4.18 14.36 3.1 15.72 3.1C16.52 3.1 17.08 3.52 17.4 4.12C17.72 3.52 18.28 3.1 19.08 3.1C20.44 3.1 21.6 4.18 21.6 5.65C21.6 8.2 17.4 10.7 17.4 10.7Z"
-        fill={fill}
-        className="transition-colors duration-150"
-      />
-      <circle
-        cx="6.9"
-        cy="17.1"
-        r="3.85"
+      <defs>
+        <mask id="sounder-lib-tray-mask">
+          <rect width="24" height="24" fill="white" />
+          <rect x="9.1" y="16.4" width="5.8" height="1.8" rx="0.9" fill="black" />
+        </mask>
+      </defs>
+      <rect
+        x="7.6"
+        y="3.3"
+        width="8.8"
+        height="1.75"
+        rx="0.875"
         fill={fill}
         className="transition-colors duration-150"
       />
       <rect
-        x="13.55"
-        y="13.25"
-        width="7.7"
-        height="7.7"
-        rx="1.9"
+        x="5.7"
+        y="6.15"
+        width="12.6"
+        height="1.9"
+        rx="0.95"
         fill={fill}
+        className="transition-colors duration-150"
+      />
+      <path
+        d="M4.2 10.65C4.2 9.74 4.94 9 5.85 9H18.15C19.06 9 19.8 9.74 19.8 10.65L19.05 17.55C18.88 19.16 17.52 20.4 15.9 20.4H8.1C6.48 20.4 5.12 19.16 4.95 17.55L4.2 10.65Z"
+        fill={fill}
+        mask="url(#sounder-lib-tray-mask)"
         className="transition-colors duration-150"
       />
     </svg>
@@ -324,26 +326,28 @@ function StatsCardNavIcon({ active }: { active: boolean }) {
   const fill = active ? 'var(--nav-active)' : 'var(--nav-inactive)';
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <defs>
+        <mask id="sounder-stats-pulse-mask">
+          <rect width="24" height="24" fill="white" />
+          <path
+            d="M7 14.3L10.1 10.9L13.1 13.4L17 9.1"
+            stroke="black"
+            strokeWidth="2.15"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </mask>
+      </defs>
       <rect
-        x="2.8"
-        y="3.8"
-        width="18.4"
-        height="16.4"
-        rx="3.4"
+        x="3.4"
+        y="3.4"
+        width="17.2"
+        height="17.2"
+        rx="5.2"
         fill={fill}
+        mask="url(#sounder-stats-pulse-mask)"
         className="transition-colors duration-150"
       />
-      <rect x="6" y="7" width="12" height="2" rx="1" fill="var(--nav-surface)" />
-      <circle cx="8.8" cy="14.2" r="2.9" fill="var(--nav-surface)" />
-      <circle
-        cx="8.8"
-        cy="14.2"
-        r="1.25"
-        fill={fill}
-        className="transition-colors duration-150"
-      />
-      <rect x="13.5" y="13.4" width="1.9" height="3.7" rx="0.95" fill="var(--nav-surface)" />
-      <rect x="16.4" y="11.2" width="1.9" height="5.9" rx="0.95" fill="var(--nav-surface)" />
     </svg>
   );
 }
@@ -353,17 +357,17 @@ function SearchNavIcon({ active }: { active: boolean }) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle
-        cx="11"
-        cy="11"
-        r="6.6"
+        cx="10.8"
+        cy="10.8"
+        r="6.2"
         stroke={stroke}
-        strokeWidth="2.8"
+        strokeWidth="2.65"
         className="transition-colors duration-150"
       />
       <path
-        d="M16.1 16.1L20.4 20.4"
+        d="M15.6 15.6L20.1 20.1"
         stroke={stroke}
-        strokeWidth="2.8"
+        strokeWidth="2.65"
         strokeLinecap="round"
         className="transition-colors duration-150"
       />
@@ -2989,28 +2993,40 @@ export default function App() {
       currentScreen.type === 'track-stats');
 
   const isLightTheme = (settings.theme ?? 'dark') === 'light';
-  const resolvedCoverAccent = isLightTheme
-    ? playerAmbientPalette.accentDark
-    : playerAmbientPalette.accentBright;
-  const resolvedCoverFill = playerAmbientPalette.hasCover
-    ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
-    : (isLightTheme ? '#09090B' : '#FFFFFF');
-  const resolvedCoverInk = playerAmbientPalette.hasCover
-    ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
-    : (isLightTheme ? '#FFFFFF' : '#09090B');
-  const resolvedCoverSoft = isLightTheme
-    ? playerAmbientPalette.accentLightSoftBg
-    : playerAmbientPalette.accentSoftBg;
-  const resolvedCoverBorder = isLightTheme
-    ? playerAmbientPalette.accentLightBorder
-    : playerAmbientPalette.accentBorder;
+  const isPlayerBackdropScreen =
+    currentScreen.type === 'player' || currentScreen.type === 'lyrics';
+  const monoPrimary = isLightTheme ? '#09090B' : '#FFFFFF';
+  const resolvedNavInactive =
+    isPlayerBackdropScreen && !isLightTheme && playerAmbientPalette.hasCover
+      ? playerAmbientPalette.playerNavInactive
+      : isLightTheme
+        ? '#9CA3AF'
+        : 'rgba(255, 255, 255, 0.42)';
+  const resolvedCoverAccent = isPlayerBackdropScreen
+    ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.titleColor)
+    : monoPrimary;
+  const resolvedCoverFill =
+    isPlayerBackdropScreen && playerAmbientPalette.hasCover
+      ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
+      : monoPrimary;
+  const resolvedCoverInk =
+    isPlayerBackdropScreen && playerAmbientPalette.hasCover
+      ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
+      : (isLightTheme ? '#FFFFFF' : '#09090B');
+  const resolvedCoverSoft = isPlayerBackdropScreen
+    ? (isLightTheme ? playerAmbientPalette.accentLightSoftBg : playerAmbientPalette.glassBtnBg)
+    : (isLightTheme ? 'rgba(9, 9, 11, 0.08)' : 'rgba(255, 255, 255, 0.12)');
+  const resolvedCoverBorder = isPlayerBackdropScreen
+    ? (isLightTheme ? playerAmbientPalette.accentLightBorder : playerAmbientPalette.glassBtnBorder)
+    : (isLightTheme ? 'rgba(9, 9, 11, 0.16)' : 'rgba(255, 255, 255, 0.18)');
 
   return (
     <I18nContext.Provider value={i18nValue}>
     <MotionConfig reducedMotion="user">
     <div
       style={{
-        ['--nav-active' as string]: resolvedCoverAccent,
+        ['--nav-active' as string]: monoPrimary,
+        ['--nav-inactive' as string]: resolvedNavInactive,
         ['--cover-accent' as string]: resolvedCoverAccent,
         ['--cover-accent-fill' as string]: resolvedCoverFill,
         ['--cover-accent-ink' as string]: resolvedCoverInk,
@@ -3050,12 +3066,14 @@ export default function App() {
 
       {/* Native 6.3" Android Viewport Shell (412x915 dp / 20:9 proportion on desktop, full-bleed on mobile) */}
       <div className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
-        {/* Continuous App-Wide Blurred Album Cover Backdrop (envelops Now Playing, Stats & every screen) */}
-        <AmbientCoverBackdrop
-          coverUrl={currentTrack?.coverUrl ?? ''}
-          palette={playerAmbientPalette}
-          intensity={currentScreen.type === 'player' ? 'player' : 'app'}
-        />
+        {/* Full-Bleed Blurred Album Cover Backdrop on Now Playing & Lyrics; Pure Black on Home, Library, Stats & Search */}
+        {isPlayerBackdropScreen && (
+          <AmbientCoverBackdrop
+            coverUrl={currentTrack?.coverUrl ?? ''}
+            palette={playerAmbientPalette}
+            intensity="player"
+          />
+        )}
 
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>
@@ -3458,7 +3476,7 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
               onClick={() => setContextMenuTrackId(null)}
-              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/50 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+              className="modal-backdrop-blur absolute inset-0 z-40 bg-black/34 flex flex-col justify-end p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
             >
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
@@ -3466,7 +3484,7 @@ export default function App() {
                 exit={{ opacity: 0, y: 20 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="player-morphed-island liquid-glass-modal rounded-[28px] overflow-hidden pb-2"
+                className="player-morphed-island liquid-glass-modal rounded-[30px] overflow-clip pb-2"
               >
                 <PlayerMorphIsland
                   mode="track-info"
@@ -3501,7 +3519,7 @@ export default function App() {
               transition={{ duration: 0.2 }}
               onClick={() => setPlayerIslandMode(null)}
               aria-label="Fechar painel expandido"
-              className="absolute inset-0 z-20 bg-black/22 cursor-default"
+              className="absolute inset-0 z-20 bg-black/26 cursor-default"
             />
           )}
         </AnimatePresence>
@@ -3514,7 +3532,7 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.18 }}
-              className="pointer-events-none absolute bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
+              className="pointer-events-none absolute bottom-[calc(9.5rem+env(safe-area-inset-bottom,0px))] inset-x-0 z-40 flex justify-center px-4"
             >
               <div className="liquid-glass-surface px-3.5 py-2 rounded-full text-xs font-semibold text-white max-w-[85%] truncate">
                 {queueToast}
@@ -3523,21 +3541,42 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
+        {/* Unified Floating Liquid Glass Control Dock: Morphing Player Island / Mini-Player + 4-Tab Nav */}
         {showBottomChrome && (
         <div
-          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2 pointer-events-none transition-colors duration-300 bg-gradient-to-t from-black/25 via-transparent to-transparent"
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
         >
+          {(() => {
+            const isMorphedOnPlayer =
+              currentScreen.type === 'player' && currentTrack && playerIslandMode !== null;
+            const usePlayerDockTint =
+              currentScreen.type === 'player' && !isLightTheme && playerAmbientPalette.hasCover;
+            const dockInlineStyle: React.CSSProperties | undefined = usePlayerDockTint
+              ? {
+                  backgroundColor: isMorphedOnPlayer
+                    ? playerAmbientPalette.playerModalBg
+                    : playerAmbientPalette.playerNavBg,
+                  borderColor: playerAmbientPalette.playerNavBorder,
+                  backgroundImage: isMorphedOnPlayer
+                    ? `radial-gradient(ellipse 85% 42% at 72% 68%, ${playerAmbientPalette.playerModalGlow} 0%, transparent 72%)`
+                    : undefined,
+                }
+              : undefined;
+
+            return (
           <div
-            className={`bottom-chrome-card border pointer-events-auto overflow-hidden transition-colors duration-200 ${
-              currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
-                ? 'player-morphed-island rounded-[28px]'
-                : 'rounded-[24px]'
+            style={dockInlineStyle}
+            className={`bottom-chrome-card border pointer-events-auto transition-[background-color,border-color,border-radius] duration-300 ${
+              isMorphedOnPlayer
+                ? 'player-morphed-island rounded-[30px]'
+                : showMiniPlayer && currentTrack
+                  ? 'rounded-[32px]'
+                  : 'rounded-[30px]'
             }`}
           >
-            {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música) */}
+            {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música / Letras / Diário / Motor de Áudio) */}
             <AnimatePresence initial={false} mode="wait">
-              {currentScreen.type === 'player' && currentTrack && playerIslandMode !== null && (
+              {isMorphedOnPlayer && (
                 <motion.div
                   key={`player-island-${playerIslandMode}`}
                   initial={{ opacity: 0, y: 14 }}
@@ -3586,7 +3625,7 @@ export default function App() {
                   transition={{ duration: 0.18 }}
                   className="overflow-hidden border-b border-white/[0.06]"
                 >
-                  <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white/[0.04]">
+                  <div className="px-4 py-2 flex items-center justify-between gap-2 bg-white/[0.04]">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
                       <p className="text-[11px] font-medium text-white/90 truncate">
@@ -3603,7 +3642,7 @@ export default function App() {
                     <div
                       className="w-full h-full origin-left will-change-transform transition-transform duration-200"
                       style={{
-                        backgroundColor: 'var(--cover-accent)',
+                        backgroundColor: 'var(--nav-active)',
                         transform: `scale3d(${Math.min(
                           1,
                           Math.max(0.04, importingProgress.done / Math.max(1, importingProgress.total))
@@ -3615,7 +3654,7 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Upper Mini-Player Row: Compact cover/title with PixelPlayerOSS-style horizontal swipe-to-skip */}
+            {/* Upper Mini-Player Row matching user art direction (image_2.png) */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div
@@ -3624,7 +3663,7 @@ export default function App() {
                   exit={{ opacity: 0, y: 10 }}
                   transition={{ duration: 0.18 }}
                 >
-                  <div className="px-3.5 py-2 flex items-center gap-2.5 overflow-hidden">
+                  <div className="px-4 pt-3.5 pb-2 flex items-center gap-3 overflow-hidden">
                     <MiniPlayerSwipeCard
                       onOpenPlayer={() => navigate({ type: 'player' })}
                       onNext={handleNextTrack}
@@ -3634,30 +3673,41 @@ export default function App() {
                         src={currentTrack.coverUrl}
                         alt={currentTrack.title}
                         accentColor={currentTrack.accentColor}
-                        sizeClass="w-10 h-10"
-                        roundedClass="rounded-[9px]"
+                        sizeClass="w-[52px] h-[52px]"
+                        roundedClass="rounded-[12px]"
                       />
-                      <div className="min-w-0 flex-1 pr-1">
-                        <MarqueeText
-                          as="p"
-                          text={currentTrack.title}
-                          className="text-[14px] font-semibold text-[#F4F4F6] leading-tight group-hover:text-white transition-colors"
-                        />
-                        <MarqueeText
-                          as="p"
-                          text={`${currentTrack.artist} · ${currentTrack.album}`}
-                          className="text-[11.5px] text-zinc-400 mt-0.5"
+                      <div className="min-w-0 flex-1 pr-1 flex flex-col justify-between gap-2">
+                        <div className="min-w-0">
+                          <MarqueeText
+                            as="p"
+                            text={currentTrack.title}
+                            className="text-[15.5px] font-medium text-white leading-tight"
+                          />
+                          <MarqueeText
+                            as="p"
+                            text={
+                              currentTrack.album
+                                ? `${currentTrack.artist} - ${currentTrack.album}`
+                                : currentTrack.artist
+                            }
+                            className="text-[12px] text-[#8E92A4] mt-0.5 leading-tight"
+                          />
+                        </div>
+                        <MiniPlayerProgressBar
+                          trackId={currentTrack.id}
+                          trackDuration={currentTrack.durationSec}
+                          isPlaying={isPlaying}
                         />
                       </div>
                     </MiniPlayerSwipeCard>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.82 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={() => soundEngine.toggle()}
-                        className="w-8 h-8 flex items-center justify-center transition-colors cover-accent-icon"
+                        className="w-9 h-9 flex items-center justify-center transition-colors text-white/45 hover:text-white/90"
                         aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                       >
                         <motion.span
@@ -3665,7 +3715,7 @@ export default function App() {
                           initial={{ scale: 0.72, opacity: 0.5 }}
                           animate={{ scale: 1, opacity: 1 }}
                           transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                          className="inline-flex items-center justify-center scale-[0.82]"
+                          className="inline-flex items-center justify-center"
                         >
                           <ControlPlayIcon isPlaying={isPlaying} />
                         </motion.span>
@@ -3675,115 +3725,88 @@ export default function App() {
                         whileTap={{ scale: 0.82, x: 2 }}
                         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
                         onClick={handleNextTrack}
-                        className="w-8 h-8 flex items-center justify-center cover-accent-icon opacity-75 hover:opacity-100 transition-opacity"
+                        className="w-9 h-9 flex items-center justify-center text-white/45 hover:text-white/90 transition-colors"
                         aria-label="Próxima música"
                       >
-                        <span className="inline-flex items-center justify-center scale-[0.82]">
+                        <span className="inline-flex items-center justify-center">
                           <ControlNextIcon />
                         </span>
                       </motion.button>
                     </div>
                   </div>
-
-                  {/* Full-width edge-to-edge time progress line */}
-                  <MiniPlayerProgressBar
-                    trackId={currentTrack.id}
-                    trackDuration={currentTrack.durationSec}
-                    isPlaying={isPlaying}
-                  />
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Bottom 4-Icon Row: Home, Biblioteca, Estatísticas, Pesquisa */}
-            {(() => {
-              const activeNavIdx = isHomeTab
-                ? 0
-                : isLibraryTab
-                  ? 1
-                  : isStatsTab
-                    ? 2
-                    : isSearchTab
-                      ? 3
-                      : -1;
-              return (
-                <nav
-                  className="relative h-[62px] grid grid-cols-4 items-center px-3"
-                  aria-label="Navegação Android"
+            {/* Bottom 4-Tab Bar with Exact Custom Icons + Labels (Início, Biblioteca, Stats, Pesquisa) */}
+            <nav
+              className="relative grid grid-cols-4 items-center px-3 pt-2 pb-2.5"
+              aria-label="Navegação Android"
+            >
+              {(
+                [
+                  {
+                    id: 'home',
+                    label: i18nValue.tr('Início', 'Home'),
+                    active: isHomeTab,
+                    onClick: () => navigateRootTab({ type: 'home' }),
+                    icon: <HomeNavIcon active={isHomeTab} />,
+                  },
+                  {
+                    id: 'library',
+                    label: i18nValue.tr('Biblioteca', 'Library'),
+                    active: isLibraryTab,
+                    onClick: () => navigateRootTab({ type: 'library' }),
+                    icon: <LibraryHeartGridIcon active={isLibraryTab} />,
+                  },
+                  {
+                    id: 'stats',
+                    label: 'Stats',
+                    active: isStatsTab,
+                    onClick: () => navigateRootTab({ type: 'stats-overview' }),
+                    icon: <StatsCardNavIcon active={isStatsTab} />,
+                  },
+                  {
+                    id: 'search',
+                    label: i18nValue.tr('Pesquisa', 'Search'),
+                    active: isSearchTab,
+                    onClick: () => navigateRootTab({ type: 'search' }),
+                    icon: <SearchNavIcon active={isSearchTab} />,
+                  },
+                ] as const
+              ).map((item) => (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  whileTap={{ scale: 0.86 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
+                  onClick={item.onClick}
+                  className="relative py-1 flex flex-col items-center justify-center gap-1"
+                  aria-label={item.label}
                 >
-                  {(
-                    [
-                      {
-                        id: 'home',
-                        label: i18nValue.tr('Início', 'Home'),
-                        active: isHomeTab,
-                        onClick: () => navigateRootTab({ type: 'home' }),
-                        icon: <HomeNavIcon active={isHomeTab} />,
-                      },
-                      {
-                        id: 'library',
-                        label: i18nValue.tr('Biblioteca', 'Library'),
-                        active: isLibraryTab,
-                        onClick: () => navigateRootTab({ type: 'library' }),
-                        icon: <LibraryHeartGridIcon active={isLibraryTab} />,
-                      },
-                      {
-                        id: 'stats',
-                        label: i18nValue.tr('Estatísticas', 'Stats'),
-                        active: isStatsTab,
-                        onClick: () => navigateRootTab({ type: 'stats-overview' }),
-                        icon: <StatsCardNavIcon active={isStatsTab} />,
-                      },
-                      {
-                        id: 'search',
-                        label: i18nValue.tr('Pesquisa', 'Search'),
-                        active: isSearchTab,
-                        onClick: () => navigateRootTab({ type: 'search' }),
-                        icon: <SearchNavIcon active={isSearchTab} />,
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      whileTap={{ scale: 0.84 }}
-                      transition={{ type: 'spring', stiffness: 520, damping: 26 }}
-                      onClick={item.onClick}
-                      className="relative h-full flex flex-col items-center justify-center"
-                      aria-label={item.label}
-                    >
-                      <motion.span
-                        animate={{ scale: item.active ? 1.08 : 1, y: item.active ? -1.5 : 0 }}
-                        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-                        className="inline-flex items-center justify-center"
-                      >
-                        {item.icon}
-                      </motion.span>
-                    </motion.button>
-                  ))}
-
-                  {/* Pure GPU sliding active tab indicator (zero layoutId reflow) */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-3 bottom-1.5 h-[3px]"
+                  <motion.span
+                    animate={{ scale: item.active ? 1.05 : 1 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                    className="inline-flex items-center justify-center"
                   >
-                    <div
-                      className="w-1/4 h-full flex justify-center will-change-transform transition-[transform,opacity] duration-200 ease-out"
-                      style={{
-                        opacity: activeNavIdx >= 0 ? 1 : 0,
-                        transform: `translate3d(${Math.max(0, activeNavIdx) * 100}%, 0, 0)`,
-                      }}
-                    >
-                      <span
-                        className="w-4 h-full rounded-full"
-                        style={{ backgroundColor: 'var(--nav-active)' }}
-                      />
-                    </div>
-                  </div>
-                </nav>
-              );
-            })()}
+                    {item.icon}
+                  </motion.span>
+                  <span
+                    className={`text-[10.5px] leading-none transition-colors duration-150 ${
+                      item.active ? 'font-semibold' : 'font-medium'
+                    }`}
+                    style={{
+                      color: item.active ? 'var(--nav-active)' : 'var(--nav-inactive)',
+                    }}
+                  >
+                    {item.label}
+                  </span>
+                </motion.button>
+              ))}
+            </nav>
           </div>
+            );
+          })()}
         </div>
         )}
       </div>

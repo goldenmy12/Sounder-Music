@@ -139,7 +139,7 @@ function CoverPhotoPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/52 p-3 sm:p-4"
+      className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/34 p-3 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -148,7 +148,7 @@ function CoverPhotoPickerModal({
         exit={{ opacity: 0, y: 20, scale: 0.98 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-modal w-full max-w-md rounded-3xl overflow-hidden flex flex-col max-h-[86vh]"
+        className="liquid-glass-modal w-full max-w-md rounded-3xl overflow-clip flex flex-col max-h-[86vh]"
       >
         {/* Header */}
         <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-3">

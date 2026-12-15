@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AudioWaveform,
+  BookOpen,
   Check,
   ChevronDown,
   Clock,
@@ -27,12 +28,14 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   Upload,
   Usb,
   User,
   WifiOff,
 } from 'lucide-react';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { useIsLightTheme, type CoverAmbientPalette } from '../audio/coverPalette';
 import {
   formatLinesToLrc,
@@ -2344,50 +2347,62 @@ export function PlayerMorphIsland({
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 5: DADOS DA MÚSICA (Album Cover Click / Track Menu)
+  // MODE 5: DADOS DA MÚSICA (Album Cover Click / Track Menu — matching art direction)
   // ---------------------------------------------------------------------------
+  const trackQuality = analyzeTrackAudioQuality(track);
+
   return (
-    <div className="px-5 pt-4 pb-2 flex flex-col max-h-[60vh]">
+    <div className="px-5 pt-4 pb-2 flex flex-col max-h-[64vh]">
       {/* Title Header */}
-      <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
-        <h3 className="text-[19px] font-bold tracking-tight text-white">
+      <div className="flex items-center justify-between gap-2 pb-3.5 shrink-0">
+        <h3 className="text-[18px] font-bold tracking-tight text-white">
           {tr('Dados da música', 'Track details')}
         </h3>
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.86 }}
-          onClick={onClose}
-          className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
-          aria-label={tr('Recolher dados da música', 'Collapse track details')}
-        >
-          <ChevronDown className="w-4 h-4" />
-        </motion.button>
+        <div className="flex items-center gap-1.5">
+          {onSwitchMode && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.86 }}
+              onClick={() => onSwitchMode('diary')}
+              className="h-8 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center gap-1.5 text-[11px] font-medium text-white/85"
+              aria-label={tr('Abrir diário musical', 'Open music diary')}
+              title={tr('Diário Musical', 'Music Diary')}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{tr('Diário', 'Diary')}</span>
+            </motion.button>
+          )}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.86 }}
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
+            aria-label={tr('Recolher dados da música', 'Collapse track details')}
+          >
+            <ChevronDown className="w-4 h-4" />
+          </motion.button>
+        </div>
       </div>
 
-      {/* Track Mini Header: Cover + Title + Artist/Album + Duration + Like */}
-      <div className="flex items-center gap-3.5 pb-3.5 border-b border-white/[0.09] shrink-0">
+      {/* Track Mini Header: Cover + Uppercase Title + Artist - Album + Technical Line + Like */}
+      <div className="flex items-center gap-3.5 pb-4 border-b border-white/[0.08] shrink-0">
         <CoverArt
           src={track.coverUrl}
           alt={track.title}
           accentColor={track.accentColor}
-          sizeClass="w-13 h-13"
+          sizeClass="w-12 h-12"
           roundedClass="rounded-[12px]"
         />
         <div className="min-w-0 flex-1">
-          <p className="text-[16px] font-bold text-white leading-tight truncate">{track.title}</p>
-          <p className="text-[12px] text-white/65 truncate mt-0.5">
-            {track.artist} · {track.album}
+          <p className="text-[15px] font-bold text-white uppercase tracking-tight leading-tight truncate">
+            {track.title}
           </p>
-          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-mono text-white/55 tabular-nums">
-            <Clock className="w-3 h-3 text-white/50 shrink-0" />
-            <span>{formatDuration(track.durationSec)}</span>
-            {activeQualityTag && (
-              <>
-                <span className="text-white/30">·</span>
-                <span className="uppercase">{activeQualityTag}</span>
-              </>
-            )}
-          </div>
+          <p className="text-[12px] text-white/55 truncate mt-0.5">
+            {track.artist} - {track.album}
+          </p>
+          <p className="font-mono text-[10px] text-white/38 tabular-nums truncate mt-0.5">
+            {trackQuality.technicalSummary || activeQualityTag}
+          </p>
         </div>
 
         <motion.button
@@ -2416,7 +2431,7 @@ export function PlayerMorphIsland({
 
       {/* Body: Primary Vertical List + 2x2 Grid OR Inline Tag Editor */}
       {!tagViewOpen ? (
-        <div className="overflow-y-auto no-scrollbar pt-2 pb-1 space-y-1">
+        <div className="overflow-y-auto no-scrollbar pt-2.5 pb-1 space-y-0.5">
           {onQueueTrackNext && (
             <button
               type="button"
@@ -2424,10 +2439,10 @@ export function PlayerMorphIsland({
                 onQueueTrackNext(track);
                 onClose();
               }}
-              className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+              className="w-full flex items-center gap-3.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
             >
-              <ListMusic className="w-4 h-4 cover-accent-icon shrink-0" />
-              <span className="text-[14.5px] font-medium text-white/95 truncate">
+              <ListMusic className="w-[17px] h-[17px] text-white shrink-0" />
+              <span className="text-[14px] font-medium text-white/95 truncate">
                 {tr('Tocar a seguir', 'Play next')}
               </span>
             </button>
@@ -2439,10 +2454,10 @@ export function PlayerMorphIsland({
                 onAddToQueueEnd(track);
                 onClose();
               }}
-              className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+              className="w-full flex items-center gap-3.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
             >
-              <ListPlus className="w-4 h-4 cover-accent-icon shrink-0" />
-              <span className="text-[14.5px] font-medium text-white/95 truncate">
+              <ListPlus className="w-[17px] h-[17px] text-white shrink-0" />
+              <span className="text-[14px] font-medium text-white/95 truncate">
                 {tr('Adicionar à fila', 'Add to queue')}
               </span>
             </button>
@@ -2453,10 +2468,10 @@ export function PlayerMorphIsland({
               onClose();
               onNavigate({ type: 'track-stats', trackId: track.id });
             }}
-            className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            className="w-full flex items-center gap-3.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
           >
-            <Music2 className="w-4 h-4 cover-accent-icon shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">
+            <Music2 className="w-[17px] h-[17px] text-white shrink-0" />
+            <span className="text-[14px] font-medium text-white/95 truncate">
               {tr('Ir para música', 'Go to song')}
             </span>
           </button>
@@ -2467,11 +2482,11 @@ export function PlayerMorphIsland({
               onClose();
               onNavigate({ type: 'artist-detail', artistId: track.artistId });
             }}
-            className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            className="w-full flex items-center gap-3.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
           >
-            <User className="w-4 h-4 cover-accent-icon shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">
-              {tr('Artista', 'Artist')}
+            <User className="w-[17px] h-[17px] text-white shrink-0" fill="currentColor" />
+            <span className="text-[14px] font-medium text-white/95 truncate">
+              {tr('Artistas', 'Artists')}
             </span>
           </button>
 
@@ -2481,10 +2496,10 @@ export function PlayerMorphIsland({
               onClose();
               onNavigate({ type: 'album-detail', albumId: track.albumId });
             }}
-            className="w-full flex items-center gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            className="w-full flex items-center gap-3.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
           >
-            <Disc3 className="w-4 h-4 cover-accent-icon shrink-0" />
-            <span className="text-[14.5px] font-medium text-white/95 truncate">
+            <Disc3 className="w-[17px] h-[17px] text-white shrink-0" />
+            <span className="text-[14px] font-medium text-white/95 truncate">
               {tr('Álbum', 'Album')}
             </span>
           </button>
@@ -2492,23 +2507,21 @@ export function PlayerMorphIsland({
           <button
             type="button"
             onClick={() => onTogglePlaylist(track.id)}
-            className="w-full flex items-center justify-between gap-3 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+            className="w-full flex items-center justify-between gap-3 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
           >
-            <span className="flex items-center gap-3 min-w-0">
-              <ListPlus
-                className={`w-4 h-4 shrink-0 ${inPlaylist ? 'cover-accent-icon' : 'cover-accent-icon opacity-80'}`}
-              />
-              <span className="text-[14.5px] font-medium text-white/95 truncate">
+            <span className="flex items-center gap-3.5 min-w-0">
+              <ListPlus className="w-[17px] h-[17px] text-white shrink-0" />
+              <span className="text-[14px] font-medium text-white/95 truncate">
                 {inPlaylist
                   ? tr('Na lista de reprodução', 'In playlist')
                   : tr('Adicionar à lista de reprodução', 'Add to playlist')}
               </span>
             </span>
-            {inPlaylist && <Check className="w-4 h-4 cover-accent-icon shrink-0" />}
+            {inPlaylist && <Check className="w-4 h-4 text-white shrink-0" />}
           </button>
 
-          {/* 2x2 Secondary Action Grid */}
-          <div className="pt-2.5 mt-1.5 border-t border-white/[0.09] grid grid-cols-2 gap-x-3 gap-y-1">
+          {/* 2x2 Secondary Action Grid matching art direction */}
+          <div className="pt-3 mt-2 border-t border-white/[0.08] grid grid-cols-2 gap-x-3 gap-y-1">
             <button
               type="button"
               onClick={() => {
@@ -2519,10 +2532,10 @@ export function PlayerMorphIsland({
                   genreFilter: track.genre,
                 });
               }}
-              className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+              className="flex items-center gap-2.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
             >
-              <Sparkles className="w-4 h-4 cover-accent-icon shrink-0" />
-              <span className="text-[14px] font-medium text-white/90 truncate">
+              <Tag className="w-[16px] h-[16px] text-white shrink-0" fill="currentColor" />
+              <span className="text-[13.5px] font-medium text-white/92 truncate">
                 {tr('Gêneros', 'Genres')}
               </span>
             </button>
@@ -2537,14 +2550,10 @@ export function PlayerMorphIsland({
                   onNavigate({ type: 'lyrics', trackId: track.id });
                 }
               }}
-              className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+              className="flex items-center gap-2.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
             >
-              <FileText
-                className={`w-4 h-4 shrink-0 ${
-                  track.lyrics.length > 0 ? 'cover-accent-icon' : 'cover-accent-icon opacity-75'
-                }`}
-              />
-              <span className="text-[14px] font-medium text-white/90 truncate">
+              <FileText className="w-[16px] h-[16px] text-white shrink-0" />
+              <span className="text-[13.5px] font-medium text-white/92 truncate">
                 {tr('Letras', 'Lyrics')}
               </span>
             </button>
@@ -2552,10 +2561,10 @@ export function PlayerMorphIsland({
             <button
               type="button"
               onClick={() => setTagViewOpen(true)}
-              className="flex items-center gap-2.5 px-2 py-2.5 rounded-xl hover:bg-white/[0.08] text-left transition-colors"
+              className="flex items-center gap-2.5 px-1.5 py-2.5 rounded-xl hover:bg-white/[0.07] text-left transition-colors"
             >
-              <Pencil className="w-4 h-4 cover-accent-icon shrink-0" />
-              <span className="text-[14px] font-medium text-white/90 truncate">
+              <Pencil className="w-[16px] h-[16px] text-white shrink-0" />
+              <span className="text-[13.5px] font-medium text-white/92 truncate">
                 {tr('Editar informações', 'Edit info')}
               </span>
             </button>
@@ -2573,14 +2582,14 @@ export function PlayerMorphIsland({
                   onNavigate({ type: 'library', initialTab: 'Músicas' });
                 }
               }}
-              className={`flex items-center gap-2.5 px-2 py-2.5 rounded-xl text-left transition-colors ${
+              className={`flex items-center gap-2.5 px-1.5 py-2.5 rounded-xl text-left transition-colors ${
                 confirmDelete
                   ? 'bg-white/[0.16] text-white'
-                  : 'hover:bg-white/[0.08] text-zinc-400 hover:text-white'
+                  : 'hover:bg-white/[0.07] text-white/92'
               }`}
             >
-              <Trash2 className="w-4 h-4 shrink-0" />
-              <span className="text-[14px] font-medium truncate">
+              <Trash2 className="w-[16px] h-[16px] text-white shrink-0" />
+              <span className="text-[13.5px] font-medium truncate">
                 {confirmDelete ? tr('Confirmar?', 'Confirm?') : tr('Excluir', 'Delete')}
               </span>
             </button>

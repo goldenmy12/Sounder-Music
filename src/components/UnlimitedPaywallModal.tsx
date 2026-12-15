@@ -73,11 +73,11 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/52 p-3 sm:p-5"
+      className="fixed inset-0 z-[120] modal-backdrop-blur flex items-end sm:items-center justify-center bg-black/34 p-3 sm:p-5"
       onClick={onClose}
     >
       <div
-        className="liquid-glass-modal w-full max-w-md rounded-3xl text-white overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="liquid-glass-modal w-full max-w-md rounded-3xl text-white max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="unlimited-paywall-header relative px-5 pt-5 pb-4 bg-gradient-to-br from-white/[0.08] via-white/[0.03] to-transparent border-b border-white/10">

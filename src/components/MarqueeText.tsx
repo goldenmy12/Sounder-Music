@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 interface MarqueeTextProps {
   text: string;
   className?: string;
+  style?: React.CSSProperties;
   as?: 'p' | 'span' | 'h1' | 'h2' | 'h3' | 'h4';
 }
 
@@ -13,6 +14,7 @@ interface MarqueeTextProps {
 export const MarqueeText: React.FC<MarqueeTextProps> = ({
   text,
   className = '',
+  style,
   as: Tag = 'span',
 }) => {
   const containerRef = useRef<HTMLElement | null>(null);
@@ -42,6 +44,7 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
     <Tag
       ref={containerRef as React.RefObject<never>}
       className={`block overflow-hidden whitespace-nowrap ${className}`}
+      style={style}
       title={text}
     >
       <span
