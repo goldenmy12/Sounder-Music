@@ -1,25 +1,15 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  AlignLeft,
-  BarChart2,
-  FastForward,
   Heart,
-  ListMusic,
   Moon,
-  MoreHorizontal,
-  Pause,
-  Pencil,
-  Play,
   Repeat1,
-  Rewind,
   Shuffle,
 } from 'lucide-react';
 import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import {
   useCoverAmbientPalette,
   useIsLightTheme,
-  type CoverAmbientPalette,
 } from '../audio/coverPalette';
 import { extractTrackArtists } from '../audio/metadataParser';
 import { useSleepTimerBadge } from '../audio/sleepTimerStore';
@@ -54,23 +44,124 @@ interface PlayerScreenProps {
   onNavigate: (screen: AppScreen) => void;
 }
 
-/** Dedicated discrete Lossless waveform seal icon */
-function LosslessWaveIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+/** Crisp 3-bar Equalizer icon matching Sounder art direction */
+function PlayerEqBarsIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.8" y="10.2" width="2.5" height="5.6" rx="1.25" fill="currentColor" />
+      <rect x="8.75" y="4.2" width="2.5" height="11.6" rx="1.25" fill="currentColor" />
+      <rect x="13.7" y="7.8" width="2.5" height="8" rx="1.25" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Crisp 3-dot horizontal More icon */
+function PlayerMoreDotsIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="4.8" cy="10" r="1.6" fill="currentColor" />
+      <circle cx="10" cy="10" r="1.6" fill="currentColor" />
+      <circle cx="15.2" cy="10" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Staggered 3-line Lyrics button glyph (sits inside bottom-left corner of cover art) */
+function PlayerLyricsLinesIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="5.2" width="13" height="1.9" rx="0.95" fill="currentColor" />
+      <rect x="3.5" y="9.1" width="10.2" height="1.9" rx="0.95" fill="currentColor" />
+      <rect x="3.5" y="13" width="7.2" height="1.9" rx="0.95" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Clean 3-line Queue icon inside circular glass transport button */
+function PlayerQueueLinesIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="5.2" width="13" height="2" rx="1" fill="currentColor" />
+      <rect x="3.5" y="9" width="13" height="2" rx="1" fill="currentColor" />
+      <rect x="3.5" y="12.8" width="9.2" height="2" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Bold sculpted rounded Play / Pause icon (no outer circle, matching art direction) */
+function PlayerPlayPauseGlyph({
+  isPlaying,
+  className = 'w-11 h-11',
+}: {
+  isPlaying: boolean;
+  className?: string;
+}) {
+  if (isPlaying) {
+    return (
+      <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+        <rect x="5.5" y="4" width="6.2" height="20" rx="2.6" fill="currentColor" />
+        <rect x="16.3" y="4" width="6.2" height="20" rx="2.6" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M8.6 4.5C6.8 3.45 4.5 4.75 4.5 6.84V21.16C4.5 23.25 6.8 24.55 8.6 23.5L21.3 16.34C23.12 15.31 23.12 12.69 21.3 11.66L8.6 4.5Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Bold rounded double-triangle Rewind icon */
+function PlayerRewindGlyph({ className = 'w-10 h-8' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M14.1 5.15C15.35 4.4 17 5.3 17 6.76V17.24C17 18.7 15.35 19.6 14.1 18.85L4.9 13.61C3.66 12.9 3.66 11.1 4.9 10.39L14.1 5.15Z"
+        fill="currentColor"
+      />
+      <path
+        d="M27.1 5.15C28.35 4.4 30 5.3 30 6.76V17.24C30 18.7 28.35 19.6 27.1 18.85L17.9 13.61C16.66 12.9 16.66 11.1 17.9 10.39L27.1 5.15Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Bold rounded double-triangle FastForward icon */
+function PlayerFastForwardGlyph({ className = 'w-10 h-8' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M4.9 5.15C3.65 4.4 2 5.3 2 6.76V17.24C2 18.7 3.65 19.6 4.9 18.85L14.1 13.61C15.34 12.9 15.34 11.1 14.1 10.39L4.9 5.15Z"
+        fill="currentColor"
+      />
+      <path
+        d="M17.9 5.15C16.65 4.4 15 5.3 15 6.76V17.24C15 18.7 16.65 19.6 17.9 18.85L27.1 13.61C28.34 12.9 28.34 11.1 27.1 10.39L17.9 5.15Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Dedicated discrete Lossless waveform seal icon (double smooth wave matching mockup) */
+function LosslessWaveIcon({ className = 'w-4 h-3.5' }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 20 14"
+      viewBox="0 0 22 14"
       fill="none"
       className={className}
       aria-hidden="true"
     >
       <path
-        d="M1.5 7C2.6 4.1 3.7 4.1 4.8 7C5.9 9.9 7 9.9 8.1 7C9.2 3.2 10.8 3.2 11.9 7C13 9.9 14.1 9.9 15.2 7C16.3 4.1 17.4 4.1 18.5 7"
+        d="M1.5 9.5C3.2 4 5.2 4 6.9 9.5C8.6 14 10.6 1.8 12.3 9.5C14 13.4 16 4.2 17.7 9.5C18.6 11.4 19.6 10.5 20.5 7.5"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.65"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="10" cy="7" r="1.3" fill="currentColor" />
     </svg>
   );
 }
@@ -79,16 +170,16 @@ function LosslessWaveIcon({ className = 'w-3.5 h-3.5' }: { className?: string })
 const PlayerUpNextPill = memo(function PlayerUpNextPill({
   duration,
   nextTrack,
-  accentColor,
-  softBg,
-  borderColor,
+  pillBg,
+  pillBorder,
+  pillText,
   onOpenLibrary,
 }: {
   duration: number;
   nextTrack: Track | null;
-  accentColor: string;
-  softBg: string;
-  borderColor: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
   onOpenLibrary: () => void;
 }) {
   const { tr } = useI18n();
@@ -122,18 +213,12 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
     <button
       type="button"
       onClick={onOpenLibrary}
-      style={
-        showUpNextCountdown
-          ? {
-              backgroundColor: softBg,
-              borderColor,
-              color: accentColor,
-            }
-          : undefined
-      }
-      className={`liquid-glass-surface px-3.5 py-1.5 rounded-full text-xs transition-colors max-w-[215px] truncate ${
-        showUpNextCountdown ? 'font-medium' : 'text-white/90 hover:text-white'
-      }`}
+      style={{
+        backgroundColor: pillBg,
+        borderColor: pillBorder,
+        color: pillText,
+      }}
+      className="liquid-glass-surface h-9 px-4 rounded-full text-[12.5px] font-medium transition-[background-color,border-color,color] duration-300 max-w-[205px] truncate active:scale-[0.97]"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -146,7 +231,7 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
         >
           {showUpNextCountdown && nextTrack
             ? tr(
-                `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`,
+                `Daqui a ${countdownSecs}s: ${nextTrack.title}`,
                 `Up next in ${countdownSecs}s: ${nextTrack.title}`
               )
             : tr('Tocando agora', 'Now playing')}
@@ -160,14 +245,18 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
 const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
   isActivePanel,
   accentColor,
-  softBg,
-  borderColor,
+  glassBg,
+  glassBorder,
+  activeBg,
+  activeBorder,
   onToggle,
 }: {
   isActivePanel: boolean;
   accentColor: string;
-  softBg: string;
-  borderColor: string;
+  glassBg: string;
+  glassBorder: string;
+  activeBg: string;
+  activeBorder: string;
   onToggle: () => void;
 }) {
   const sleepTimerBadge = useSleepTimerBadge();
@@ -179,23 +268,19 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
       whileTap={{ scale: 0.85, rotate: -14 }}
       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
       onClick={onToggle}
-      style={
-        active
-          ? {
-              backgroundColor: softBg,
-              borderColor,
-              color: accentColor,
-            }
-          : { color: accentColor }
-      }
-      className="liquid-glass-surface h-9 min-w-9 px-2 rounded-full flex items-center justify-center shrink-0 transition-colors"
+      style={{
+        backgroundColor: active ? activeBg : glassBg,
+        borderColor: active ? activeBorder : glassBorder,
+        color: accentColor,
+      }}
+      className="liquid-glass-surface h-10 min-w-10 px-2.5 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color] duration-300"
       aria-label="Temporizador noturno"
       title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
     >
       {sleepTimerBadge ? (
         <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
       ) : (
-        <Moon className="w-4 h-4" fill="currentColor" />
+        <Moon className="w-[18px] h-[18px]" fill="currentColor" />
       )}
     </motion.button>
   );
@@ -537,15 +622,44 @@ export function PlayerScreen({
 
   const ambientPalette = useCoverAmbientPalette(track.coverUrl, track.accentColor);
   const isLight = useIsLightTheme();
-  const coverAccent = isLight ? ambientPalette.accentDark : ambientPalette.accentBright;
-  const coverFill = ambientPalette.hasCover
-    ? (isLight ? ambientPalette.accentDark : ambientPalette.accent)
-    : (isLight ? '#09090B' : '#FFFFFF');
-  const coverInk = ambientPalette.hasCover
-    ? (isLight ? '#FFFFFF' : ambientPalette.accentInk)
-    : (isLight ? '#FFFFFF' : '#09090B');
-  const coverSoftBg = isLight ? ambientPalette.accentLightSoftBg : ambientPalette.accentSoftBg;
-  const coverBorder = isLight ? ambientPalette.accentLightBorder : ambientPalette.accentBorder;
+
+  // Live audio output device label (e.g. "Este dispositivo" or connected USB DAC / Bluetooth)
+  const [outputDeviceLabel, setOutputDeviceLabel] = useState<string>(() => {
+    const snap = soundEngine.getAudioPipelineSnapshot();
+    const raw = snap?.deviceName?.trim();
+    if (!raw || /^(device dac|speaker|builtin|built-in|default|android)/i.test(raw)) {
+      return '';
+    }
+    return raw;
+  });
+
+  useEffect(() => {
+    const syncDevice = () => {
+      const snap = soundEngine.getAudioPipelineSnapshot();
+      const raw = snap?.deviceName?.trim();
+      if (!raw || /^(device dac|speaker|builtin|built-in|default|android)/i.test(raw)) {
+        setOutputDeviceLabel('');
+      } else {
+        setOutputDeviceLabel(raw);
+      }
+    };
+    syncDevice();
+    return soundEngine.subscribe('pipeline', syncDevice);
+  }, [track.id, hiResDirectMode]);
+
+  const coverTitle = isLight ? ambientPalette.accentDark : ambientPalette.titleColor;
+  const coverBright = isLight ? ambientPalette.accentDark : ambientPalette.accentBright;
+  const coverSubtitle = isLight ? 'rgba(24, 24, 27, 0.64)' : ambientPalette.subtitleColor;
+  const controlMuted = isLight ? 'rgba(24, 24, 27, 0.42)' : ambientPalette.controlMuted;
+  const glassBtnBg = isLight ? 'rgba(255, 255, 255, 0.68)' : ambientPalette.glassBtnBg;
+  const glassBtnBorder = isLight ? 'rgba(9, 9, 11, 0.11)' : ambientPalette.glassBtnBorder;
+  const glassBtnActiveBg = isLight ? ambientPalette.accentLightSoftBg : ambientPalette.glassBtnActiveBg;
+  const glassBtnActiveBorder = isLight ? ambientPalette.accentLightBorder : ambientPalette.glassBtnActiveBorder;
+
+  const topPillBg = isLight ? 'rgba(255, 255, 255, 0.62)' : ambientPalette.topPillBg;
+  const topPillBorder = isLight ? 'rgba(9, 9, 11, 0.1)' : ambientPalette.topPillBorder;
+  const topPillText = isLight ? 'rgba(18, 22, 28, 0.88)' : ambientPalette.topPillText;
+  const topHandleColor = isLight ? 'rgba(18, 22, 28, 0.25)' : ambientPalette.topHandleColor;
 
   return (
     <div
@@ -556,144 +670,96 @@ export function PlayerScreen({
       onPointerCancel={handlePointerEnd}
       style={{
         touchAction: activeIslandMode !== null ? 'auto' : 'none',
-        ['--player-accent' as string]: coverAccent,
-        ['--player-accent-bright' as string]: coverAccent,
+        ['--player-accent' as string]: coverTitle,
+        ['--player-accent-bright' as string]: coverBright,
       }}
-      className="relative min-h-full bg-transparent px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
+      className="relative min-h-full bg-transparent px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.8rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
     >
-      {/* Foreground Content (sits directly over full-screen AmbientCoverBackdrop) */}
-      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1">
+      {/* Foreground Content (sits directly over full-screen blurred cover AmbientCoverBackdrop) */}
+      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1.5">
         {/* Subtle Android Swipe-Down Handle */}
-        <div className="flex justify-center pt-0.5 pb-0.5">
-          <div className="w-10 h-1 rounded-full bg-white/25" />
+        <div className="flex justify-center pt-0.5 pb-1">
+          <div
+            className="w-10 h-1 rounded-full transition-colors duration-300"
+            style={{ backgroundColor: topHandleColor }}
+          />
         </div>
 
-        {/* Top Action Row with Up-Next Countdown inside "Tocando agora" pill */}
+        {/* Top Action Row: "Tocando agora" glass pill (left) + PCM / EQ / ••• glass controls (right) */}
         <header className="flex items-center justify-between gap-2">
           <PlayerUpNextPill
             duration={safeDuration}
             nextTrack={nextTrack}
-            accentColor={coverAccent}
-            softBg={coverSoftBg}
-            borderColor={coverBorder}
+            pillBg={topPillBg}
+            pillBorder={topPillBorder}
+            pillText={topPillText}
             onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
           />
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <motion.button
               type="button"
-              whileTap={{ scale: 0.86 }}
+              whileTap={{ scale: 0.88 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('pipeline')}
-              style={
-                activeIslandMode === 'pipeline' || qualityInfo.isLossless || qualityInfo.isHiRes
-                  ? {
-                      backgroundColor:
-                        activeIslandMode === 'pipeline' ? coverSoftBg : undefined,
-                      borderColor:
-                        activeIslandMode === 'pipeline' ? coverBorder : undefined,
-                      color: coverAccent,
-                    }
-                  : { color: coverAccent }
-              }
-              className="liquid-glass-surface h-9 px-2.5 rounded-full flex items-center justify-center gap-1.5 transition-[background-color,border-color,color] duration-300 text-[10.5px] font-bold tracking-wide"
+              style={{
+                backgroundColor: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
+                borderColor: activeIslandMode === 'pipeline' ? glassBtnActiveBorder : topPillBorder,
+                color: activeIslandMode === 'pipeline' ? coverTitle : topPillText,
+              }}
+              className="liquid-glass-surface h-9 px-3.5 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300 text-[12px] font-semibold tracking-wide"
               aria-label={tr('Motor de áudio e DAC', 'Audio engine & DAC')}
               title={tr('Sinal Hi-Res e DAC', 'Hi-Res Signal & DAC')}
             >
-              <span
-                className="w-1.5 h-1.5 rounded-full transition-colors duration-300"
-                style={{
-                  backgroundColor:
-                    activeIslandMode === 'pipeline' || hiResDirectMode
-                      ? coverAccent
-                      : 'rgba(255,255,255,0.4)',
-                }}
-              />
               <span>
-                {qualityInfo.isHiRes
-                  ? 'Hi-Res'
-                  : qualityInfo.isLossless
-                    ? 'Lossless'
-                    : 'PCM'}
+                {hiResDirectMode && qualityInfo.isHiRes ? 'Hi-Res' : 'PCM'}
               </span>
             </motion.button>
+
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
-              style={
-                eqEnabled
-                  ? {
-                      backgroundColor: coverSoftBg,
-                      borderColor: coverBorder,
-                      color: coverAccent,
-                    }
-                  : { color: coverAccent }
-              }
+              style={{
+                backgroundColor: eqEnabled ? glassBtnActiveBg : topPillBg,
+                borderColor: eqEnabled ? glassBtnActiveBorder : topPillBorder,
+                color: eqEnabled ? coverTitle : topPillText,
+              }}
               className="liquid-glass-surface relative w-9 h-9 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
               aria-label={tr('Abrir equalizador', 'Open equalizer')}
               title={tr('Equalizador de áudio', 'Audio equalizer')}
             >
-              <BarChart2 className="w-4 h-4" />
+              <PlayerEqBarsIcon className="w-[18px] h-[18px]" />
               {eqEnabled && (
                 <span
                   className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: coverAccent }}
+                  style={{ backgroundColor: coverBright }}
                 />
               )}
             </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.86 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => onToggleIslandMode('lyrics')}
-              style={
-                activeIslandMode === 'lyrics'
-                  ? {
-                      backgroundColor: coverSoftBg,
-                      borderColor: coverBorder,
-                      color: coverAccent,
-                    }
-                  : { color: coverAccent }
-              }
-              className="liquid-glass-surface relative w-9 h-9 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
-              aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
-              title={
-                track.lyrics.length > 0
-                  ? tr('Letra disponível', 'Lyrics available')
-                  : isFetchingLyrics
-                    ? tr('Buscando letra...', 'Fetching lyrics...')
-                    : tr('Buscar ou adicionar letra', 'Search or add lyrics')
-              }
-            >
-              <AlignLeft className="w-4 h-4" />
-            </motion.button>
+
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
-              style={
-                activeIslandMode === 'track-info'
-                  ? {
-                      backgroundColor: coverSoftBg,
-                      borderColor: coverBorder,
-                      color: coverAccent,
-                    }
-                  : { color: coverAccent }
-              }
+              style={{
+                backgroundColor: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
+                borderColor: activeIslandMode === 'track-info' ? glassBtnActiveBorder : topPillBorder,
+                color: activeIslandMode === 'track-info' ? coverTitle : topPillText,
+              }}
               className="liquid-glass-surface w-9 h-9 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
               aria-label="Mais opções da faixa"
               title="Dados da música"
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <PlayerMoreDotsIcon className="w-[18px] h-[18px]" />
             </motion.button>
           </div>
         </header>
 
-        {/* Album Artwork Slot — Live tanh horizontal swipe, directional shared-axis spring swap, long-press (~0.4s) for options */}
-        <div className="my-2 w-full aspect-square relative">
+        {/* Album Artwork Slot — Swipe left/right to skip, hold for Dados da música, bottom-left glass Lyrics button */}
+        <div className="my-1.5 w-full aspect-square relative">
           <div ref={coverDragRef} className="w-full h-full will-change-transform">
             <div
               role="button"
@@ -817,13 +883,13 @@ export function PlayerScreen({
                   ? 'scale3d(0.96, 0.96, 1)'
                   : isPlaying
                     ? 'scale3d(1, 1, 1)'
-                    : 'scale3d(0.955, 0.955, 1)',
+                    : 'scale3d(0.965, 0.965, 1)',
                 transition: 'transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1)',
               }}
               className="w-full h-full block text-left focus:outline-none select-none rounded-[24px] will-change-transform"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
-              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/45 border border-white/[0.14] relative">
+              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.48)] border border-white/[0.1] relative">
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}
@@ -833,13 +899,50 @@ export function PlayerScreen({
                   eager
                   transitionMs={200}
                 />
+
+                {/* Bottom-Left Floating Frosted Glass Lyrics Trigger (matching art direction) */}
+                <button
+                  type="button"
+                  data-no-swipe="true"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleIslandMode('lyrics');
+                  }}
+                  style={
+                    activeIslandMode === 'lyrics'
+                      ? {
+                          backgroundColor: 'rgba(18, 22, 30, 0.72)',
+                          borderColor: coverBright,
+                          color: coverBright,
+                        }
+                      : {
+                          backgroundColor: 'rgba(26, 30, 36, 0.56)',
+                          borderColor: 'rgba(255, 255, 255, 0.16)',
+                          color: 'rgba(255, 255, 255, 0.9)',
+                        }
+                  }
+                  className="liquid-glass-surface absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-[transform,background-color,border-color,color] duration-200"
+                  aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
+                  title={
+                    track.lyrics.length > 0
+                      ? tr('Letra disponível', 'Lyrics available')
+                      : isFetchingLyrics
+                        ? tr('Buscando letra...', 'Fetching lyrics...')
+                        : tr('Buscar ou adicionar letra', 'Search or add lyrics')
+                  }
+                >
+                  <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
+                </button>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Track Title (clickable -> Song page) + Sleep Timer Moon */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Track Title (adaptive cover accent color) + Artist - Album + Sleep Timer Moon */}
+        <div className="flex items-center justify-between gap-3 pt-1">
           <div className="min-w-0 flex-1">
             <button
               type="button"
@@ -850,19 +953,23 @@ export function PlayerScreen({
               <MarqueeText
                 as="span"
                 text={track.title}
-                className="text-[20px] font-bold tracking-tight text-white"
+                className="text-[20px] font-bold tracking-tight uppercase transition-colors duration-300"
+                style={{ color: coverTitle }}
               />
             </button>
-            <div className="flex items-center gap-1 text-[11.5px] tracking-wide uppercase text-white/65 overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-0.5">
+            <div
+              className="flex items-center gap-1 text-[12.5px] font-medium overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-0.5 transition-colors duration-300"
+              style={{ color: coverSubtitle }}
+            >
               {trackArtists.map((artName, idx) => (
                 <span key={`${artName}-${idx}`} className="shrink-0">
-                  {idx > 0 && <span className="text-white/40">, </span>}
+                  {idx > 0 && <span className="opacity-60">, </span>}
                   <button
                     type="button"
                     onClick={() =>
                       onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) })
                     }
-                    className="hover:text-white transition-colors uppercase"
+                    className="hover:opacity-100 transition-opacity"
                   >
                     {artName}
                   </button>
@@ -870,11 +977,11 @@ export function PlayerScreen({
               ))}
               {track.album && (
                 <>
-                  <span className="text-white/40 shrink-0"> · </span>
+                  <span className="opacity-55 shrink-0"> - </span>
                   <button
                     type="button"
                     onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
-                    className="hover:text-white transition-colors uppercase shrink-0"
+                    className="hover:opacity-100 transition-opacity uppercase shrink-0"
                   >
                     {track.album}
                   </button>
@@ -885,34 +992,41 @@ export function PlayerScreen({
 
           <PlayerSleepTimerButton
             isActivePanel={activeIslandMode === 'timer'}
-            accentColor={coverAccent}
-            softBg={coverSoftBg}
-            borderColor={coverBorder}
+            accentColor={coverTitle}
+            glassBg={glassBtnBg}
+            glassBorder={glassBtnBorder}
+            activeBg={glassBtnActiveBg}
+            activeBorder={glassBtnActiveBorder}
             onToggle={() => onToggleIslandMode('timer')}
           />
         </div>
 
-        {/* Expressive Wavy Scrubber with Adaptive Accent Color */}
+        {/* Sleek Adaptive Progress Bar + Timestamps */}
         <WavyPlayerScrubber
           trackId={track.id}
           duration={safeDuration}
           isPlaying={isPlaying}
-          accentColor={coverAccent}
+          accentColor={coverBright}
+          trackColor={ambientPalette.scrubberTrack}
+          timeColor={coverSubtitle}
           isOccluded={activeIslandMode !== null}
           onSeek={onSeek}
         />
 
-        {/* Compact Interactive Technical Insights Pill + Lossless Seal & GPU Shimmer (shimmer strictly when Lossless) */}
-        <div className="flex justify-center mt-0.5">
+        {/* Compact Interactive Technical Insights Pill + Lossless Wave Seal & GPU Shimmer (shimmer strictly on Lossless) */}
+        <div className="flex justify-center">
           <button
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            style={
-              activeInfoSlide.isTechnical && qualityInfo.isLossless
-                ? { borderColor: coverBorder }
-                : undefined
-            }
-            className="liquid-glass-surface relative overflow-hidden max-w-full px-3.5 py-1.5 rounded-full active:scale-[0.98] transition-[background-color,border-color,transform] inline-flex items-center gap-1.5"
+            style={{
+              backgroundColor: glassBtnBg,
+              borderColor:
+                activeInfoSlide.isTechnical && qualityInfo.isLossless
+                  ? glassBtnActiveBorder
+                  : glassBtnBorder,
+              color: coverTitle,
+            }}
+            className="liquid-glass-surface relative overflow-hidden max-w-full px-3.5 py-1.5 rounded-full active:scale-[0.98] transition-[background-color,border-color,color,transform] duration-300 inline-flex items-center gap-1.5"
             title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
           >
             {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track */}
@@ -923,7 +1037,7 @@ export function PlayerScreen({
             {track.liked && !activeInfoSlide.isTechnical && (
               <Heart
                 className="relative z-10 w-3 h-3 shrink-0"
-                style={{ color: coverAccent }}
+                style={{ color: coverBright }}
                 fill="currentColor"
                 aria-label={tr('Música amada', 'Loved track')}
               />
@@ -936,35 +1050,26 @@ export function PlayerScreen({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.15 }}
-                className="relative z-10 flex items-center gap-1.5 font-mono text-[10.5px] text-white/85 tabular-nums truncate max-w-[295px]"
+                className="relative z-10 flex items-center gap-1.5 font-mono text-[10px] tabular-nums truncate max-w-[305px]"
               >
                 {activeInfoSlide.isTechnical ? (
                   <>
+                    <span className="truncate">{activeInfoSlide.text}</span>
                     {qualityInfo.isLossless && (
                       <span
-                        className="inline-flex items-center gap-1 font-sans font-bold text-[10.5px] tracking-tight shrink-0"
-                        style={{ color: coverAccent }}
+                        className="inline-flex items-center gap-1 font-mono font-semibold text-[10px] tracking-tight shrink-0"
+                        style={{ color: coverBright }}
                       >
-                        <LosslessWaveIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="opacity-45">|</span>
+                        <LosslessWaveIcon className="w-3.5 h-3 shrink-0" />
                         <span>Lossless</span>
-                        <span className="text-white/35">·</span>
                       </span>
                     )}
-                    <span className="truncate">{activeInfoSlide.text}</span>
                   </>
                 ) : (
                   <>
                     {activeInfoSlide.label && (
-                      <strong
-                        className="font-bold mr-1"
-                        style={
-                          activeInfoSlide.isLiked
-                            ? { color: coverAccent }
-                            : undefined
-                        }
-                      >
-                        {activeInfoSlide.label}
-                      </strong>
+                      <strong className="font-bold mr-0.5">{activeInfoSlide.label}</strong>
                     )}
                     <span className="truncate">
                       {activeInfoSlide.isRemaining ? (
@@ -980,57 +1085,22 @@ export function PlayerScreen({
           </button>
         </div>
 
-        {/* Subtle, Compact Diário Musical CTA -> opens inside Player Island */}
-        <div className="mt-1 flex justify-center">
-          <button
-            type="button"
-            onClick={() => onToggleIslandMode('diary')}
-            style={
-              activeIslandMode === 'diary'
-                ? {
-                    backgroundColor: coverSoftBg,
-                    borderColor: coverBorder,
-                  }
-                : undefined
-            }
-            className={`liquid-glass-surface w-fit max-w-[240px] rounded-full px-3 py-1 flex items-center gap-1.5 text-left transition-[background-color,border-color,opacity,transform] active:scale-[0.98] ${
-              activeIslandMode === 'diary' ? 'opacity-100' : 'opacity-90 hover:opacity-100'
-            }`}
-          >
-            <Pencil
-              className="w-3 h-3 shrink-0 transition-colors duration-300"
-              style={{ color: coverAccent }}
-            />
-            <span className="text-[11px] font-medium text-white/85 shrink-0">
-              Diário Musical
-            </span>
-            <span className="text-[11px] text-white/30 shrink-0">·</span>
-            <span className="text-[10.5px] text-white/55 truncate">
-              O que te faz sentir?
-            </span>
-          </button>
-        </div>
-
-        {/* Primary Transport Row with Adaptive Album Cover Controls */}
-        <div className="mt-1 flex items-center justify-between px-1">
+        {/* Primary 5-Control Transport Row: Queue Glass | Prev | Bold Play/Pause | Next | Shuffle Glass */}
+        <div className="pt-1 flex items-center justify-between px-0.5">
           <motion.button
             type="button"
             whileTap={{ scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={() => onToggleIslandMode('queue')}
-            style={
-              activeIslandMode === 'queue'
-                ? {
-                    backgroundColor: coverSoftBg,
-                    borderColor: coverBorder,
-                    color: coverAccent,
-                  }
-                : { color: coverAccent }
-            }
-            className="liquid-glass-surface w-10 h-10 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+            style={{
+              backgroundColor: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
+              borderColor: activeIslandMode === 'queue' ? glassBtnActiveBorder : glassBtnBorder,
+              color: coverTitle,
+            }}
+            className="liquid-glass-surface w-11 h-11 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
             aria-label="Abrir fila de reprodução"
           >
-            <ListMusic className="w-4 h-4" />
+            <PlayerQueueLinesIcon className="w-[18px] h-[18px]" />
           </motion.button>
 
           <motion.button
@@ -1038,24 +1108,21 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: -3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={triggerPrev}
-            style={{ color: coverAccent }}
-            className="p-2 opacity-80 hover:opacity-100 transition-opacity"
+            style={{ color: controlMuted }}
+            className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
             aria-label="Faixa anterior"
           >
-            <Rewind className="w-8 h-8" fill="currentColor" />
+            <PlayerRewindGlyph className="w-10 h-8" />
           </motion.button>
 
           <motion.button
             type="button"
             whileHover={{ scale: 1.07 }}
-            whileTap={{ scale: 0.84 }}
+            whileTap={{ scale: 0.86 }}
             transition={{ type: 'spring', stiffness: 460, damping: 22 }}
             onClick={onTogglePlay}
-            style={{
-              backgroundColor: coverFill,
-              color: coverInk,
-            }}
-            className="drag-heavy-shadow w-14 h-14 rounded-full flex items-center justify-center transition-[background-color,color] duration-300"
+            style={{ color: coverTitle }}
+            className="w-14 h-14 flex items-center justify-center transition-colors duration-300"
             aria-label={isPlaying ? 'Pausar' : 'Tocar'}
           >
             <motion.span
@@ -1065,11 +1132,7 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               className="inline-flex items-center justify-center"
             >
-              {isPlaying ? (
-                <Pause className="w-7 h-7" fill="currentColor" />
-              ) : (
-                <Play className="w-7 h-7 ml-0.5" fill="currentColor" />
-              )}
+              <PlayerPlayPauseGlyph isPlaying={isPlaying} className="w-12 h-12" />
             </motion.span>
           </motion.button>
 
@@ -1078,11 +1141,11 @@ export function PlayerScreen({
             whileTap={{ scale: 0.84, x: 3 }}
             transition={{ type: 'spring', stiffness: 520, damping: 22 }}
             onClick={triggerNext}
-            style={{ color: coverAccent }}
-            className="p-2 opacity-80 hover:opacity-100 transition-opacity"
+            style={{ color: controlMuted }}
+            className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
             aria-label="Próxima faixa"
           >
-            <FastForward className="w-8 h-8" fill="currentColor" />
+            <PlayerFastForwardGlyph className="w-10 h-8" />
           </motion.button>
 
           <motion.button
@@ -1090,16 +1153,12 @@ export function PlayerScreen({
             whileTap={{ scale: 0.85, rotate: 12 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
-            style={
-              repeatOne || shuffle
-                ? {
-                    backgroundColor: coverSoftBg,
-                    borderColor: coverBorder,
-                    color: coverAccent,
-                  }
-                : { color: coverAccent }
-            }
-            className="liquid-glass-surface w-10 h-10 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+            style={{
+              backgroundColor: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
+              borderColor: repeatOne || shuffle ? glassBtnActiveBorder : glassBtnBorder,
+              color: coverTitle,
+            }}
+            className="liquid-glass-surface w-11 h-11 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
             aria-label={
               repeatOne
                 ? tr('Repetir música atual', 'Repeat current track')
@@ -1108,8 +1167,20 @@ export function PlayerScreen({
                   : tr('Ativar ordem aleatória / repetir', 'Toggle shuffle / repeat')
             }
           >
-            {repeatOne ? <Repeat1 className="w-4 h-4" /> : <Shuffle className="w-4 h-4" />}
+            {repeatOne ? <Repeat1 className="w-[18px] h-[18px]" /> : <Shuffle className="w-[18px] h-[18px]" />}
           </motion.button>
+        </div>
+
+        {/* Centered Audio Output Route Label ("Este dispositivo") -> opens Audio Engine / DAC sheet */}
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => onToggleIslandMode('pipeline')}
+            style={{ color: coverSubtitle }}
+            className="font-mono text-[11px] font-medium tracking-wide px-3 py-0.5 rounded-full hover:opacity-100 opacity-85 transition-opacity truncate max-w-[240px]"
+          >
+            {outputDeviceLabel || tr('Este dispositivo', 'This device')}
+          </button>
         </div>
       </div>
     </div>

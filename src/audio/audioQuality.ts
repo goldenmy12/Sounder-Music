@@ -70,11 +70,11 @@ export function analyzeTrackAudioQuality(track: Track): AudioQualityInfo {
 
   const isHiRes = isLossless && (bitDepth >= 24 || sampleRateHz > 48000);
   const sampleRateLabel = formatSampleRateKhz(sampleRateHz);
-  const bitrateLabel = bitrateKbps > 0 ? `${bitrateKbps} kbps` : 'VBR';
+  const bitrateLabel = bitrateKbps > 0 ? `${bitrateKbps}kbps` : 'VBR';
 
   const technicalSummary = isLossless
-    ? `${codec} · ${bitDepth}-bit · ${sampleRateLabel} · ${bitrateLabel}`
-    : `${codec} · ${sampleRateLabel} · ${bitrateLabel}`;
+    ? `${codec} ${bitDepth} bit | ${sampleRateLabel} | ${bitrateLabel}`
+    : `${codec} | ${sampleRateLabel} | ${bitrateLabel}`;
 
   return {
     isLossless,

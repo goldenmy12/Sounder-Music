@@ -619,46 +619,56 @@ html[data-theme="light"] .text-\[\#6AA9FF\] {
   color: #2563eb;
 }
 
-/* Floating Bottom Chrome & Mini-Player (Liquid Glass: subtle thin stroke + backdrop blur) */
+/* Floating Unified Bottom Chrome & Mini-Player (True Liquid Glass matching Sounder Art Direction) */
+.bottom-chrome-fade {
+  background: transparent;
+}
+
 .bottom-chrome-card {
-  background-color: rgba(18, 18, 22, 0.48);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-color: rgba(255, 255, 255, 0.13);
-  box-shadow: none;
+  background-color: rgba(24, 24, 28, 0.64);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 14px 36px rgba(0, 0, 0, 0.42);
+  overflow: clip;
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 .bottom-chrome-card.player-morphed-island {
-  background-color: rgba(16, 16, 20, 0.62);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: none;
+  background-color: rgba(14, 16, 22, 0.72);
+  backdrop-filter: blur(36px) saturate(175%);
+  -webkit-backdrop-filter: blur(36px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 18px 46px rgba(0, 0, 0, 0.52);
 }
 
 html[data-theme="light"] .bottom-chrome-fade {
-  background-image: linear-gradient(
-    to top,
-    rgba(244, 244, 247, 0.55) 0%,
-    rgba(244, 244, 247, 0.18) 55%,
-    transparent 100%
-  );
+  background: transparent;
 }
 
 html[data-theme="light"] .bottom-chrome-card {
-  background-color: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  border-color: rgba(9, 9, 11, 0.1);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid rgba(9, 9, 11, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 28px rgba(0, 0, 0, 0.09);
 }
 
 html[data-theme="light"] .bottom-chrome-card.player-morphed-island {
-  background-color: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border-color: rgba(9, 9, 11, 0.12);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(36px) saturate(175%);
+  -webkit-backdrop-filter: blur(36px) saturate(175%);
+  border: 1px solid rgba(9, 9, 11, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 14px 36px rgba(0, 0, 0, 0.12);
 }
 
 html[data-theme="light"] .player-morph-row-active {
@@ -685,8 +695,12 @@ html[data-theme="light"] .timer-tick-bar.timer-tick-active {
 }
 
 .mini-player-bar {
-  background-color: var(--cover-accent);
-  transition: background-color 360ms ease;
+  background-color: #ffffff;
+  transition: background-color 240ms ease;
+}
+
+html[data-theme="light"] .mini-player-bar {
+  background-color: #09090b;
 }
 
 /* Frosted Glass Controls (Player, Lyrics, Modals) */
@@ -716,8 +730,9 @@ html[data-theme="light"] .bg-white\/\[0\.12\] {
   background-color: rgba(15, 23, 42, 0.055);
 }
 
-html[data-theme="light"] .bg-white\/20 {
-  background-color: rgba(15, 23, 42, 0.18);
+html[data-theme="light"] .bg-white\/20,
+html[data-theme="light"] .bg-white\/\[0\.18\] {
+  background-color: rgba(15, 23, 42, 0.16);
 }
 
 /* Subtle Borders & Dividers */
@@ -756,6 +771,7 @@ html[data-theme="light"] .text-\[\#D4D5E2\],
 html[data-theme="light"] .text-\[\#D2D3E4\],
 html[data-theme="light"] .text-\[\#D0D2E2\],
 html[data-theme="light"] .text-white\/95,
+html[data-theme="light"] .text-white\/92,
 html[data-theme="light"] .text-white\/85,
 html[data-theme="light"] .text-white\/80 {
   color: #151624;
@@ -779,6 +795,7 @@ html[data-theme="light"] .text-white\/65 {
 html[data-theme="light"] .text-\[\#A2A4B8\],
 html[data-theme="light"] .text-\[\#A0A1B8\],
 html[data-theme="light"] .text-\[\#9A9BB2\],
+html[data-theme="light"] .text-\[\#8E92A4\],
 html[data-theme="light"] .text-\[\#8E8FA6\],
 html[data-theme="light"] .text-\[\#8BA39B\],
 html[data-theme="light"] .text-\[\#85879E\],
@@ -790,13 +807,16 @@ html[data-theme="light"] .text-\[\#5E6075\],
 html[data-theme="light"] .text-white\/60,
 html[data-theme="light"] .text-white\/55,
 html[data-theme="light"] .text-white\/50,
+html[data-theme="light"] .text-white\/45,
 html[data-theme="light"] .text-white\/40,
+html[data-theme="light"] .text-white\/38,
 html[data-theme="light"] .text-white\/35,
 html[data-theme="light"] .text-white\/25 {
   color: #5b6078;
 }
 
-html[data-theme="light"] .hover\:text-white:hover {
+html[data-theme="light"] .hover\:text-white:hover,
+html[data-theme="light"] .hover\:text-white\/90:hover {
   color: #151624;
 }
 
@@ -1064,26 +1084,26 @@ html[data-theme="light"] .insight-tone-nostalgia { color: #be185d; }
 html[data-theme="light"] .insight-tone-focus { color: #4f46e5; }
 html[data-theme="light"] .insight-tone-modern { color: #0e7490; }
 
-/* Full-Screen & App-Wide Diffused Album Cover Blur Backdrop */
+/* Full-Screen Diffused Album Cover Blur Backdrop (Now Playing) + Pure Black Main App Canvas */
 .app-shell-canvas {
-  background-color: #08080a;
+  background-color: #000000;
 }
 html[data-theme="light"] .app-shell-canvas {
-  background-color: #f3f4f7;
+  background-color: #f4f4f7;
 }
 
 .ambient-cover-art-layer {
   transition: opacity 420ms ease;
 }
 .ambient-cover-img {
-  filter: blur(54px) saturate(140%);
+  filter: blur(42px) saturate(145%);
   transition: opacity 420ms ease, transform 420ms ease;
 }
 .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.48;
+  opacity: 0.92;
 }
 .ambient-mode-app .ambient-cover-art-layer {
-  opacity: 0.3;
+  opacity: 0.24;
 }
 
 .ambient-glow-blob-top,
@@ -1091,12 +1111,8 @@ html[data-theme="light"] .app-shell-canvas {
 .ambient-glow-blob-bottom {
   transition: background 420ms ease, opacity 420ms ease;
 }
-.ambient-mode-player .ambient-glow-blob-top { opacity: 0.38; }
-.ambient-mode-player .ambient-glow-blob-mid { opacity: 0.28; }
-.ambient-mode-player .ambient-glow-blob-bottom { opacity: 0.22; }
-.ambient-mode-app .ambient-glow-blob-top { opacity: 0.24; }
-.ambient-mode-app .ambient-glow-blob-mid { opacity: 0.18; }
-.ambient-mode-app .ambient-glow-blob-bottom { opacity: 0.14; }
+.ambient-mode-player .ambient-glow-blob-mid { opacity: 0.26; }
+.ambient-mode-app .ambient-glow-blob-mid { opacity: 0.14; }
 
 .ambient-mode-player .ambient-cover-scrim {
   background: var(--player-scrim);
@@ -1106,23 +1122,19 @@ html[data-theme="light"] .app-shell-canvas {
 }
 
 html[data-theme="light"] .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.34;
+  opacity: 0.44;
 }
 html[data-theme="light"] .ambient-mode-app .ambient-cover-art-layer {
-  opacity: 0.22;
+  opacity: 0.18;
 }
-html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-top { opacity: 0.24; }
-html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-mid { opacity: 0.18; }
-html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-bottom { opacity: 0.14; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-top { opacity: 0.16; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-mid { opacity: 0.12; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-bottom { opacity: 0.1; }
+html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-mid { opacity: 0.16; }
+html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-mid { opacity: 0.1; }
 
 html[data-theme="light"] .bg-white\/25 {
   background-color: rgba(9, 9, 11, 0.2);
 }
 
-/* Cover-adaptive icon & highlight helpers across entire app + Stats */
+/* Cover-adaptive icon & highlight helpers */
 .cover-accent-icon {
   color: var(--cover-accent);
   transition: color 360ms ease;
@@ -1226,43 +1238,51 @@ html[data-theme="light"] .mono-cta:hover {
   background-color: #27272a;
 }
 
-/* Liquid Glass Surfaces (One UI style: clean translucent glass, thin 1px subtle stroke + backdrop blur) */
+/* Liquid Glass Icon Buttons & Surfaces (subtle specular stroke + crisp backdrop blur) */
 .liquid-glass-surface {
-  background-color: rgba(255, 255, 255, 0.055);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 html[data-theme="light"] .liquid-glass-surface {
-  background-color: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  border: 1px solid rgba(9, 9, 11, 0.09);
-  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(9, 9, 11, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
-/* Liquid Glass Pop-ups, Modals & Bottom Sheets (thin 1px subtle stroke + backdrop blur) */
+/* Liquid Glass Pop-ups, Modals & Bottom Sheets (true live blur + subtle 1px glass stroke) */
 .liquid-glass-modal {
-  background-color: rgba(18, 18, 22, 0.56);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.26);
+  background-color: rgba(20, 22, 28, 0.56);
+  backdrop-filter: blur(36px) saturate(175%);
+  -webkit-backdrop-filter: blur(36px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 18px 46px rgba(0, 0, 0, 0.44);
+  background-clip: padding-box;
+  transform: translate3d(0, 0, 0);
 }
 
 html[data-theme="light"] .liquid-glass-modal {
-  background-color: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid rgba(9, 9, 11, 0.11);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.1);
+  background-color: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(36px) saturate(175%);
+  -webkit-backdrop-filter: blur(36px) saturate(175%);
+  border: 1px solid rgba(9, 9, 11, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 16px 38px rgba(0, 0, 0, 0.12);
 }
 
+/* Scrim overlay intentionally has NO backdrop-filter so child .liquid-glass-modal directly blurs sharp page content behind it */
 .modal-backdrop-blur {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: rgba(0, 0, 0, 0.34);
 }
 
 /* Additional Light Mode Surfaces, Genre Cloud Circle & Contrast Tweaks */

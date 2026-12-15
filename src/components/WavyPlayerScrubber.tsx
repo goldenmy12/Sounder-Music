@@ -8,17 +8,19 @@ interface WavyPlayerScrubberProps {
   isPlaying: boolean;
   /** Dynamic accent color extracted from album cover */
   accentColor?: string;
-  /** Runtime occlusion gating (inspired by PixelPlayerOSS FullPlayerRuntimePolicy): pauses rAF wave when island covers player */
+  /** Cover-tinted inactive track color */
+  trackColor?: string;
+  /** Adaptive legible timestamp color */
+  timeColor?: string;
+  /** Runtime occlusion gating: halts rAF when island covers player */
   isOccluded?: boolean;
   onSeek: (sec: number) => void;
 }
 
 /**
- * Expressive Wavy Music Scrubber inspired by PixelPlayerOSS `WavyMusicSlider`:
- * - Zero React re-renders during playback (100% canvas + direct DOM elapsed readout inside rAF).
- * - Active portion flows as a gentle animated sine wave while playing and visible.
- * - Smoothly flattens to a clean straight line when paused or while dragging.
- * - Thumb morphs from a crisp dot into a sleek vertical pill during scrubbing with subtle haptic ticks.
+ * Clean 60fps Adaptive Music Scrubber:
+ * - Zero React re-renders during playback (100% canvas + direct DOM elapsed readout).
+ * - Crisp rounded bar with vibrant adaptive cover accent fill & circular thumb (morphs subtly on drag with haptic feedback).
  * - Halts rAF completely when paused or occluded (0% idle CPU).
  */
 export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
@@ -26,6 +28,8 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
   duration,
   isPlaying,
   accentColor,
+  trackColor,
+  timeColor,
   isOccluded = false,
   onSeek,
 }: WavyPlayerScrubberProps) {
@@ -39,10 +43,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
   const lastFormattedSecRef = useRef(-1);
   const lastHapticStepRef = useRef(-1);
 
-  // Smoothly interpolated visual parameters (animated purely inside rAF)
-  const waveAmpRef = useRef(0); // 0..1 normalized amplitude
   const thumbMorphRef = useRef(0); // 0 (circle) .. 1 (vertical pill)
-  const phaseRef = useRef(0);
   const lastFrameMsRef = useRef(0);
 
   const ratioFromClientX = (clientX: number): number => {
@@ -61,8 +62,11 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       const style = window.getComputedStyle(document.documentElement);
       const isLight = document.documentElement.dataset.theme === 'light';
       const fallbackFill = style.getPropertyValue('--scrubber-fill').trim() || '#FFFFFF';
-      const fill = !isLight && accentColor ? accentColor : fallbackFill;
-      const track = style.getPropertyValue('--scrubber-track').trim() || 'rgba(255,255,255,0.16)';
+      const fill = accentColor || fallbackFill;
+      const track =
+        !isLight && trackColor
+          ? trackColor
+          : style.getPropertyValue('--scrubber-track').trim() || 'rgba(255,255,255,0.16)';
       return { fill, track };
     };
 
@@ -76,7 +80,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const cssW = Math.max(1, wrap.clientWidth);
-      const cssH = 34;
+      const cssH = 26;
       const targetW = Math.round(cssW * dpr);
       const targetH = Math.round(cssH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -100,20 +104,10 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         elapsedRef.current.textContent = formatDuration(wholeSec);
       }
 
-      const wantWave = isPlaying && !isDraggingRef.current && !isOccluded;
-      const targetAmp = wantWave ? 1 : 0;
       const targetMorph = isDraggingRef.current ? 1 : 0;
-
-      // Exponential smoothing toward target states (~160ms settle)
-      const smooth = 1 - Math.exp(-dt * 12);
-      waveAmpRef.current += (targetAmp - waveAmpRef.current) * smooth;
+      const smooth = 1 - Math.exp(-dt * 14);
       thumbMorphRef.current += (targetMorph - thumbMorphRef.current) * smooth;
-      if (Math.abs(targetAmp - waveAmpRef.current) < 0.004) waveAmpRef.current = targetAmp;
       if (Math.abs(targetMorph - thumbMorphRef.current) < 0.004) thumbMorphRef.current = targetMorph;
-
-      if (waveAmpRef.current > 0.005) {
-        phaseRef.current = (phaseRef.current + dt * 3.1) % (Math.PI * 2);
-      }
 
       const { fill, track } = readThemeColors();
 
@@ -122,58 +116,35 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       ctx.clearRect(0, 0, cssW, cssH);
 
       const midY = cssH / 2;
-      const padX = 9;
+      const padX = 6;
       const usableW = Math.max(1, cssW - padX * 2);
       const thumbX = padX + usableW * ratio;
-      const gap = 6 + thumbMorphRef.current * 2.5;
-      const lineW = 6.2;
+      const lineW = 4.6 + thumbMorphRef.current * 0.8;
 
-      // 1. Inactive track portion (right of thumb)
-      const inactiveStart = Math.min(cssW - padX, thumbX + gap);
-      if (inactiveStart < cssW - padX) {
-        ctx.beginPath();
-        ctx.strokeStyle = track;
-        ctx.lineWidth = lineW;
-        ctx.lineCap = 'round';
-        ctx.moveTo(inactiveStart, midY);
-        ctx.lineTo(cssW - padX, midY);
-        ctx.stroke();
-      }
+      // 1. Full background track
+      ctx.beginPath();
+      ctx.strokeStyle = track;
+      ctx.lineWidth = lineW;
+      ctx.lineCap = 'round';
+      ctx.moveTo(padX, midY);
+      ctx.lineTo(cssW - padX, midY);
+      ctx.stroke();
 
-      // 2. Active portion (left of thumb): gentle animated sine wave when playing, flat when paused/dragging
-      const activeEnd = Math.max(padX, thumbX - gap);
-      if (activeEnd > padX + 0.5) {
+      // 2. Active filled track up to thumb
+      if (thumbX > padX + 0.5) {
         ctx.beginPath();
         ctx.strokeStyle = fill;
         ctx.lineWidth = lineW;
         ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-
-        const ampPx = waveAmpRef.current * 2.8;
-        if (ampPx <= 0.06) {
-          ctx.moveTo(padX, midY);
-          ctx.lineTo(activeEnd, midY);
-        } else {
-          const waveLen = 36;
-          const freq = (Math.PI * 2) / waveLen;
-          const step = 2.5;
-          const span = activeEnd - padX;
-          for (let dx = 0; dx <= span; dx += step) {
-            // Smoothly taper wave amplitude near start & thumb so endpoints join cleanly
-            const edgeTaper = Math.min(1, dx / 12, (span - dx) / 12);
-            const y = midY + Math.sin(dx * freq - phaseRef.current) * ampPx * edgeTaper;
-            if (dx === 0) ctx.moveTo(padX + dx, y);
-            else ctx.lineTo(padX + dx, y);
-          }
-          ctx.lineTo(activeEnd, midY);
-        }
+        ctx.moveTo(padX, midY);
+        ctx.lineTo(thumbX, midY);
         ctx.stroke();
       }
 
-      // 3. Morphing thumb: bold 14px circle at rest -> sleek vertical pill while scrubbing
+      // 3. Crisp circular thumb (morphs gently while dragging)
       const m = thumbMorphRef.current;
-      const thumbW = 14 - m * 8; // 14px -> 6px
-      const thumbH = 14 + m * 11; // 14px -> 25px
+      const thumbW = 11.5 - m * 4.5;
+      const thumbH = 11.5 + m * 7.5;
       const radius = thumbW / 2;
       const tx = thumbX - thumbW / 2;
       const ty = midY - thumbH / 2;
@@ -188,10 +159,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       ctx.fill();
       ctx.restore();
 
-      const stillSettling =
-        Math.abs(targetAmp - waveAmpRef.current) > 0.004 ||
-        Math.abs(targetMorph - thumbMorphRef.current) > 0.004;
-
+      const stillSettling = Math.abs(targetMorph - thumbMorphRef.current) > 0.004;
       return (isPlaying && !isOccluded) || isDraggingRef.current || stillSettling;
     };
 
@@ -221,7 +189,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       window.removeEventListener('resize', onResize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [trackId, safeDuration, isPlaying, isOccluded, accentColor]);
+  }, [trackId, safeDuration, isPlaying, isOccluded, accentColor, trackColor]);
 
   const handlePointerSeek = (clientX: number, commit: boolean) => {
     const ratio = ratioFromClientX(clientX);
@@ -246,7 +214,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
   };
 
   return (
-    <div className="mt-1.5 space-y-1" data-no-swipe="true">
+    <div className="mt-1 space-y-0.5" data-no-swipe="true">
       <div
         ref={trackWrapRef}
         role="slider"
@@ -275,11 +243,14 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         onPointerCancel={() => {
           isDraggingRef.current = false;
         }}
-        className="relative h-[34px] w-full flex items-center cursor-pointer touch-none select-none"
+        className="relative h-[26px] w-full flex items-center cursor-pointer touch-none select-none"
       >
-        <canvas ref={canvasRef} className="w-full h-[34px] block" />
+        <canvas ref={canvasRef} className="w-full h-[26px] block" />
       </div>
-      <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
+      <div
+        className="flex items-center justify-between font-mono text-[10.5px] tabular-nums transition-colors duration-300"
+        style={{ color: timeColor || 'rgba(255,255,255,0.55)' }}
+      >
         <span ref={elapsedRef}>0:00</span>
         <span>{formatDuration(safeDuration)}</span>
       </div>

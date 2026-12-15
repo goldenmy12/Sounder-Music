@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { CoverAmbientPalette } from '../audio/coverPalette';
+import { useIsLightTheme, type CoverAmbientPalette } from '../audio/coverPalette';
 import { isCoverUrlDecoded, markCoverUrlDecoded } from './CoverArt';
 
 interface AmbientCoverBackdropProps {
@@ -15,16 +15,17 @@ interface DualCoverLayerState {
 }
 
 /**
- * Full-screen & app-wide subtle diffused blurred album cover backdrop:
+ * Full-screen diffused blurred album cover backdrop for Now Playing & Lyrics:
  * - Pre-decodes new cover images cleanly via `img.decode()` and crossfades via GPU opacity.
- * - Rendered once inside an isolated `contain: strict` container behind scrollable pages & Liquid Glass UI.
- * - Provides richer diffused blur on Now Playing (`intensity="player"`) and subtle atmospheric presence across the whole app & Stats (`intensity="app"`).
+ * - Uses cover-derived vertical gradient scrim so top luminance stays faithful and bottom deepens cleanly for contrast.
+ * - Omits `contain: strict` so sibling Liquid Glass pills, pop-ups, and the bottom island genuinely blur the backdrop on Android WebView.
  */
 export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   coverUrl,
   palette,
   intensity,
 }: AmbientCoverBackdropProps) {
+  const isLight = useIsLightTheme();
   const normalized = coverUrl?.trim() ?? '';
   const cached = Boolean(normalized && isCoverUrlDecoded(normalized));
 
@@ -104,7 +105,9 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
       className={`ambient-cover-backdrop absolute inset-0 pointer-events-none overflow-hidden select-none ${
         isPlayer ? 'ambient-mode-player' : 'ambient-mode-app'
       }`}
-      style={{ contain: 'strict' }}
+      style={{
+        backgroundColor: isPlayer && !isLight ? palette.deepBg : undefined,
+      }}
       aria-hidden="true"
     >
       {/* Persistent dual-layer softly blurred album artwork filling entire viewport */}
@@ -122,35 +125,30 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
               className="ambient-cover-img absolute inset-0 w-full h-full object-cover will-change-[opacity,transform]"
               style={{
                 opacity: isFront ? 1 : 0,
-                transform: isFront ? 'scale3d(1.24, 1.24, 1)' : 'scale3d(1.3, 1.3, 1)',
+                transform: isFront ? 'scale3d(1.18, 1.18, 1)' : 'scale3d(1.24, 1.24, 1)',
               }}
             />
           );
         })}
       </div>
 
-      {/* Diffused color aura extracted from cover art */}
+      {/* Subtle atmospheric color reinforcement extracted from cover art */}
       <div
-        className="ambient-glow-blob-top absolute -top-24 inset-x-[-28%] h-[62%]"
+        className="ambient-glow-blob-mid absolute top-[18%] inset-x-[-24%] h-[58%]"
         style={{
-          background: `radial-gradient(ellipse 96% 84% at 45% 12%, ${palette.top} 0%, transparent 78%)`,
-        }}
-      />
-      <div
-        className="ambient-glow-blob-mid absolute top-[20%] inset-x-[-26%] h-[64%]"
-        style={{
-          background: `radial-gradient(ellipse 95% 80% at 55% 48%, ${palette.mid} 0%, transparent 78%)`,
-        }}
-      />
-      <div
-        className="ambient-glow-blob-bottom absolute -bottom-24 inset-x-[-28%] h-[58%]"
-        style={{
-          background: `radial-gradient(ellipse 94% 82% at 50% 84%, ${palette.glowBottom} 0%, transparent 78%)`,
+          background: `radial-gradient(ellipse 92% 76% at 50% 45%, ${palette.mid} 0%, transparent 78%)`,
         }}
       />
 
-      {/* Adaptive contrast scrim for crisp readability in Dark & Light modes */}
-      <div className="ambient-cover-scrim absolute inset-0" />
+      {/* Cover-tinted vertical readability scrim: preserves authentic cover top while grounding lower controls */}
+      <div
+        className="ambient-cover-scrim absolute inset-0 transition-[background] duration-500"
+        style={
+          isPlayer
+            ? { background: isLight ? palette.playerScrimLight : palette.playerScrim }
+            : undefined
+        }
+      />
     </div>
   );
 });
