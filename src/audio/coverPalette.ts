@@ -292,19 +292,20 @@ function buildAdaptivePalette(
     `linear-gradient(180deg, rgba(246, 247, 250, 0.28) 0%, rgba(246, 247, 250, 0.70) 56%, rgb(246, 247, 250) 100%)`,
   ].join(', ');
 
-  // Partial top-half gradient for Artist detail page: rich diffused cover tint at top fading smoothly to pure transparent by bottom edge
+  // Edge-to-edge top gradient for Artist detail page: rich, textureless diffused cover glow from top edge (0%) fading smoothly past halfway into pure black/light canvas
   const partialTopGradientDark = [
-    `radial-gradient(ellipse 95% 68% at 18% 12%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.78) 0%, transparent 74%)`,
-    `radial-gradient(ellipse 95% 68% at 84% 16%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.72) 0%, transparent 74%)`,
-    `radial-gradient(ellipse 110% 62% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.46) 0%, transparent 74%)`,
-    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.62) 0%, rgba(${mr}, ${mg}, ${mb}, 0.38) 54%, rgba(0, 0, 0, 0) 100%)`,
+    `radial-gradient(ellipse 118% 72% at 14% 4%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.94) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 118% 72% at 88% 8%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.88) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 132% 68% at 50% 42%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.68) 0%, transparent 76%)`,
+    `radial-gradient(ellipse 105% 48% at 50% 64%, rgba(${ar}, ${ag}, ${ab}, 0.28) 0%, transparent 72%)`,
+    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.92) 0%, rgba(${mr}, ${mg}, ${mb}, 0.68) 44%, rgba(${dbr}, ${dbg}, ${dbb}, 0.28) 76%, rgba(0, 0, 0, 0) 100%)`,
   ].join(', ');
 
   const partialTopGradientLight = [
-    `radial-gradient(ellipse 95% 68% at 18% 12%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.42) 0%, transparent 74%)`,
-    `radial-gradient(ellipse 95% 68% at 84% 16%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.38) 0%, transparent 74%)`,
-    `radial-gradient(ellipse 110% 62% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.24) 0%, transparent 74%)`,
-    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.30) 0%, rgba(244, 244, 247, 0.14) 56%, rgba(244, 244, 247, 0) 100%)`,
+    `radial-gradient(ellipse 118% 72% at 14% 4%, rgba(${tl[0]}, ${tl[1]}, ${tl[2]}, 0.56) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 118% 72% at 88% 8%, rgba(${tr[0]}, ${tr[1]}, ${tr[2]}, 0.50) 0%, transparent 74%)`,
+    `radial-gradient(ellipse 132% 68% at 50% 44%, rgba(${midRgb[0]}, ${midRgb[1]}, ${midRgb[2]}, 0.34) 0%, transparent 76%)`,
+    `linear-gradient(180deg, rgba(${topRgb[0]}, ${topRgb[1]}, ${topRgb[2]}, 0.42) 0%, rgba(244, 244, 247, 0.22) 58%, rgba(244, 244, 247, 0) 100%)`,
   ].join(', ');
 
   const finalLum = relativeLuminance(accentRgb);

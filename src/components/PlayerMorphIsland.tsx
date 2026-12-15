@@ -1016,22 +1016,64 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
     onActiveLineChange?.(activeText);
   }, [activeIdx, lines, onActiveLineChange]);
 
-  const scrollLineToCenter = useCallback((idx: number, instant: boolean) => {
-    const container = scrollContainerRef.current;
-    const el = lineRefs.current[idx];
-    if (!container || !el) return;
-    const containerRect = container.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    const relativeTop = elRect.top - containerRect.top + container.scrollTop;
-    const targetTop = Math.max(
-      0,
-      relativeTop - container.clientHeight * 0.38 + elRect.height * 0.5
-    );
-    container.scrollTo({
-      top: targetTop,
-      behavior: instant ? 'auto' : 'smooth',
-    });
+  const scrollAnimRafRef = useRef<number>(0);
+
+  const cancelScrollAnim = useCallback(() => {
+    if (scrollAnimRafRef.current) {
+      window.cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = 0;
+    }
   }, []);
+
+  useEffect(() => () => cancelScrollAnim(), [cancelScrollAnim]);
+
+  const scrollLineToCenter = useCallback(
+    (idx: number, instant: boolean) => {
+      const container = scrollContainerRef.current;
+      const el = lineRefs.current[idx];
+      if (!container || !el) return;
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const relativeTop = elRect.top - containerRect.top + container.scrollTop;
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      const targetTop = Math.min(
+        maxScroll,
+        Math.max(0, relativeTop - container.clientHeight * 0.36 + elRect.height * 0.5)
+      );
+
+      cancelScrollAnim();
+      if (instant) {
+        container.scrollTop = targetTop;
+        return;
+      }
+
+      // Silky 60fps ease-out-quintic scroll interpolator (far smoother than WebView's fixed scrollTo)
+      const startTop = container.scrollTop;
+      const distance = targetTop - startTop;
+      if (Math.abs(distance) < 1) {
+        container.scrollTop = targetTop;
+        return;
+      }
+      const durationMs = Math.min(680, Math.max(380, Math.abs(distance) * 1.4));
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const node = scrollContainerRef.current;
+        if (!node) return;
+        const t = Math.min(1, (now - startTime) / durationMs);
+        // Smooth Apple Music-like quintic ease-out curve
+        const eased = 1 - Math.pow(1 - t, 4.2);
+        node.scrollTop = startTop + distance * eased;
+        if (t < 1) {
+          scrollAnimRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          scrollAnimRafRef.current = 0;
+        }
+      };
+      scrollAnimRafRef.current = window.requestAnimationFrame(step);
+    },
+    [cancelScrollAnim]
+  );
 
   // Automatically follow the active lyric line as the song plays
   useEffect(() => {
@@ -1064,10 +1106,12 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
         ref={scrollContainerRef}
         onPointerDown={(e) => {
           pointerDownYRef.current = e.clientY;
+          cancelScrollAnim();
         }}
         onPointerMove={(e) => {
           if (pointerDownYRef.current === null) return;
-          if (Math.abs(e.clientY - pointerDownYRef.current) > 14) {
+          if (Math.abs(e.clientY - pointerDownYRef.current) > 12) {
+            cancelScrollAnim();
             manualPauseUntilRef.current = Date.now() + 3400;
             if (isSynced) setUserScrolledAway(true);
           }
@@ -1079,48 +1123,74 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
           pointerDownYRef.current = null;
         }}
         onWheel={() => {
+          cancelScrollAnim();
           manualPauseUntilRef.current = Date.now() + 3400;
           if (isSynced) setUserScrolledAway(true);
         }}
         className="overflow-y-auto no-scrollbar h-[60vh] max-h-[540px] px-1.5"
         style={{
           WebkitMaskImage:
-            'linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)',
+            'linear-gradient(to bottom, transparent 0%, black 11%, black 87%, transparent 100%)',
           maskImage:
-            'linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)',
+            'linear-gradient(to bottom, transparent 0%, black 11%, black 87%, transparent 100%)',
         }}
       >
-        <div className="py-12 space-y-3">
+        <div className="py-14 space-y-4">
           {lines.map((line, idx) => {
             const dist = Math.abs(idx - activeIdx);
             const isActive = isSynced ? dist === 0 : false;
             const isPast = isSynced ? idx < activeIdx : false;
+            const isUpcoming = isSynced ? idx > activeIdx : false;
 
-            let scale = 0.72;
-            let opacity = 0.2;
+            let scale = 0.84;
+            let opacity = 0.24;
+            let blurPx = 0;
 
             if (!isSynced) {
               scale = 0.96;
               opacity = 0.92;
+              blurPx = 0;
             } else if (isActive) {
               scale = 1;
               opacity = 1;
-            } else if (dist === 1) {
-              scale = 0.9;
-              opacity = isPast ? 0.44 : 0.66;
-            } else if (dist === 2) {
-              scale = 0.82;
-              opacity = isPast ? 0.3 : 0.48;
-            } else if (dist === 3) {
-              scale = 0.76;
-              opacity = isPast ? 0.22 : 0.36;
-            } else if (dist === 4) {
-              scale = 0.72;
-              opacity = isPast ? 0.16 : 0.26;
-            } else {
-              scale = 0.68;
-              opacity = Math.max(0.12, (isPast ? 0.13 : 0.2) - (dist - 5) * 0.012);
+              blurPx = 0;
+            } else if (isUpcoming) {
+              if (dist === 1) {
+                scale = 0.94;
+                opacity = 0.58;
+                blurPx = 1.5;
+              } else if (dist === 2) {
+                scale = 0.9;
+                opacity = 0.44;
+                blurPx = 2.6;
+              } else if (dist === 3) {
+                scale = 0.87;
+                opacity = 0.32;
+                blurPx = 3.5;
+              } else {
+                scale = 0.84;
+                opacity = Math.max(0.18, 0.26 - (dist - 4) * 0.02);
+                blurPx = 4.2;
+              }
+            } else if (isPast) {
+              if (dist === 1) {
+                scale = 0.93;
+                opacity = 0.38;
+                blurPx = 1.1;
+              } else if (dist === 2) {
+                scale = 0.89;
+                opacity = 0.26;
+                blurPx = 1.9;
+              } else {
+                scale = 0.85;
+                opacity = Math.max(0.14, 0.2 - (dist - 3) * 0.015);
+                blurPx = 2.4;
+              }
             }
+
+            // While manually scrolling through lyrics, sharpen all lines so browsing/seeking is crisp
+            const effectiveBlurPx = userScrolledAway ? 0 : blurPx;
+            const effectiveOpacity = userScrolledAway && !isActive ? Math.max(opacity, 0.65) : opacity;
 
             const hasWordSync = Boolean(isActive && line.words && line.words.length > 0);
             const translatedLine = translatedLines?.[idx]?.trim();
@@ -1147,8 +1217,9 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                     scrollLineToCenter(idx, false);
                   }}
                   style={{
-                    transform: `scale3d(${scale}, ${scale}, 1)`,
-                    opacity,
+                    transform: `translate3d(0, ${isActive ? '-1px' : '0px'}, 0) scale3d(${scale}, ${scale}, 1)`,
+                    opacity: effectiveOpacity,
+                    filter: `blur(${effectiveBlurPx}px)`,
                     color: hasWordSync
                       ? undefined
                       : isActive
@@ -1156,14 +1227,13 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                         : isLightTheme
                           ? '#09090B'
                           : '#F4F4F5',
-                    textShadow: isActive && !hasWordSync ? `0 0 22px ${lyricGlow}` : 'none',
+                    transition:
+                      'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), filter 500ms cubic-bezier(0.22, 1, 0.36, 1), color 360ms ease',
                   }}
-                  className={`block w-full origin-left text-left tracking-tight will-change-transform transition-[transform,opacity,color] duration-300 ease-out font-bold ${
+                  className={`block w-full origin-left text-left tracking-tight will-change-transform font-extrabold ${
                     !isSynced
                       ? 'text-[22px] sm:text-[24px] leading-[1.32] cursor-default'
-                      : isActive
-                        ? 'text-[27px] sm:text-[30px] leading-[1.22] font-extrabold'
-                        : 'text-[26px] sm:text-[28px] leading-[1.24]'
+                      : 'text-[27px] sm:text-[29px] leading-[1.24]'
                   }`}
                 >
                   {hasWordSync && line.words ? (
@@ -1195,11 +1265,22 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                 {showTranslated && (
                   <p
                     style={{
-                      opacity: !isSynced ? 0.68 : isActive ? 0.8 : isPast ? 0.24 : 0.44,
+                      opacity: !isSynced
+                        ? 0.68
+                        : isActive
+                          ? 0.84
+                          : userScrolledAway
+                            ? 0.56
+                            : isPast
+                              ? 0.24
+                              : 0.42,
                       color: lyricAccentColor,
-                      transform: `scale3d(${Math.max(0.84, scale * 0.94)}, ${Math.max(0.84, scale * 0.94)}, 1)`,
+                      filter: `blur(${(effectiveBlurPx * 0.65).toFixed(1)}px)`,
+                      transform: `scale3d(${Math.max(0.86, scale * 0.96)}, ${Math.max(0.86, scale * 0.96)}, 1)`,
+                      transition:
+                        'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), filter 500ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
-                    className="origin-left text-[13.5px] sm:text-[14.5px] font-medium leading-snug pr-2 will-change-transform transition-[transform,opacity] duration-300"
+                    className="origin-left text-[13.5px] sm:text-[14.5px] font-medium leading-snug pr-2 will-change-transform"
                   >
                     {translatedLine}
                   </p>
@@ -1470,7 +1551,7 @@ function LyricsIslandPanel({
         className="hidden"
       />
 
-      {/* Unified Island Header */}
+      {/* Unified Island Header (clean, without LRC · Offline badge) */}
       <div className="flex items-center justify-between gap-2 pb-2.5 px-0.5 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-[18px] font-bold tracking-tight text-white shrink-0">
@@ -1482,18 +1563,6 @@ function LyricsIslandPanel({
                   ? tr('Editar letra', 'Edit lyrics')
                   : tr('Letras', 'Lyrics')}
           </h3>
-          {subView === 'lyrics' && lines.length > 0 && (
-            <span
-              className="px-1.5 py-0.5 rounded-md border text-[9.5px] font-semibold uppercase tracking-wide shrink-0"
-              style={{
-                backgroundColor: palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.1)',
-                borderColor: palette?.accentBorder ?? 'rgba(255, 255, 255, 0.2)',
-                color: palette?.accentBright ?? '#FFFFFF',
-              }}
-            >
-              {isSyncedLyrics ? 'LRC · Offline' : 'Offline'}
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

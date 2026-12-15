@@ -758,14 +758,14 @@ export function computeFullStats(
   }
   const sortedGenres = Array.from(genreBuckets.values()).sort((a, b) => b.count - a.count);
   const topGenreCount = sortedGenres[0]?.count ?? 1;
-  const tagCloud: TagCloudItem[] = sortedGenres.slice(0, 18).map(({ label: genre, count }, idx) => {
+  const tagCloud: TagCloudItem[] = sortedGenres.slice(0, 36).map(({ label: genre, count }, idx) => {
     const weight = count / topGenreCount;
     const tier =
       idx < 3 || weight >= 0.72
         ? 'primary'
-        : idx < 7 || weight >= 0.42
+        : idx < 9 || weight >= 0.42
           ? 'secondary'
-          : idx < 12
+          : idx < 18 || weight >= 0.2
             ? 'muted'
             : 'subtle';
     return { genre, weight, count, tier };

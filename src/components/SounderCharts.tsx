@@ -1995,8 +1995,32 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
 }
 
 /* ============================================================================
- * 6. NUVEM DE ETIQUETAS (Typographic Genre Cloud)
+ * 6. NUVEM DE ETIQUETAS (Pure-Text Frequency-Packed Circular Word Cloud)
  * ============================================================================ */
+let tagMeasureCtx: CanvasRenderingContext2D | null | undefined;
+
+function measureTagWidth(label: string, fontSize: number, fontWeight: number): number {
+  if (typeof document !== 'undefined') {
+    if (tagMeasureCtx === undefined) {
+      try {
+        const canvas = document.createElement('canvas');
+        tagMeasureCtx = canvas.getContext('2d');
+      } catch {
+        tagMeasureCtx = null;
+      }
+    }
+    if (tagMeasureCtx) {
+      tagMeasureCtx.font = `${fontWeight} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      const measured = tagMeasureCtx.measureText(label).width;
+      if (Number.isFinite(measured) && measured > 0) {
+        // Account for subtle negative letter-spacing (-0.02em)
+        return measured * 0.985;
+      }
+    }
+  }
+  return label.length * fontSize * 0.55;
+}
+
 interface TagCloudChartProps {
   tags: TagCloudItem[];
   onSelectGenre: (genre: string) => void;
@@ -2006,141 +2030,185 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
 
-  const tierStyle: Record<
-    TagCloudItem['tier'],
-    { fontSize: number; fontWeight: number; colorClass: string }
-  > = {
-    primary: {
-      fontSize: 34,
-      fontWeight: 700,
-      colorClass: 'text-[#56CEB2]',
-    },
-    secondary: {
-      fontSize: 23,
-      fontWeight: 600,
-      colorClass: 'text-[#F2F3F8]',
-    },
-    muted: {
-      fontSize: 16.5,
-      fontWeight: 500,
-      colorClass: 'text-[#9A9BB2]',
-    },
-    subtle: {
-      fontSize: 13.5,
-      fontWeight: 500,
-      colorClass: 'text-[#73758D]',
-    },
-  };
+  // Pure-text circular packer: sorts genres by listening frequency (highest in the center,
+  // smallest filling inner pockets and rounding the outer circular contour) with zero card chrome.
+  const cloudLayout = useMemo(() => {
+    if (tags.length === 0) return null;
 
-  // Arrange words along an Archimedean spiral constrained inside a circle
-  // so the genre cloud forms a dense, balanced circular cluster without overlap.
-  const packedTags = useMemo(() => {
-    if (tags.length === 0) return [];
-    const SIZE = 320;
+    const sorted = [...tags]
+      .sort((a, b) => b.count - a.count || b.weight - a.weight)
+      .slice(0, 36);
+
+    const n = sorted.length;
+    const maxCount = sorted[0]?.count ?? 1;
+    const minCount = sorted[n - 1]?.count ?? 1;
+    const countRange = Math.max(0, maxCount - minCount);
+
+    const SIZE = 380;
     const CX = SIZE / 2;
     const CY = SIZE / 2;
-    const RADIUS = 146;
+    const RADIUS = 180;
 
-    const tryPack = (scale: number) => {
-      const placed: Array<{
-        item: TagCloudItem;
-        x: number;
-        y: number;
-        fontSize: number;
-        fontWeight: number;
-        colorClass: string;
-        halfW: number;
-        halfH: number;
-      }> = [];
+    const minFontBase = n >= 24 ? 11.5 : n >= 12 ? 13 : 15;
+    const maxFontBase = n >= 24 ? 42 : n >= 12 ? 46 : 50;
 
-      for (let i = 0; i < tags.length; i++) {
-        const item = tags[i];
-        const cfg = tierStyle[item.tier];
-        const fontSize = Math.max(11, cfg.fontSize * scale);
-        const estW = Math.min(RADIUS * 1.65, item.genre.length * fontSize * 0.56 + 12);
-        const estH = fontSize * 1.16 + 6;
-        const halfW = estW / 2;
-        const halfH = estH / 2;
+    interface PackedWord {
+      item: TagCloudItem;
+      x: number;
+      y: number;
+      fontSize: number;
+      fontWeight: number;
+      colorClass: string;
+      halfW: number;
+      halfH: number;
+      rank: number;
+    }
 
-        let chosenX = CX;
-        let chosenY = CY;
+    const packAtScale = (scale: number, allowPartial: boolean): PackedWord[] | null => {
+      const placed: PackedWord[] = [];
+
+      for (let i = 0; i < sorted.length; i++) {
+        const item = sorted[i];
+        const countNorm =
+          countRange > 0 ? Math.pow((item.count - minCount) / countRange, 0.62) : 0;
+        const rankNorm = n > 1 ? Math.pow(1 - i / (n - 1), 1.15) : 1;
+        const score = countRange > 0 ? countNorm * 0.8 + rankNorm * 0.2 : rankNorm;
+
+        const fontWeight = score >= 0.68 ? 700 : score >= 0.34 ? 600 : 500;
+        let fontSize = (minFontBase + score * (maxFontBase - minFontBase)) * scale;
+
+        // Prevent unusually long genre labels from breaking circular proportions
+        const rawW = measureTagWidth(item.genre, fontSize, fontWeight);
+        const maxWordW = RADIUS * (i < 4 ? 1.56 : 1.38);
+        if (rawW > maxWordW && rawW > 0) {
+          fontSize = Math.max(10, fontSize * (maxWordW / rawW));
+        }
+
+        const measuredW = measureTagWidth(item.genre, fontSize, fontWeight);
+        const halfW = measuredW / 2 + 3.4;
+        const halfH = (fontSize * 0.94) / 2 + 1.8;
+
+        const colorClass =
+          score >= 0.72 || i === 0
+            ? 'text-[#56CEB2]'
+            : score >= 0.42
+              ? 'text-white'
+              : score >= 0.18
+                ? 'text-white/75'
+                : 'text-white/55';
+
+        let bestX = CX;
+        let bestY = CY;
+        let bestScore = Infinity;
         let found = false;
 
-        // Deterministic starting angle offset per word index
-        const startAngle = i * 2.39996;
-        const maxSteps = 900;
+        if (i === 0) {
+          found = true;
+        } else {
+          const startAngle = (i * 2.399963229728653) % (Math.PI * 2);
+          let foundAtRadius = -1;
 
-        for (let step = 0; step < maxSteps; step++) {
-          const theta = startAngle + step * 0.24;
-          const r = step === 0 && i === 0 ? 0 : 3.1 * Math.sqrt(step);
-          const x = CX + r * Math.cos(theta);
-          const y = CY + r * Math.sin(theta) * 0.96;
-
-          // Ensure all 4 corners fit strictly inside the circular radius
-          const dx = Math.abs(x - CX) + halfW;
-          const dy = Math.abs(y - CY) + halfH;
-          if (dx * dx + dy * dy > RADIUS * RADIUS) {
-            continue;
-          }
-
-          let overlaps = false;
-          for (let j = 0; j < placed.length; j++) {
-            const p = placed[j];
-            if (
-              Math.abs(x - p.x) < halfW + p.halfW + 3 &&
-              Math.abs(y - p.y) < halfH + p.halfH + 2
-            ) {
-              overlaps = true;
+          for (let r = 2; r <= RADIUS; r += 2.6) {
+            // Once we have a valid placement, check a few extra rings to minimize farthest-corner radius
+            if (foundAtRadius >= 0 && r > foundAtRadius + 14) {
               break;
             }
-          }
+            const dTheta = Math.max(0.085, 5.2 / Math.max(10, r));
+            const steps = Math.ceil((Math.PI * 2) / dTheta);
 
-          if (!overlaps) {
-            chosenX = x;
-            chosenY = y;
-            found = true;
-            break;
+            for (let s = 0; s < steps; s++) {
+              const theta = startAngle + s * dTheta;
+              const x = CX + r * Math.cos(theta);
+              const y = CY + r * Math.sin(theta);
+
+              // Exact distance of the word rectangle's farthest corner from circle center
+              const cornerX = Math.abs(x - CX) + halfW;
+              const cornerY = Math.abs(y - CY) + halfH;
+              const cornerDistSq = cornerX * cornerX + cornerY * cornerY;
+              if (cornerDistSq > RADIUS * RADIUS) {
+                continue;
+              }
+              if (cornerDistSq >= bestScore) {
+                continue;
+              }
+
+              let overlaps = false;
+              for (let j = 0; j < placed.length; j++) {
+                const p = placed[j];
+                if (
+                  Math.abs(x - p.x) < halfW + p.halfW &&
+                  Math.abs(y - p.y) < halfH + p.halfH
+                ) {
+                  overlaps = true;
+                  break;
+                }
+              }
+
+              if (!overlaps) {
+                bestX = x;
+                bestY = y;
+                bestScore = cornerDistSq;
+                found = true;
+                if (foundAtRadius < 0) {
+                  foundAtRadius = r;
+                }
+              }
+            }
           }
         }
 
         if (!found) {
-          return null;
+          if (!allowPartial) return null;
+          continue;
         }
 
         placed.push({
           item,
-          x: chosenX,
-          y: chosenY,
+          x: bestX,
+          y: bestY,
           fontSize,
-          fontWeight: cfg.fontWeight,
-          colorClass: cfg.colorClass,
+          fontWeight,
+          colorClass,
           halfW,
           halfH,
+          rank: i,
         });
       }
 
       return placed;
     };
 
-    const scales = [1, 0.9, 0.8, 0.72];
-    for (const s of scales) {
-      const res = tryPack(s);
-      if (res) {
-        return res.map((p) => ({
-          ...p,
-          leftPct: (p.x / SIZE) * 100,
-          topPct: (p.y / SIZE) * 100,
-        }));
-      }
+    let words: PackedWord[] | null = null;
+    for (const scale of [1, 0.92, 0.84, 0.76, 0.68]) {
+      words = packAtScale(scale, false);
+      if (words) break;
+    }
+    if (!words) {
+      words = packAtScale(0.64, true) ?? [];
+    }
+    if (words.length === 0) return null;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const w of words) {
+      minX = Math.min(minX, w.x - w.halfW);
+      maxX = Math.max(maxX, w.x + w.halfW);
+      minY = Math.min(minY, w.y - w.halfH);
+      maxY = Math.max(maxY, w.y + w.halfH);
     }
 
-    // Fallback: pack as many as fit at 0.68 scale
-    const fallback = tryPack(0.68) ?? [];
-    return fallback.map((p) => ({
-      ...p,
-      leftPct: (p.x / SIZE) * 100,
-      topPct: (p.y / SIZE) * 100,
-    }));
+    const pad = 10;
+    const vbX = Math.floor(minX - pad);
+    const vbY = Math.floor(minY - pad);
+    const vbW = Math.ceil(maxX - minX + pad * 2);
+    const vbH = Math.ceil(maxY - minY + pad * 2);
+
+    return {
+      words,
+      viewBox: `${vbX} ${vbY} ${vbW} ${vbH}`,
+    };
   }, [tags]);
 
   return (
@@ -2162,7 +2230,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
         onClose={() => setExplainOpen(false)}
       />
 
-      {tags.length === 0 ? (
+      {tags.length === 0 || !cloudLayout ? (
         <div className="bg-[#151518] rounded-2xl p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">
             {tr(
@@ -2171,58 +2239,57 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
             )}
           </p>
         </div>
-      ) : packedTags.length > 0 ? (
-        <div className="py-1 flex justify-center">
-          <div className="relative w-full max-w-[332px] aspect-square rounded-full bg-[#151518]/80 overflow-hidden">
-            {packedTags.map((node, idx) => (
-              <motion.button
+      ) : (
+        <div className="py-2 flex justify-center">
+          <svg
+            viewBox={cloudLayout.viewBox}
+            className="w-full max-w-[360px] h-auto overflow-visible"
+            role="img"
+            aria-label={tr('Nuvem de gêneros por frequência', 'Frequency genre cloud')}
+          >
+            {cloudLayout.words.map((node, idx) => (
+              <motion.g
                 key={node.item.genre}
-                type="button"
-                initial={{ opacity: 0, scale: 0.78 }}
+                initial={{ opacity: 0, scale: 0.84 }}
                 whileInView={{ opacity: 1, scale: 1 }}
                 viewport={STAT_VIEWPORT}
-                transition={{ duration: 0.38, delay: Math.min(0.45, idx * 0.028), ease: STAT_EASE }}
-                whileTap={{ scale: 0.92 }}
-                onClick={() => onSelectGenre(node.item.genre)}
-                style={{
-                  left: `${node.leftPct}%`,
-                  top: `${node.topPct}%`,
-                  fontSize: `${node.fontSize}px`,
-                  fontWeight: node.fontWeight,
-                  transform: 'translate(-50%, -50%)',
+                transition={{
+                  duration: 0.4,
+                  delay: Math.min(0.42, idx * 0.018),
+                  ease: STAT_EASE,
                 }}
-                className={`absolute whitespace-nowrap leading-none tracking-tight hover:text-white transition-colors ${node.colorClass}`}
-                title={`${node.item.genre} (${node.item.count})`}
+                whileTap={{ scale: 0.93 }}
+                style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
               >
-                {node.item.genre}
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="py-1 flex justify-center">
-          <div className="w-full max-w-[332px] aspect-square rounded-full bg-[#151518]/80 flex flex-wrap items-center justify-center content-center gap-x-3 gap-y-2 p-6">
-            {tags.slice(0, 14).map((item, idx) => {
-              const cfg = tierStyle[item.tier];
-              return (
-                <motion.button
-                  key={item.genre}
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  whileInView={{ opacity: 1, scale: 1 }}
-                  viewport={STAT_VIEWPORT}
-                  transition={{ duration: 0.34, delay: Math.min(0.4, idx * 0.03), ease: STAT_EASE }}
-                  whileTap={{ scale: 0.92 }}
-                  onClick={() => onSelectGenre(item.genre)}
-                  style={{ fontSize: `${Math.round(cfg.fontSize * 0.88)}px`, fontWeight: cfg.fontWeight }}
-                  className={`leading-none tracking-tight hover:text-white transition-colors ${cfg.colorClass}`}
-                  title={`${item.genre} (${item.count})`}
+                <text
+                  x={node.x}
+                  y={node.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectGenre(node.item.genre)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectGenre(node.item.genre);
+                    }
+                  }}
+                  style={{
+                    fontSize: `${node.fontSize.toFixed(2)}px`,
+                    fontWeight: node.fontWeight,
+                    letterSpacing: '-0.02em',
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                  }}
+                  className={`fill-current select-none cursor-pointer transition-opacity hover:opacity-100 ${node.colorClass}`}
                 >
-                  {item.genre}
-                </motion.button>
-              );
-            })}
-          </div>
+                  <title>{`${node.item.genre} (${node.item.count})`}</title>
+                  {node.item.genre}
+                </text>
+              </motion.g>
+            ))}
+          </svg>
         </div>
       )}
     </motion.section>

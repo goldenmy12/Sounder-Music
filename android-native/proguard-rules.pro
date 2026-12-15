@@ -19,6 +19,7 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.sounder.music.SounderWidgetProvider { *; }
+-keep class com.sounder.music.SounderPlaybackService { *; }
 
 # Preserve Cordova legacy shims used by Capacitor WebView
 -keep class org.apache.cordova.** { *; }

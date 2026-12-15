@@ -2442,19 +2442,47 @@ export function ArtistDetailScreen({
   );
 
   return (
-    <div className="relative min-h-full px-4 pt-5 pb-44">
-      {/* Partial Top-Half Textureless Gradient derived from artist cover/photo (fades cleanly to transparent halfway down) */}
+    <div className="relative min-h-full pb-44">
+      {/* Edge-to-edge oversized diffused Artist backdrop (covers status bar cleanly at top-0 and fades smoothly past halfway) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none absolute top-0 inset-x-0 h-[56vh] min-h-[430px] max-h-[540px] z-0 transition-[background] duration-500"
-        style={{
-          background: isLight
-            ? artistPalette.partialTopGradientLight
-            : artistPalette.partialTopGradientDark,
-        }}
-      />
+        className="pointer-events-none select-none absolute top-0 inset-x-0 h-[72vh] min-h-[540px] max-h-[680px] overflow-hidden z-0"
+      >
+        <div
+          className="absolute inset-0 transition-[background] duration-500"
+          style={{
+            background: isLight
+              ? artistPalette.partialTopGradientLight
+              : artistPalette.partialTopGradientDark,
+          }}
+        />
+        {artistPaletteSrc && (
+          <div
+            className="absolute inset-x-[-24%] -top-12 h-[82%] transition-opacity duration-500"
+            style={{
+              opacity: isLight ? 0.24 : 0.46,
+              WebkitMaskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.22) 72%, rgba(0,0,0,0) 100%)',
+              maskImage:
+                'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.22) 72%, rgba(0,0,0,0) 100%)',
+            }}
+          >
+            <img
+              src={artistPaletteSrc}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover scale-150"
+              style={{
+                filter: 'blur(96px) saturate(165%)',
+              }}
+            />
+          </div>
+        )}
+      </div>
 
-      <div className="relative z-10 space-y-7">
+      <div className="relative z-10 px-4 pt-[calc(1.1rem+env(safe-area-inset-top,0px))] space-y-7">
         {/* Top Bar */}
         <header className="relative flex items-center justify-between">
           <button
