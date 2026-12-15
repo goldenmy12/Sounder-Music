@@ -171,14 +171,12 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
   duration,
   nextTrack,
   pillBg,
-  pillBorder,
   pillText,
   onOpenLibrary,
 }: {
   duration: number;
   nextTrack: Track | null;
   pillBg: string;
-  pillBorder: string;
   pillText: string;
   onOpenLibrary: () => void;
 }) {
@@ -214,11 +212,11 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
       type="button"
       onClick={onOpenLibrary}
       style={{
-        backgroundColor: pillBg,
-        borderColor: pillBorder,
+        ['--glass-bg' as string]: pillBg,
+        ['--glass-bg-light' as string]: pillBg,
         color: pillText,
       }}
-      className="liquid-glass-surface h-9 px-4 rounded-full text-[12.5px] font-medium transition-[background-color,border-color,color] duration-300 max-w-[205px] truncate active:scale-[0.97]"
+      className="liquid-glass liquid-glass-pill h-9 px-4 rounded-full text-[12.5px] font-medium transition-colors duration-300 max-w-[205px] truncate active:scale-[0.97]"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -246,21 +244,18 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
   isActivePanel,
   accentColor,
   glassBg,
-  glassBorder,
   activeBg,
-  activeBorder,
   onToggle,
 }: {
   isActivePanel: boolean;
   accentColor: string;
   glassBg: string;
-  glassBorder: string;
   activeBg: string;
-  activeBorder: string;
   onToggle: () => void;
 }) {
   const sleepTimerBadge = useSleepTimerBadge();
   const active = Boolean(sleepTimerBadge || isActivePanel);
+  const resolvedBg = active ? activeBg : glassBg;
 
   return (
     <motion.button
@@ -269,11 +264,11 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
       onClick={onToggle}
       style={{
-        backgroundColor: active ? activeBg : glassBg,
-        borderColor: active ? activeBorder : glassBorder,
+        ['--glass-bg' as string]: resolvedBg,
+        ['--glass-bg-light' as string]: resolvedBg,
         color: accentColor,
       }}
-      className="liquid-glass-surface h-10 min-w-10 px-2.5 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color] duration-300"
+      className="liquid-glass liquid-glass-pill h-10 min-w-10 px-2.5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-300"
       aria-label="Temporizador noturno"
       title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
     >
@@ -349,8 +344,18 @@ export function PlayerScreen({
   // Long-press & live horizontal tanh drag on album artwork
   const coverDragRef = useRef<HTMLDivElement | null>(null);
   const albumLongPressTimerRef = useRef<number | null>(null);
+  const rootDragClearTimerRef = useRef<number | null>(null);
+  const coverDragClearTimerRef = useRef<number | null>(null);
   const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [isPressingCover, setIsPressingCover] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (rootDragClearTimerRef.current !== null) window.clearTimeout(rootDragClearTimerRef.current);
+      if (coverDragClearTimerRef.current !== null) window.clearTimeout(coverDragClearTimerRef.current);
+      if (albumLongPressTimerRef.current !== null) window.clearTimeout(albumLongPressTimerRef.current);
+    };
+  }, []);
 
   const safeDuration = Math.max(1, duration || track.durationSec);
 
@@ -560,25 +565,69 @@ export function PlayerScreen({
   const applyRootDrag = (offsetY: number, animate: boolean) => {
     const el = playerRootRef.current;
     if (!el) return;
+    if (rootDragClearTimerRef.current !== null) {
+      window.clearTimeout(rootDragClearTimerRef.current);
+      rootDragClearTimerRef.current = null;
+    }
     setRootDraggingAttr(offsetY > 0 && !animate);
+    if (offsetY === 0) {
+      if (!animate || !el.style.transform) {
+        el.style.transition = '';
+        el.style.transform = '';
+        el.style.opacity = '';
+        return;
+      }
+      el.style.transition =
+        'transform 260ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 200ms ease-out';
+      el.style.transform = 'translate3d(0px, 0px, 0px)';
+      el.style.opacity = '1';
+      rootDragClearTimerRef.current = window.setTimeout(() => {
+        rootDragClearTimerRef.current = null;
+        const node = playerRootRef.current;
+        if (node && dragOffsetYRef.current === 0) {
+          node.style.transition = '';
+          node.style.transform = '';
+          node.style.opacity = '';
+        }
+      }, 270);
+      return;
+    }
     el.style.transition = animate
       ? 'transform 260ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 200ms ease-out'
       : 'none';
     el.style.transform = `translate3d(0px, ${offsetY}px, 0px)`;
-    el.style.opacity = offsetY > 0 ? String(Math.max(0.68, 1 - offsetY / 360)) : '1';
+    el.style.opacity = String(Math.max(0.68, 1 - offsetY / 360));
   };
 
   const applyCoverDrag = (dx: number, animate: boolean) => {
     const el = coverDragRef.current;
     if (!el) return;
+    if (coverDragClearTimerRef.current !== null) {
+      window.clearTimeout(coverDragClearTimerRef.current);
+      coverDragClearTimerRef.current = null;
+    }
     setRootDraggingAttr(dx !== 0 && !animate);
+    if (dx === 0) {
+      if (!animate || !el.style.transform) {
+        el.style.transition = '';
+        el.style.transform = '';
+        return;
+      }
+      el.style.transition = 'transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1)';
+      el.style.transform = 'translate3d(0px, 0px, 0px)';
+      coverDragClearTimerRef.current = window.setTimeout(() => {
+        coverDragClearTimerRef.current = null;
+        const node = coverDragRef.current;
+        if (node) {
+          node.style.transition = '';
+          node.style.transform = '';
+        }
+      }, 250);
+      return;
+    }
     el.style.transition = animate
       ? 'transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1)'
       : 'none';
-    if (dx === 0) {
-      el.style.transform = 'translate3d(0px, 0px, 0px)';
-      return;
-    }
     const travel = 90;
     const visualX = travel * Math.tanh(dx / travel);
     el.style.transform = `translate3d(${visualX}px, 0px, 0px)`;
@@ -610,11 +659,14 @@ export function PlayerScreen({
 
   const handlePointerEnd = () => {
     if (dragStartYRef.current === null) return;
+    const hadDrag = dragOffsetYRef.current > 0;
     const shouldDismiss = dragOffsetYRef.current >= 56;
     dragStartYRef.current = null;
     dragStartXRef.current = null;
     dragOffsetYRef.current = 0;
-    applyRootDrag(0, true);
+    if (hadDrag) {
+      applyRootDrag(0, true);
+    }
     if (shouldDismiss) {
       onBack();
     }
@@ -651,13 +703,10 @@ export function PlayerScreen({
   const coverBright = isLight ? ambientPalette.accentDark : ambientPalette.accentBright;
   const coverSubtitle = isLight ? 'rgba(24, 24, 27, 0.64)' : ambientPalette.subtitleColor;
   const controlMuted = isLight ? 'rgba(24, 24, 27, 0.42)' : ambientPalette.controlMuted;
-  const glassBtnBg = isLight ? 'rgba(255, 255, 255, 0.68)' : ambientPalette.glassBtnBg;
-  const glassBtnBorder = isLight ? 'rgba(9, 9, 11, 0.11)' : ambientPalette.glassBtnBorder;
+  const glassBtnBg = isLight ? 'rgba(255, 255, 255, 0.56)' : ambientPalette.glassBtnBg;
   const glassBtnActiveBg = isLight ? ambientPalette.accentLightSoftBg : ambientPalette.glassBtnActiveBg;
-  const glassBtnActiveBorder = isLight ? ambientPalette.accentLightBorder : ambientPalette.glassBtnActiveBorder;
 
-  const topPillBg = isLight ? 'rgba(255, 255, 255, 0.62)' : ambientPalette.topPillBg;
-  const topPillBorder = isLight ? 'rgba(9, 9, 11, 0.1)' : ambientPalette.topPillBorder;
+  const topPillBg = isLight ? 'rgba(255, 255, 255, 0.54)' : ambientPalette.topPillBg;
   const topPillText = isLight ? 'rgba(18, 22, 28, 0.88)' : ambientPalette.topPillText;
   const topHandleColor = isLight ? 'rgba(18, 22, 28, 0.25)' : ambientPalette.topHandleColor;
 
@@ -673,7 +722,7 @@ export function PlayerScreen({
         ['--player-accent' as string]: coverTitle,
         ['--player-accent-bright' as string]: coverBright,
       }}
-      className="relative min-h-full bg-transparent px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.8rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none will-change-transform"
+      className="relative min-h-full bg-transparent px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.8rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
     >
       {/* Foreground Content (sits directly over full-screen blurred cover AmbientCoverBackdrop) */}
       <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1.5">
@@ -691,7 +740,6 @@ export function PlayerScreen({
             duration={safeDuration}
             nextTrack={nextTrack}
             pillBg={topPillBg}
-            pillBorder={topPillBorder}
             pillText={topPillText}
             onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
           />
@@ -703,11 +751,11 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('pipeline')}
               style={{
-                backgroundColor: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
-                borderColor: activeIslandMode === 'pipeline' ? glassBtnActiveBorder : topPillBorder,
+                ['--glass-bg' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
+                ['--glass-bg-light' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
                 color: activeIslandMode === 'pipeline' ? coverTitle : topPillText,
               }}
-              className="liquid-glass-surface h-9 px-3.5 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300 text-[12px] font-semibold tracking-wide"
+              className="liquid-glass liquid-glass-pill h-9 px-3.5 rounded-full flex items-center justify-center transition-colors duration-300 text-[12px] font-semibold tracking-wide"
               aria-label={tr('Motor de áudio e DAC', 'Audio engine & DAC')}
               title={tr('Sinal Hi-Res e DAC', 'Hi-Res Signal & DAC')}
             >
@@ -722,11 +770,11 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
               style={{
-                backgroundColor: eqEnabled ? glassBtnActiveBg : topPillBg,
-                borderColor: eqEnabled ? glassBtnActiveBorder : topPillBorder,
+                ['--glass-bg' as string]: eqEnabled ? glassBtnActiveBg : topPillBg,
+                ['--glass-bg-light' as string]: eqEnabled ? glassBtnActiveBg : topPillBg,
                 color: eqEnabled ? coverTitle : topPillText,
               }}
-              className="liquid-glass-surface relative w-9 h-9 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+              className="liquid-glass liquid-glass-pill relative w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-300"
               aria-label={tr('Abrir equalizador', 'Open equalizer')}
               title={tr('Equalizador de áudio', 'Audio equalizer')}
             >
@@ -745,11 +793,11 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
               style={{
-                backgroundColor: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
-                borderColor: activeIslandMode === 'track-info' ? glassBtnActiveBorder : topPillBorder,
+                ['--glass-bg' as string]: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
+                ['--glass-bg-light' as string]: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
                 color: activeIslandMode === 'track-info' ? coverTitle : topPillText,
               }}
-              className="liquid-glass-surface w-9 h-9 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+              className="liquid-glass liquid-glass-pill w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-300"
               aria-label="Mais opções da faixa"
               title="Dados da música"
             >
@@ -760,7 +808,7 @@ export function PlayerScreen({
 
         {/* Album Artwork Slot — Swipe left/right to skip, hold for Dados da música, bottom-left glass Lyrics button */}
         <div className="my-1.5 w-full aspect-square relative">
-          <div ref={coverDragRef} className="w-full h-full will-change-transform">
+          <div ref={coverDragRef} className="w-full h-full">
             <div
               role="button"
               tabIndex={0}
@@ -881,15 +929,15 @@ export function PlayerScreen({
               style={{
                 transform: isPressingCover
                   ? 'scale3d(0.96, 0.96, 1)'
-                  : isPlaying
-                    ? 'scale3d(1, 1, 1)'
-                    : 'scale3d(0.965, 0.965, 1)',
+                  : !isPlaying
+                    ? 'scale3d(0.965, 0.965, 1)'
+                    : undefined,
                 transition: 'transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1)',
               }}
-              className="w-full h-full block text-left focus:outline-none select-none rounded-[24px] will-change-transform"
+              className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
-              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.48)] border border-white/[0.1] relative">
+              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.48)] relative">
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}
@@ -899,46 +947,46 @@ export function PlayerScreen({
                   eager
                   transitionMs={200}
                 />
-
-                {/* Bottom-Left Floating Frosted Glass Lyrics Trigger (matching art direction) */}
-                <button
-                  type="button"
-                  data-no-swipe="true"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleIslandMode('lyrics');
-                  }}
-                  style={
-                    activeIslandMode === 'lyrics'
-                      ? {
-                          backgroundColor: 'rgba(18, 22, 30, 0.72)',
-                          borderColor: coverBright,
-                          color: coverBright,
-                        }
-                      : {
-                          backgroundColor: 'rgba(26, 30, 36, 0.56)',
-                          borderColor: 'rgba(255, 255, 255, 0.16)',
-                          color: 'rgba(255, 255, 255, 0.9)',
-                        }
-                  }
-                  className="liquid-glass-surface absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-[transform,background-color,border-color,color] duration-200"
-                  aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
-                  title={
-                    track.lyrics.length > 0
-                      ? tr('Letra disponível', 'Lyrics available')
-                      : isFetchingLyrics
-                        ? tr('Buscando letra...', 'Fetching lyrics...')
-                        : tr('Buscar ou adicionar letra', 'Search or add lyrics')
-                  }
-                >
-                  <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
-                </button>
               </div>
             </div>
           </div>
+
+          {/* Bottom-Left Floating Borderless Liquid Glass Lyrics Trigger (sibling outside coverDragRef so backdrop-filter directly frosts sharp album art) */}
+          <button
+            type="button"
+            data-no-swipe="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleIslandMode('lyrics');
+            }}
+            style={
+              activeIslandMode === 'lyrics'
+                ? {
+                    ['--glass-bg' as string]: 'rgba(18, 22, 30, 0.56)',
+                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.68)',
+                    color: coverBright,
+                  }
+                : {
+                    ['--glass-bg' as string]: 'rgba(24, 28, 34, 0.44)',
+                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.52)',
+                    color: 'rgba(255, 255, 255, 0.92)',
+                  }
+            }
+            className="liquid-glass liquid-glass-pill absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-[transform,color] duration-200"
+            aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
+            title={
+              track.lyrics.length > 0
+                ? tr('Letra disponível', 'Lyrics available')
+                : isFetchingLyrics
+                  ? tr('Buscando letra...', 'Fetching lyrics...')
+                  : tr('Buscar ou adicionar letra', 'Search or add lyrics')
+            }
+          >
+            <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
+          </button>
         </div>
 
         {/* Track Title (adaptive cover accent color) + Artist - Album + Sleep Timer Moon */}
@@ -994,9 +1042,7 @@ export function PlayerScreen({
             isActivePanel={activeIslandMode === 'timer'}
             accentColor={coverTitle}
             glassBg={glassBtnBg}
-            glassBorder={glassBtnBorder}
             activeBg={glassBtnActiveBg}
-            activeBorder={glassBtnActiveBorder}
             onToggle={() => onToggleIslandMode('timer')}
           />
         </div>
@@ -1019,19 +1065,21 @@ export function PlayerScreen({
             type="button"
             onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
             style={{
-              backgroundColor: glassBtnBg,
-              borderColor:
-                activeInfoSlide.isTechnical && qualityInfo.isLossless
-                  ? glassBtnActiveBorder
-                  : glassBtnBorder,
+              ['--glass-bg' as string]: glassBtnBg,
+              ['--glass-bg-light' as string]: glassBtnBg,
               color: coverTitle,
             }}
-            className="liquid-glass-surface relative overflow-hidden max-w-full px-3.5 py-1.5 rounded-full active:scale-[0.98] transition-[background-color,border-color,color,transform] duration-300 inline-flex items-center gap-1.5"
+            className="liquid-glass liquid-glass-pill relative max-w-full px-3.5 py-1.5 rounded-full active:scale-[0.98] transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
             title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
           >
-            {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track */}
+            {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track (isolated inner clip so pill keeps Chromium backdrop-filter) */}
             {activeInfoSlide.isTechnical && qualityInfo.isLossless && (
-              <span aria-hidden="true" className="lossless-shimmer-sheen" />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full overflow-hidden pointer-events-none"
+              >
+                <span className="lossless-shimmer-sheen" />
+              </span>
             )}
 
             {track.liked && !activeInfoSlide.isTechnical && (
@@ -1093,11 +1141,11 @@ export function PlayerScreen({
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={() => onToggleIslandMode('queue')}
             style={{
-              backgroundColor: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
-              borderColor: activeIslandMode === 'queue' ? glassBtnActiveBorder : glassBtnBorder,
+              ['--glass-bg' as string]: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
+              ['--glass-bg-light' as string]: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
               color: coverTitle,
             }}
-            className="liquid-glass-surface w-11 h-11 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+            className="liquid-glass liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center transition-colors duration-300"
             aria-label="Abrir fila de reprodução"
           >
             <PlayerQueueLinesIcon className="w-[18px] h-[18px]" />
@@ -1154,11 +1202,11 @@ export function PlayerScreen({
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
             style={{
-              backgroundColor: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
-              borderColor: repeatOne || shuffle ? glassBtnActiveBorder : glassBtnBorder,
+              ['--glass-bg' as string]: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
+              ['--glass-bg-light' as string]: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
               color: coverTitle,
             }}
-            className="liquid-glass-surface w-11 h-11 rounded-full flex items-center justify-center transition-[background-color,border-color,color] duration-300"
+            className="liquid-glass liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center transition-colors duration-300"
             aria-label={
               repeatOne
                 ? tr('Repetir música atual', 'Repeat current track')

@@ -156,21 +156,25 @@ function ChartExplainModal({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-          className="fixed inset-0 z-[90] modal-backdrop-blur bg-black/34 flex items-center justify-center p-4"
+        <div
+          key="stat-info-modal"
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={onClose}
+            className="modal-backdrop-blur absolute inset-0"
+          />
+          <motion.div
+            initial={{ scale: 0.96, y: 10 }}
+            animate={{ scale: 1, y: 0 }}
+            exit={{ scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: STAT_EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-[360px] rounded-3xl p-5 space-y-4"
+            className="relative z-10 liquid-glass liquid-glass-modal w-full max-w-[360px] rounded-3xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -221,7 +225,7 @@ function ChartExplainModal({
               {tr('Entendi', 'Got it')}
             </button>
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>,
     document.body
