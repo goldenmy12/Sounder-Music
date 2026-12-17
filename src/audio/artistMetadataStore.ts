@@ -14,6 +14,8 @@ export interface CachedArtistProfile {
   photoDataUrl: string | null;
   biography: string | null;
   appearsIn: ArtistAppearanceItem[];
+  similarArtists?: string[];
+  onlineTags?: string[];
   source: string;
   fetchedAt: number;
 }
@@ -196,10 +198,12 @@ function isLikelyPersonOrBandPhotoUrl(url: string): boolean {
  * Dedicated artist/group endpoint that ALWAYS returns official artist/band portraits
  * (never album covers) and works directly from the browser without CORS errors.
  */
-function fetchDeezerArtistPhoto(artistName: string): Promise<string | null> {
+function fetchDeezerArtistInfo(
+  artistName: string
+): Promise<{ id: number | null; photoUrl: string | null }> {
   return new Promise((resolve) => {
     if (typeof document === 'undefined') {
-      resolve(null);
+      resolve({ id: null, photoUrl: null });
       return;
     }
 
@@ -220,12 +224,13 @@ function fetchDeezerArtistPhoto(artistName: string): Promise<string | null> {
       if (!settled) {
         settled = true;
         cleanup();
-        resolve(null);
+        resolve({ id: null, photoUrl: null });
       }
     }, 5500);
 
     (window as unknown as Record<string, unknown>)[cbName] = (data: {
       data?: Array<{
+        id?: number;
         name?: string;
         picture_xl?: string;
         picture_big?: string;
@@ -239,7 +244,7 @@ function fetchDeezerArtistPhoto(artistName: string): Promise<string | null> {
 
       const rows = data?.data ?? [];
       if (rows.length === 0) {
-        resolve(null);
+        resolve({ id: null, photoUrl: null });
         return;
       }
 
@@ -249,13 +254,13 @@ function fetchDeezerArtistPhoto(artistName: string): Promise<string | null> {
         rows.find((r) => r.name && normalizeKey(r.name).includes(normTarget)) ??
         rows[0];
 
-      const pic = best?.picture_xl || best?.picture_big || best?.picture_medium || null;
-      // Reject Deezer empty default silhouette hash
-      if (!pic || pic.includes('/artist//') || pic.includes('d41d8cd98f00b204e9800998ecf8427e')) {
-        resolve(null);
-        return;
-      }
-      resolve(pic);
+      const id = typeof best?.id === 'number' && Number.isFinite(best.id) ? best.id : null;
+      const rawPic = best?.picture_xl || best?.picture_big || best?.picture_medium || null;
+      const validPic =
+        rawPic && !rawPic.includes('/artist//') && !rawPic.includes('d41d8cd98f00b204e9800998ecf8427e')
+          ? rawPic
+          : null;
+      resolve({ id, photoUrl: validPic });
     };
 
     script.src = `https://api.deezer.com/search/artist?q=${encodeURIComponent(
@@ -267,11 +272,115 @@ function fetchDeezerArtistPhoto(artistName: string): Promise<string | null> {
         settled = true;
         window.clearTimeout(timer);
         cleanup();
-        resolve(null);
+        resolve({ id: null, photoUrl: null });
       }
     };
     document.head.appendChild(script);
   });
+}
+
+/**
+ * Queries Deezer's official related-artists graph via JSONP (CORS-free, zero API key)
+ * returning cohesive musically similar artists (e.g., Fiona Apple -> Mitski, Tori Amos, PJ Harvey, Björk...).
+ */
+function fetchDeezerRelatedArtists(deezerArtistId: number): Promise<string[]> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || !deezerArtistId) {
+      resolve([]);
+      return;
+    }
+
+    const cbName = `__sounderDzRel_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    const script = document.createElement('script');
+    let settled = false;
+
+    const cleanup = () => {
+      try {
+        delete (window as unknown as Record<string, unknown>)[cbName];
+      } catch {
+        (window as unknown as Record<string, unknown>)[cbName] = undefined;
+      }
+      if (script.parentNode) script.parentNode.removeChild(script);
+    };
+
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve([]);
+      }
+    }, 5500);
+
+    (window as unknown as Record<string, unknown>)[cbName] = (data: {
+      data?: Array<{ name?: string }>;
+    }) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      cleanup();
+      const names: string[] = [];
+      const seen = new Set<string>();
+      for (const row of data?.data ?? []) {
+        const clean = row?.name?.trim();
+        if (!clean) continue;
+        const k = normalizeKey(clean);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        names.push(clean);
+      }
+      resolve(names);
+    };
+
+    script.src = `https://api.deezer.com/artist/${deezerArtistId}/related?limit=45&output=jsonp&callback=${cbName}`;
+    script.async = true;
+    script.onerror = () => {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timer);
+        cleanup();
+        resolve([]);
+      }
+    };
+    document.head.appendChild(script);
+  });
+}
+
+/**
+ * Fetches community sub-genre tags for an artist from MusicBrainz (CORS-friendly)
+ * to enrich offline-cached similarity matching across sub-genres.
+ */
+async function fetchMusicBrainzArtistTags(artistName: string): Promise<string[]> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const url = `https://musicbrainz.org/ws/2/artist?query=artist:${encodeURIComponent(
+      `"${artistName}"`
+    )}&limit=3&fmt=json`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      artists?: Array<{
+        name?: string;
+        tags?: Array<{ name?: string; count?: number }>;
+      }>;
+    };
+    const normTarget = normalizeKey(artistName);
+    const best =
+      data.artists?.find((a) => a.name && normalizeKey(a.name) === normTarget) ??
+      data.artists?.[0];
+    if (!best?.tags?.length) return [];
+    return [...best.tags]
+      .filter((t) => Boolean(t.name?.trim()))
+      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+      .slice(0, 12)
+      .map((t) => t.name!.trim().toLowerCase());
+  } catch {
+    return [];
+  }
 }
 
 interface AudioDbArtist {
@@ -495,7 +604,8 @@ export async function resolveArtistProfileOfflineFirst(
   if (!key || key === 'artista desconhecido') return null;
 
   const cached = await getCachedArtistProfile(artistName);
-  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography) {
+  const hasSimilarCached = Array.isArray(cached?.similarArtists);
+  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography && hasSimilarCached) {
     return cached;
   }
 
@@ -505,13 +615,39 @@ export async function resolveArtistProfileOfflineFirst(
 
   const queryName = cleanPrimaryArtistName(artistName) || artistName;
 
-  // Run all artist-portrait & biography sources in parallel
-  const [deezerPhoto, wikiPt, wikiEn, audioDb] = await Promise.all([
-    fetchDeezerArtistPhoto(queryName),
+  // Fast path: photo + bio already cached offline, only fetch missing similarArtists + onlineTags
+  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography && !hasSimilarCached) {
+    const [dzInfo, mbTags] = await Promise.all([
+      fetchDeezerArtistInfo(queryName),
+      fetchMusicBrainzArtistTags(queryName),
+    ]);
+    const similarArtists = dzInfo.id ? await fetchDeezerRelatedArtists(dzInfo.id) : [];
+    const upgraded: CachedArtistProfile = {
+      ...cached,
+      similarArtists,
+      onlineTags: mbTags.length > 0 ? mbTags : cached.onlineTags ?? [],
+      fetchedAt: Date.now(),
+    };
+    await saveCachedArtistProfile(upgraded);
+    return upgraded;
+  }
+
+  // Run all artist-portrait, biography & tag sources in parallel
+  const [deezerInfo, wikiPt, wikiEn, audioDb, mbTags] = await Promise.all([
+    fetchDeezerArtistInfo(queryName),
     fetchFromWikipediaStrictArtist(queryName, 'pt'),
     fetchFromWikipediaStrictArtist(queryName, 'en'),
     fetchFromTheAudioDb(queryName),
+    fetchMusicBrainzArtistTags(queryName),
   ]);
+
+  const deezerPhoto = deezerInfo.photoUrl;
+  const similarArtistsPromise =
+    !forceRefresh && cached?.similarArtists && cached.similarArtists.length > 0
+      ? Promise.resolve(cached.similarArtists)
+      : deezerInfo.id
+        ? fetchDeezerRelatedArtists(deezerInfo.id)
+        : Promise.resolve([]);
 
   const biography =
     wikiPt?.biography || audioDb?.biography || wikiEn?.biography || cached?.biography || null;
@@ -531,7 +667,7 @@ export async function resolveArtistProfileOfflineFirst(
   if (!photoDataUrl || forceRefresh) {
     photoDataUrl = null;
     for (const url of candidateUrls) {
-      const offlineImg = await downloadImageAsOfflineDataUrl(url, 720);
+      const offlineImg = await downloadImageAsOfflineDataUrl(url, 1200);
       if (offlineImg) {
         photoDataUrl = offlineImg;
         break;
@@ -545,10 +681,12 @@ export async function resolveArtistProfileOfflineFirst(
     }
   }
 
-  const appearsIn =
+  const [appearsIn, similarArtists] = await Promise.all([
     cached?.appearsIn && cached.appearsIn.length > 0 && !forceRefresh
-      ? cached.appearsIn
-      : await fetchAppearancesFromItunes(queryName, existingAlbumTitles);
+      ? Promise.resolve(cached.appearsIn)
+      : fetchAppearancesFromItunes(queryName, existingAlbumTitles),
+    similarArtistsPromise,
+  ]);
 
   const source = deezerPhoto
     ? 'Deezer + Wikipedia'
@@ -566,11 +704,19 @@ export async function resolveArtistProfileOfflineFirst(
     photoDataUrl,
     biography,
     appearsIn,
+    similarArtists,
+    onlineTags: mbTags.length > 0 ? mbTags : cached?.onlineTags ?? [],
     source,
     fetchedAt: Date.now(),
   };
 
-  if (profile.photoDataUrl || profile.biography || profile.appearsIn.length > 0) {
+  if (
+    profile.photoDataUrl ||
+    profile.biography ||
+    profile.appearsIn.length > 0 ||
+    (profile.similarArtists && profile.similarArtists.length > 0) ||
+    (profile.onlineTags && profile.onlineTags.length > 0)
+  ) {
     await saveCachedArtistProfile(profile);
   }
 
