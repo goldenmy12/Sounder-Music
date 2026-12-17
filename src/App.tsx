@@ -3742,7 +3742,7 @@ export default function App() {
         {/* Unified Floating Liquid Glass Control Dock: Morphing Player Island / Mini-Player + 4-Tab Nav */}
         {showBottomChrome && (
         <div
-          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(1.2rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
         >
           {(() => {
             const isMorphedOnPlayer =
