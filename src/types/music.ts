@@ -25,13 +25,21 @@ export interface EqualizerState {
 export type AppScreen =
   | { type: 'onboarding' }
   | { type: 'home' }
-  | { type: 'stats-overview'; initialTab?: StatsSectionTab }
+  | { type: 'stats-overview'; initialTab?: StatsSectionTab; initialDateKey?: string }
   | {
       type: 'library';
-      initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Playlist' | 'Gêneros';
+      initialTab?: 'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros';
       genreFilter?: string;
     }
   | { type: 'playlist-detail'; playlistId: string }
+  | { type: 'dynamic-playlist-detail'; dynamicPlaylistId: string }
+  | {
+      type: 'smart-playlist';
+      title: string;
+      subtitle: string;
+      trackIds: string[];
+      accentGradient?: string;
+    }
   | { type: 'search'; initialQuery?: string }
   | { type: 'player' }
   | { type: 'equalizer' }
@@ -39,8 +47,6 @@ export type AppScreen =
   | { type: 'track-stats'; trackId: string }
   | { type: 'album-detail'; albumId: string }
   | { type: 'artist-detail'; artistId: string }
-  | { type: 'compatibility' }
-  | { type: 'compatibility-result'; comparisonId: string }
   | { type: 'profile'; initialTab?: 'Histórico' | 'Diário' | 'Memórias' }
   | { type: 'settings' };
 
@@ -50,19 +56,36 @@ export interface UserPlaylist {
   trackIds: string[];
   createdAtLabel: string;
   description?: string;
+  coverUrl?: string;
+  reasonText?: string;
+  savedFromDynamicId?: string;
+  savedAtIso?: string;
+  isHouseSuggestion?: boolean;
+}
+
+export interface LyricWord {
+  timeSec: number;
+  endSec?: number;
+  endTimeSec?: number;
+  text: string;
 }
 
 export interface LyricLine {
   timeSec: number;
   text: string;
+  translation?: string;
+  words?: LyricWord[];
 }
 
 export interface AudioProfile {
-  repeticao: number;
-  humor: number;
   energia: number;
+  alegria: number;
+  melancolia: number;
   dancabilidade: number;
-  descoberta: number;
+  atmosfera: number;
+  humor?: number;
+  repeticao?: number;
+  descoberta?: number;
 }
 
 export interface SynthRecipe {
@@ -86,17 +109,30 @@ export interface Track {
   bpm: number;
   formatLabel: string;
   qualityLine: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
+  bitrateKbps?: number;
   releaseYear: number;
+  trackNumber?: number;
   coverUrl: string;
   accentColor: string;
   plays: number;
+  /** Number of sessions listened to completion (>= 80% of duration) */
+  completedPlays?: number;
+  /** Number of sessions listened roughly halfway (35%–79% of duration) */
+  halfPlays?: number;
+  /** Number of sessions skipped early (< 35% of duration) */
+  skipCount?: number;
   addedAtIso: string;
   lastPlayedIso?: string;
   liked: boolean;
+  likedAtIso?: string;
   nativeUri?: string;
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
   folderName?: string;
+  metadataEnriched?: boolean;
   synthRecipe?: SynthRecipe;
   localObjectUrl?: string;
 }
@@ -112,6 +148,7 @@ export interface ListeningEvent {
   durationSec: number;
   listenedSec: number;
   playedAtIso: string;
+  skipped?: boolean;
 }
 
 export interface DerivedAlbum {
@@ -147,24 +184,27 @@ export interface DiaryEntry {
   privateOnly: boolean;
 }
 
-export interface CompatibilityRecord {
-  id: string;
-  userInitial: string;
-  peerInitial: string;
-  label: string;
-  peerName: string;
-  methodLabel: string;
-  scorePct: number;
-  verdict: string;
-  categories: Array<{ label: string; pct: number; color: string }>;
-  sharedTags: string[];
-  insights: string[];
-}
-
 export interface AppSettings {
   foldersCount: number;
   autoUpdate: boolean;
-  fadeSeconds: 0 | 3 | 6;
+  /** Crossfade duration in seconds (0 = disabled, 2, 4, 6, 8) */
+  fadeSeconds: 0 | 2 | 4 | 6 | 8;
+  /** Seamless gapless playback between consecutive tracks (default: true) */
+  gaplessPlayback?: boolean;
+  /** Bypass WebView resampling/compression for Hi-Res / Lossless via native Direct PCM & USB DAC Bit-Perfect (default: true) */
+  hiResDirectMode?: boolean;
+  /** Automatically resume playback when Bluetooth/wired headphones connect (default: false) */
+  autoPlayOnBluetoothConnect?: boolean;
   replayGain: boolean;
   theme?: 'dark' | 'light';
+  /** Tactile haptic feedback across buttons, gestures, and menus (default: true) */
+  hapticsEnabled?: boolean;
+  /** App interface language ('pt' = Português, 'en' = English) */
+  language?: 'pt' | 'en';
+  /** Minimum percentage of track duration required to count as a real play (default: 90) */
+  playCountThresholdPct?: number;
+  /** Folder names hidden/blacklisted from the library (e.g. WhatsApp Audio, Recordings, Ringtones) */
+  ignoredFolders?: string[];
+  /** Optional minimum audio duration in seconds to show in library (0 = disabled, e.g. 15, 30, 60) */
+  minTrackDurationSec?: number;
 }

@@ -1,3 +1,4 @@
+import { slugifyId } from '../data/musicData';
 import type { LyricLine } from '../types/music';
 
 export interface ParsedAudioMetadata {
@@ -6,9 +7,17 @@ export interface ParsedAudioMetadata {
   album: string;
   genre: string;
   year: number;
+  trackNumber?: number;
+  bpm?: number;
+  hasExplicitYear: boolean;
+  hasExplicitGenre: boolean;
   durationSec: number;
   formatLabel: string;
   qualityLine: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
+  bitrateKbps?: number;
   coverDataUrl?: string;
   folderName?: string;
   lyrics: LyricLine[];
@@ -37,23 +46,132 @@ const ID3V1_GENRES: Record<number, string> = {
   19: 'Industrial',
   20: 'Alternative',
   21: 'Ska',
+  22: 'Death Metal',
+  23: 'Pranks',
   24: 'Soundtrack',
+  25: 'Euro-Techno',
   26: 'Ambient',
   27: 'Trip-Hop',
+  28: 'Vocal',
+  29: 'Jazz+Funk',
+  30: 'Fusion',
+  31: 'Trance',
   32: 'Clássico',
+  33: 'Instrumental',
+  34: 'Acid',
+  35: 'House',
   36: 'Game',
+  37: 'Sound Clip',
   38: 'Gospel',
-  40: 'Alternativa',
+  39: 'Noise',
+  40: 'Alt Rock',
+  41: 'Bass',
   42: 'Soul',
   43: 'Punk',
+  44: 'Space',
+  45: 'Meditative',
+  46: 'Instrumental Pop',
+  47: 'Instrumental Rock',
+  48: 'Ethnic',
+  49: 'Gothic',
+  50: 'Darkwave',
+  51: 'Techno-Industrial',
   52: 'Eletrônica',
   53: 'Pop-Folk',
+  54: 'Eurodance',
+  55: 'Dream',
+  56: 'Southern Rock',
+  57: 'Comedy',
+  58: 'Cult',
+  59: 'Gangsta',
+  60: 'Top 40',
+  61: 'Christian Rap',
+  62: 'Pop/Funk',
+  63: 'Jungle',
+  64: 'Native American',
+  65: 'Cabaret',
+  66: 'New Wave',
+  67: 'Psychedelic',
+  68: 'Rave',
+  69: 'Showtunes',
+  70: 'Trailer',
+  71: 'Lo-Fi',
+  72: 'Tribal',
+  73: 'Acid Punk',
+  74: 'Acid Jazz',
+  75: 'Polka',
+  76: 'Retro',
+  77: 'Musical',
+  78: 'Rock & Roll',
+  79: 'Hard Rock',
   80: 'Folk',
+  81: 'Folk-Rock',
+  82: 'National Folk',
   83: 'Swing',
+  84: 'Fast Fusion',
+  85: 'Bebop',
+  86: 'Latin',
+  87: 'Revival',
+  88: 'Celtic',
+  89: 'Bluegrass',
+  90: 'Avantgarde',
+  91: 'Gothic Rock',
+  92: 'Progressive Rock',
+  93: 'Psychedelic Rock',
+  94: 'Symphonic Rock',
+  95: 'Slow Rock',
+  96: 'Big Band',
+  97: 'Chorus',
+  98: 'Easy Listening',
+  99: 'Acoustic',
+  100: 'Humour',
+  101: 'Speech',
+  102: 'Chanson',
+  103: 'Opera',
+  104: 'Chamber Music',
+  105: 'Sonata',
+  106: 'Symphony',
+  107: 'Booty Bass',
+  108: 'Primus',
+  109: 'Porn Groove',
+  110: 'Satire',
+  111: 'Slow Jam',
+  112: 'Club',
+  113: 'Tango',
+  114: 'Samba',
+  115: 'Folklore',
+  116: 'Ballad',
+  117: 'Power Ballad',
+  118: 'Rhythmic Soul',
+  119: 'Freestyle',
+  120: 'Duet',
   121: 'Punk Rock',
+  122: 'Drum Solo',
+  123: 'A Cappella',
+  124: 'Euro-House',
+  125: 'Dance Hall',
+  126: 'Goa',
+  127: 'Drum & Bass',
+  128: 'Club-House',
+  129: 'Hardcore',
+  130: 'Terror',
   131: 'Indie',
-  145: 'J-Pop',
-  146: 'Synthpop',
+  132: 'BritPop',
+  133: 'Negerpunk',
+  134: 'Polsk Punk',
+  135: 'Beat',
+  136: 'Christian Gangsta',
+  137: 'Heavy Metal',
+  138: 'Black Metal',
+  139: 'Crossover',
+  140: 'Contemporary Christian',
+  141: 'Christian Rock',
+  142: 'Merengue',
+  143: 'Salsa',
+  144: 'Thrash Metal',
+  145: 'Anime',
+  146: 'J-Pop',
+  147: 'Synthpop',
 };
 
 interface RawParsedTags {
@@ -63,6 +181,11 @@ interface RawParsedTags {
   album?: string;
   genre?: string;
   year?: number;
+  trackNumber?: number;
+  bpm?: number;
+  sampleRateHz?: number;
+  bitDepth?: number;
+  channels?: number;
   coverBlob?: Blob;
   rawLyricsText?: string;
   syncedLyrics?: LyricLine[];
@@ -161,20 +284,163 @@ function removeUnsynchronisation(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return out.subarray(0, j);
 }
 
-function cleanGenreString(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  const parenMatch = trimmed.match(/^\((\d+)\)(.*)$/);
-  if (parenMatch) {
-    const rest = parenMatch[2].trim();
-    if (rest) return rest.slice(0, 32);
-    const code = Number(parenMatch[1]);
-    return ID3V1_GENRES[code] ?? 'Pop';
+function extractYearFromTag(raw: string): number | undefined {
+  const m = raw.match(/(19\d{2}|20[0-3]\d)/);
+  if (!m) return undefined;
+  const yr = Number(m[1]);
+  return yr >= 1900 && yr <= 2035 ? yr : undefined;
+}
+
+function extractTrackNumberFromTag(raw: string): number | undefined {
+  const first = raw.trim().split('/')[0]?.replace(/[^\d]/g, '') ?? '';
+  if (!first) return undefined;
+  const num = Number(first);
+  return Number.isFinite(num) && num > 0 && num < 999 ? num : undefined;
+}
+
+const CANONICAL_GENRE_ACRONYMS: Record<string, string> = {
+  'r&b': 'R&B',
+  'rnb': 'R&B',
+  'mpb': 'MPB',
+  'edm': 'EDM',
+  'idm': 'IDM',
+  'ost': 'OST',
+  'dnb': 'DnB',
+  'k-pop': 'K-Pop',
+  'j-pop': 'J-Pop',
+  'c-pop': 'C-Pop',
+  'lo-fi': 'Lo-Fi',
+  'lofi': 'Lo-Fi',
+  'hip-hop': 'Hip-Hop',
+  'hip hop': 'Hip-Hop',
+  'trip-hop': 'Trip-Hop',
+  'post-rock': 'Post-Rock',
+  'post-punk': 'Post-Punk',
+  'synth-pop': 'Synth-Pop',
+  'dream-pop': 'Dream-Pop',
+  'alt-rock': 'Alt-Rock',
+  'nu-metal': 'Nu-Metal',
+  'nu-jazz': 'Nu-Jazz',
+};
+
+/**
+ * Case-insensitive grouping key for genres (e.g. "Post-Rock", "Post-rock", "post rock"
+ * all share the same key so tiny capitalization/spacing differences never split a genre).
+ */
+export function getGenreGroupKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Normalizes a genre string into consistent Title Case while preserving well-known
+ * musical acronyms & hyphenated styles (Post-Rock, Hip-Hop, R&B, MPB, Lo-Fi, etc.).
+ */
+export function normalizeGenreLabel(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  const lower = cleaned.toLowerCase();
+  if (CANONICAL_GENRE_ACRONYMS[lower]) {
+    return CANONICAL_GENRE_ACRONYMS[lower];
   }
-  if (/^\d{1,3}$/.test(trimmed)) {
-    return ID3V1_GENRES[Number(trimmed)] ?? 'Pop';
+  const hyphenized = lower.replace(/\s*-\s*/g, '-');
+  if (CANONICAL_GENRE_ACRONYMS[hyphenized]) {
+    return CANONICAL_GENRE_ACRONYMS[hyphenized];
   }
-  return trimmed.slice(0, 32);
+  // Title-case each word separated by spaces, hyphens, or slashes
+  return cleaned
+    .toLowerCase()
+    .replace(/(^|[\s\-/])([a-zà-öø-ÿ])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`)
+    .slice(0, 32);
+}
+
+const genreSplitCache = new Map<string, string[]>();
+
+/**
+ * Splits a multi-genre metadata tag separated by `/`, `;`, `,`, `|`, `\` or NUL
+ * (e.g. "Pop/Rock", "Indie; Post-Rock", "Hip-Hop, Rap") into deduplicated,
+ * case-normalized individual genre labels (preserving compound names like "R&B").
+ */
+export function splitGenreNames(raw: string): string[] {
+  const input = (raw || '').trim();
+  if (!input) return [];
+
+  const cached = genreSplitCache.get(input);
+  if (cached) return cached;
+
+  // Protect R&B / D&B / Drum & Bass before splitting on '&'
+  const protectedInput = input
+    .replace(/\bR\s*&\s*B\b/gi, '__SOUNDER_RNB__')
+    .replace(/\bD\s*&\s*B\b/gi, '__SOUNDER_DNB__')
+    .replace(/\bDrum\s*&\s*Bass\b/gi, '__SOUNDER_DRUMBASS__');
+
+  const tokens = protectedInput
+    .split(/[;/,|\\\0&]+/)
+    .map((part) =>
+      part
+        .replace(/__SOUNDER_RNB__/g, 'R&B')
+        .replace(/__SOUNDER_DNB__/g, 'D&B')
+        .replace(/__SOUNDER_DRUMBASS__/g, 'Drum & Bass')
+        .trim()
+    )
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const token of tokens) {
+    let resolved = token;
+    const parenMatch = token.match(/^\((\d+)\)(.*)$/);
+    if (parenMatch) {
+      const rest = parenMatch[2].trim();
+      if (rest && !/^\(\d+\)$/.test(rest)) {
+        resolved = rest;
+      } else {
+        resolved = ID3V1_GENRES[Number(parenMatch[1])] ?? '';
+      }
+    } else if (/^\d{1,3}$/.test(token)) {
+      resolved = ID3V1_GENRES[Number(token)] ?? '';
+    }
+
+    const lower = resolved.trim().toLowerCase();
+    if (!lower || lower === 'unknown' || lower === 'other' || lower === 'none' || lower === 'genre') {
+      continue;
+    }
+
+    const label = normalizeGenreLabel(resolved);
+    const key = getGenreGroupKey(label);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(label);
+  }
+
+  if (genreSplitCache.size > 1200) genreSplitCache.clear();
+  genreSplitCache.set(input, result);
+  return result;
+}
+
+/**
+ * Checks whether a track's genre string contains a given normalized genre key
+ * (supports multi-genre strings like "Pop/Rock" matching both "pop" and "rock").
+ */
+export function trackHasGenreKey(rawGenre: string | undefined, targetGenreKey: string): boolean {
+  if (!targetGenreKey) return false;
+  const genres = splitGenreNames(rawGenre || '');
+  if (genres.length === 0) {
+    return getGenreGroupKey(rawGenre || '') === targetGenreKey;
+  }
+  return genres.some((g) => getGenreGroupKey(g) === targetGenreKey);
+}
+
+export function cleanGenreString(raw: string): string {
+  const parts = splitGenreNames(raw);
+  if (parts.length === 0) return '';
+  return parts.join(' / ').slice(0, 64);
 }
 
 function detectImageMime(bytes: Uint8Array, hintedMime?: string): string {
@@ -330,31 +596,128 @@ function extractTxxxFrame(bytes: Uint8Array): { desc: string; value: string } | 
 /* ============================================================================
  * LRC & PLAIN LYRICS PARSER
  * ============================================================================ */
+export function hasLrcTimestamps(rawText: string): boolean {
+  return /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(rawText);
+}
+
+function parseTimestampTokens(minsStr: string, secsStr: string, fracStr?: string): number {
+  const mins = Number(minsStr);
+  const secs = Number(secsStr);
+  const frac = fracStr ? Number(fracStr) / Math.pow(10, fracStr.length) : 0;
+  return Math.round((mins * 60 + secs + frac) * 100) / 100;
+}
+
+function parseEnhancedWordsFromRaw(rawContent: string, lineStartSec: number): {
+  cleanText: string;
+  words?: import('../types/music').LyricWord[];
+} {
+  const wordTagRegex = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+  if (!wordTagRegex.test(rawContent)) {
+    return { cleanText: rawContent.trim() };
+  }
+  wordTagRegex.lastIndex = 0;
+
+  const words: import('../types/music').LyricWord[] = [];
+  let cursor = 0;
+  let currentWordTime = lineStartSec;
+  let match: RegExpExecArray | null;
+  let hasTag = false;
+
+  while ((match = wordTagRegex.exec(rawContent)) !== null) {
+    const before = rawContent.slice(cursor, match.index).trim();
+    if (before) {
+      for (const token of before.split(/\s+/)) {
+        if (token) words.push({ timeSec: currentWordTime, text: token });
+      }
+    }
+    hasTag = true;
+    currentWordTime = parseTimestampTokens(match[1], match[2], match[3]);
+    cursor = match.index + match[0].length;
+  }
+
+  const tail = rawContent.slice(cursor).trim();
+  if (tail) {
+    for (const token of tail.split(/\s+/)) {
+      if (token) words.push({ timeSec: currentWordTime, text: token });
+    }
+  }
+
+  const cleanText = rawContent.replace(wordTagRegex, '').replace(/\s+/g, ' ').trim();
+  if (!hasTag || words.length === 0) {
+    return { cleanText };
+  }
+
+  for (let i = 0; i < words.length - 1; i += 1) {
+    const nextTs = words[i + 1].timeSec;
+    if (nextTs > words[i].timeSec) {
+      words[i].endSec = nextTs;
+    } else {
+      words[i].endSec = Math.round((words[i].timeSec + 0.38) * 100) / 100;
+    }
+  }
+
+  return { cleanText, words };
+}
+
 export function parseLyricsTextToLines(rawText: string, durationSec: number): LyricLine[] {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!normalized) return [];
 
-  const lrcRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  const lrcRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
   const timedLines: LyricLine[] = [];
 
   for (const rawLine of normalized.split('\n')) {
     const matches = [...rawLine.matchAll(lrcRegex)];
     if (matches.length === 0) continue;
-    const lyricText = rawLine.replace(lrcRegex, '').trim();
-    if (!lyricText) continue;
+    const rawContent = rawLine.replace(lrcRegex, '').trim();
+    if (!rawContent) continue;
 
     for (const m of matches) {
-      const mins = Number(m[1]);
-      const secs = Number(m[2]);
-      const fracStr = m[3] ?? '0';
-      const frac = Number(fracStr) / Math.pow(10, fracStr.length);
-      const timeSec = Math.round((mins * 60 + secs + frac) * 10) / 10;
-      timedLines.push({ timeSec, text: lyricText });
+      const timeSec = parseTimestampTokens(m[1], m[2], m[3]);
+      const [mainPart, inlineTrans] = rawContent.split(/\s+\/\/\s+/);
+      const parsed = parseEnhancedWordsFromRaw(mainPart, timeSec);
+      if (!parsed.cleanText) continue;
+      timedLines.push({
+        timeSec,
+        text: parsed.cleanText,
+        ...(inlineTrans?.trim() ? { translation: inlineTrans.trim() } : {}),
+        ...(parsed.words ? { words: parsed.words } : {}),
+      });
     }
   }
 
   if (timedLines.length > 0) {
-    return timedLines.sort((a, b) => a.timeSec - b.timeSec);
+    // Merge consecutive bilingual lines that share the same timestamp
+    const merged: LyricLine[] = [];
+    for (const entry of timedLines) {
+      const prev = merged[merged.length - 1];
+      if (
+        prev &&
+        Math.abs(prev.timeSec - entry.timeSec) < 0.08 &&
+        !prev.translation &&
+        !entry.words
+      ) {
+        prev.translation = entry.text;
+      } else {
+        merged.push(entry);
+      }
+    }
+
+    const sorted = merged.sort((a, b) => a.timeSec - b.timeSec);
+    for (let i = 0; i < sorted.length; i += 1) {
+      const words = sorted[i].words;
+      if (words && words.length > 0) {
+        const lastWord = words[words.length - 1];
+        const nextLineStart = sorted[i + 1]?.timeSec;
+        if (lastWord.endSec === undefined) {
+          lastWord.endSec =
+            nextLineStart && nextLineStart > lastWord.timeSec
+              ? Math.min(nextLineStart, Math.round((lastWord.timeSec + 1.2) * 100) / 100)
+              : Math.round((lastWord.timeSec + 0.75) * 100) / 100;
+        }
+      }
+    }
+    return sorted;
   }
 
   // Plain unsynchronized lyrics — distribute evenly across track duration
@@ -368,10 +731,14 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
   const usableDur = Math.max(10, safeDur - 6);
   const step = usableDur / plainLines.length;
 
-  return plainLines.map((text, idx) => ({
-    timeSec: Math.round(idx * step),
-    text,
-  }));
+  return plainLines.map((text, idx) => {
+    const [mainPart, inlineTrans] = text.split(/\s+\/\/\s+/);
+    return {
+      timeSec: Math.round(idx * step),
+      text: mainPart.trim(),
+      ...(inlineTrans?.trim() ? { translation: inlineTrans.trim() } : {}),
+    };
+  });
 }
 
 /* ============================================================================
@@ -464,9 +831,27 @@ async function parseId3(file: File): Promise<RawParsedTags> {
       } else if (frameId === 'TCON' || frameId === 'TCO') {
         const g = cleanGenreString(decodeTextFrame(frameBytes));
         if (g) result.genre = g;
-      } else if (frameId === 'TYER' || frameId === 'TDRC' || frameId === 'TYE') {
-        const yrMatch = decodeTextFrame(frameBytes).match(/(19\d{2}|20\d{2})/);
-        if (yrMatch) result.year = Number(yrMatch[1]);
+      } else if (
+        frameId === 'TYER' ||
+        frameId === 'TDRC' ||
+        frameId === 'TYE' ||
+        frameId === 'TDOR' ||
+        frameId === 'TORY' ||
+        frameId === 'TDRL' ||
+        frameId === 'TRDA'
+      ) {
+        const yr = extractYearFromTag(decodeTextFrame(frameBytes));
+        if (yr && (!result.year || frameId === 'TDRC' || frameId === 'TYER' || frameId === 'TDOR')) {
+          result.year = yr;
+        }
+      } else if (frameId === 'TRCK' || frameId === 'TRK') {
+        const tn = extractTrackNumberFromTag(decodeTextFrame(frameBytes));
+        if (tn) result.trackNumber = tn;
+      } else if (frameId === 'TBPM' || frameId === 'TBP') {
+        const parsedBpm = parseInt(decodeTextFrame(frameBytes).trim(), 10);
+        if (Number.isFinite(parsedBpm) && parsedBpm >= 35 && parsedBpm <= 250) {
+          result.bpm = parsedBpm;
+        }
       } else if ((frameId === 'APIC' || frameId === 'PIC') && !result.coverBlob) {
         result.coverBlob = extractApicBlob(frameBytes, frameId === 'PIC');
       } else if (frameId === 'SYLT' && !result.syncedLyrics?.length) {
@@ -475,17 +860,31 @@ async function parseId3(file: File): Promise<RawParsedTags> {
       } else if ((frameId === 'USLT' || frameId === 'ULT') && !result.rawLyricsText) {
         const text = extractUsltText(frameBytes);
         if (text) result.rawLyricsText = text;
-      } else if (frameId === 'TXXX' && !result.rawLyricsText) {
+      } else if (frameId === 'TXXX') {
         const txxx = extractTxxxFrame(frameBytes);
-        if (txxx && /lyric/i.test(txxx.desc) && txxx.value) {
-          result.rawLyricsText = txxx.value;
+        if (txxx && txxx.value) {
+          if (/lyric/i.test(txxx.desc) && !result.rawLyricsText) {
+            result.rawLyricsText = txxx.value;
+          } else if (
+            !result.year &&
+            /^(year|date|originalyear|originaldate|releasedate|original\s*release)/i.test(txxx.desc)
+          ) {
+            const yr = extractYearFromTag(txxx.value);
+            if (yr) result.year = yr;
+          } else if (!result.genre && /^genre$/i.test(txxx.desc)) {
+            const g = cleanGenreString(txxx.value);
+            if (g) result.genre = g;
+          }
         }
       }
     }
   }
 
   // ID3v1 fallback (last 128 bytes of MP3) if any basic tag is still missing
-  if (file.size >= 128 && (!result.title || !result.artist || !result.album || !result.year)) {
+  if (
+    file.size >= 128 &&
+    (!result.title || !result.artist || !result.album || !result.year || !result.genre || !result.trackNumber)
+  ) {
     const tailBuf = await file.slice(file.size - 128).arrayBuffer();
     const tail = new Uint8Array(tailBuf);
     if (readAscii(tail, 0, 3) === 'TAG') {
@@ -501,6 +900,10 @@ async function parseId3(file: File): Promise<RawParsedTags> {
       if (!result.album && v1Album) result.album = v1Album;
       if (!result.year && /^(19|20)\d{2}$/.test(v1Year)) result.year = Number(v1Year);
       if (!result.genre && ID3V1_GENRES[v1GenreCode]) result.genre = ID3V1_GENRES[v1GenreCode];
+      // ID3v1.1 track number stored at byte 126 when byte 125 is 0
+      if (!result.trackNumber && tail[125] === 0 && tail[126] > 0 && tail[126] < 200) {
+        result.trackNumber = tail[126];
+      }
     }
   }
 
@@ -559,10 +962,28 @@ function parseVorbisCommentBlock(block: Uint8Array, result: RawParsedTags): void
     else if (key === 'ARTIST' && !result.artist) result.artist = val;
     else if (key === 'ALBUMARTIST' && !result.albumArtist) result.albumArtist = val;
     else if (key === 'ALBUM' && !result.album) result.album = val;
-    else if (key === 'GENRE' && !result.genre) result.genre = cleanGenreString(val);
-    else if ((key === 'DATE' || key === 'YEAR') && !result.year) {
-      const yr = val.match(/(19\d{2}|20\d{2})/);
-      if (yr) result.year = Number(yr[1]);
+    else if (key === 'GENRE' && !result.genre) {
+      const g = cleanGenreString(val);
+      if (g) result.genre = g;
+    } else if (
+      (key === 'DATE' ||
+        key === 'YEAR' ||
+        key === 'ORIGINALDATE' ||
+        key === 'ORIGINALYEAR' ||
+        key === 'RELEASEDATE' ||
+        key === 'TDRC') &&
+      !result.year
+    ) {
+      const yr = extractYearFromTag(val);
+      if (yr) result.year = yr;
+    } else if ((key === 'TRACKNUMBER' || key === 'TRACK') && !result.trackNumber) {
+      const tn = extractTrackNumberFromTag(val);
+      if (tn) result.trackNumber = tn;
+    } else if ((key === 'BPM' || key === 'TEMPO') && !result.bpm) {
+      const parsedBpm = parseInt(val, 10);
+      if (Number.isFinite(parsedBpm) && parsedBpm >= 35 && parsedBpm <= 250) {
+        result.bpm = parsedBpm;
+      }
     } else if (
       (key === 'LYRICS' || key === 'SYNCEDLYRICS' || key === 'UNSYNCEDLYRICS') &&
       !result.rawLyricsText
@@ -600,7 +1021,18 @@ async function parseFlac(file: File): Promise<RawParsedTags> {
     const blockData = bytes.subarray(offset, offset + blockLen);
     offset += blockLen;
 
-    if (blockType === 4) {
+    if (blockType === 0 && blockData.length >= 18) {
+      const sr =
+        (blockData[10] << 12) |
+        (blockData[11] << 4) |
+        ((blockData[12] >> 4) & 0x0f);
+      const ch = ((blockData[12] >> 1) & 0x07) + 1;
+      const bps =
+        (((blockData[12] & 0x01) << 4) | ((blockData[13] >> 4) & 0x0f)) + 1;
+      if (sr >= 8000 && sr <= 384000) result.sampleRateHz = sr;
+      if (ch >= 1 && ch <= 8) result.channels = ch;
+      if (bps >= 8 && bps <= 32) result.bitDepth = bps;
+    } else if (blockType === 4) {
       parseVorbisCommentBlock(blockData, result);
     } else if (blockType === 6 && !result.coverBlob) {
       result.coverBlob = parseFlacPictureBlock(blockData);
@@ -609,6 +1041,31 @@ async function parseFlac(file: File): Promise<RawParsedTags> {
     if (isLast) break;
   }
 
+  return result;
+}
+
+async function parseWav(file: File): Promise<RawParsedTags> {
+  const bytes = new Uint8Array(await file.slice(0, Math.min(file.size, 8192)).arrayBuffer());
+  const result: RawParsedTags = {};
+  if (bytes.length < 36 || readAscii(bytes, 0, 4) !== 'RIFF' || readAscii(bytes, 8, 4) !== 'WAVE') {
+    return result;
+  }
+  let off = 12;
+  while (off + 8 <= bytes.length) {
+    const chunkId = readAscii(bytes, off, 4);
+    const chunkSize = uint32LE(bytes, off + 4);
+    off += 8;
+    if (chunkId === 'fmt ' && off + 16 <= bytes.length) {
+      const ch = bytes[off + 2] | (bytes[off + 3] << 8);
+      const sr = uint32LE(bytes, off + 4);
+      const bps = bytes[off + 14] | (bytes[off + 15] << 8);
+      if (sr >= 8000 && sr <= 384000) result.sampleRateHz = sr;
+      if (ch >= 1 && ch <= 8) result.channels = ch;
+      if (bps >= 8 && bps <= 32) result.bitDepth = bps;
+      break;
+    }
+    off += chunkSize + (chunkSize & 1);
+  }
   return result;
 }
 
@@ -642,17 +1099,22 @@ function parseMp4Ilst(bytes: Uint8Array, start: number, end: number, result: Raw
         } else if (atomType === 'gnre' && payload.length >= 2 && !result.genre) {
           const genreIdx = ((payload[0] << 8) | payload[1]) - 1;
           if (ID3V1_GENRES[genreIdx]) result.genre = ID3V1_GENRES[genreIdx];
-        } else if (dataFlag === 1 || dataFlag === 0) {
+        } else if (atomType === 'trkn' && payload.length >= 4 && !result.trackNumber) {
+          const trackNum = (payload[2] << 8) | payload[3];
+          if (trackNum > 0 && trackNum < 999) result.trackNumber = trackNum;
+        } else if (dataFlag === 1 || dataFlag === 0 || atomType === '\u00a9day') {
           const text = utf8.decode(payload).replace(/\0/g, '').trim();
           if (text) {
             if (atomType === '\u00a9nam') result.title = text;
             else if (atomType === '\u00a9ART') result.artist = text;
             else if (atomType === 'aART') result.albumArtist = text;
             else if (atomType === '\u00a9alb') result.album = text;
-            else if (atomType === '\u00a9gen') result.genre = cleanGenreString(text);
-            else if (atomType === '\u00a9day') {
-              const yr = text.match(/(19\d{2}|20\d{2})/);
-              if (yr) result.year = Number(yr[1]);
+            else if (atomType === '\u00a9gen') {
+              const g = cleanGenreString(text);
+              if (g) result.genre = g;
+            } else if (atomType === '\u00a9day') {
+              const yr = extractYearFromTag(text);
+              if (yr) result.year = yr;
             } else if (atomType === '\u00a9lyr') {
               result.rawLyricsText = text;
             }
@@ -776,7 +1238,29 @@ export async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | u
         el.src = objectUrl;
       });
 
-      const maxDim = 480;
+      const maxDim = 1400;
+      const natMax = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+      const isDirectMime =
+        blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp';
+
+      // Preserve untouched original cover bytes at maximum quality whenever <= 1400px and <= 1.4MB
+      if (isDirectMime && natMax > 0 && natMax <= maxDim && blob.size <= 1_400_000) {
+        const directUrl = await new Promise<string | undefined>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+          reader.onerror = () => resolve(undefined);
+          reader.readAsDataURL(blob);
+        });
+        if (directUrl) {
+          if (coverResizeCache.size > 120) {
+            const firstKey = coverResizeCache.keys().next().value;
+            if (firstKey) coverResizeCache.delete(firstKey);
+          }
+          coverResizeCache.set(cacheKey, directUrl);
+          return directUrl;
+        }
+      }
+
       const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
       const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
       const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
@@ -786,8 +1270,10 @@ export async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | u
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
         if (coverResizeCache.size > 120) {
           const firstKey = coverResizeCache.keys().next().value;
           if (firstKey) coverResizeCache.delete(firstKey);
@@ -838,16 +1324,23 @@ function parseFilenameAndPathFallback(file: File): {
   album?: string;
   title: string;
   year?: number;
+  trackNumber?: number;
 } {
   const withoutExt = file.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').trim();
-  const yearMatch = withoutExt.match(/\b(19[6-9]\d|20[0-2]\d)\b/);
-  const cleaned = withoutExt.replace(/^\d{1,3}\s*[-.]\s*/, '').trim();
+  const trackNumMatch = withoutExt.match(/^0?(\d{1,3})\s*[-.)]\s*/);
+  const trackNumber = trackNumMatch ? Number(trackNumMatch[1]) : undefined;
+  const cleaned = withoutExt.replace(/^\d{1,3}\s*[-.)]\s*/, '').trim();
 
-  // Check folder structure when user imports a directory (e.g. Artist/Album/01 - Song.mp3)
+  // Check folder structure when user imports a directory (e.g. Artist/Album (2014)/01 - Song.mp3)
   const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
   const pathParts = relPath.split('/').filter(Boolean);
   const folderAlbum = pathParts.length >= 2 ? pathParts[pathParts.length - 2] : undefined;
   const folderArtist = pathParts.length >= 3 ? pathParts[pathParts.length - 3] : undefined;
+
+  const yearMatch =
+    withoutExt.match(/\b(19[5-9]\d|20[0-3]\d)\b/) ??
+    folderAlbum?.match(/\b(19[5-9]\d|20[0-3]\d)\b/);
+  const parsedYear = yearMatch ? Number(yearMatch[1]) : undefined;
 
   if (cleaned.includes(' - ')) {
     const [rawArtist, ...rest] = cleaned.split(' - ');
@@ -855,7 +1348,8 @@ function parseFilenameAndPathFallback(file: File): {
       artist: rawArtist.trim() || folderArtist || 'Artista desconhecido',
       album: folderAlbum,
       title: rest.join(' - ').trim() || cleaned,
-      year: yearMatch ? Number(yearMatch[1]) : undefined,
+      year: parsedYear,
+      trackNumber: trackNumber && trackNumber > 0 && trackNumber < 999 ? trackNumber : undefined,
     };
   }
 
@@ -863,7 +1357,8 @@ function parseFilenameAndPathFallback(file: File): {
     artist: folderArtist || 'Artista desconhecido',
     album: folderAlbum,
     title: cleaned || 'Faixa sem título',
-    year: yearMatch ? Number(yearMatch[1]) : undefined,
+    year: parsedYear,
+    trackNumber: trackNumber && trackNumber > 0 && trackNumber < 999 ? trackNumber : undefined,
   };
 }
 
@@ -879,6 +1374,7 @@ export async function parseAudioFile(
   const tagsPromise = (async (): Promise<RawParsedTags> => {
     try {
       if (magic4 === 'fLaC' || ext === 'flac') return await parseFlac(file);
+      if (magic4 === 'RIFF' || ext === 'wav') return await parseWav(file);
       if (magicFtyp === 'ftyp' || ext === 'm4a' || ext === 'mp4' || ext === 'aac') {
         return await parseMp4(file);
       }
@@ -910,27 +1406,286 @@ export async function parseAudioFile(
     ? ext
     : 'mp3';
   const estKbps = Math.max(
-    96,
-    Math.min(2400, Math.round((file.size * 8) / Math.max(1, durationSec) / 1000))
+    64,
+    Math.min(9600, Math.round((file.size * 8) / Math.max(1, durationSec) / 1000))
   );
-  const sampleRate = formatLabel === 'flac' || formatLabel === 'wav' ? '48.0kHz' : '44.1kHz';
+  const sampleRateHz =
+    tags.sampleRateHz ?? (formatLabel === 'flac' || formatLabel === 'wav' ? 48000 : 44100);
+  const bitDepth =
+    tags.bitDepth ?? (formatLabel === 'flac' || formatLabel === 'wav' ? 16 : 16);
+  const channels = tags.channels ?? 2;
+  const srFormatted = `${(sampleRateHz / 1000).toFixed(1)}kHz`;
+  const isHiResSpec = bitDepth >= 24 || sampleRateHz > 48000;
+  const qualityLine = isHiResSpec
+    ? `${bitDepth}-bit | ${srFormatted} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`
+    : `${srFormatted} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`;
 
   const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
   const relSegments = relPath.split('/').filter(Boolean);
   const folderName =
     relSegments.length >= 2 ? relSegments[relSegments.length - 2] : undefined;
 
+  const resolvedYear = tags.year ?? fallback.year ?? 0;
+  const hasExplicitYear = resolvedYear >= 1900 && resolvedYear <= 2035;
+  const hasExplicitGenre = Boolean(tags.genre && tags.genre.trim().length > 0);
+
   return {
     title: tags.title || fallback.title,
     artist: tags.artist || tags.albumArtist || fallback.artist,
     album: tags.album || fallback.album || 'Single / Biblioteca Local',
     genre: tags.genre || 'Alternativo',
-    year: tags.year || fallback.year || new Date().getFullYear(),
+    year: resolvedYear,
+    trackNumber: tags.trackNumber ?? fallback.trackNumber,
+    bpm: tags.bpm,
+    hasExplicitYear,
+    hasExplicitGenre,
     durationSec,
     formatLabel,
-    qualityLine: `${sampleRate} | ${estKbps}kbps | ${formatLabel.toUpperCase()}`,
+    qualityLine,
+    sampleRateHz,
+    bitDepth,
+    channels,
+    bitrateKbps: estKbps,
     coverDataUrl,
     folderName,
     lyrics,
   };
 }
+
+/* ============================================================================
+ * MULTI-ARTIST SPLITTING & COLLABORATION DETECTION
+ * ============================================================================ */
+
+const PRESERVED_ARTIST_ENTITIES: string[] = [
+  'Tyler, The Creator',
+  'Earth, Wind & Fire',
+  'Crosby, Stills, Nash & Young',
+  'Crosby, Stills & Nash',
+  'Emerson, Lake & Palmer',
+  'Peter, Paul & Mary',
+  'Simon & Garfunkel',
+  'AC/DC',
+  'Florence + The Machine',
+  'Florence & The Machine',
+  'Mumford & Sons',
+  'Hall & Oates',
+  'Daryl Hall & John Oates',
+  'Kool & The Gang',
+  'Sly & The Family Stone',
+  'Bob Marley & The Wailers',
+  'Tom Petty & The Heartbreakers',
+  'Nick Cave & The Bad Seeds',
+  'Prince & The Revolution',
+  'Huey Lewis & The News',
+  'Siouxsie & The Banshees',
+  'Echo & The Bunnymen',
+  'Marina & The Diamonds',
+  'Gladys Knight & The Pips',
+  'The Mamas & The Papas',
+  'Brooks & Dunn',
+  'Dan + Shay',
+  'Above & Beyond',
+  'Chase & Status',
+  'Belle & Sebastian',
+  'Tegan & Sara',
+  'Ike & Tina Turner',
+  'Sonny & Cher',
+  'Captain & Tennille',
+  'Ashford & Simpson',
+  'Chitãozinho & Xororó',
+  'Zezé Di Camargo & Luciano',
+  'Jorge & Mateus',
+  'Henrique & Juliano',
+  'Bruno & Marrone',
+  'Matheus & Kauan',
+  'Sandy & Junior',
+  'Maiara & Maraisa',
+  'Simone & Simaria',
+  'Zé Neto & Cristiano',
+  'Victor & Leo',
+  'Israel & Rodolffo',
+  'Fernando & Sorocaba',
+  'Marcos & Belutti',
+  'João Bosco & Vinícius',
+  'Guilherme & Benuto',
+  'Hugo & Guilherme',
+  'Diego & Victor Hugo',
+  'Rionegro & Solimões',
+  'Milionário & José Rico',
+  'Leandro & Leonardo',
+  'Tonico & Tinoco',
+  'César Menotti & Fabiano',
+  'Edson & Hudson',
+  'Gian & Giovani',
+  'Gino & Geno',
+  'Claudinho & Buchecha',
+  'Pepê & Neném',
+  'Anavitória',
+];
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Single precompiled regex for all preserved bands/duos (built ONCE at module load, never per-call)
+const PRESERVED_ARTIST_REGEX = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${PRESERVED_ARTIST_ENTITIES.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}])`,
+  'giu'
+);
+
+const BAND_WITH_ARTICLE_REGEX =
+  /([\p{L}\p{N}][\p{L}\p{N}.'\-\s]{1,30}?)\s+[&+]\s+((?:The|Os|As|Les|Los|Las)\s+[\p{L}\p{N}][\p{L}\p{N}.'\-\s]{1,30})/giu;
+
+const ARTIST_MAY_HAVE_COLLAB_REGEX =
+  /[,;/&+×]|\s(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|com|vs\.?|versus|x)\s|[([].*(?:feat|ft|part|com)/iu;
+
+const TITLE_MAY_HAVE_FEAT_REGEX = /(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o)\s+/iu;
+
+const artistSplitCache = new Map<string, string[]>();
+const trackArtistsCache = new Map<string, string[]>();
+
+function normalizeArtistDedupKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Splits a raw artist credit string into individual artists while preserving
+ * well-known bands/duos containing "&", "+", ",", or "/" (e.g. "Tyler, The Creator",
+ * "Jorge & Mateus", "Bob Marley & The Wailers", "AC/DC").
+ * Heavily optimized with O(1) fast-path + precompiled regex + memoization cache.
+ */
+export function splitArtistNames(rawArtist: string): string[] {
+  const input = (rawArtist || '').replace(/\s+/g, ' ').trim();
+  if (!input) return ['Artista desconhecido'];
+
+  const cached = artistSplitCache.get(input);
+  if (cached) return cached;
+
+  // Fast-path: ~85% of solo artists contain no collaboration delimiter at all
+  if (!ARTIST_MAY_HAVE_COLLAB_REGEX.test(input)) {
+    const single = [input];
+    if (artistSplitCache.size > 2000) artistSplitCache.clear();
+    artistSplitCache.set(input, single);
+    return single;
+  }
+
+  // Step 1: Temporarily mask known multi-word bands/duos with ONE precompiled regex pass
+  const placeholders = new Map<string, string>();
+  let working = input.replace(PRESERVED_ARTIST_REGEX, (match) => {
+    const token = `__SB_${placeholders.size}__`;
+    placeholders.set(token, match.trim());
+    return token;
+  });
+
+  // Also protect generic band patterns like "X & The Y" / "X + The Y" / "X & Os Y"
+  working = working.replace(BAND_WITH_ARTICLE_REGEX, (match) => {
+    const token = `__SBT_${placeholders.size}__`;
+    placeholders.set(token, match.trim());
+    return token;
+  });
+
+  // Step 2: Unwrap parenthesized/bracketed feature clauses like "(feat. SZA)" -> "; SZA"
+  working = working.replace(
+    /[([](?:\s*)(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|com)\s+([^\])]+)[)\]]/giu,
+    '; $1'
+  );
+
+  // Step 3: Split on explicit collaboration keywords & separators
+  const rawParts = working
+    .split(
+      /\s+(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o|with|vs\.?|versus)\s+|[,;]+|\s*\/\s*|\s*&\s*|\s+\+\s+|\s+[x×]\s+/iu
+    )
+    .map((part) => {
+      let restored = part.trim();
+      if (placeholders.size > 0) {
+        placeholders.forEach((orig, token) => {
+          if (restored.includes(token)) {
+            restored = restored.replaceAll(token, orig);
+          }
+        });
+      }
+      return restored
+        .replace(/^[(\[\-–—\s]+/, '')
+        .replace(/[)\]\-–—\s]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    })
+    .filter((part) => part.length > 0 && part !== '&' && part !== '+' && part !== '/');
+
+  // Step 4: Deduplicate case-insensitively while preserving order
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const name of rawParts) {
+    const key = normalizeArtistDedupKey(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(name);
+  }
+
+  const result = unique.length > 0 ? unique : [input];
+  if (artistSplitCache.size > 2000) artistSplitCache.clear();
+  artistSplitCache.set(input, result);
+  return result;
+}
+
+/**
+ * Extracts all artists participating on a track from BOTH `track.artist`
+ * AND any featured credits embedded inside `track.title` (e.g. "Song (feat. Artist B)").
+ */
+export function extractTrackArtists(rawArtist: string, trackTitle?: string): string[] {
+  if (!trackTitle || !TITLE_MAY_HAVE_FEAT_REGEX.test(trackTitle)) {
+    return splitArtistNames(rawArtist);
+  }
+
+  const cacheKey = `${rawArtist}|||${trackTitle}`;
+  const cached = trackArtistsCache.get(cacheKey);
+  if (cached) return cached;
+
+  const base = splitArtistNames(rawArtist);
+  const extraMatches: string[] = [];
+  const featRegex =
+    /(?:[([](?:\s*)|\s+)(?:feat\.?|ft\.?|featuring|part\.?|participa[çc][ãa]o)\s+([^)\]\n]+)(?:[)\]]|$)/giu;
+  let m: RegExpExecArray | null;
+  while ((m = featRegex.exec(trackTitle)) !== null) {
+    const captured = m[1]?.trim();
+    if (captured) extraMatches.push(captured);
+  }
+
+  if (extraMatches.length === 0) {
+    if (trackArtistsCache.size > 2000) trackArtistsCache.clear();
+    trackArtistsCache.set(cacheKey, base);
+    return base;
+  }
+
+  const seen = new Set(base.map(normalizeArtistDedupKey));
+  const combined = [...base];
+  for (const chunk of extraMatches) {
+    for (const guest of splitArtistNames(chunk)) {
+      const key = normalizeArtistDedupKey(guest);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(guest);
+    }
+  }
+  if (trackArtistsCache.size > 2000) trackArtistsCache.clear();
+  trackArtistsCache.set(cacheKey, combined);
+  return combined;
+}
+
+/**
+ * Checks whether a track belongs to (or features) a given artistId.
+ */
+export function trackBelongsToArtist(
+  track: { artist: string; artistId?: string; title?: string },
+  artistId: string
+): boolean {
+  if (track.artistId && track.artistId === artistId) return true;
+  const names = extractTrackArtists(track.artist, track.title);
+  return names.some((name) => slugifyId('art', name) === artistId);
+}
+

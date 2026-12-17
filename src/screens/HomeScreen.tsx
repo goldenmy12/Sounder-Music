@@ -1,302 +1,145 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Check,
-  Clock,
   FolderUp,
-  History,
   Play,
   RotateCw,
   Settings,
-  Sparkles,
   Upload,
 } from 'lucide-react';
+import {
+  clearPersistedDailyMix,
+  resolveDailyMix,
+} from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
+import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { DynamicPlaylistsCarousel } from '../components/DynamicPlaylistsCarousel';
+import { TrackQualityPill } from '../components/AudioQualityBadge';
+import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { getPurpleShadeByIntensity } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
-import { formatRelativeTimePt, USER_PROFILE_DATA } from '../data/musicData';
+import { formatRelativeTimePt } from '../data/musicData';
+import { useI18n } from '../i18n/translations';
+import type { DynamicPlaylist } from '../services/dynamicPlaylists';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
-import { PlaylistCollage } from './PlaylistDetailScreen';
+import { triggerHaptic } from '../utils/haptics';
 
 interface HomeScreenProps {
   tracks: Track[];
   events: ListeningEvent[];
   stats: FullListeningStats;
+  dynamicPlaylists?: DynamicPlaylist[];
+  savedPlaylists?: UserPlaylist[];
   currentTrackId: string | null;
   isPlaying: boolean;
+  profileBannerUrl?: string | null;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
-  onCreatePlaylist: (name: string, trackIds: string[]) => UserPlaylist;
+  onRefreshDynamicPlaylists?: () => void;
+  onBookmarkDynamicPlaylist?: (playlist: DynamicPlaylist, coverUrl: string) => void;
+  onOpenTrackMenu?: (track: Track) => void;
+  onCreatePlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
 }
 
-interface ProceduralPlaylistCard {
-  id: 'time-of-day' | 'long-unheard' | 'never-heard';
-  badge: string;
-  title: string;
-  subtitle: string;
-  tracks: Track[];
-  gradientClass: string;
-  accentTextClass: string;
-  icon: 'clock' | 'history' | 'sparkles';
-}
-
-function seededScore(id: string, seed: number): number {
-  let hash = 2166136261 ^ seed;
-  for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return ((hash >>> 0) % 1000) / 1000;
-}
-
 const GENRE_GRADIENTS = [
-  'from-[#6356E5] via-[#3E32B0] to-[#1F176B]',
-  'from-[#51C8B4] via-[#2F6A9A] to-[#1B1E6E]',
-  'from-[#E88565] via-[#924E78] to-[#2B1C63]',
+  'from-[#3A3A44] via-[#222228] to-[#111114]',
+  'from-[#2E2E36] via-[#1C1C22] to-[#0D0D10]',
+  'from-[#44444E] via-[#26262C] to-[#121216]',
 ];
 
 export function HomeScreen({
   tracks,
   events,
   stats,
+  dynamicPlaylists = [],
+  savedPlaylists = [],
   currentTrackId,
   isPlaying,
+  profileBannerUrl,
   onNavigate,
   onPlayTrack,
-  onCreatePlaylist,
+  onRefreshDynamicPlaylists,
+  onBookmarkDynamicPlaylist,
+  onOpenTrackMenu,
   onTriggerImportFiles,
   onTriggerImportFolder,
 }: HomeScreenProps) {
-  const recordedDays = stats.recordedDays;
-  const maxDayPlays = Math.max(...recordedDays.map((d) => d.count), 1);
-  const defaultDateKey =
-    recordedDays.find((d) => d.isToday)?.dateKey ??
-    recordedDays[recordedDays.length - 1]?.dateKey ??
-    null;
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(defaultDateKey);
-  const activeDateKey =
-    selectedDateKey && recordedDays.some((d) => d.dateKey === selectedDateKey)
-      ? selectedDateKey
-      : defaultDateKey;
-  const [mixOffset, setMixOffset] = useState(0);
-  const [spinRefresh, setSpinRefresh] = useState(false);
-  const [procSeed, setProcSeed] = useState(0);
-  const [spinProc, setSpinProc] = useState(false);
-  const [savedProcIds, setSavedProcIds] = useState<Record<string, string>>({});
+  const { tr } = useI18n();
 
-  const dailyMixTracks =
-    tracks.length > 0
-      ? Array.from({ length: Math.min(4, tracks.length) }, (_, i) => {
-          const ordered = stats.topTracks.length > 0 ? stats.topTracks : tracks;
-          return ordered[(mixOffset + i) % ordered.length];
-        })
-      : [];
+  const [mixClockMs, setMixClockMs] = useState(() => Date.now());
+  const [mixRefreshSalt, setMixRefreshSalt] = useState(0);
+  const [mixLockHint, setMixLockHint] = useState<string | null>(null);
+  const [spinRefresh, setSpinRefresh] = useState(false);
+
+  const dailyMix = useMemo(
+    () => resolveDailyMix(tracks, events, stats, mixClockMs, mixRefreshSalt),
+    [tracks, events, stats, mixClockMs, mixRefreshSalt]
+  );
+  const dailyMixTracks = dailyMix.tracks;
+
+  // Schedule an exact wakeup if the 24h lock expires while the app stays open
+  useEffect(() => {
+    if (dailyMix.remainingMs <= 0) return;
+    const delay = Math.min(dailyMix.remainingMs + 500, 60 * 60 * 1000);
+    const timer = window.setTimeout(() => setMixClockMs(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [dailyMix.nextRefreshAtMs, dailyMix.remainingMs]);
 
   const handleRefreshMix = () => {
-    if (tracks.length <= 1) return;
+    if (tracks.length === 0) return;
+    triggerHaptic('light');
+    const now = Date.now();
+    clearPersistedDailyMix();
     setSpinRefresh(true);
-    setMixOffset((prev) => (prev + 2) % tracks.length);
+    setMixClockMs(now);
+    setMixRefreshSalt((s) => s + 1);
+    setMixLockHint(tr('Mix atualizado agora', 'Mix refreshed now'));
     window.setTimeout(() => setSpinRefresh(false), 380);
+    window.setTimeout(() => setMixLockHint(null), 2000);
   };
-
-  const handleRefreshProcedural = () => {
-    if (tracks.length <= 1) return;
-    setSpinProc(true);
-    setProcSeed((prev) => prev + 1);
-    setSavedProcIds({});
-    window.setTimeout(() => setSpinProc(false), 380);
-  };
-
-  const proceduralPlaylists = useMemo<ProceduralPlaylistCard[]>(() => {
-    if (tracks.length === 0) return [];
-    const cards: ProceduralPlaylistCard[] = [];
-    const maxTracks = Math.min(10, tracks.length);
-
-    // 1) Suggested playlist for the current time of day based on listening history around this hour
-    const nowHour = new Date().getHours();
-    const hourStr = String(nowHour).padStart(2, '0');
-    const hourWindowTrackPlays = new Map<string, number>();
-    const hourWindowGenrePlays = new Map<string, number>();
-    let windowEventCount = 0;
-
-    for (const ev of events) {
-      const evDate = new Date(ev.playedAtIso);
-      if (Number.isNaN(evDate.getTime())) continue;
-      const evHour = evDate.getHours();
-      const diff = Math.abs(evHour - nowHour);
-      const circularDiff = Math.min(diff, 24 - diff);
-      if (circularDiff <= 2) {
-        windowEventCount += 1;
-        hourWindowTrackPlays.set(ev.trackId, (hourWindowTrackPlays.get(ev.trackId) ?? 0) + 1);
-        hourWindowGenrePlays.set(ev.genre, (hourWindowGenrePlays.get(ev.genre) ?? 0) + 1);
-      }
-    }
-
-    const hourTitle =
-      nowHour >= 5 && nowHour <= 11
-        ? `Trilha da manhã · ${hourStr}h`
-        : nowHour >= 12 && nowHour <= 17
-          ? `Ritmo da tarde · ${hourStr}h`
-          : nowHour >= 18 && nowHour <= 22
-            ? `Para ouvir às ${hourStr}h`
-            : `Madrugada · ${hourStr}h`;
-
-    const hourScoredTracks = [...tracks]
-      .sort((a, b) => {
-        const jitterA = seededScore(a.id, procSeed + 11) * 1.4;
-        const jitterB = seededScore(b.id, procSeed + 11) * 1.4;
-        if (windowEventCount > 0) {
-          const scoreA =
-            (hourWindowTrackPlays.get(a.id) ?? 0) * 6 +
-            (hourWindowGenrePlays.get(a.genre) ?? 0) * 2 +
-            jitterA;
-          const scoreB =
-            (hourWindowTrackPlays.get(b.id) ?? 0) * 6 +
-            (hourWindowGenrePlays.get(b.genre) ?? 0) * 2 +
-            jitterB;
-          return scoreB - scoreA;
-        }
-        // Fallback by time-of-day audio profile when no events were recorded in this hour window yet
-        const moodScore = (t: Track) => {
-          const p = t.audioProfile;
-          if (nowHour >= 5 && nowHour <= 11) return p.humor * 0.6 + p.energia * 0.4;
-          if (nowHour >= 12 && nowHour <= 17) return p.energia * 0.6 + p.dancabilidade * 0.4;
-          if (nowHour >= 18 && nowHour <= 22) return p.humor * 0.5 + p.repeticao * 0.5;
-          return (100 - p.energia) * 0.6 + p.descoberta * 0.4;
-        };
-        return moodScore(b) + jitterB * 18 - (moodScore(a) + jitterA * 18);
-      })
-      .slice(0, maxTracks);
-
-    cards.push({
-      id: 'time-of-day',
-      badge: `Horário · ${hourStr}h`,
-      title: hourTitle,
-      subtitle:
-        windowEventCount > 0
-          ? 'Baseado no que você mais ouve nesse horário'
-          : `Selecionada para o clima das ${hourStr}h`,
-      tracks: hourScoredTracks,
-      gradientClass: 'from-[#2A256A] via-[#191834] to-[#12121B]',
-      accentTextClass: 'text-[#A99CFF]',
-      icon: 'clock',
-    });
-
-    // 2) Tracks not listened to in a long time (oldest lastPlayedIso among played tracks)
-    const playedTracks = tracks.filter((t) => t.plays > 0);
-    if (playedTracks.length > 0) {
-      const sortedOldestPlayed = [...playedTracks].sort((a, b) => {
-        const timeA = a.lastPlayedIso ? new Date(a.lastPlayedIso).getTime() : 0;
-        const timeB = b.lastPlayedIso ? new Date(b.lastPlayedIso).getTime() : 0;
-        if (timeA !== timeB) return timeA - timeB;
-        return seededScore(a.id, procSeed + 23) - seededScore(b.id, procSeed + 23);
-      });
-      const rotation =
-        sortedOldestPlayed.length > 3
-          ? (procSeed * 2) % Math.max(1, sortedOldestPlayed.length - 2)
-          : 0;
-      const rotated = [
-        ...sortedOldestPlayed.slice(rotation),
-        ...sortedOldestPlayed.slice(0, rotation),
-      ].slice(0, maxTracks);
-      const oldestRef = rotated[0]?.lastPlayedIso;
-
-      cards.push({
-        id: 'long-unheard',
-        badge: 'Redescoberta',
-        title: 'Faz tempo que não ouve',
-        subtitle: oldestRef
-          ? `Sem ouvir desde ${formatRelativeTimePt(oldestRef)}`
-          : 'Faixas paradas há mais tempo na biblioteca',
-        tracks: rotated,
-        gradientClass: 'from-[#1B3A39] via-[#132227] to-[#12121B]',
-        accentTextClass: 'text-[#6FE7C2]',
-        icon: 'history',
-      });
-    } else {
-      const oldestAdded = [...tracks]
-        .sort((a, b) => {
-          const timeA = new Date(a.addedAtIso).getTime() || 0;
-          const timeB = new Date(b.addedAtIso).getTime() || 0;
-          if (timeA !== timeB) return timeA - timeB;
-          return seededScore(a.id, procSeed + 29) - seededScore(b.id, procSeed + 29);
-        })
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'long-unheard',
-        badge: 'Redescoberta',
-        title: 'Faz tempo que não ouve',
-        subtitle: 'Faixas mais antigas da sua biblioteca',
-        tracks: oldestAdded,
-        gradientClass: 'from-[#1B3A39] via-[#132227] to-[#12121B]',
-        accentTextClass: 'text-[#6FE7C2]',
-        icon: 'history',
-      });
-    }
-
-    // 3) Tracks never listened to yet (plays === 0), or least-played if all tracks have plays
-    const unplayedTracks = tracks.filter((t) => t.plays === 0);
-    if (unplayedTracks.length > 0) {
-      const pickedUnplayed = [...unplayedTracks]
-        .sort(
-          (a, b) => seededScore(a.id, procSeed + 41) - seededScore(b.id, procSeed + 41)
-        )
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'never-heard',
-        badge: 'Inéditas',
-        title: 'Ainda não ouviu',
-        subtitle: `${unplayedTracks.length} ${
-          unplayedTracks.length === 1 ? 'faixa esperando' : 'faixas esperando'
-        } o primeiro play`,
-        tracks: pickedUnplayed,
-        gradientClass: 'from-[#47243C] via-[#231728] to-[#12121B]',
-        accentTextClass: 'text-[#F39686]',
-        icon: 'sparkles',
-      });
-    } else {
-      const leastPlayed = [...tracks]
-        .sort((a, b) => {
-          if (a.plays !== b.plays) return a.plays - b.plays;
-          return seededScore(a.id, procSeed + 53) - seededScore(b.id, procSeed + 53);
-        })
-        .slice(0, maxTracks);
-
-      cards.push({
-        id: 'never-heard',
-        badge: 'Explorar',
-        title: 'Pouco exploradas',
-        subtitle: 'Suas faixas com menos reproduções',
-        tracks: leastPlayed,
-        gradientClass: 'from-[#47243C] via-[#231728] to-[#12121B]',
-        accentTextClass: 'text-[#F39686]',
-        icon: 'sparkles',
-      });
-    }
-
-    return cards;
-  }, [tracks, events, procSeed]);
 
   const statCells = [
-    { value: tracks.length, label: 'Músicas', tab: 'Músicas' as const },
-    { value: stats.derivedAlbums.length, label: 'Álbuns', tab: 'Álbuns' as const },
-    { value: stats.derivedArtists.length, label: 'Artistas', tab: 'Artistas' as const },
-    { value: stats.uniqueGenresCount, label: 'Gêneros', tab: 'Gêneros' as const },
+    { value: tracks.length, label: tr('Músicas', 'Songs'), tab: 'Músicas' as const },
+    { value: stats.derivedAlbums.length, label: tr('Álbuns', 'Albums'), tab: 'Álbuns' as const },
+    { value: stats.derivedArtists.length, label: tr('Artistas', 'Artists'), tab: 'Artistas' as const },
+    { value: stats.uniqueGenresCount, label: tr('Gêneros', 'Genres'), tab: 'Gêneros' as const },
   ];
 
-  // Top 3 genres from real imported tracks for "OUÇA AGORA"
-  const topGenres = stats.tagCloud.slice(0, 3);
+  // Top 3 genres from real imported tracks for "OUÇA AGORA" (multi-genre & case-insensitive grouping)
+  const topGenreCards = useMemo(() => {
+    const topGenres = stats.tagCloud.slice(0, 3);
+    if (topGenres.length === 0) return [];
+    const byGenreKey = new Map<string, Track[]>();
+    for (const tag of topGenres) {
+      byGenreKey.set(getGenreGroupKey(tag.genre), []);
+    }
+    for (const t of tracks) {
+      const genres = splitGenreNames(t.genre || '');
+      const keys = genres.length > 0 ? genres.map(getGenreGroupKey) : [getGenreGroupKey(t.genre || '')];
+      for (const key of keys) {
+        const bucket = byGenreKey.get(key);
+        if (bucket && !bucket.some((x) => x.id === t.id)) {
+          bucket.push(t);
+        }
+      }
+    }
+    return topGenres.map((tag) => {
+      const genreTracks = byGenreKey.get(getGenreGroupKey(tag.genre)) ?? [];
+      return {
+        genre: tag.genre,
+        genreTracks,
+        matchTrack: genreTracks[0] ?? tracks[0],
+        count: genreTracks.length,
+      };
+    });
+  }, [stats.tagCloud, tracks]);
 
   return (
-    <div className="px-4 pt-5 pb-40 space-y-7">
+    <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7">
       {/* Top Bar: Home + Avatar + Settings */}
       <header className="flex items-center justify-between">
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>
@@ -305,16 +148,25 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onNavigate({ type: 'profile', initialTab: 'Diário' })}
-            className="w-9 h-9 rounded-full overflow-hidden border border-white/15 shrink-0 active:scale-95 transition-transform bg-[#151524]"
+            className="w-9 h-9 rounded-full overflow-hidden shrink-0 active:scale-95 transition-transform bg-[#141418]"
             aria-label="Abrir perfil"
           >
-            <ProfileIllustration className="w-full h-full scale-150 translate-y-1" />
+            {profileBannerUrl ? (
+              <img
+                key={profileBannerUrl.slice(0, 64)}
+                src={profileBannerUrl}
+                alt={tr('Foto de perfil', 'Profile photo')}
+                className="w-full h-full object-cover object-center"
+              />
+            ) : (
+              <ProfileIllustration className="w-full h-full scale-150 translate-y-1" />
+            )}
           </button>
           <button
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
-            className="w-9 h-9 rounded-full bg-[#171722] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white active:scale-95 transition-all"
-            aria-label="Abrir definições"
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-colors"
+            aria-label={tr('Abrir definições', 'Open settings')}
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -322,7 +174,7 @@ export function HomeScreen({
       </header>
 
       {/* 4-column Real Library Stats Ribbon */}
-      <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl grid grid-cols-4 divide-x divide-white/[0.06] py-2.5">
+      <div className="liquid-glass-surface rounded-2xl grid grid-cols-4 divide-x divide-white/[0.06] py-2.5">
         {statCells.map((cell) => (
           <button
             key={cell.label}
@@ -333,63 +185,47 @@ export function HomeScreen({
             <p className="font-mono text-sm font-semibold leading-none text-white tabular-nums">
               {cell.value}
             </p>
-            <p className="text-[11px] leading-tight text-[#7E7F96] truncate">{cell.label}</p>
+            <p className="text-[11px] leading-tight text-zinc-400 truncate">{cell.label}</p>
           </button>
         ))}
       </div>
 
-      {/* Giant Real Streak Section */}
-      <section className="space-y-3">
+      {/* Giant Real Streak Section (clean, without date pills underneath) */}
+      <section>
         <button
           type="button"
           onClick={() => onNavigate({ type: 'stats-overview' })}
           className="text-left group block"
         >
-          <StreakDaysDisplay days={stats.streakDays} animatedCount={false} />
-          <p className="text-sm text-[#9A9BB2] mt-1">Dias ouvindo música sem parar</p>
+          <StreakDaysDisplay
+            days={stats.streakDays}
+            trend={stats.streakTrend}
+            todayPlays={stats.todayPlaysCount}
+            previousPlays={stats.previousDayPlaysCount}
+            animatedCount={false}
+            monochrome
+          />
+          <p className="text-sm text-zinc-400 mt-1">
+            {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
+          </p>
         </button>
-
-        {recordedDays.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            {recordedDays.map((item) => {
-              const selected = activeDateKey === item.dateKey;
-              const intensity =
-                item.count <= 1 || maxDayPlays <= 1
-                  ? 0
-                  : Math.min(1, (item.count - 1) / Math.max(1, maxDayPlays - 1));
-              const dayPurple = getPurpleShadeByIntensity(intensity);
-              return (
-                <button
-                  key={item.dateKey}
-                  type="button"
-                  onClick={() => setSelectedDateKey(item.dateKey)}
-                  style={selected ? { backgroundColor: dayPurple } : undefined}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    selected
-                      ? 'text-white'
-                      : 'bg-[#151520] text-[#7E7F96] hover:text-white'
-                  }`}
-                >
-                  {selected || item.isToday ? item.fullLabel : item.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </section>
 
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
       {tracks.length === 0 ? (
-        <section className="bg-[#13131C] border border-[#7C6CF6]/35 rounded-3xl p-6 space-y-5">
+        <section className="liquid-glass-surface rounded-3xl p-6 space-y-5">
           <div className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#7C6CF6]">
-              Sua biblioteca pessoal
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-300">
+              {tr('Sua biblioteca pessoal', 'Your personal library')}
             </p>
             <h2 className="text-xl font-semibold text-white leading-snug">
-              Importe suas músicas para começar
+              {tr('Importe suas músicas para começar', 'Import your music to get started')}
             </h2>
-            <p className="text-xs text-[#8E8FA6] leading-relaxed">
-              Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              {tr(
+                'Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.',
+                'Add your MP3, FLAC, WAV, or M4A files. We automatically read covers, artist, album, year, and genre to generate your real stats.'
+              )}
             </p>
           </div>
 
@@ -397,50 +233,62 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onTriggerImportFiles}
-              className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+              className="w-full py-3.5 rounded-full mono-cta text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
             >
               <Upload className="w-4 h-4" />
-              <span>Importar arquivos de música</span>
+              <span>{tr('Importar arquivos de música', 'Import music files')}</span>
             </button>
 
             <button
               type="button"
               onClick={onTriggerImportFolder}
-              className="w-full py-3 rounded-full bg-[#191926] hover:bg-[#222234] border border-white/[0.06] text-[#C8C9DA] hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
+              className="liquid-glass-surface w-full py-3 rounded-full text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <FolderUp className="w-4 h-4 text-[#5EE0B5]" />
-              <span>Importar pasta inteira</span>
+              <FolderUp className="w-4 h-4 cover-accent-icon" />
+              <span>{tr('Importar pasta inteira', 'Import entire folder')}</span>
             </button>
           </div>
         </section>
       ) : (
         <>
-          {/* MIX DIÁRIO (Computed from user's real tracks) */}
+          {/* MIX DIÁRIO (Real metrics with silent 24h persistence lock) */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold tracking-wide text-[#D7D8E5] uppercase">
-                  MIX DIÁRIO
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  dailyMixTracks.length > 0 &&
+                  onNavigate({
+                    type: 'smart-playlist',
+                    title: tr('Mix Diário', 'Daily Mix'),
+                    subtitle: dailyMix.reason,
+                    trackIds: dailyMixTracks.map((t) => t.id),
+                  })
+                }
+                className="min-w-0 text-left group"
+              >
+                <h2 className="text-sm font-semibold tracking-wide text-zinc-200 group-hover:text-white uppercase transition-colors">
+                  {tr('MIX DIÁRIO', 'DAILY MIX')}
                 </h2>
-                <p className="text-xs text-[#7E7F96] mt-0.5">
-                  Com base na sua biblioteca pessoal
+                <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                  {mixLockHint ?? dailyMix.reason}
                 </p>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={handleRefreshMix}
-                className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white transition-colors shrink-0"
-                aria-label="Atualizar Mix Diário"
+                className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
+                aria-label={tr('Status do Mix Diário', 'Daily Mix status')}
               >
                 <RotateCw
                   className={`w-4 h-4 transition-transform duration-300 ${
-                    spinRefresh ? 'rotate-180 text-[#7C6CF6]' : ''
+                    spinRefresh ? 'rotate-180' : ''
                   }`}
                 />
               </button>
             </div>
 
-            <div className="bg-[#13131C] border border-white/[0.05] rounded-2xl p-4 flex items-center justify-between gap-4">
+            <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-1">
                   {dailyMixTracks.map((t) => (
@@ -450,8 +298,8 @@ export function HomeScreen({
                       onClick={() => onPlayTrack(t, dailyMixTracks)}
                       className={`block text-left text-xs tracking-wide uppercase truncate w-full transition-colors ${
                         t.id === currentTrackId
-                          ? 'text-[#7C6CF6] font-semibold'
-                          : 'text-[#B5B6C9] hover:text-white'
+                          ? 'text-white font-semibold'
+                          : 'text-zinc-400 hover:text-white'
                       }`}
                     >
                       {t.title}
@@ -464,7 +312,7 @@ export function HomeScreen({
                   onClick={() =>
                     dailyMixTracks[0] && onPlayTrack(dailyMixTracks[0], dailyMixTracks)
                   }
-                  className="inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold transition-colors active:scale-95"
+                  className="mono-cta inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full text-xs font-semibold transition-colors active:scale-95"
                 >
                   <Play className="w-3.5 h-3.5" fill="currentColor" />
                   <span>Play</span>
@@ -478,11 +326,11 @@ export function HomeScreen({
                   onNavigate({ type: 'album-detail', albumId: dailyMixTracks[0].albumId })
                 }
                 className="shrink-0"
-                aria-label="Ver álbum do Mix Diário"
+                aria-label={tr('Ver álbum do Mix Diário', 'View Daily Mix album')}
               >
                 <CoverArt
                   src={dailyMixTracks[0]?.coverUrl ?? ''}
-                  alt="Capa do Mix Diário"
+                  alt={tr('Capa do Mix Diário', 'Daily Mix cover')}
                   accentColor={dailyMixTracks[0]?.accentColor}
                   sizeClass="w-[116px] h-[116px]"
                   roundedClass="rounded-xl"
@@ -493,62 +341,119 @@ export function HomeScreen({
             </div>
           </section>
 
+          {/* PLAYLIST DA CASA (Dynamic Editorial Mixes — 24 offline rules) */}
+          {dynamicPlaylists.length > 0 && onRefreshDynamicPlaylists && onBookmarkDynamicPlaylist && (
+            <DynamicPlaylistsCarousel
+              playlists={dynamicPlaylists}
+              tracks={tracks}
+              savedPlaylists={savedPlaylists}
+              currentTrackId={currentTrackId}
+              isPlaying={isPlaying}
+              onRefresh={onRefreshDynamicPlaylists}
+              onOpenPlaylist={(pl) =>
+                onNavigate({ type: 'dynamic-playlist-detail', dynamicPlaylistId: pl.id })
+              }
+              onPlayPlaylist={(_pl, orderedTracks) => {
+                if (orderedTracks[0]) {
+                  onPlayTrack(orderedTracks[0], orderedTracks);
+                }
+              }}
+              onBookmarkPlaylist={onBookmarkDynamicPlaylist}
+            />
+          )}
+
           {/* ÚLTIMAS FAIXAS (Real Listening Events) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                ÚLTIMAS FAIXAS
+              <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                {tr('ÚLTIMAS FAIXAS', 'RECENT TRACKS')}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate({ type: 'profile', initialTab: 'Histórico' })}
-                className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
               >
-                Ver tudo
+                {tr('Ver tudo', 'See all')}
               </button>
             </div>
 
             {events.length === 0 ? (
-              <div className="bg-[#13131C] border border-white/[0.04] rounded-2xl p-4 flex items-center justify-between gap-3">
-                <p className="text-xs text-[#8E8FA6]">
-                  Dê play em uma faixa para registrar suas reproduções recentes.
+              <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+                <p className="text-xs text-zinc-400">
+                  {tr(
+                    'Dê play em uma faixa para registrar suas reproduções recentes.',
+                    'Play a track to log your recent listens.'
+                  )}
                 </p>
                 <button
                   type="button"
                   onClick={() => tracks[0] && onPlayTrack(tracks[0])}
-                  className="px-3.5 py-1.5 rounded-full bg-[#7C6CF6] text-white text-xs font-medium shrink-0"
+                  className="px-3.5 py-1.5 rounded-full mono-cta text-xs font-semibold shrink-0"
                 >
-                  Ouvir agora
+                  {tr('Ouvir agora', 'Listen now')}
                 </button>
               </div>
             ) : (
               <div className="space-y-2.5">
                 {events.slice(0, 3).map((ev) => {
                   const matched = tracks.find((t) => t.id === ev.trackId);
+                  const rowPlaying = Boolean(matched && isPlaying && currentTrackId === matched.id);
                   return (
-                    <button
+                    <div
                       key={ev.id}
-                      type="button"
-                      onClick={() => matched && onPlayTrack(matched)}
+                      onContextMenu={(e) => {
+                        if (!matched || !onOpenTrackMenu) return;
+                        e.preventDefault();
+                        onOpenTrackMenu(matched);
+                      }}
                       className="w-full flex items-center gap-3 py-1 text-left group"
                     >
-                      <CoverArt
-                        src={matched?.coverUrl ?? ''}
-                        alt={ev.title}
-                        accentColor={matched?.accentColor}
-                        sizeClass="w-11 h-11"
-                        roundedClass="rounded-lg"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-white group-hover:text-[#7C6CF6] transition-colors truncate">
-                          {ev.title}
-                        </p>
-                        <p className="text-xs text-[#7E7F96] truncate">{ev.album}</p>
-                      </div>
-                      <span className="text-[11px] text-[#6F7085] whitespace-nowrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => matched && onPlayTrack(matched)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                      >
+                        <CoverArt
+                          src={matched?.coverUrl ?? ''}
+                          alt={ev.title}
+                          accentColor={matched?.accentColor}
+                          sizeClass="w-11 h-11"
+                          roundedClass="rounded-lg"
+                          isPlaying={rowPlaying}
+                          showEqualizer={rowPlaying}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <MarqueeText
+                            as="p"
+                            text={ev.title}
+                            className={`text-sm font-medium transition-colors ${
+                              rowPlaying
+                                ? 'text-white font-semibold'
+                                : 'text-zinc-200 group-hover:text-white'
+                            }`}
+                          />
+                          <MarqueeText
+                            as="p"
+                            text={ev.album}
+                            className="text-xs text-zinc-400"
+                          />
+                        </div>
+                      </button>
+                      {matched && <TrackQualityPill track={matched} />}
+                      <span className="text-[11px] text-zinc-500 whitespace-nowrap shrink-0">
                         {formatRelativeTimePt(ev.playedAtIso)}
                       </span>
-                    </button>
+                      {matched && onOpenTrackMenu && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTrackMenu(matched)}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
+                          aria-label={`Opções de ${ev.title}`}
+                        >
+                          <span className="text-sm leading-none tracking-tighter">•••</span>
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -559,36 +464,48 @@ export function HomeScreen({
           {stats.derivedArtists.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ARTISTAS RECENTES
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  {tr('ARTISTAS RECENTES', 'RECENT ARTISTS')}
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate({ type: 'library', initialTab: 'Artistas' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                  className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
 
-              <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-                {stats.derivedArtists.slice(0, 6).map((artist) => (
-                  <button
-                    key={artist.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                    className="flex flex-col items-center gap-2 shrink-0 w-[96px] group"
-                  >
-                    <ArtistPortrait
-                      artistName={artist.name}
-                      sizeClass="w-[92px] h-[92px]"
-                      roundedClass="rounded-full"
-                    />
-                    <span className="text-xs font-medium text-[#E4E5F0] truncate w-full text-center">
-                      {artist.name}
-                    </span>
-                  </button>
-                ))}
+              <div className="carousel-scroll flex items-start gap-4 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
+                {stats.derivedArtists.slice(0, 6).map((artist) => {
+                  const isArtistPlaying =
+                    isPlaying && Boolean(currentTrackId) && artist.trackIds.includes(currentTrackId!);
+                  return (
+                    <button
+                      key={artist.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'artist-detail', artistId: artist.id });
+                      }}
+                      className="press-spring-card flex flex-col items-center gap-2 shrink-0 snap-start w-[96px] group"
+                    >
+                      <ArtistPortrait
+                        artistName={artist.name}
+                        sizeClass="w-[92px] h-[92px]"
+                        roundedClass="rounded-full"
+                        isPlaying={isArtistPlaying}
+                      />
+                      <MarqueeText
+                        as="span"
+                        text={artist.name}
+                        className={`text-xs font-medium w-full text-center ${
+                          isArtistPlaying ? 'text-white font-semibold' : 'text-zinc-200'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -597,87 +514,147 @@ export function HomeScreen({
           {stats.derivedAlbums.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  ÁLBUNS RECENTES
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  {tr('ÁLBUNS RECENTES', 'RECENT ALBUMS')}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
-                  className="px-2.5 py-1 rounded-full bg-[#171722] text-[11px] text-[#9A9BB2] hover:text-white transition-colors"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onNavigate({ type: 'library', initialTab: 'Álbuns' });
+                  }}
+                  className="press-spring liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
-                  Ver tudo
+                  {tr('Ver tudo', 'See all')}
                 </button>
               </div>
 
-              <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-                {stats.derivedAlbums.slice(0, 6).map((album) => (
-                  <button
-                    key={album.id}
-                    type="button"
-                    onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                    className="text-left shrink-0 w-[132px] group"
-                  >
-                    <CoverArt
-                      src={album.coverUrl}
-                      alt={album.title}
-                      sizeClass="w-[132px] h-[132px]"
-                      roundedClass="rounded-xl"
-                    />
-                    <p className="text-xs font-medium text-white truncate mt-2 group-hover:text-[#7C6CF6] transition-colors">
-                      {album.title}
-                    </p>
-                    <p className="text-[11px] text-[#7E7F96] truncate mt-0.5">{album.artist}</p>
-                  </button>
-                ))}
+              <div className="carousel-scroll flex items-start gap-3.5 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
+                {stats.derivedAlbums.slice(0, 6).map((album) => {
+                  const isAlbumPlaying =
+                    isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
+                  return (
+                    <button
+                      key={album.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'album-detail', albumId: album.id });
+                      }}
+                      className="press-spring-card text-left shrink-0 snap-start w-[132px] group"
+                    >
+                      <CoverArt
+                        src={album.coverUrl}
+                        alt={album.title}
+                        sizeClass="w-[132px] h-[132px]"
+                        roundedClass="rounded-xl"
+                        isPlaying={isAlbumPlaying}
+                        showEqualizer={isAlbumPlaying}
+                      />
+                      <MarqueeText
+                        as="p"
+                        text={album.title}
+                        className={`text-xs font-medium mt-2 transition-colors ${
+                          isAlbumPlaying
+                            ? 'text-white font-semibold'
+                            : 'text-zinc-200 group-hover:text-white'
+                        }`}
+                      />
+                      <MarqueeText
+                        as="p"
+                        text={album.artist}
+                        className="text-[11px] text-zinc-400 mt-0.5"
+                      />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
 
-          {/* OUÇA AGORA (Top real genres) */}
-          {topGenres.length > 0 && (
+          {/* OUÇA AGORA (Top real genres — opens as interactive playlist) */}
+          {topGenreCards.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
-                  OUÇA AGORA
+                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  {tr('OUÇA AGORA', 'LISTEN NOW')}
                 </h2>
                 <button
                   type="button"
-                  onClick={onTriggerImportFiles}
-                  className="px-3 py-1 rounded-full bg-[#171722] text-[11px] text-[#7C6CF6] hover:text-white transition-colors"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onTriggerImportFiles();
+                  }}
+                  className="press-spring liquid-glass-surface px-3 py-1 rounded-full text-[11px] text-white hover:bg-white/[0.12] transition-colors"
                 >
-                  + Importar mais
+                  {tr('+ Importar mais', '+ Import more')}
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
-                {topGenres.map((tag, idx) => {
-                  const genreTracks = tracks.filter((t) => t.genre === tag.genre);
-                  const matchTrack = genreTracks[0] ?? tracks[0];
-                  const genreTrackCount = genreTracks.length;
-                  return (
-                    <button
-                      key={tag.genre}
-                      type="button"
-                      onClick={() =>
-                        matchTrack &&
-                        onPlayTrack(matchTrack, genreTracks.length > 0 ? genreTracks : undefined)
+                {topGenreCards.map((card, idx) => (
+                  <div
+                    key={card.genre}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onNavigate({
+                        type: 'smart-playlist',
+                        title: card.genre,
+                        subtitle: tr(
+                          `Seleção automática de ${card.genre} da sua biblioteca`,
+                          `Automatic ${card.genre} selection from your library`
+                        ),
+                        trackIds: card.genreTracks.map((t) => t.id),
+                        accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
+                      });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onNavigate({
+                          type: 'smart-playlist',
+                          title: card.genre,
+                          subtitle: tr(
+                            `Seleção automática de ${card.genre} da sua biblioteca`,
+                            `Automatic ${card.genre} selection from your library`
+                          ),
+                          trackIds: card.genreTracks.map((t) => t.id),
+                          accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
+                        });
                       }
-                      className={`theme-keep-dark relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
-                        GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
-                      } active:scale-[0.98] transition-transform`}
+                    }}
+                    className={`press-spring-card theme-keep-dark liquid-glass-surface relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
+                      GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
+                    } cursor-pointer`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-white truncate">{card.genre}</p>
+                      <p className="text-[10px] text-white/75 mt-0.5">
+                        {card.count}{' '}
+                        {card.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerHaptic('light');
+                        if (card.matchTrack) {
+                          onPlayTrack(
+                            card.matchTrack,
+                            card.genreTracks.length > 0 ? card.genreTracks : undefined
+                          );
+                        }
+                      }}
+                      className="press-spring-icon liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
+                      aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
                     >
-                      <div>
-                        <p className="text-sm font-semibold text-white truncate">{tag.genre}</p>
-                        <p className="text-[10px] text-white/75 mt-0.5">
-                          {genreTrackCount} {genreTrackCount === 1 ? 'música' : 'músicas'}
-                        </p>
-                      </div>
-                      <div className="self-end w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-white">
-                        <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
-                      </div>
+                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
                     </button>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             </section>
           )}

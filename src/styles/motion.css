@@ -1,0 +1,258 @@
+/* ============================================================================
+ * SOUNDER MOTION SYSTEM — iOS-inspired spring tokens, tactile pressables,
+ * 60fps Android WebView carousels, zero-reflow lyrics & scrubber mechanics
+ * ============================================================================ */
+
+:root {
+  --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ios-fast: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --font-editorial: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+/* Remove native Android grey/blue tap flash & enable crisp gesture handling */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/* Editorial Inter Typography for Dynamic Playlist Cards */
+.font-inter {
+  font-family: var(--font-editorial);
+}
+
+/* Reusable Pressable Spring Micro-interactions (GPU-only transform/opacity) */
+.press-spring {
+  transition:
+    transform 200ms var(--ease-ios),
+    opacity 150ms ease-out;
+  will-change: transform;
+}
+
+.press-spring:not(:disabled):active {
+  transform: scale(0.94);
+}
+
+.press-spring-icon {
+  transition:
+    transform 180ms var(--ease-ios),
+    opacity 140ms ease-out;
+  will-change: transform;
+}
+
+.press-spring-icon:not(:disabled):active {
+  transform: scale(0.91);
+}
+
+.press-spring-card {
+  transition:
+    transform 220ms var(--ease-ios),
+    opacity 160ms ease-out;
+  will-change: transform;
+}
+
+.press-spring-card:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Smooth Horizontal Carousel Scrolling (60fps Android WebView inertia) */
+.carousel-scroll {
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+}
+
+/* Dynamic Playlist Justification Pill (monochromatic borderless surface) */
+.editorial-reason-pill {
+  background-color: #16161b;
+  color: #d4d5df;
+}
+
+html[data-theme="light"] .editorial-reason-pill {
+  background-color: #ffffff;
+  color: #2f3346;
+}
+
+.carousel-dot {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.carousel-dot-active {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html[data-theme="light"] .carousel-dot {
+  background-color: rgba(21, 22, 36, 0.2);
+}
+
+html[data-theme="light"] .carousel-dot-active {
+  background-color: #151624;
+}
+
+/* Keep Dynamic Card Covers & Gradients Rich Dark Even in Light Mode */
+html[data-theme="light"] .dynamic-editorial-card,
+html[data-theme="light"] .dynamic-editorial-card * {
+  /* Allow explicit text colors inside dark editorial cards to stay white */
+}
+
+html[data-theme="light"] .dynamic-editorial-card .editorial-card-title,
+html[data-theme="light"] .dynamic-editorial-card .editorial-card-badge {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .dynamic-editorial-card .editorial-card-subtitle {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+html[data-theme="light"] .dynamic-editorial-card .editorial-play-btn {
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #0e0f14;
+}
+
+/* ============================================================================
+ * ZERO-REFLOW FLUID LYRICS ENGINE
+ * Fixed typography size/line-height — animates ONLY transform & opacity
+ * ============================================================================ */
+.lyric-line-btn {
+  transform-origin: left center;
+  transition:
+    transform 380ms var(--ease-ios),
+    opacity 360ms var(--ease-ios),
+    filter 320ms ease-out;
+  will-change: transform, opacity;
+}
+
+.lyric-line-btn[data-state="active"] {
+  transform: scale(1);
+  opacity: 1;
+  filter: none;
+}
+
+.lyric-line-btn[data-state="adjacent"] {
+  transform: scale(0.92);
+  opacity: 0.48;
+  filter: none;
+}
+
+.lyric-line-btn[data-state="distant"] {
+  transform: scale(0.92);
+  opacity: 0.26;
+}
+
+.lyric-line-btn[data-state="distant"][data-scrolling="false"] {
+  filter: blur(0.65px);
+}
+
+.lyric-line-btn:active {
+  transform: scale(0.97) !important;
+}
+
+/* Enhanced LRC Word-by-Word Continuous Sweep (driven by --word-progress in rAF) */
+.lyric-word {
+  display: inline-block;
+  margin-right: 0.28em;
+  --word-progress: 0%;
+  background-image: linear-gradient(
+    90deg,
+    var(--lyric-word-active, #ffffff) 0%,
+    var(--lyric-word-active, #ffffff) var(--word-progress),
+    var(--lyric-word-idle, rgba(255, 255, 255, 0.42)) var(--word-progress),
+    var(--lyric-word-idle, rgba(255, 255, 255, 0.42)) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  transition: transform 180ms var(--ease-ios);
+  will-change: transform;
+}
+
+.lyric-word[data-active-word="true"] {
+  transform: translateY(-1.5px);
+}
+
+html[data-theme="light"] .lyric-word {
+  --lyric-word-active: #151624;
+  --lyric-word-idle: rgba(21, 22, 36, 0.34);
+}
+
+/* ============================================================================
+ * APPLE MUSIC / iOS-STYLE EXPANDING SCRUBBER (GPU scaleY, zero layout reflow)
+ * ============================================================================ */
+.sounder-scrubber-container {
+  position: relative;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.sounder-scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: var(--scrubber-track);
+  overflow: hidden;
+  transform-origin: center;
+  transition: transform 180ms var(--ease-ios);
+  will-change: transform;
+}
+
+.sounder-scrubber-container[data-scrubbing="true"] .sounder-scrubber-track {
+  transform: scaleY(1.75);
+}
+
+.sounder-scrubber-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: var(--scrubber-fill);
+  transform-origin: left center;
+  transform: scaleX(var(--progress, 0));
+  will-change: transform;
+}
+
+/* ============================================================================
+ * REDUCED MOTION ACCESSIBILITY
+ * ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .press-spring,
+  .press-spring-icon,
+  .press-spring-card,
+  .lyric-line-btn,
+  .lyric-word,
+  .sounder-scrubber-track {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .press-spring:active,
+  .press-spring-icon:active,
+  .press-spring-card:active,
+  .lyric-line-btn:active {
+    transform: none !important;
+  }
+
+  .lyric-line-btn[data-state="adjacent"],
+  .lyric-line-btn[data-state="distant"] {
+    transform: scale(1) !important;
+    filter: none !important;
+  }
+
+  .carousel-scroll {
+    scroll-behavior: auto;
+  }
+}

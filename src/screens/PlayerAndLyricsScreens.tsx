@@ -1,95 +1,338 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  AlignLeft,
-  BarChart2,
-  Check,
-  ChevronLeft,
-  FastForward,
-  ListMusic,
+  AudioLines,
+  Heart,
   Moon,
-  MoreHorizontal,
-  Pause,
-  Pencil,
-  Play,
-  Rewind,
+  Repeat1,
   Shuffle,
 } from 'lucide-react';
-import { formatDuration, toLocalDateKey } from '../data/musicData';
-import type { AppScreen, DiaryEntry, DiaryMood, ListeningEvent, Track } from '../types/music';
-import { CoverArt } from '../components/CoverArt';
+import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import {
-  formatSleepTimerBadge,
-  type PlayerIslandMode,
-  type SleepTimerState,
-} from '../components/PlayerMorphIsland';
+  useCoverAmbientPalette,
+  useIsLightTheme,
+} from '../audio/coverPalette';
+import { extractTrackArtists } from '../audio/metadataParser';
+import { useSleepTimerBadge } from '../audio/sleepTimerStore';
+import { soundEngine } from '../audio/soundEngine';
+import { formatDuration, slugifyId, toLocalDateKey } from '../data/musicData';
+import { useI18n } from '../i18n/translations';
+import type { AppScreen, ListeningEvent, Track } from '../types/music';
+import { LosslessWaveIcon } from '../components/AudioQualityBadge';
+import { CoverArt } from '../components/CoverArt';
+import { MarqueeText } from '../components/MarqueeText';
+import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
+import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
+import { triggerHaptic } from '../utils/haptics';
+import { iconPopKeyframes, springSnappy } from '../utils/motion';
 
 interface PlayerScreenProps {
   track: Track;
   queue: Track[];
   events: ListeningEvent[];
   isPlaying: boolean;
-  currentTime: number;
   duration: number;
   shuffle: boolean;
+  repeatOne?: boolean;
   eqEnabled: boolean;
+  isFetchingLyrics?: boolean;
   activeIslandMode: PlayerIslandMode;
-  sleepTimer: SleepTimerState;
   onToggleIslandMode: (mode: Exclude<PlayerIslandMode, null>) => void;
   onTogglePlay: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSeek: (sec: number) => void;
   onToggleShuffle: () => void;
-  onSaveDiary: (entry: Omit<DiaryEntry, 'id'>) => void;
+  onToggleLike?: (trackId: string) => void;
+  hiResDirectMode?: boolean;
+  onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
 }
 
-const MOOD_OPTIONS: DiaryMood[] = ['Nostálgico', 'Calmo', 'Melancólico', 'Energético'];
+/** Crisp 3-bar Equalizer icon matching Sounder art direction */
+function PlayerEqBarsIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.8" y="10.2" width="2.5" height="5.6" rx="1.25" fill="currentColor" />
+      <rect x="8.75" y="4.2" width="2.5" height="11.6" rx="1.25" fill="currentColor" />
+      <rect x="13.7" y="7.8" width="2.5" height="8" rx="1.25" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Crisp 3-dot horizontal More icon */
+function PlayerMoreDotsIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="4.8" cy="10" r="1.6" fill="currentColor" />
+      <circle cx="10" cy="10" r="1.6" fill="currentColor" />
+      <circle cx="15.2" cy="10" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Staggered 3-line Lyrics button glyph (sits inside bottom-left corner of cover art) */
+function PlayerLyricsLinesIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="5.2" width="13" height="1.9" rx="0.95" fill="currentColor" />
+      <rect x="3.5" y="9.1" width="10.2" height="1.9" rx="0.95" fill="currentColor" />
+      <rect x="3.5" y="13" width="7.2" height="1.9" rx="0.95" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Clean 3-line Queue icon inside circular glass transport button */
+function PlayerQueueLinesIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="5.2" width="13" height="2" rx="1" fill="currentColor" />
+      <rect x="3.5" y="9" width="13" height="2" rx="1" fill="currentColor" />
+      <rect x="3.5" y="12.8" width="9.2" height="2" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Bold sculpted rounded Play / Pause icon (no outer circle, matching art direction) */
+function PlayerPlayPauseGlyph({
+  isPlaying,
+  className = 'w-11 h-11',
+}: {
+  isPlaying: boolean;
+  className?: string;
+}) {
+  if (isPlaying) {
+    return (
+      <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+        <rect x="5.5" y="4" width="6.2" height="20" rx="2.6" fill="currentColor" />
+        <rect x="16.3" y="4" width="6.2" height="20" rx="2.6" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M8.6 4.5C6.8 3.45 4.5 4.75 4.5 6.84V21.16C4.5 23.25 6.8 24.55 8.6 23.5L21.3 16.34C23.12 15.31 23.12 12.69 21.3 11.66L8.6 4.5Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Bold rounded double-triangle Rewind icon */
+function PlayerRewindGlyph({ className = 'w-10 h-8' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M14.1 5.15C15.35 4.4 17 5.3 17 6.76V17.24C17 18.7 15.35 19.6 14.1 18.85L4.9 13.61C3.66 12.9 3.66 11.1 4.9 10.39L14.1 5.15Z"
+        fill="currentColor"
+      />
+      <path
+        d="M27.1 5.15C28.35 4.4 30 5.3 30 6.76V17.24C30 18.7 28.35 19.6 27.1 18.85L17.9 13.61C16.66 12.9 16.66 11.1 17.9 10.39L27.1 5.15Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Bold rounded double-triangle FastForward icon */
+function PlayerFastForwardGlyph({ className = 'w-10 h-8' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M4.9 5.15C3.65 4.4 2 5.3 2 6.76V17.24C2 18.7 3.65 19.6 4.9 18.85L14.1 13.61C15.34 12.9 15.34 11.1 14.1 10.39L4.9 5.15Z"
+        fill="currentColor"
+      />
+      <path
+        d="M17.9 5.15C16.65 4.4 15 5.3 15 6.76V17.24C15 18.7 16.65 19.6 17.9 18.85L27.1 13.61C28.34 12.9 28.34 11.1 27.1 10.39L17.9 5.15Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Isolated "Tocando agora" / final-15s countdown label (only re-renders in last 15s at 1Hz) */
+const PlayerUpNextPill = memo(function PlayerUpNextPill({
+  duration,
+  nextTrack,
+  pillText,
+  onOpenLibrary,
+}: {
+  duration: number;
+  nextTrack: Track | null;
+  pillText: string;
+  onOpenLibrary: () => void;
+}) {
+  const { tr } = useI18n();
+  const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
+
+  useEffect(() => {
+    const compute = () => {
+      if (!nextTrack) {
+        setCountdownSecs(null);
+        return;
+      }
+      const t = soundEngine.getCurrentTime();
+      const dur = Math.max(1, soundEngine.getDuration() || duration);
+      const rem = Math.max(0, dur - t);
+      const nextVal = t > 1 && rem > 0 && rem <= 15 ? Math.max(1, Math.ceil(rem)) : null;
+      setCountdownSecs((prev) => (prev === nextVal ? prev : nextVal));
+    };
+
+    compute();
+    const unsubTime = soundEngine.subscribe('timeupdate', compute);
+    const unsubPlay = soundEngine.subscribe('playstate', compute);
+    return () => {
+      unsubTime();
+      unsubPlay();
+    };
+  }, [duration, nextTrack]);
+
+  const showUpNextCountdown = countdownSecs !== null && nextTrack !== null;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpenLibrary}
+      style={{ color: pillText }}
+      className="h-9 px-1 text-[13px] font-semibold tracking-tight transition-opacity duration-300 max-w-[205px] truncate opacity-85 hover:opacity-100 active:scale-[0.97]"
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={showUpNextCountdown ? `next-${nextTrack?.id}` : 'now'}
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -3 }}
+          transition={{ duration: 0.18 }}
+          className="block truncate"
+        >
+          {showUpNextCountdown && nextTrack
+            ? tr(
+                `Daqui a ${countdownSecs}s: ${nextTrack.title}`,
+                `Up next in ${countdownSecs}s: ${nextTrack.title}`
+              )
+            : tr('Tocando agora', 'Now playing')}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
+});
+
+/** Isolated bare Sleep Timer moon button (re-renders at most once per minute) */
+const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
+  isActivePanel,
+  accentColor,
+  mutedColor,
+  onToggle,
+}: {
+  isActivePanel: boolean;
+  accentColor: string;
+  mutedColor: string;
+  onToggle: () => void;
+}) {
+  const sleepTimerBadge = useSleepTimerBadge();
+  const active = Boolean(sleepTimerBadge || isActivePanel);
+
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.85, rotate: -14 }}
+      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
+      onClick={onToggle}
+      style={{
+        color: active ? accentColor : mutedColor,
+      }}
+      className="h-10 min-w-10 px-1.5 flex items-center justify-center shrink-0 transition-colors duration-300 hover:opacity-100"
+      aria-label="Temporizador noturno"
+      title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
+    >
+      {sleepTimerBadge ? (
+        <span className="font-mono text-[11.5px] font-semibold tabular-nums">{sleepTimerBadge}</span>
+      ) : (
+        <Moon className="w-[20px] h-[20px]" fill="currentColor" />
+      )}
+    </motion.button>
+  );
+});
+
+/** Isolated 1Hz remaining time readout — only mounted when the "Restam" slide is active */
+const RemainingSlideText = memo(function RemainingSlideText({
+  duration,
+  plays,
+}: {
+  duration: number;
+  plays: number;
+}) {
+  const [remSec, setRemSec] = useState(() => {
+    const dur = Math.max(1, soundEngine.getDuration() || duration);
+    return Math.max(0, Math.floor(dur - soundEngine.getCurrentTime()));
+  });
+
+  useEffect(() => {
+    const update = () => {
+      const dur = Math.max(1, soundEngine.getDuration() || duration);
+      const next = Math.max(0, Math.floor(dur - soundEngine.getCurrentTime()));
+      setRemSec((prev) => (prev === next ? prev : next));
+    };
+    update();
+    return soundEngine.subscribe('timeupdate', update);
+  }, [duration]);
+
+  return (
+    <>
+      {formatDuration(remSec)} · {plays} {plays === 1 ? 'play' : 'plays'}
+    </>
+  );
+});
 
 export function PlayerScreen({
   track,
   queue,
   events,
   isPlaying,
-  currentTime,
   duration,
   shuffle,
+  repeatOne = false,
   eqEnabled,
+  isFetchingLyrics = false,
   activeIslandMode,
-  sleepTimer,
   onToggleIslandMode,
   onTogglePlay,
   onNext,
   onPrev,
   onSeek,
   onToggleShuffle,
-  onSaveDiary,
+  onToggleLike,
+  hiResDirectMode = true,
+  onBack,
   onNavigate,
 }: PlayerScreenProps) {
-  const [diaryOpen, setDiaryOpen] = useState(false);
-  const [diarySavedEntry, setDiarySavedEntry] = useState<Omit<DiaryEntry, 'id'> | null>(null);
-  const [selectedMood, setSelectedMood] = useState<DiaryMood>('Nostálgico');
-  const [noteText, setNoteText] = useState('');
-  const [privateOnly, setPrivateOnly] = useState(true);
+  const { tr } = useI18n();
   const [infoModeIdx, setInfoModeIdx] = useState(0);
 
-  // Swipe-down to Músicas page gesture state
-  const [dragOffsetY, setDragOffsetY] = useState(0);
+  // Zero-re-render swipe-down to Músicas page gesture (direct DOM translate3d + opacity, inspired by PixelPlayerOSS FullPlayerVisualState)
+  const playerRootRef = useRef<HTMLDivElement | null>(null);
   const dragOffsetYRef = useRef(0);
   const dragStartYRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number | null>(null);
 
-  // Long-press on album artwork to open track options
+  // Long-press & live horizontal tanh drag on album artwork
+  const coverDragRef = useRef<HTMLDivElement | null>(null);
   const albumLongPressTimerRef = useRef<number | null>(null);
+  const rootDragClearTimerRef = useRef<number | null>(null);
+  const coverDragClearTimerRef = useRef<number | null>(null);
   const albumPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [isPressingCover, setIsPressingCover] = useState(false);
 
-  const sleepTimerBadge = formatSleepTimerBadge(sleepTimer);
+  useEffect(() => {
+    return () => {
+      if (rootDragClearTimerRef.current !== null) window.clearTimeout(rootDragClearTimerRef.current);
+      if (coverDragClearTimerRef.current !== null) window.clearTimeout(coverDragClearTimerRef.current);
+      if (albumLongPressTimerRef.current !== null) window.clearTimeout(albumLongPressTimerRef.current);
+    };
+  }, []);
 
   const safeDuration = Math.max(1, duration || track.durationSec);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remainingSec = Math.max(0, safeDuration - currentTime);
 
   const currentIdx = useMemo(
     () => Math.max(0, queue.findIndex((t) => t.id === track.id)),
@@ -97,12 +340,7 @@ export function PlayerScreen({
   );
   const nextTrack = queue.length > 1 ? queue[(currentIdx + 1) % queue.length] : null;
 
-  // Ending countdown notice in "Tocando agora" pill during final 15 seconds
-  const showUpNextCountdown =
-    Boolean(nextTrack) && currentTime > 1 && remainingSec > 0 && remainingSec <= 15;
-  const countdownSecs = Math.max(1, Math.ceil(remainingSec));
-
-  // Build interactive cycling info pill slides from real playback, queue & listening events
+  // Build interactive cycling info pill slides (NEVER depends on currentTime / remainingSec!)
   const infoSlides = useMemo(() => {
     const nowMs = Date.now();
     const todayKey = toLocalDateKey(new Date(nowMs));
@@ -132,75 +370,247 @@ export function PlayerScreen({
     let artistWeeklyInsight: string;
     if (artistThisWeek > artistPrevWeek && artistPrevWeek > 0) {
       const pctMore = Math.round(((artistThisWeek - artistPrevWeek) / artistPrevWeek) * 100);
-      artistWeeklyInsight = `Você ouviu +${pctMore}% mais ${track.artist} que na semana passada`;
+      artistWeeklyInsight = tr(
+        `Você ouviu +${pctMore}% mais ${track.artist} que na semana passada`,
+        `You listened +${pctMore}% more ${track.artist} than last week`
+      );
     } else if (artistThisWeek > 0 && artistPrevWeek === 0) {
-      artistWeeklyInsight = `Você ouviu mais ${track.artist} esta semana (${artistThisWeek}x)`;
+      artistWeeklyInsight = tr(
+        `Você ouviu mais ${track.artist} esta semana (${artistThisWeek}x)`,
+        `You listened to ${track.artist} ${artistThisWeek}x this week`
+      );
     } else if (artistPrevWeek > artistThisWeek) {
-      artistWeeklyInsight = `${track.artist}: ${artistThisWeek}x esta semana vs ${artistPrevWeek}x na anterior`;
+      artistWeeklyInsight = tr(
+        `${track.artist}: ${artistThisWeek}x esta semana vs ${artistPrevWeek}x na anterior`,
+        `${track.artist}: ${artistThisWeek}x this week vs ${artistPrevWeek}x last week`
+      );
     } else {
       const mins = Math.round(artistTotalSec / 60);
       artistWeeklyInsight =
         mins > 0
-          ? `${mins} min ouvindo ${track.artist} na sua biblioteca`
-          : `Primeiras audições de ${track.artist} no dispositivo`;
+          ? tr(
+              `${mins} min ouvindo ${track.artist} na sua biblioteca`,
+              `${mins} min listening to ${track.artist} in your library`
+            )
+          : tr(
+              `Primeiras audições de ${track.artist} no dispositivo`,
+              `First listens of ${track.artist} on this device`
+            );
     }
 
-    const sortedByPlays = [...queue].sort((a, b) => b.plays - a.plays);
-    const rankInLibrary = sortedByPlays.findIndex((t) => t.id === track.id) + 1;
+    let rankInLibrary = 1;
+    for (let i = 0; i < queue.length; i++) {
+      if (queue[i].plays > track.plays) rankInLibrary += 1;
+    }
 
-    const slides: Array<{ label?: string; text: string }> = [
-      { text: track.qualityLine },
-      { label: 'Faixa', text: `${currentIdx + 1} de ${queue.length} no dispositivo` },
-      { label: 'Pasta:', text: track.folderName || track.album },
-      nextTrack
-        ? { label: 'A seguir:', text: `${nextTrack.title} · ${nextTrack.artist}` }
-        : { label: 'Fila:', text: 'Única faixa na fila atual' },
-      { label: 'Hoje:', text: `${trackPlaysToday}x esta faixa · ${totalPlaysToday} no dia` },
-      { label: 'Semana:', text: artistWeeklyInsight },
+    // Listening completion behavior: full listens vs halfway vs early skips
+    let completed = track.completedPlays ?? 0;
+    let half = track.halfPlays ?? 0;
+    let skipped = track.skipCount ?? 0;
+
+    // Backfill from historical ListeningEvents if counters haven't accumulated yet
+    if (completed + half + skipped === 0) {
+      events.forEach((ev) => {
+        if (ev.trackId !== track.id) return;
+        const dur = Math.max(1, ev.durationSec || track.durationSec);
+        const ratio = ev.listenedSec / dur;
+        if (ratio >= 0.8) completed += 1;
+        else if (ratio >= 0.35) half += 1;
+        else skipped += 1;
+      });
+    }
+
+    const totalSessions = completed + half + skipped;
+    let habitText: string;
+    if (totalSessions === 0) {
+      habitText =
+        track.plays > 0
+          ? tr('Você costuma ouvir por completo', 'You usually listen all the way through')
+          : tr('Primeira audição · analisando seu hábito', 'First listen · learning your habit');
+    } else {
+      const completePct = Math.round((completed / totalSessions) * 100);
+      const skipPct = Math.round((skipped / totalSessions) * 100);
+      if (skipped >= completed && skipped >= half && skipped > 0) {
+        habitText =
+          skipPct >= 75
+            ? tr(
+                `Você quase sempre pula (${skipped}/${totalSessions})`,
+                `You almost always skip (${skipped}/${totalSessions})`
+              )
+            : tr(
+                `Você costuma pular esta faixa (${skipPct}%)`,
+                `You often skip this track (${skipPct}%)`
+              );
+      } else if (half > completed && half >= skipped) {
+        habitText = tr(
+          `Você costuma ouvir até a metade (${half}/${totalSessions})`,
+          `You usually listen halfway (${half}/${totalSessions})`
+        );
+      } else {
+        habitText = tr(
+          `Você ouve por completo (${completePct}% das vezes)`,
+          `You listen all the way through (${completePct}%)`
+        );
+      }
+    }
+
+    const qualityInfo = analyzeTrackAudioQuality(track);
+
+    const slides: Array<{
+      label?: string;
+      text?: string;
+      isTechnical?: boolean;
+      isRemaining?: boolean;
+      isLiked?: boolean;
+    }> = [
       {
-        label: `#${rankInLibrary}`,
-        text: `mais ouvida · ${track.genre} · ${track.releaseYear}`,
+        isTechnical: true,
+        text: qualityInfo.technicalSummary,
       },
       {
-        label: 'Restam',
-        text: `${formatDuration(remainingSec)} · ${track.plays} ${
-          track.plays === 1 ? 'play total' : 'plays totais'
-        }`,
+        label: tr('Faixa', 'Track'),
+        text: tr(`${currentIdx + 1} de ${queue.length} no dispositivo`, `${currentIdx + 1} of ${queue.length} on device`),
+      },
+      {
+        label: tr('Hábito:', 'Habit:'),
+        text: habitText,
+      },
+      ...(track.liked
+        ? [
+            {
+              label: tr('Amada:', 'Loved:'),
+              text: tr('Esta faixa está nos seus favoritos', 'This track is in your favorites'),
+              isLiked: true,
+            },
+          ]
+        : []),
+      { label: tr('Pasta:', 'Folder:'), text: track.folderName || track.album },
+      nextTrack
+        ? { label: tr('A seguir:', 'Up next:'), text: `${nextTrack.title} · ${nextTrack.artist}` }
+        : { label: tr('Fila:', 'Queue:'), text: tr('Única faixa na fila atual', 'Only track in current queue') },
+      {
+        label: tr('Hoje:', 'Today:'),
+        text: tr(
+          `${trackPlaysToday}x esta faixa · ${totalPlaysToday} no dia`,
+          `${trackPlaysToday}x this track · ${totalPlaysToday} today`
+        ),
+      },
+      { label: tr('Semana:', 'Week:'), text: artistWeeklyInsight },
+      {
+        label: `#${rankInLibrary}`,
+        text: `${tr('mais ouvida', 'most played')} · ${track.genre}${track.releaseYear >= 1900 ? ` · ${track.releaseYear}` : ''}`,
+      },
+      {
+        label: tr('Restam', 'Left'),
+        isRemaining: true,
       },
     ];
     return slides;
-  }, [queue, track, events, currentIdx, nextTrack, remainingSec]);
+  }, [queue, track, events, currentIdx, nextTrack, tr]);
+
+  const qualityInfo = useMemo(() => analyzeTrackAudioQuality(track), [track]);
+
+  const trackArtists = useMemo(
+    () => extractTrackArtists(track.artist, track.title),
+    [track.artist, track.title]
+  );
 
   const activeInfoSlide = infoSlides[infoModeIdx % infoSlides.length];
 
-  const openDiary = () => {
-    setDiarySavedEntry(null);
-    setNoteText('');
-    setSelectedMood('Nostálgico');
-    setDiaryOpen(true);
+  const triggerNext = () => {
+    onNext();
   };
 
-  const handleSaveDiary = () => {
-    const cleanNote =
-      noteText.trim() ||
-      `Ouvindo ${track.title} no momento ${formatDuration(currentTime)} — atmosfera marcante.`;
-    const timestamp = `${formatDuration(currentTime)} - Agora`;
-    const newEntry: Omit<DiaryEntry, 'id'> = {
-      trackId: track.id,
-      trackTitle: track.title,
-      timestampLabel: timestamp,
-      createdAtLabel: 'Hoje - Agora',
-      mood: selectedMood,
-      note: cleanNote,
-      privateOnly,
-    };
-    onSaveDiary(newEntry);
-    setDiarySavedEntry(newEntry);
+  const triggerPrev = () => {
+    onPrev();
   };
 
-  // Swipe-down gesture handlers (works reliably on Android touch & mouse)
+  const setRootDraggingAttr = (dragging: boolean) => {
+    const root = playerRootRef.current;
+    if (!root) return;
+    if (dragging) {
+      if (root.getAttribute('data-dragging') !== 'true') {
+        root.setAttribute('data-dragging', 'true');
+      }
+    } else if (root.hasAttribute('data-dragging')) {
+      root.removeAttribute('data-dragging');
+    }
+  };
+
+  const applyRootDrag = (offsetY: number, animate: boolean) => {
+    const el = playerRootRef.current;
+    if (!el) return;
+    if (rootDragClearTimerRef.current !== null) {
+      window.clearTimeout(rootDragClearTimerRef.current);
+      rootDragClearTimerRef.current = null;
+    }
+    setRootDraggingAttr(offsetY > 0 && !animate);
+    if (offsetY === 0) {
+      if (!animate || !el.style.transform) {
+        el.style.transition = '';
+        el.style.transform = '';
+        el.style.opacity = '';
+        return;
+      }
+      el.style.transition =
+        'transform 260ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 200ms ease-out';
+      el.style.transform = 'translate3d(0px, 0px, 0px)';
+      el.style.opacity = '1';
+      rootDragClearTimerRef.current = window.setTimeout(() => {
+        rootDragClearTimerRef.current = null;
+        const node = playerRootRef.current;
+        if (node && dragOffsetYRef.current === 0) {
+          node.style.transition = '';
+          node.style.transform = '';
+          node.style.opacity = '';
+        }
+      }, 270);
+      return;
+    }
+    el.style.transition = animate
+      ? 'transform 260ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 200ms ease-out'
+      : 'none';
+    el.style.transform = `translate3d(0px, ${offsetY}px, 0px)`;
+    el.style.opacity = String(Math.max(0.68, 1 - offsetY / 360));
+  };
+
+  const applyCoverDrag = (dx: number, animate: boolean) => {
+    const el = coverDragRef.current;
+    if (!el) return;
+    if (coverDragClearTimerRef.current !== null) {
+      window.clearTimeout(coverDragClearTimerRef.current);
+      coverDragClearTimerRef.current = null;
+    }
+    setRootDraggingAttr(dx !== 0 && !animate);
+    if (dx === 0) {
+      if (!animate || !el.style.transform) {
+        el.style.transition = '';
+        el.style.transform = '';
+        return;
+      }
+      el.style.transition = 'transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1)';
+      el.style.transform = 'translate3d(0px, 0px, 0px)';
+      coverDragClearTimerRef.current = window.setTimeout(() => {
+        coverDragClearTimerRef.current = null;
+        const node = coverDragRef.current;
+        if (node) {
+          node.style.transition = '';
+          node.style.transform = '';
+        }
+      }, 250);
+      return;
+    }
+    el.style.transition = animate
+      ? 'transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1)'
+      : 'none';
+    const travel = 90;
+    const visualX = travel * Math.tanh(dx / travel);
+    el.style.transform = `translate3d(${visualX}px, 0px, 0px)`;
+  };
+
+  // Swipe-down gesture handlers (0 React re-renders during drag)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (diaryOpen || activeIslandMode !== null) return;
+    if (activeIslandMode !== null) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, [data-no-swipe="true"]')) return;
     dragStartYRef.current = e.clientY;
@@ -212,809 +622,671 @@ export function PlayerScreen({
     if (dragStartYRef.current === null || dragStartXRef.current === null) return;
     const dy = e.clientY - dragStartYRef.current;
     const dx = Math.abs(e.clientX - dragStartXRef.current);
-    if (dy > 10 && dy > dx * 1.1) {
+    if (dy > 10 && dy > dx * 1.15) {
       const nextOffset = Math.min(160, dy * 0.7);
       dragOffsetYRef.current = nextOffset;
-      setDragOffsetY(nextOffset);
+      applyRootDrag(nextOffset, false);
     } else if (dy <= 0 && dragOffsetYRef.current !== 0) {
       dragOffsetYRef.current = 0;
-      setDragOffsetY(0);
+      applyRootDrag(0, false);
     }
   };
 
   const handlePointerEnd = () => {
     if (dragStartYRef.current === null) return;
-    const shouldDismiss = dragOffsetYRef.current >= 52;
+    const hadDrag = dragOffsetYRef.current > 0;
+    const shouldDismiss = dragOffsetYRef.current >= 56;
     dragStartYRef.current = null;
     dragStartXRef.current = null;
     dragOffsetYRef.current = 0;
-    setDragOffsetY(0);
+    if (hadDrag) {
+      applyRootDrag(0, true);
+    }
     if (shouldDismiss) {
-      onNavigate({ type: 'library', initialTab: 'Músicas' });
+      onBack();
     }
   };
 
+  const ambientPalette = useCoverAmbientPalette(track.coverUrl, track.accentColor);
+  const isLight = useIsLightTheme();
+
+  // Live audio output device label (e.g. "Este dispositivo" or connected USB DAC / Bluetooth)
+  const [outputDeviceLabel, setOutputDeviceLabel] = useState<string>(() => {
+    const snap = soundEngine.getAudioPipelineSnapshot();
+    const raw = snap?.deviceName?.trim();
+    if (!raw || /^(device dac|speaker|builtin|built-in|default|android)/i.test(raw)) {
+      return '';
+    }
+    return raw;
+  });
+
+  useEffect(() => {
+    const syncDevice = () => {
+      const snap = soundEngine.getAudioPipelineSnapshot();
+      const raw = snap?.deviceName?.trim();
+      if (!raw || /^(device dac|speaker|builtin|built-in|default|android)/i.test(raw)) {
+        setOutputDeviceLabel('');
+      } else {
+        setOutputDeviceLabel(raw);
+      }
+    };
+    syncDevice();
+    return soundEngine.subscribe('pipeline', syncDevice);
+  }, [track.id, hiResDirectMode]);
+
+  const coverTitle = isLight ? ambientPalette.accentDark : ambientPalette.titleColor;
+  const coverBright = isLight ? ambientPalette.accentDark : ambientPalette.accentBright;
+  const coverSubtitle = isLight ? 'rgba(24, 24, 27, 0.64)' : ambientPalette.subtitleColor;
+  const controlMuted = isLight ? 'rgba(24, 24, 27, 0.42)' : ambientPalette.controlMuted;
+  const glassBtnBg = isLight ? 'rgba(255, 255, 255, 0.56)' : ambientPalette.glassBtnBg;
+  const glassBtnActiveBg = isLight ? ambientPalette.accentLightSoftBg : ambientPalette.glassBtnActiveBg;
+
+  const topPillBg = isLight ? 'rgba(255, 255, 255, 0.54)' : ambientPalette.topPillBg;
+  const topPillText = isLight ? 'rgba(18, 22, 28, 0.88)' : ambientPalette.topPillText;
+  const topHandleColor = isLight ? 'rgba(18, 22, 28, 0.25)' : ambientPalette.topHandleColor;
+
   return (
-    <motion.div
+    <div
+      ref={playerRootRef}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
-      animate={{
-        y: dragOffsetY,
-        opacity: dragOffsetY > 0 ? Math.max(0.68, 1 - dragOffsetY / 360) : 1,
+      style={{
+        touchAction: activeIslandMode !== null ? 'auto' : 'none',
+        ['--player-accent' as string]: coverTitle,
+        ['--player-accent-bright' as string]: coverBright,
       }}
-      transition={{
-        type: 'spring',
-        stiffness: 420,
-        damping: 36,
-      }}
-      style={{ touchAction: diaryOpen || activeIslandMode !== null ? 'auto' : 'none' }}
-      className="relative min-h-full bg-[#08080C] px-5 pt-[max(0.875rem,env(safe-area-inset-top))] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between overflow-hidden select-none"
+      className="relative min-h-full bg-transparent px-5 pt-[max(0.65rem,env(safe-area-inset-top))] pb-[calc(5.55rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
     >
-      {/* Smooth Ambient Backdrop optimized for mobile GPU (Redmi Note 10) */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-        {track.coverUrl ? (
-          <img
-            key={track.coverUrl}
-            src={track.coverUrl}
-            alt=""
-            className="absolute -top-12 inset-x-0 w-full h-[64%] object-cover scale-125 blur-[36px] opacity-[0.34] will-change-transform transform-gpu"
-          />
-        ) : (
-          <div
-            className="absolute -top-12 inset-x-0 h-[58%] blur-[36px] opacity-[0.28] will-change-transform transform-gpu"
-            style={{
-              background: `radial-gradient(ellipse at 50% 22%, ${track.accentColor}, transparent 72%)`,
-            }}
-          />
-        )}
-        {/* Smooth vertical scrim: diffused top atmosphere -> guaranteed clean bottom */}
-        <div
-          className="player-ambient-scrim absolute inset-0"
-          style={{
-            background: 'var(--player-scrim)',
-          }}
-        />
-      </div>
+      {/* Foreground Content: deliberate 5-zone hierarchy (Header -> Hero Cover -> Meta+Progress+Slim Pill -> Transport -> Output) */}
+      <div className="relative z-10 flex flex-col justify-between flex-1 gap-3">
+        {/* ZONE 1: Swipe Handle + Top Action Row */}
+        <div className="space-y-1.5">
+          <div className="flex justify-center pt-0.5">
+            <div
+              className="w-10 h-1 rounded-full transition-colors duration-300"
+              style={{ backgroundColor: topHandleColor }}
+            />
+          </div>
 
-      {/* Foreground Content */}
-      <div className="relative z-10 flex flex-col justify-evenly flex-1 gap-1">
-        {/* Subtle Android Swipe-Down Handle */}
-        <div className="flex justify-center pt-0.5 pb-0.5">
-          <div className="w-10 h-1 rounded-full bg-white/25" />
+          <header className="flex items-center justify-between gap-2">
+            <PlayerUpNextPill
+              duration={safeDuration}
+              nextTrack={nextTrack}
+              pillText={topPillText}
+              onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
+            />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('pipeline');
+                }}
+                style={{
+                  ['--glass-bg' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
+                  ['--glass-bg-light' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
+                  color: activeIslandMode === 'pipeline' ? coverTitle : topPillText,
+                }}
+                className="liquid-glass liquid-glass-pill h-7 px-3 rounded-full flex items-center justify-center transition-colors duration-300 text-[11px] font-semibold tracking-wide"
+                aria-label={tr('Motor de áudio e DAC', 'Audio engine & DAC')}
+                title={tr('Sinal Hi-Res e DAC', 'Hi-Res Signal & DAC')}
+              >
+                <span>
+                  {hiResDirectMode && qualityInfo.isHiRes ? 'Hi-Res' : 'PCM'}
+                </span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.86 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onNavigate({ type: 'equalizer' });
+                }}
+                style={{
+                  color: eqEnabled ? coverBright : topPillText,
+                }}
+                className="relative w-9 h-9 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
+                aria-label={tr('Abrir equalizador', 'Open equalizer')}
+                title={tr('Equalizador de áudio', 'Audio equalizer')}
+              >
+                <PlayerEqBarsIcon className="w-[19px] h-[19px]" />
+                {eqEnabled && (
+                  <span
+                    className="absolute bottom-1 w-1 h-1 rounded-full"
+                    style={{ backgroundColor: coverBright }}
+                  />
+                )}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.86 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('track-info');
+                }}
+                style={{
+                  color: activeIslandMode === 'track-info' ? coverBright : topPillText,
+                }}
+                className="w-9 h-9 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
+                aria-label="Mais opções da faixa"
+                title="Dados da música"
+              >
+                <PlayerMoreDotsIcon className="w-[19px] h-[19px]" />
+              </motion.button>
+            </div>
+          </header>
         </div>
 
-        {/* Top Action Row with Up-Next Countdown inside "Tocando agora" pill */}
-        <header className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
-            className={`px-3.5 py-1.5 rounded-full border text-xs transition-colors max-w-[215px] truncate ${
-              showUpNextCountdown
-                ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/55 text-white font-medium'
-                : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
-            }`}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={showUpNextCountdown ? `next-${nextTrack?.id}` : 'now'}
-                initial={{ opacity: 0, y: 3 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -3 }}
-                transition={{ duration: 0.18 }}
-                className="block truncate"
-              >
-                {showUpNextCountdown && nextTrack
-                  ? `Daqui a ${countdownSecs}s vai tocar ${nextTrack.title}`
-                  : 'Tocando agora'}
-              </motion.span>
-            </AnimatePresence>
-          </button>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.86 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => onNavigate({ type: 'equalizer' })}
-              className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
-                eqEnabled
-                  ? 'bg-[#7C6CF6]/30 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
-              }`}
-              aria-label="Abrir equalizador"
-              title="Equalizador de áudio"
-            >
-              <BarChart2 className="w-4 h-4" />
-              {eqEnabled && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#5EE0B5]" />
-              )}
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.86 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => onNavigate({ type: 'lyrics', trackId: track.id })}
-              className="w-9 h-9 rounded-full bg-black/40 border border-white/[0.08] flex items-center justify-center text-white/85 hover:text-white hover:bg-black/55 transition-colors"
-              aria-label="Abrir letra da música"
-              title="Letra sincronizada"
-            >
-              <AlignLeft className="w-4 h-4" />
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.86 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => onToggleIslandMode('track-info')}
-              className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors ${
-                activeIslandMode === 'track-info'
-                  ? 'bg-[#7C6CF6]/35 border-[#7C6CF6]/60 text-white'
-                  : 'bg-black/40 border-white/[0.08] text-white/85 hover:text-white hover:bg-black/55'
-              }`}
-              aria-label="Mais opções da faixa"
-              title="Dados da música"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </motion.button>
-          </div>
-        </header>
-
-        {/* Album Artwork Slot — Full width, Swipe left/right to change track, Long press (~0.4s) for options */}
-        <div className="my-2 w-full aspect-square relative">
-          <div
-            role="button"
-            tabIndex={0}
-            onTouchStart={(e) => {
-              const touch = e.touches[0];
-              if (!touch) return;
-              albumPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
-              setIsPressingCover(true);
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-              }
-              albumLongPressTimerRef.current = window.setTimeout(() => {
-                albumLongPressTimerRef.current = null;
-                setIsPressingCover(false);
-                if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                  navigator.vibrate(22);
+        {/* ZONE 2: Hero Album Artwork — Balanced square proportion with soft elevation & bottom-left Lyrics trigger */}
+        <div className="my-auto py-1 w-[calc(100%+10px)] -mx-[5px] aspect-square relative">
+          <div ref={coverDragRef} className="w-full h-full">
+            <div
+              role="button"
+              tabIndex={0}
+              onTouchStart={(e) => {
+                const touch = e.touches[0];
+                if (!touch) return;
+                albumPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+                setIsPressingCover(true);
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
                 }
-                onToggleIslandMode('track-info');
-              }, 400);
-            }}
-            onTouchMove={(e) => {
-              const touch = e.touches[0];
-              if (!touch || !albumPressOriginRef.current) return;
-              const dx = touch.clientX - albumPressOriginRef.current.x;
-              const dy = touch.clientY - albumPressOriginRef.current.y;
-              if (Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                albumLongPressTimerRef.current = window.setTimeout(() => {
+                  albumLongPressTimerRef.current = null;
+                  setIsPressingCover(false);
+                  triggerHaptic('medium');
+                  onToggleIslandMode('track-info');
+                }, 400);
+              }}
+              onTouchMove={(e) => {
+                const touch = e.touches[0];
+                if (!touch || !albumPressOriginRef.current) return;
+                const dx = touch.clientX - albumPressOriginRef.current.x;
+                const dy = touch.clientY - albumPressOriginRef.current.y;
+                if (Math.abs(dx) > 16 || Math.abs(dy) > 16) {
+                  if (albumLongPressTimerRef.current !== null) {
+                    window.clearTimeout(albumLongPressTimerRef.current);
+                    albumLongPressTimerRef.current = null;
+                  }
+                  setIsPressingCover(false);
+                }
+                if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                  applyCoverDrag(dx, false);
+                }
+              }}
+              onTouchEnd={(e) => {
                 if (albumLongPressTimerRef.current !== null) {
                   window.clearTimeout(albumLongPressTimerRef.current);
                   albumLongPressTimerRef.current = null;
                 }
-                setIsPressingCover(false);
-              }
-            }}
-            onTouchEnd={(e) => {
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
-              }
-              const touch = e.changedTouches[0];
-              if (touch && albumPressOriginRef.current) {
-                const dx = touch.clientX - albumPressOriginRef.current.x;
-                const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
-                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
-                  if (dx < 0) onNext();
-                  else onPrev();
+                const touch = e.changedTouches[0];
+                if (touch && albumPressOriginRef.current) {
+                  const dx = touch.clientX - albumPressOriginRef.current.x;
+                  const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
+                  if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                    triggerHaptic('light');
+                    if (dx < 0) triggerNext();
+                    else triggerPrev();
+                  }
                 }
-              }
-              albumPressOriginRef.current = null;
-              setIsPressingCover(false);
-            }}
-            onMouseDown={(e) => {
-              albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
-              setIsPressingCover(true);
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-              }
-              albumLongPressTimerRef.current = window.setTimeout(() => {
-                albumLongPressTimerRef.current = null;
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
                 setIsPressingCover(false);
-                onToggleIslandMode('track-info');
-              }, 400);
-            }}
-            onMouseMove={(e) => {
-              if (!albumPressOriginRef.current || albumLongPressTimerRef.current === null) return;
-              const dx = Math.abs(e.clientX - albumPressOriginRef.current.x);
-              const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-              if (dx > 20 || dy > 20) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
+              }}
+              onTouchCancel={() => {
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                  albumLongPressTimerRef.current = null;
+                }
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
                 setIsPressingCover(false);
-              }
-            }}
-            onMouseUp={(e) => {
-              if (albumLongPressTimerRef.current !== null) {
-                window.clearTimeout(albumLongPressTimerRef.current);
-                albumLongPressTimerRef.current = null;
-              }
-              if (albumPressOriginRef.current) {
+              }}
+              onMouseDown={(e) => {
+                albumPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                setIsPressingCover(true);
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                }
+                albumLongPressTimerRef.current = window.setTimeout(() => {
+                  albumLongPressTimerRef.current = null;
+                  setIsPressingCover(false);
+                  onToggleIslandMode('track-info');
+                }, 400);
+              }}
+              onMouseMove={(e) => {
+                if (!albumPressOriginRef.current) return;
                 const dx = e.clientX - albumPressOriginRef.current.x;
                 const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
-                if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
-                  if (dx < 0) onNext();
-                  else onPrev();
+                if (Math.abs(dx) > 16 || dy > 16) {
+                  if (albumLongPressTimerRef.current !== null) {
+                    window.clearTimeout(albumLongPressTimerRef.current);
+                    albumLongPressTimerRef.current = null;
+                  }
+                  setIsPressingCover(false);
                 }
-              }
-              albumPressOriginRef.current = null;
-              setIsPressingCover(false);
+                if (Math.abs(dx) > 10 && Math.abs(dx) > dy * 1.1) {
+                  applyCoverDrag(dx, false);
+                }
+              }}
+              onMouseUp={(e) => {
+                if (albumLongPressTimerRef.current !== null) {
+                  window.clearTimeout(albumLongPressTimerRef.current);
+                  albumLongPressTimerRef.current = null;
+                }
+                if (albumPressOriginRef.current) {
+                  const dx = e.clientX - albumPressOriginRef.current.x;
+                  const dy = Math.abs(e.clientY - albumPressOriginRef.current.y);
+                  if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
+                    if (dx < 0) triggerNext();
+                    else triggerPrev();
+                  }
+                }
+                applyCoverDrag(0, true);
+                albumPressOriginRef.current = null;
+                setIsPressingCover(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggleIslandMode('track-info');
+                }
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{
+                transform: isPressingCover
+                  ? 'scale3d(0.96, 0.96, 1)'
+                  : !isPlaying
+                    ? 'scale3d(0.965, 0.965, 1)'
+                    : undefined,
+                transition: 'transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1)',
+              }}
+              className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
+              aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
+            >
+              <div className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[24px] overflow-hidden relative">
+                <CoverArt
+                  src={track.coverUrl}
+                  alt={track.title}
+                  accentColor={track.accentColor}
+                  sizeClass="w-full h-full"
+                  roundedClass="rounded-[24px]"
+                  eager
+                  transitionMs={200}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom-Left Floating Borderless Liquid Glass Lyrics Trigger on Album Art */}
+          <motion.button
+            type="button"
+            data-no-swipe="true"
+            whileTap={{ scale: 0.88 }}
+            transition={springSnappy}
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerHaptic('light');
+              onToggleIslandMode('lyrics');
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onToggleIslandMode('track-info');
-              }
-            }}
-            onContextMenu={(e) => e.preventDefault()}
-            style={{
-              transform: isPressingCover
-                ? 'scale(0.97)'
-                : isPlaying
-                  ? 'scale(1)'
-                  : 'scale(0.96)',
-              transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-            className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
-            aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
+            style={
+              activeIslandMode === 'lyrics'
+                ? {
+                    ['--glass-bg' as string]: 'rgba(18, 22, 30, 0.56)',
+                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.68)',
+                    color: coverBright,
+                  }
+                : {
+                    ['--glass-bg' as string]: 'rgba(24, 28, 34, 0.44)',
+                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.52)',
+                    color: 'rgba(255, 255, 255, 0.92)',
+                  }
+            }
+            className="liquid-glass liquid-glass-pill absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-200"
+            aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
+            title={
+              track.lyrics.length > 0
+                ? tr('Letra disponível', 'Lyrics available')
+                : isFetchingLyrics
+                  ? tr('Buscando letra...', 'Fetching lyrics...')
+                  : tr('Buscar ou adicionar letra', 'Search or add lyrics')
+            }
           >
-            <div className="w-full h-full rounded-[24px] overflow-hidden shadow-2xl shadow-black/60">
-              <CoverArt
-                src={track.coverUrl}
-                alt={track.title}
-                accentColor={track.accentColor}
-                sizeClass="w-full h-full"
-                roundedClass="rounded-[24px]"
+            <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
+          </motion.button>
+        </div>
+
+        {/* ZONE 3 + 4 + 5: Lower Playback Stack with crisp hierarchical separation */}
+        <div className="space-y-4">
+          {/* ZONE 3A: Track Title + Artist/Album + Bare [Favorite | Sleep Timer] */}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onNavigate({ type: 'track-stats', trackId: track.id });
+                }}
+                className="transition-colors block max-w-full text-left"
+                title="Abrir página da música"
+              >
+                <MarqueeText
+                  as="span"
+                  text={track.title}
+                  className="text-[21px] font-bold tracking-tight uppercase leading-tight transition-colors duration-300"
+                  style={{ color: coverTitle }}
+                />
+              </button>
+              <div
+                className="flex items-center gap-1 text-[13px] font-medium overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-1 transition-colors duration-300"
+                style={{ color: coverSubtitle }}
+              >
+                {trackArtists.map((artName, idx) => (
+                  <span key={`${artName}-${idx}`} className="shrink-0">
+                    {idx > 0 && <span className="opacity-60">, </span>}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) });
+                      }}
+                      className="hover:opacity-100 transition-opacity"
+                    >
+                      {artName}
+                    </button>
+                  </span>
+                ))}
+                {track.album && (
+                  <>
+                    <span className="opacity-55 shrink-0"> - </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'album-detail', albumId: track.albumId });
+                      }}
+                      className="hover:opacity-100 transition-opacity uppercase shrink-0"
+                    >
+                      {track.album}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.84 }}
+                animate={track.liked ? { scale: iconPopKeyframes } : { scale: 1 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  if (onToggleLike) {
+                    onToggleLike(track.id);
+                  } else {
+                    onToggleIslandMode('track-info');
+                  }
+                }}
+                style={{
+                  color: track.liked ? coverBright : coverSubtitle,
+                }}
+                className="w-9 h-9 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+                aria-label={
+                  track.liked
+                    ? tr('Remover dos favoritos', 'Remove from favorites')
+                    : tr('Favoritar música', 'Favorite track')
+                }
+              >
+                <Heart
+                  className="w-[20px] h-[20px]"
+                  fill={track.liked ? 'currentColor' : 'none'}
+                />
+              </motion.button>
+
+              <PlayerSleepTimerButton
+                isActivePanel={activeIslandMode === 'timer'}
+                accentColor={coverBright}
+                mutedColor={coverSubtitle}
+                onToggle={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('timer');
+                }}
               />
             </div>
           </div>
-        </div>
 
-        {/* Track Title (clickable -> Song page) + Sleep Timer Moon */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <button
-              type="button"
-              onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
-              className="text-[20px] font-semibold tracking-tight text-white hover:text-[#A599FF] transition-colors truncate block max-w-full text-left"
-              title="Abrir página da música"
-            >
-              {track.title}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate({ type: 'artist-detail', artistId: track.artistId })}
-              className="text-[11.5px] tracking-wide uppercase text-white/60 hover:text-white transition-colors truncate block max-w-full text-left mt-0.5"
-            >
-              {track.artist} · {track.album}
-            </button>
-          </div>
+          {/* ZONE 3B: Scrubber + Slim Technical Quality Pill */}
+          <div className="space-y-2">
+            <WavyPlayerScrubber
+              trackId={track.id}
+              duration={safeDuration}
+              isPlaying={isPlaying}
+              accentColor={coverBright}
+              trackColor={ambientPalette.scrubberTrack}
+              timeColor={coverSubtitle}
+              isOccluded={activeIslandMode !== null}
+              onSeek={onSeek}
+            />
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.85, rotate: -14 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-            onClick={() => onToggleIslandMode('timer')}
-            className={`h-9 min-w-9 px-2 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              sleepTimerBadge || activeIslandMode === 'timer'
-                ? 'bg-[#7C6CF6]/25 text-[#A599FF] border border-[#7C6CF6]/50'
-                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.11]'
-            }`}
-            aria-label="Temporizador noturno"
-            title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
-          >
-            {sleepTimerBadge ? (
-              <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
-            ) : (
-              <Moon className="w-4 h-4" fill="currentColor" />
-            )}
-          </motion.button>
-        </div>
-
-        {/* Bolder Scrubber & Monospace Timestamps */}
-        <div className="mt-1.5 space-y-1.5">
-          <input
-            type="range"
-            min={0}
-            max={safeDuration}
-            step={0.5}
-            value={currentTime}
-            onChange={(e) => onSeek(Number(e.target.value))}
-            aria-label="Progresso da música"
-            className="sounder-scrubber w-full"
-            style={{
-              background: `linear-gradient(to right, var(--scrubber-fill) ${progressPct}%, var(--scrubber-track) ${progressPct}%)`,
-              borderRadius: '9999px',
-              height: '6.5px',
-            }}
-          />
-          <div className="flex items-center justify-between font-mono text-[11px] text-white/55 tabular-nums">
-            <span>{formatDuration(currentTime)}</span>
-            <span>{formatDuration(safeDuration)}</span>
-          </div>
-        </div>
-
-        {/* Compact Interactive Tappable Info Pill with Bold Prefix */}
-        <div className="flex justify-center mt-0.5">
-          <button
-            type="button"
-            onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
-            className="max-w-full px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.06] active:scale-[0.98] transition-all"
-            title="Toque para alternar informações da faixa"
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={infoModeIdx}
-                initial={{ opacity: 0, y: 3 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -3 }}
-                transition={{ duration: 0.15 }}
-                className="block font-mono text-[10.5px] text-white/70 tabular-nums truncate max-w-[270px]"
+            {/* Slim Technical Insights Pill + Lossless Wave Seal & GPU Shimmer */}
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setInfoModeIdx((prev) => (prev + 1) % infoSlides.length);
+                }}
+                style={{
+                  ['--glass-bg' as string]: glassBtnBg,
+                  ['--glass-bg-light' as string]: glassBtnBg,
+                  color: coverTitle,
+                }}
+                className="press-spring liquid-glass liquid-glass-pill relative max-w-full h-[23px] px-3 py-0 rounded-full transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
+                title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
               >
-                {activeInfoSlide.label && (
-                  <strong className="font-bold text-white/95 mr-1">
-                    {activeInfoSlide.label}
-                  </strong>
+                {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track */}
+                {activeInfoSlide.isTechnical && qualityInfo.isLossless && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full overflow-hidden pointer-events-none"
+                  >
+                    <span className="lossless-shimmer-sheen" />
+                  </span>
                 )}
-                <span>{activeInfoSlide.text}</span>
-              </motion.span>
-            </AnimatePresence>
-          </button>
-        </div>
 
-        {/* Subtle, Compact Diário Musical CTA */}
-        <div className="mt-1 flex justify-center">
-          <button
-            type="button"
-            onClick={openDiary}
-            className="w-fit max-w-[240px] rounded-full border border-white/[0.09] hover:border-[#7C6CF6]/35 bg-white/[0.03] hover:bg-white/[0.07] px-3 py-1 flex items-center gap-1.5 text-left transition-all active:scale-[0.98] opacity-85 hover:opacity-100"
-          >
-            <Pencil className="w-3 h-3 text-[#9B8EFF]/80 shrink-0" />
-            <span className="text-[11px] font-medium text-white/75 shrink-0">
-              Diário Musical
-            </span>
-            <span className="text-[11px] text-white/30 shrink-0">·</span>
-            <span className="text-[10.5px] text-white/45 truncate">
-              O que te faz sentir?
-            </span>
-          </button>
-        </div>
+                {track.liked && !activeInfoSlide.isTechnical && (
+                  <Heart
+                    className="relative z-10 w-2.5 h-2.5 shrink-0"
+                    style={{ color: coverBright }}
+                    fill="currentColor"
+                    aria-label={tr('Música amada', 'Loved track')}
+                  />
+                )}
 
-        {/* Primary Transport Row with tactile spring micro-interactions */}
-        <div className="mt-1 flex items-center justify-between px-1">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.85 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-            onClick={() => onToggleIslandMode('queue')}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              activeIslandMode === 'queue'
-                ? 'bg-[#7C6CF6]/28 text-[#A599FF] border border-[#7C6CF6]/50'
-                : 'bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-white'
-            }`}
-            aria-label="Abrir fila de reprodução"
-          >
-            <ListMusic className="w-4 h-4" />
-          </motion.button>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={infoModeIdx}
+                    initial={{ opacity: 0, y: 2 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -2 }}
+                    transition={{ duration: 0.15 }}
+                    className="relative z-10 flex items-center gap-1.5 font-mono text-[9.5px] leading-none tabular-nums truncate max-w-[305px]"
+                  >
+                    {activeInfoSlide.isTechnical ? (
+                      <>
+                        <span className="truncate">{activeInfoSlide.text}</span>
+                        {qualityInfo.isLossless && (
+                          <span
+                            className="inline-flex items-center gap-1 font-mono font-semibold text-[9.5px] leading-none tracking-tight shrink-0"
+                            style={{ color: coverBright }}
+                          >
+                            <span className="opacity-45">|</span>
+                            <LosslessWaveIcon className="w-[16px] h-[10px] shrink-0" />
+                            <span>{qualityInfo.isHiRes ? 'Hi-Res' : 'Lossless'}</span>
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {activeInfoSlide.label && (
+                          <strong className="font-bold mr-0.5">{activeInfoSlide.label}</strong>
+                        )}
+                        <span className="truncate">
+                          {activeInfoSlide.isRemaining ? (
+                            <RemainingSlideText duration={safeDuration} plays={track.plays} />
+                          ) : (
+                            activeInfoSlide.text
+                          )}
+                        </span>
+                      </>
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </button>
+            </div>
+          </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.84, x: -3 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-            onClick={onPrev}
-            className="p-2 text-[#36384E] hover:text-white transition-colors"
-            aria-label="Faixa anterior"
-          >
-            <Rewind className="w-8 h-8" fill="currentColor" />
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.07 }}
-            whileTap={{ scale: 0.84 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-            onClick={onTogglePlay}
-            className="w-14 h-14 flex items-center justify-center text-white"
-            aria-label={isPlaying ? 'Pausar' : 'Tocar'}
-          >
-            <motion.span
-              key={isPlaying ? 'pause' : 'play'}
-              initial={{ scale: 0.72, opacity: 0.45 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              className="inline-flex items-center justify-center"
+          {/* ZONE 4: Primary 5-Control Transport Row */}
+          <div className="pt-1 flex items-center justify-between px-0.5">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.85 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                onToggleIslandMode('queue');
+              }}
+              style={{
+                color: activeIslandMode === 'queue' ? coverBright : coverSubtitle,
+              }}
+              className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              aria-label="Abrir fila de reprodução"
             >
-              {isPlaying ? (
-                <Pause className="w-11 h-11" fill="currentColor" />
-              ) : (
-                <Play className="w-11 h-11 ml-1" fill="currentColor" />
+              <PlayerQueueLinesIcon className="w-[20px] h-[20px]" />
+              {activeIslandMode === 'queue' && (
+                <span
+                  className="absolute bottom-1.5 w-1 h-1 rounded-full"
+                  style={{ backgroundColor: coverBright }}
+                />
               )}
-            </motion.span>
-          </motion.button>
+            </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.84, x: 3 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-            onClick={onNext}
-            className="p-2 text-[#36384E] hover:text-white transition-colors"
-            aria-label="Próxima faixa"
-          >
-            <FastForward className="w-8 h-8" fill="currentColor" />
-          </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.84, x: -3 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                triggerPrev();
+              }}
+              style={{ color: controlMuted }}
+              className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
+              aria-label="Faixa anterior"
+            >
+              <PlayerRewindGlyph className="w-10 h-8" />
+            </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.85, rotate: 12 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-            onClick={onToggleShuffle}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              shuffle
-                ? 'bg-[#7C6CF6]/25 text-[#9C8FFF] border border-[#7C6CF6]/40'
-                : 'bg-white/[0.06] text-white/75 hover:text-white hover:bg-white/[0.12]'
-            }`}
-            aria-label="Ordem aleatória"
-          >
-            <Shuffle className="w-4 h-4" />
-          </motion.button>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.07 }}
+              whileTap={{ scale: 0.86 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                onTogglePlay();
+              }}
+              style={{ color: coverTitle }}
+              className="w-14 h-14 flex items-center justify-center transition-colors duration-300"
+              aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+            >
+              <motion.span
+                key={isPlaying ? 'pause' : 'play'}
+                initial={{ scale: 0.72, opacity: 0.45 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={springSnappy}
+                className="inline-flex items-center justify-center"
+              >
+                <PlayerPlayPauseGlyph isPlaying={isPlaying} className="w-12 h-12" />
+              </motion.span>
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.84, x: 3 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                triggerNext();
+              }}
+              style={{ color: controlMuted }}
+              className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
+              aria-label="Próxima faixa"
+            >
+              <PlayerFastForwardGlyph className="w-10 h-8" />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.85, rotate: 12 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                onToggleShuffle();
+              }}
+              style={{
+                color: repeatOne || shuffle ? coverBright : coverSubtitle,
+              }}
+              className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              aria-label={
+                repeatOne
+                  ? tr('Repetir música atual', 'Repeat current track')
+                  : shuffle
+                    ? tr('Ordem aleatória ativa', 'Shuffle active')
+                    : tr('Ativar ordem aleatória / repetir', 'Toggle shuffle / repeat')
+              }
+            >
+              {repeatOne ? <Repeat1 className="w-[20px] h-[20px]" /> : <Shuffle className="w-[20px] h-[20px]" />}
+              {(repeatOne || shuffle) && (
+                <span
+                  className="absolute bottom-1.5 w-1 h-1 rounded-full"
+                  style={{ backgroundColor: coverBright }}
+                />
+              )}
+            </motion.button>
+          </div>
+
+          {/* ZONE 5: Centered Audio Output Route Selector ("Este dispositivo") */}
+          <div className="flex justify-center pt-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                onToggleIslandMode('pipeline');
+              }}
+              style={{ color: coverSubtitle }}
+              className="press-spring inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium tracking-wide px-3 py-1 hover:opacity-100 opacity-85 transition-opacity max-w-[240px]"
+            >
+              <AudioLines className="w-3.5 h-3.5 shrink-0 opacity-85" />
+              <span className="truncate">
+                {outputDeviceLabel || tr('Este dispositivo', 'This device')}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
-
-      {/* DIÁRIO MUSICAL BOTTOM SHEET (Matching Player-1 & Player-2 screenshots) */}
-      <AnimatePresence>
-        {diaryOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 bg-black/60 backdrop-blur-xs flex flex-col justify-end"
-            onClick={() => setDiaryOpen(false)}
-          >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 290 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-[#0C0C13] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-6 pb-24 space-y-5 max-h-[82%] overflow-y-auto"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-semibold text-white">Diário Musical</h2>
-                {!diarySavedEntry ? (
-                  <button
-                    type="button"
-                    onClick={handleSaveDiary}
-                    className="text-base font-medium text-[#7C6CF6] hover:text-[#988BFF] transition-colors"
-                  >
-                    Guardar
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setDiaryOpen(false)}
-                    className="text-sm font-medium text-[#7C6CF6] hover:text-white transition-colors"
-                  >
-                    Fechar
-                  </button>
-                )}
-              </div>
-
-              {!diarySavedEntry ? (
-                <>
-                  {/* Track Snippet Card */}
-                  <div className="bg-[#14141E] border border-white/[0.05] rounded-2xl p-3.5 flex items-center gap-3.5">
-                    <button
-                      type="button"
-                      onClick={onTogglePlay}
-                      className="w-10 h-10 rounded-full bg-[#0A0A10] flex items-center justify-center text-[#7C6CF6] shrink-0"
-                      aria-label={isPlaying ? 'Pausar trecho' : 'Ouvir trecho'}
-                    >
-                      {isPlaying ? (
-                        <Pause className="w-4 h-4" fill="currentColor" />
-                      ) : (
-                        <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
-                      )}
-                    </button>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white uppercase truncate">
-                        {track.title}
-                      </p>
-                      <p className="font-mono text-xs text-[#7E7F96] tabular-nums">
-                        {formatDuration(currentTime)} - Agora
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Mood Chips */}
-                  <div className="space-y-2.5">
-                    <p className="text-sm text-[#8E8FA6]">Como te sentes?</p>
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                      {MOOD_OPTIONS.map((mood) => {
-                        const active = selectedMood === mood;
-                        return (
-                          <button
-                            key={mood}
-                            type="button"
-                            onClick={() => setSelectedMood(mood)}
-                            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                              active
-                                ? 'bg-[#19182D] border border-[#7C6CF6] text-white'
-                                : 'bg-[#151520] border border-transparent text-[#8E8FA6] hover:text-white'
-                            }`}
-                          >
-                            {mood}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Note Textarea */}
-                  <div className="space-y-2">
-                    <label htmlFor="diary-note-input" className="text-sm text-[#8E8FA6] block">
-                      Nota
-                    </label>
-                    <textarea
-                      id="diary-note-input"
-                      rows={5}
-                      value={noteText}
-                      onChange={(e) => setNoteText(e.target.value)}
-                      placeholder="Escreve o que esta música te lembra ou faz sentir..."
-                      className="w-full rounded-2xl bg-[#13131C] border border-white/15 px-4 py-3.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none leading-relaxed"
-                    />
-                  </div>
-
-                  {/* Private Checkbox */}
-                  <label className="flex items-center gap-3 cursor-pointer select-none">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={privateOnly}
-                      onClick={() => setPrivateOnly((p) => !p)}
-                      className={`w-6 h-6 rounded-md border flex items-center justify-center transition-colors ${
-                        privateOnly
-                          ? 'bg-[#26234B] border-[#7C6CF6] text-[#7C6CF6]'
-                          : 'bg-[#14141E] border-white/20 text-transparent'
-                      }`}
-                    >
-                      <Check className="w-4 h-4" strokeWidth={3} />
-                    </button>
-                    <span className="text-sm text-[#8E8FA6]">Apenas para mim</span>
-                  </label>
-                </>
-              ) : (
-                /* Saved Confirmation State matching Player_-_Here_comes_the_sun-2_9ee04be5.png */
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="space-y-5"
-                >
-                  <div className="rounded-3xl bg-[#11241E] border border-[#2C7A61] px-6 py-8 flex flex-col items-center text-center">
-                    <div className="w-16 h-16 rounded-full bg-[#1C3D33] flex items-center justify-center text-[#5EE0B5] mb-4">
-                      <Check className="w-8 h-8" strokeWidth={3} />
-                    </div>
-                    <h3 className="text-xl font-semibold text-[#5EE0B5]">Nota guardada</h3>
-                    <p className="text-xs text-[#8BA39B] mt-1.5">
-                      Associada a {diarySavedEntry.trackTitle} -{' '}
-                      {diarySavedEntry.timestampLabel.split(' - ')[0]}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    <p className="text-sm text-[#8E8FA6]">A tua nota</p>
-                    <div className="bg-[#14141E] border border-white/[0.05] rounded-2xl p-4 space-y-2.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="px-3 py-0.5 rounded-full bg-[#221F3B] text-[#8F80FF] text-xs font-medium">
-                          {diarySavedEntry.mood}
-                        </span>
-                        <span className="text-xs text-[#7E7F96]">Agora</span>
-                      </div>
-                      <p className="text-sm text-white leading-relaxed">{diarySavedEntry.note}</p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiaryOpen(false);
-                      onNavigate({ type: 'profile', initialTab: 'Diário' });
-                    }}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-[#14141E] hover:bg-[#1C1C2A] border border-white/[0.05] flex items-center gap-3 text-sm text-[#9A9BB2] hover:text-white transition-colors"
-                  >
-                    <Pencil className="w-4 h-4" />
-                    <span>Ver todos os diários</span>
-                  </button>
-                </motion.div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-interface LyricsScreenProps {
-  track: Track;
-  currentTime: number;
-  onBack: () => void;
-  onSeek: (sec: number) => void;
-  onNavigate: (screen: AppScreen) => void;
-  onSaveLyrics: (trackId: string, rawText: string) => void;
-}
-
-export function LyricsScreen({
-  track,
-  currentTime,
-  onBack,
-  onSeek,
-  onNavigate,
-  onSaveLyrics,
-}: LyricsScreenProps) {
-  const [editing, setEditing] = useState(false);
-  const [draftText, setDraftText] = useState(track.lyrics.map((l) => l.text).join('\n'));
-  const lines = track.lyrics;
-
-  let activeIndex = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (currentTime >= lines[i].timeSec) {
-      activeIndex = i;
-    }
-  }
-  const displayActiveIdx =
-    lines.length === 0 ? 0 : currentTime < 1 ? Math.min(2, lines.length - 1) : activeIndex;
-
-  const handleSave = () => {
-    onSaveLyrics(track.id, draftText);
-    setEditing(false);
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="px-5 pt-5 pb-40 space-y-6"
-    >
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onBack}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white shrink-0"
-            aria-label="Voltar"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold text-white truncate">{track.title}</h1>
-            <p className="text-xs text-[#7E7F96] truncate">
-              {track.artist} - {track.album}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setDraftText(track.lyrics.map((l) => l.text).join('\n'));
-              setEditing((e) => !e);
-            }}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Editar letra"
-            title="Adicionar ou editar letra"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
-            aria-label="Estatísticas da faixa"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      {editing ? (
-        <div className="space-y-4">
-          <p className="text-xs text-[#8E8FA6]">
-            Cole a letra abaixo (uma estrofe ou verso por linha) para sincronizar com a duração desta música.
-          </p>
-          <textarea
-            rows={10}
-            value={draftText}
-            onChange={(e) => setDraftText(e.target.value)}
-            placeholder="Cole ou digite a letra da música aqui..."
-            className="w-full rounded-2xl bg-[#13131C] border border-white/15 px-4 py-3.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none leading-relaxed"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="px-4 py-2 rounded-full bg-[#171722] text-xs text-[#9A9BB2] hover:text-white"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-5 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
-            >
-              Salvar letra
-            </button>
-          </div>
-        </div>
-      ) : lines.length === 0 ? (
-        <div className="bg-[#13131C] border border-white/[0.05] rounded-3xl p-7 text-center space-y-4 mt-8">
-          <p className="text-base font-semibold text-white">Sem letra cadastrada</p>
-          <p className="text-xs text-[#8E8FA6] leading-relaxed">
-            Esta faixa local ainda não possui letra sincronizada. Você pode colar a letra para acompanhar durante a reprodução.
-          </p>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="px-5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-xs font-semibold text-white"
-          >
-            Adicionar letra
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-6 pt-3">
-          {lines.map((line, idx) => {
-            const isActive = idx === displayActiveIdx;
-            const nextTime = lines[idx + 1]?.timeSec ?? track.durationSec;
-            const segLen = Math.max(1, nextTime - line.timeSec);
-            const segProgress = isActive
-              ? currentTime < 1
-                ? 35
-                : Math.min(100, Math.max(8, ((currentTime - line.timeSec) / segLen) * 100))
-              : idx < displayActiveIdx
-                ? 100
-                : 0;
-
-            return (
-              <div key={`${line.timeSec}-${idx}`} className="space-y-5">
-                <button
-                  type="button"
-                  onClick={() => onSeek(line.timeSec)}
-                  className={`block w-full text-left text-[26px] leading-[1.28] tracking-tight transition-all duration-300 ${
-                    isActive
-                      ? 'text-white font-semibold'
-                      : 'text-[#67687D] font-normal hover:text-[#9A9BB2]'
-                  }`}
-                >
-                  {line.text}
-                </button>
-
-                {idx < lines.length - 1 && (
-                  <div className="w-28 h-[3px] mx-auto rounded-full bg-white/[0.12] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isActive ? 'bg-white' : 'bg-white/20'
-                      }`}
-                      style={{ width: `${isActive ? segProgress : 0}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </motion.div>
+    </div>
   );
 }
