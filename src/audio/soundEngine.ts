@@ -414,6 +414,7 @@ class SounderAudioEngine {
 
     addNativePluginListener('nativeAudioEnded', () => {
       if (!this.nativeFallbackActive) return;
+      this.nativeFallbackActive = false;
       this.playing = false;
       this.emit('playstate');
       this.emit('ended');
@@ -421,6 +422,7 @@ class SounderAudioEngine {
 
     addNativePluginListener('nativeAudioError', () => {
       if (!this.nativeFallbackActive) return;
+      this.nativeFallbackActive = false;
       this.playing = false;
       this.emit('playstate');
     });
@@ -447,6 +449,34 @@ class SounderAudioEngine {
     });
   }
 
+  public syncExternalNativeTrack(
+    track: Track,
+    isPlaying: boolean,
+    currentTime = 0,
+    durationSec?: number
+  ): void {
+    this.stopSequencer();
+    this.teardownHtmlAudio();
+    this.ensureNativeListeners();
+    this.currentTrack = track;
+    this.nativeFallbackActive = true;
+    this.playing = isPlaying;
+    this.currentTime = Math.max(0, currentTime);
+    this.duration = Math.max(1, durationSec && durationSec > 0 ? durationSec : track.durationSec);
+    this.emit('timeupdate');
+    this.emit('playstate');
+    this.emit('pipeline');
+  }
+
+  public syncExternalNativePlayState(isPlaying: boolean): void {
+    if (!this.nativeFallbackActive && isPlaying && this.currentTrack?.nativeUri && isNativeAndroidApp()) {
+      this.ensureNativeListeners();
+      this.nativeFallbackActive = true;
+    }
+    this.playing = isPlaying;
+    this.emit('playstate');
+  }
+
   private clearStallWatchdog(): void {
     if (this.stallWatchdogTimer !== null) {
       window.clearTimeout(this.stallWatchdogTimer);
@@ -469,12 +499,12 @@ class SounderAudioEngine {
 
   private shouldUseNativeDirectPcm(track: Track | null): boolean {
     if (!track?.nativeUri || !isNativeAndroidApp()) return false;
-    if (!this.hiResDirectMode) return false;
-    // Use Direct Native PCM whenever EQ is bypassed OR the track is lossless/Hi-Res (avoid WebView downsampling)
+    // Always use native Android engine (Direct PCM or MediaPlayer) when 5-band WebAudio EQ is off
+    // or track is Hi-Res/Lossless so background & screen-off playback never stalls in WebView.
     return !this.eqState.enabled || this.isTrackHiResOrLossless(track);
   }
 
-  private activateNativeFallback(startSec: number, preferDirectPcm = true): void {
+  private activateNativeFallback(startSec: number, preferDirectPcm = this.hiResDirectMode): void {
     const track = this.currentTrack;
     if (!track?.nativeUri || !isNativeAndroidApp()) return;
     if (this.nativeFallbackActive) return;
@@ -490,6 +520,7 @@ class SounderAudioEngine {
     void nativeAudioPlay(track.nativeUri, startSec, this.volume, {
       preferDirectPcm,
       formatLabel: track.formatLabel,
+      trackId: track.id,
     }).then((started) => {
       if (!started && this.currentTrack?.id === track.id && this.nativeFallbackActive) {
         this.nativeFallbackActive = false;

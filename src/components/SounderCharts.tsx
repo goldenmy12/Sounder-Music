@@ -565,27 +565,19 @@ export function TimelineBarChart({
     const baseLabels = timelineByFilter.Hoje.map((d) => d.day);
     const pickedDt = new Date(`${customDateKey}T12:00:00`);
     if (Number.isNaN(pickedDt.getTime())) return timelineByFilter[filter];
-    // Map the week containing customDateKey (Mon..Sun)
-    const jsDay = pickedDt.getDay();
-    const diffToMon = jsDay === 0 ? -6 : 1 - jsDay;
-    const mon = new Date(pickedDt);
-    mon.setDate(pickedDt.getDate() + diffToMon);
-    const weekKeys: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(mon);
-      d.setDate(mon.getDate() + i);
-      weekKeys.push(toLocalDateKey(d));
-    }
-    const counts = new Map<string, number>();
+    const jsDay = pickedDt.getDay(); // 0=Sun..6=Sat
+    const pickedMonIdx = jsDay === 0 ? 6 : jsDay - 1;
+    let dayCount = 0;
     for (const ev of events) {
       const dt = new Date(ev.playedAtIso);
       if (Number.isNaN(dt.getTime())) continue;
-      const k = toLocalDateKey(dt);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      if (toLocalDateKey(dt) === customDateKey) {
+        dayCount += 1;
+      }
     }
     return baseLabels.map((day, idx) => ({
       day,
-      value: counts.get(weekKeys[idx]) ?? 0,
+      value: idx === pickedMonIdx ? dayCount : 0,
     }));
   }, [customDateKey, timelineByFilter, filter, events]);
 
@@ -685,12 +677,20 @@ export function TimelineBarChart({
           </span>
           <input
             type="date"
-            value={customDateKey ?? todayKey}
+            value={customDateKey ?? ''}
             max={todayKey}
             onChange={(e) => {
-              if (e.target.value) {
-                setCustomDateKey(e.target.value);
-                setSelectedDay(null);
+              const val = e.target.value;
+              if (val) {
+                setCustomDateKey(val);
+                const dt = new Date(`${val}T12:00:00`);
+                const baseLabels = timelineByFilter.Hoje.map((d) => d.day);
+                if (!Number.isNaN(dt.getTime()) && baseLabels.length === 7) {
+                  const monIdx = dt.getDay() === 0 ? 6 : dt.getDay() - 1;
+                  setSelectedDay(baseLabels[monIdx] ?? null);
+                } else {
+                  setSelectedDay(null);
+                }
               }
             }}
             aria-label={tr('Selecionar data', 'Select date')}
@@ -815,6 +815,8 @@ export function MusicalCoefficientChart({
 }: MusicalCoefficientChartProps) {
   const { tr } = useI18n();
   const [explainOpen, setExplainOpen] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef, { once: true, amount: 0.2 });
   const cx = 120;
   const cy = 120;
 
@@ -832,6 +834,7 @@ export function MusicalCoefficientChart({
 
   return (
     <motion.section
+      ref={sectionRef}
       initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={STAT_VIEWPORT}
@@ -883,11 +886,10 @@ export function MusicalCoefficientChart({
                       strokeLinecap="round"
                       strokeDasharray={circ}
                       initial={{ strokeDashoffset: circ }}
-                      whileInView={{ strokeDashoffset: dashOffset }}
-                      viewport={STAT_VIEWPORT}
+                      animate={{ strokeDashoffset: inView ? dashOffset : circ }}
                       transition={{
-                        duration: 0.95,
-                        delay: 0.06 + idx * 0.11,
+                        duration: 0.72,
+                        delay: 0.04 + idx * 0.08,
                         ease: STAT_EASE,
                       }}
                       transform={`rotate(-90 ${cx} ${cy})`}
@@ -1051,22 +1053,31 @@ export function PeakHourClockChart({
     const totalPlays = filteredEvents.length;
 
     const avgMetric =
-      period === 'Desde o início'
+      !customDateKey && period === 'Desde o início'
         ? totalPlays > 0
           ? Math.max(1, Math.round(totalPlays / Math.max(1, activeDates.size)))
           : 0
         : totalPlays;
 
-    const avgLabel =
-      period === 'Hoje'
+    const formattedCustomDate = customDateKey
+      ? customDateKey.slice(5).split('-').reverse().join('/')
+      : '';
+
+    const avgLabel = customDateKey
+      ? tr(`Plays em ${formattedCustomDate}`, `Plays on ${formattedCustomDate}`)
+      : period === 'Hoje'
         ? tr('Plays hoje', 'Plays today')
         : period === 'Ontem'
           ? tr('Plays ontem', 'Plays yesterday')
           : tr('Você ouve em média', 'Daily average');
 
     let periodInsight = insight;
-    if (period !== 'Desde o início') {
-      const periodWord = period === 'Hoje' ? tr('hoje', 'today') : tr('ontem', 'yesterday');
+    if (customDateKey || period !== 'Desde o início') {
+      const periodWord = customDateKey
+        ? tr(`em ${formattedCustomDate}`, `on ${formattedCustomDate}`)
+        : period === 'Hoje'
+          ? tr('hoje', 'today')
+          : tr('ontem', 'yesterday');
       const target = subjectName ? ` · ${subjectName}` : '';
       if (localPeak === null) {
         periodInsight = tr(
@@ -1132,7 +1143,7 @@ export function PeakHourClockChart({
       totalPlays,
       eventsByHour: buckets,
     };
-  }, [events, period, hourlyValues, peakHour, avgPerDay, insight, subjectName, tr]);
+  }, [events, period, customDateKey, hourlyValues, peakHour, avgPerDay, insight, subjectName, tr]);
 
   const effectiveHourly = computed.hourlyCounts;
   const maxVal = Math.max(...effectiveHourly, 0);
@@ -1272,7 +1283,7 @@ export function PeakHourClockChart({
             </span>
             <input
               type="date"
-              value={customDateKey ?? todayKey}
+              value={customDateKey ?? ''}
               max={todayKey}
               onChange={(e) => {
                 if (e.target.value) {

@@ -58,7 +58,13 @@ public class SounderWidgetProvider extends AppWidgetProvider {
         if (mappedAction != null) {
             boolean handled = SounderNativePlugin.dispatchExternalMediaAction(mappedAction);
             if (!handled) {
-                // App process not active: launch Sounder Music cleanly
+                // App process not active: persist widget action so playback starts immediately on launch
+                try {
+                    context.getSharedPreferences("sounder_native_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(SounderNativePlugin.KEY_PENDING_WIDGET_ACTION, mappedAction)
+                        .apply();
+                } catch (Exception ignored) {}
                 Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -77,8 +83,10 @@ public class SounderWidgetProvider extends AppWidgetProvider {
     ) {
         if (context == null) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String prevTitle = prefs.getString(KEY_TITLE, "");
+        String nextTitle = title != null && !title.isEmpty() ? title : "Sounder Music";
         prefs.edit()
-            .putString(KEY_TITLE, title != null && !title.isEmpty() ? title : "Sounder Music")
+            .putString(KEY_TITLE, nextTitle)
             .putString(KEY_ARTIST, artist != null && !artist.isEmpty() ? artist : "Artista desconhecido")
             .putBoolean(KEY_IS_PLAYING, isPlaying)
             .apply();
@@ -91,8 +99,8 @@ public class SounderWidgetProvider extends AppWidgetProvider {
                     rounded.compress(Bitmap.CompressFormat.PNG, 92, fos);
                 }
             } catch (Exception ignored) {}
-        } else if (coverFile.exists()) {
-            // Keep existing cover only if same track; clear if track has no artwork
+        } else if (coverFile.exists() && !nextTitle.equals(prevTitle)) {
+            // Keep cached cover on play/pause toggles for the same track; clear when switching to artwork-less track
             //noinspection ResultOfMethodCallIgnored
             coverFile.delete();
         }
