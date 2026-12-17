@@ -32,6 +32,7 @@ export type AppScreen =
       genreFilter?: string;
     }
   | { type: 'playlist-detail'; playlistId: string }
+  | { type: 'dynamic-playlist-detail'; dynamicPlaylistId: string }
   | {
       type: 'smart-playlist';
       title: string;
@@ -55,17 +56,24 @@ export interface UserPlaylist {
   trackIds: string[];
   createdAtLabel: string;
   description?: string;
+  coverUrl?: string;
+  reasonText?: string;
+  savedFromDynamicId?: string;
+  savedAtIso?: string;
+  isHouseSuggestion?: boolean;
 }
 
 export interface LyricWord {
   timeSec: number;
   endSec?: number;
+  endTimeSec?: number;
   text: string;
 }
 
 export interface LyricLine {
   timeSec: number;
   text: string;
+  translation?: string;
   words?: LyricWord[];
 }
 
@@ -119,6 +127,7 @@ export interface Track {
   addedAtIso: string;
   lastPlayedIso?: string;
   liked: boolean;
+  likedAtIso?: string;
   nativeUri?: string;
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
@@ -139,6 +148,7 @@ export interface ListeningEvent {
   durationSec: number;
   listenedSec: number;
   playedAtIso: string;
+  skipped?: boolean;
 }
 
 export interface DerivedAlbum {
@@ -187,6 +197,8 @@ export interface AppSettings {
   autoPlayOnBluetoothConnect?: boolean;
   replayGain: boolean;
   theme?: 'dark' | 'light';
+  /** Tactile haptic feedback across buttons, gestures, and menus (default: true) */
+  hapticsEnabled?: boolean;
   /** App interface language ('pt' = Português, 'en' = English) */
   language?: 'pt' | 'en';
   /** Minimum percentage of track duration required to count as a real play (default: 90) */

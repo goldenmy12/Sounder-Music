@@ -26,8 +26,10 @@ import type {
   StatsSectionTab,
   Track,
 } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { EASE_IOS, springSnappy } from '../utils/motion';
 
-const CARD_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const CARD_EASE: [number, number, number, number] = [...EASE_IOS];
 const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
 
 interface StatsOverviewScreenProps {
@@ -553,7 +555,7 @@ export function StatsOverviewScreen({
       ) : (
         <>
       {/* Top Shortcut Pills: Jump directly to any statistic section */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="carousel-scroll flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {STATS_SECTION_TABS.map((tab) => {
           const active = activeTab === tab;
           const tabLabels: Record<StatsSectionTab, string> = {
@@ -566,10 +568,15 @@ export function StatsOverviewScreen({
             Impressão: tr('Impressão', 'Impression'),
           };
           return (
-            <button
+            <motion.button
               key={tab}
               type="button"
-              onClick={() => scrollToSection(tab)}
+              whileTap={{ scale: 0.93 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                scrollToSection(tab);
+              }}
               className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'mono-cta font-semibold'
@@ -577,7 +584,7 @@ export function StatsOverviewScreen({
               }`}
             >
               {tabLabels[tab]}
-            </button>
+            </motion.button>
           );
         })}
       </div>

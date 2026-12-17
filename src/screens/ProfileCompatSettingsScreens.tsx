@@ -35,10 +35,14 @@ import {
   Sun,
   Trash2,
   Upload,
+  Vibrate,
   X,
 } from 'lucide-react';
 import type { BillingState } from '../audio/billingService';
+import { BottomSheet } from '../components/AnimatedOverlays';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
+import { setHapticsEnabled, triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 import {
   validateStatsBackupJson,
   type SounderStatsBackup,
@@ -534,89 +538,100 @@ export function ProfileScreen({
             </>
           )}
 
-          {composerOpen && (
-            <div
-              className="fixed inset-0 z-50 modal-backdrop-blur bg-black/52 flex items-end sm:items-center justify-center p-4"
-              onClick={() => setComposerOpen(false)}
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="liquid-glass-modal w-full max-w-[364px] rounded-3xl p-5 space-y-4"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-white">
-                    {tr('Diário Musical', 'Music Diary')}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(false)}
-                    className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
-                    aria-label={tr('Fechar', 'Close')}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
-                    (m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setDiaryMood(m)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          diaryMood === m
-                            ? 'mono-cta font-semibold'
-                            : 'bg-white/[0.08] text-zinc-400'
-                        }`}
-                      >
-                        {moodLabelPt(m)}
-                      </button>
-                    )
-                  )}
-                </div>
-
-                {tracks.length > 0 && (
-                  <div>
-                    <label className="text-[11px] text-[#8E8FA6] block mb-1">
-                      {tr('Música', 'Song')}
-                    </label>
-                    <select
-                      value={diaryTrackId}
-                      onChange={(e) => setDiaryTrackId(e.target.value)}
-                      className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
-                    >
-                      {tracks.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.title} — {t.artist}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <textarea
-                  rows={3}
-                  value={diaryNote}
-                  onChange={(e) => setDiaryNote(e.target.value)}
-                  placeholder={tr(
-                    'Esta música faz-me lembrar...',
-                    'This song reminds me of...'
-                  )}
-                  className="w-full bg-[#0C0C0F] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none resize-none"
-                />
-
-                <button
+          <BottomSheet
+            open={composerOpen}
+            onClose={() => setComposerOpen(false)}
+            ariaLabel={tr('Diário Musical', 'Music Diary')}
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-white">
+                  {tr('Diário Musical', 'Music Diary')}
+                </h3>
+                <motion.button
                   type="button"
-                  onClick={handleCreateDiaryNote}
-                  disabled={!diaryNote.trim()}
-                  className="w-full py-2.5 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold"
+                  whileTap={{ scale: 0.88 }}
+                  transition={springSnappy}
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setComposerOpen(false);
+                  }}
+                  className="liquid-glass-surface cover-accent-icon w-8 h-8 rounded-full flex items-center justify-center"
+                  aria-label={tr('Fechar', 'Close')}
                 >
-                  {tr('Salvar no Diário', 'Save to Diary')}
-                </button>
+                  <X className="w-4 h-4" />
+                </motion.button>
               </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
+                  (m) => (
+                    <motion.button
+                      key={m}
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      transition={springSnappy}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        setDiaryMood(m);
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                        diaryMood === m
+                          ? 'mono-cta font-semibold'
+                          : 'bg-white/[0.08] text-zinc-400'
+                      }`}
+                    >
+                      {moodLabelPt(m)}
+                    </motion.button>
+                  )
+                )}
+              </div>
+
+              {tracks.length > 0 && (
+                <div>
+                  <label className="text-[11px] text-[#8E8FA6] block mb-1">
+                    {tr('Música', 'Song')}
+                  </label>
+                  <select
+                    value={diaryTrackId}
+                    onChange={(e) => setDiaryTrackId(e.target.value)}
+                    className="w-full bg-[#0C0C0F] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  >
+                    {tracks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} — {t.artist}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <textarea
+                rows={3}
+                value={diaryNote}
+                onChange={(e) => setDiaryNote(e.target.value)}
+                placeholder={tr(
+                  'Esta música faz-me lembrar...',
+                  'This song reminds me of...'
+                )}
+                className="w-full bg-[#0C0C0F] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none resize-none"
+              />
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('success');
+                  handleCreateDiaryNote();
+                }}
+                disabled={!diaryNote.trim()}
+                className="w-full py-2.5 rounded-full mono-cta disabled:opacity-40 text-xs font-semibold"
+              >
+                {tr('Salvar no Diário', 'Save to Diary')}
+              </motion.button>
             </div>
-          )}
+          </BottomSheet>
         </div>
       )}
 
@@ -1047,10 +1062,10 @@ export function SettingsScreen({
         </div>
       </section>
 
-      {/* APARÊNCIA: Tema Claro / Escuro + Idioma */}
+      {/* APARÊNCIA & SENSAÇÃO: Tema Claro / Escuro + Idioma + Feedback Tátil */}
       <section className="space-y-2.5">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
-          {tr('APARÊNCIA', 'APPEARANCE')}
+          {tr('APARÊNCIA & SENSAÇÃO', 'APPEARANCE & FEEL')}
         </h2>
 
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
@@ -1074,7 +1089,7 @@ export function SettingsScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#121216] border border-white/[0.08]">
+          <div className="liquid-glass-surface grid grid-cols-2 gap-1.5 p-1 rounded-full">
             {(
               [
                 { id: 'dark', label: tr('Escuro', 'Dark'), Icon: Moon },
@@ -1083,10 +1098,15 @@ export function SettingsScreen({
             ).map(({ id, label, Icon }) => {
               const active = (settings.theme ?? 'dark') === id;
               return (
-                <button
+                <motion.button
                   key={id}
                   type="button"
-                  onClick={() => onUpdateSettings({ theme: id })}
+                  whileTap={{ scale: 0.96 }}
+                  transition={springSnappy}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onUpdateSettings({ theme: id });
+                  }}
                   className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
                       ? 'mono-cta'
@@ -1095,7 +1115,7 @@ export function SettingsScreen({
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{label}</span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -1128,10 +1148,15 @@ export function SettingsScreen({
             ).map(({ id, label }) => {
               const active = (settings.language ?? 'pt') === id;
               return (
-                <button
+                <motion.button
                   key={id}
                   type="button"
-                  onClick={() => onUpdateSettings({ language: id })}
+                  whileTap={{ scale: 0.96 }}
+                  transition={springSnappy}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onUpdateSettings({ language: id });
+                  }}
                   className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
                       ? 'mono-cta'
@@ -1139,11 +1164,58 @@ export function SettingsScreen({
                   }`}
                 >
                   <span>{label}</span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
         </div>
+
+        {/* Feedback Tátil (Haptics) Toggle */}
+        {(() => {
+          const hapticsOn = settings.hapticsEnabled ?? true;
+          return (
+            <div className="liquid-glass-surface rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+                  <Vibrate className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">
+                    {tr('Feedback tátil', 'Haptic feedback')}
+                  </p>
+                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    {tr(
+                      'Vibrações curtas e sutis em botões, gestos e menus',
+                      'Subtle tactile vibrations on buttons, gestures, and menus'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hapticsOn}
+                onClick={() => {
+                  const next = !hapticsOn;
+                  setHapticsEnabled(next);
+                  onUpdateSettings({ hapticsEnabled: next });
+                  if (next) triggerHaptic('selection');
+                }}
+                className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                  hapticsOn ? 'bg-white' : 'bg-white/15'
+                }`}
+                aria-label={tr('Alternar feedback tátil', 'Toggle haptic feedback')}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full transition-transform duration-200 ${
+                    hapticsOn ? 'translate-x-5 bg-black' : 'translate-x-0 bg-white/75'
+                  }`}
+                />
+              </button>
+            </div>
+          );
+        })()}
       </section>
 
       <section className="space-y-2 pt-2 border-t border-white/[0.06]">

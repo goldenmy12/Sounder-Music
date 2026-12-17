@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { animate, motion, useMotionValue, type PanInfo } from 'motion/react';
 import {
   AudioWaveform,
   BookOpen,
@@ -70,6 +70,8 @@ import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
 import { TrackQualityPill } from './AudioQualityBadge';
 import type { AppScreen, DiaryEntry, DiaryMood, LyricLine, Track } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { springSheet } from '../utils/motion';
 import { CoverArt } from './CoverArt';
 import { MarqueeText } from './MarqueeText';
 
@@ -122,6 +124,7 @@ interface PlayerMorphIslandProps {
   onSwitchMode?: (mode: Exclude<PlayerIslandMode, null>) => void;
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
+  onDragStateChange?: (dragging: boolean) => void;
 }
 
 function formatCountdown(totalSec: number): string {
@@ -401,7 +404,13 @@ function TimerIslandPanel({
         )
       : 0;
 
+  const lastDialMinRef = useRef<number | null>(null);
+
   const selectDialMinutes = (minutes: number) => {
+    if (lastDialMinRef.current !== minutes) {
+      lastDialMinRef.current = minutes;
+      triggerHaptic('selection');
+    }
     setShowTracksStepper(false);
     setSleepTimerState({
       mode: 'minutes',
@@ -908,7 +917,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   );
 
   const [activeIdx, setActiveIdx] = useState(() =>
-    computeActiveIndex(soundEngine.getCurrentTime())
+    computeActiveIndex(soundEngine.getPreciseCurrentTime())
   );
   const [userScrolledAway, setUserScrolledAway] = useState(false);
 
@@ -933,7 +942,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
     let rafId = 0;
 
     const updateProgress = () => {
-      const t = soundEngine.getCurrentTime();
+      const t = soundEngine.getPreciseCurrentTime();
       const effectiveTime = t * speed + offsetSec;
       const nextIdx = computeActiveIndex(t);
       setActiveIdx((prev) => (prev === nextIdx ? prev : nextIdx));
@@ -1193,7 +1202,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
             const effectiveOpacity = userScrolledAway && !isActive ? Math.max(opacity, 0.65) : opacity;
 
             const hasWordSync = Boolean(isActive && line.words && line.words.length > 0);
-            const translatedLine = translatedLines?.[idx]?.trim();
+            const translatedLine = translatedLines?.[idx]?.trim() || line.translation?.trim();
             const showTranslated =
               Boolean(translatedLine) &&
               translatedLine!.toLowerCase() !== line.text.trim().toLowerCase();
@@ -1210,6 +1219,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
                   type="button"
                   onClick={() => {
                     if (!isSynced) return;
+                    triggerHaptic('light');
                     manualPauseUntilRef.current = 0;
                     setUserScrolledAway(false);
                     const targetAudioSec = Math.max(0, (line.timeSec - offsetSec) / speed);
@@ -1996,7 +2006,81 @@ function LyricsIslandPanel({
   );
 }
 
-export function PlayerMorphIsland({
+function MorphIslandSheetShell({
+  mode,
+  trackId,
+  onClose,
+  onDragStateChange,
+  children,
+}: {
+  mode: Exclude<PlayerIslandMode, null>;
+  trackId: string;
+  onClose: () => void;
+  onDragStateChange?: (dragging: boolean) => void;
+  children: ReactNode;
+}) {
+  const dragY = useMotionValue(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    dragY.set(0);
+  }, [mode, trackId, dragY]);
+
+  const handleDragStart = () => {
+    onDragStateChange?.(true);
+  };
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    onDragStateChange?.(false);
+    const height = panelRef.current?.offsetHeight || 280;
+    if (info.offset.y > Math.min(92, height * 0.28) || info.velocity.y > 460) {
+      triggerHaptic('medium');
+      onClose();
+    } else {
+      void animate(dragY, 0, springSheet);
+    }
+  };
+
+  return (
+    <motion.div
+      ref={panelRef}
+      style={{ y: dragY }}
+      className="will-change-transform"
+    >
+      <motion.div
+        drag="y"
+        dragDirectionLock
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0.05, bottom: 0.8 }}
+        onDragStart={handleDragStart}
+        onDrag={(_, info) => {
+          dragY.set(Math.max(0, info.offset.y));
+        }}
+        onDragEnd={handleDragEnd}
+        className="flex justify-center pt-2 pb-0.5 cursor-grab active:cursor-grabbing touch-none shrink-0"
+        aria-label="Arraste para baixo para fechar"
+      >
+        <div className="w-10 h-1 rounded-full bg-white/25" />
+      </motion.div>
+      {children}
+    </motion.div>
+  );
+}
+
+export function PlayerMorphIsland(props: PlayerMorphIslandProps) {
+  return (
+    <MorphIslandSheetShell
+      mode={props.mode}
+      trackId={props.track.id}
+      onClose={props.onClose}
+      onDragStateChange={props.onDragStateChange}
+    >
+      <PlayerMorphIslandContent {...props} />
+    </MorphIslandSheetShell>
+  );
+}
+
+function PlayerMorphIslandContent({
   mode,
   track,
   queue,

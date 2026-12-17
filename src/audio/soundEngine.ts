@@ -1061,6 +1061,25 @@ class SounderAudioEngine {
     return this.currentTime;
   }
 
+  /**
+   * High-precision live playback timestamp intended for requestAnimationFrame loops
+   * (progress scrubbers, mini-player bar, and word-by-word lyrics).
+   */
+  public getPreciseCurrentTime(): number {
+    const activeDeck = this.getActiveDeck();
+    if (this.currentTrack?.localObjectUrl && activeDeck && !this.nativeFallbackActive) {
+      const t = activeDeck.audio.currentTime;
+      if (Number.isFinite(t)) {
+        return Math.max(0, Math.min(this.duration, t));
+      }
+    }
+    if (this.playing && this.lastTickPerf > 0) {
+      const extra = Math.max(0, (performance.now() - this.lastTickPerf) / 1000);
+      return Math.max(0, Math.min(this.duration, this.currentTime + extra));
+    }
+    return this.currentTime;
+  }
+
   public getDuration(): number {
     return this.duration;
   }
