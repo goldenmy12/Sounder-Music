@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { animate, motion, useMotionValue, type PanInfo } from 'motion/react';
 import {
   Check,
   ChevronDown,
@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { formatDuration } from '../data/musicData';
 import type { AppScreen, Track } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { iconPopKeyframes, springSheet, springSnappy } from '../utils/motion';
 import { CoverArt } from './CoverArt';
 
 export type PlayerIslandMode = null | 'queue' | 'timer' | 'track-info';
@@ -49,6 +51,7 @@ interface PlayerMorphIslandProps {
   onDeleteTrack: (trackId: string) => void;
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
+  onDragStateChange?: (dragging: boolean) => void;
 }
 
 function formatCountdown(totalSec: number): string {
@@ -85,9 +88,11 @@ export function PlayerMorphIsland({
   onDeleteTrack,
   onNavigate,
   onClose,
+  onDragStateChange,
 }: PlayerMorphIslandProps) {
   const [tagViewOpen, setTagViewOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [likePop, setLikePop] = useState(0);
   const [showTracksStepper, setShowTracksStepper] = useState(sleepTimer.mode === 'tracks');
   const [trackCountDraft, setTrackCountDraft] = useState(
     sleepTimer.mode === 'tracks' ? sleepTimer.remainingTracks : 3
@@ -103,8 +108,29 @@ export function PlayerMorphIsland({
   // Scrubbable vertical-tick dial ref
   const dialRef = useRef<HTMLDivElement | null>(null);
   const isScrubbingDialRef = useRef(false);
+  const lastDialMinRef = useRef<number | null>(null);
+
+  // 1:1 Swipe-Down to collapse morphed island panel
+  const dragY = useMotionValue(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const handleDragStart = () => {
+    onDragStateChange?.(true);
+  };
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    onDragStateChange?.(false);
+    const height = panelRef.current?.offsetHeight || 280;
+    if (info.offset.y > Math.min(92, height * 0.28) || info.velocity.y > 460) {
+      triggerHaptic('medium');
+      onClose();
+    } else {
+      void animate(dragY, 0, springSheet);
+    }
+  };
 
   useEffect(() => {
+    dragY.set(0);
     setTagViewOpen(false);
     setConfirmDelete(false);
     setTagTitle(track.title);
@@ -112,7 +138,7 @@ export function PlayerMorphIsland({
     setTagAlbum(track.album);
     setTagGenre(track.genre);
     setTagYear(String(track.releaseYear));
-  }, [track.id, track.title, track.artist, track.album, track.genre, track.releaseYear, mode]);
+  }, [track.id, track.title, track.artist, track.album, track.genre, track.releaseYear, mode, dragY]);
 
   useEffect(() => {
     if (sleepTimer.mode === 'tracks') {
@@ -129,6 +155,10 @@ export function PlayerMorphIsland({
       : 0;
 
   const selectDialMinutes = (minutes: number) => {
+    if (lastDialMinRef.current !== minutes) {
+      lastDialMinRef.current = minutes;
+      triggerHaptic('selection');
+    }
     setShowTracksStepper(false);
     onSetSleepTimer({
       mode: 'minutes',
@@ -151,6 +181,7 @@ export function PlayerMorphIsland({
 
   const handleSaveInlineTags = () => {
     const parsedYear = Number(tagYear);
+    triggerHaptic('success');
     onUpdateTrackMeta(track.id, {
       title: tagTitle.trim() || track.title,
       artist: tagArtist.trim() || 'Artista desconhecido',
@@ -166,8 +197,26 @@ export function PlayerMorphIsland({
 
   const activeQualityTag = (track.qualityLine || 'AUDIO').split('·')[0].trim();
 
+  const dragHandleBar = (
+    <motion.div
+      drag="y"
+      dragDirectionLock
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0.05, bottom: 0.8 }}
+      onDragStart={handleDragStart}
+      onDrag={(_, info) => {
+        dragY.set(Math.max(0, info.offset.y));
+      }}
+      onDragEnd={handleDragEnd}
+      className="flex justify-center pt-2 pb-1.5 cursor-grab active:cursor-grabbing touch-none shrink-0"
+      aria-label="Arraste para baixo para fechar"
+    >
+      <div className="w-10 h-1 rounded-full bg-white/25" />
+    </motion.div>
+  );
+
   // ---------------------------------------------------------------------------
-  // MODE 1: FILA (Queue) — Frosted translucent panel matching mockup left phone
+  // MODE 1: FILA (Queue)
   // ---------------------------------------------------------------------------
   if (mode === 'queue') {
     const activeIdx = Math.max(
@@ -176,7 +225,12 @@ export function PlayerMorphIsland({
     );
 
     return (
-      <div className="px-4 pt-4 pb-2 flex flex-col max-h-[58vh]">
+      <motion.div
+        ref={panelRef}
+        style={{ y: dragY }}
+        className="px-4 pt-1 pb-2 flex flex-col max-h-[58vh] will-change-transform"
+      >
+        {dragHandleBar}
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-3 px-0.5 shrink-0">
           <div className="flex items-baseline gap-2.5 min-w-0">
@@ -189,7 +243,11 @@ export function PlayerMorphIsland({
           <motion.button
             type="button"
             whileTap={{ scale: 0.86 }}
-            onClick={onClose}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              onClose();
+            }}
             className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80 shrink-0"
             aria-label="Recolher fila"
           >
@@ -255,12 +313,12 @@ export function PlayerMorphIsland({
         </div>
 
         <div className="mt-2 mx-1 h-px bg-white/[0.08] shrink-0" />
-      </div>
+      </motion.div>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 2: TEMPORIZADOR (Sleep Timer) — Compact frosted card matching right phone
+  // MODE 2: TEMPORIZADOR (Sleep Timer)
   // ---------------------------------------------------------------------------
   if (mode === 'timer') {
     const headlineText =
@@ -278,7 +336,12 @@ export function PlayerMorphIsland({
       sleepTimer.mode === 'minutes' ? sleepTimer.minutes : TIMER_MINUTE_STEPS[0];
 
     return (
-      <div className="px-5 pt-4 pb-2">
+      <motion.div
+        ref={panelRef}
+        style={{ y: dragY }}
+        className="px-5 pt-1 pb-2 will-change-transform"
+      >
+        {dragHandleBar}
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[18px] font-bold tracking-tight text-white">Temporizador</h3>
@@ -288,7 +351,9 @@ export function PlayerMorphIsland({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}
+                transition={springSnappy}
                 onClick={() => {
+                  triggerHaptic('selection');
                   setShowTracksStepper(false);
                   onSetSleepTimer({ mode: 'off' });
                 }}
@@ -300,7 +365,11 @@ export function PlayerMorphIsland({
             <motion.button
               type="button"
               whileTap={{ scale: 0.86 }}
-              onClick={onClose}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                onClose();
+              }}
               className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
               aria-label="Recolher temporizador"
             >
@@ -481,22 +550,31 @@ export function PlayerMorphIsland({
         </div>
 
         <div className="mt-3.5 mx-0 h-px bg-white/[0.08]" />
-      </div>
+      </motion.div>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 3: DADOS DA MÚSICA (Album Cover Click) — Matches second attached mockup
+  // MODE 3: DADOS DA MÚSICA (Album Cover Long-Press / Options)
   // ---------------------------------------------------------------------------
   return (
-    <div className="px-5 pt-4 pb-2 flex flex-col max-h-[60vh]">
+    <motion.div
+      ref={panelRef}
+      style={{ y: dragY }}
+      className="px-5 pt-1 pb-2 flex flex-col max-h-[60vh] will-change-transform"
+    >
+      {dragHandleBar}
       {/* Title Header */}
       <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
         <h3 className="text-[19px] font-bold tracking-tight text-white">Dados da música</h3>
         <motion.button
           type="button"
           whileTap={{ scale: 0.86 }}
-          onClick={onClose}
+          transition={springSnappy}
+          onClick={() => {
+            triggerHaptic('light');
+            onClose();
+          }}
           className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/80"
           aria-label="Recolher dados da música"
         >
@@ -532,8 +610,14 @@ export function PlayerMorphIsland({
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.82 }}
-          onClick={() => onToggleLike(track.id)}
+          whileTap={{ scale: 0.84 }}
+          animate={likePop > 0 ? { scale: iconPopKeyframes } : undefined}
+          transition={springSnappy}
+          onClick={() => {
+            setLikePop((c) => c + 1);
+            triggerHaptic('light');
+            onToggleLike(track.id);
+          }}
           className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
             track.liked
               ? 'bg-[#E87564]/20 text-[#E87564]'
@@ -727,6 +811,6 @@ export function PlayerMorphIsland({
       )}
 
       <div className="mt-2.5 mx-0 h-px bg-white/[0.08] shrink-0" />
-    </div>
+    </motion.div>
   );
 }

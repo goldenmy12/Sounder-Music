@@ -21,9 +21,11 @@ import {
   Sun,
   Trash2,
   Upload,
+  Vibrate,
   X,
 } from 'lucide-react';
 import type { FullListeningStats } from '../analytics/statsEngine';
+import { BottomSheet } from '../components/AnimatedOverlays';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -43,6 +45,8 @@ import type {
   ListeningEvent,
   Track,
 } from '../types/music';
+import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 
 /* ============================================================================
  * 1. COMPATIBILITY SCREEN
@@ -90,23 +94,22 @@ export function CompatibilityScreen({
   const [exportedToast, setExportedToast] = useState(false);
 
   const handleExport = () => {
+    triggerHaptic('success');
     onExportProfileFile();
     setExportedToast(true);
     window.setTimeout(() => setExportedToast(false), 2400);
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-36 space-y-6"
-    >
+    <div className="px-4 pt-5 pb-36 space-y-6">
       <header className="flex items-center gap-3">
         <button
           type="button"
-          onClick={onBack}
-          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
+          onClick={() => {
+            triggerHaptic('light');
+            onBack();
+          }}
+          className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] press-spring"
           aria-label="Voltar"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -123,10 +126,15 @@ export function CompatibilityScreen({
           const Icon = card.icon;
           const active = mode === card.key;
           return (
-            <button
+            <motion.button
               key={card.key}
               type="button"
-              onClick={() => setMode(card.key)}
+              whileTap={{ scale: 0.94 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                setMode(card.key);
+              }}
               className={`rounded-2xl py-4 px-2.5 flex flex-col items-center text-center transition-colors border ${
                 active
                   ? 'bg-[#151524] border-[#7C6CF6] text-white'
@@ -136,7 +144,7 @@ export function CompatibilityScreen({
               <Icon className={`w-5 h-5 mb-2 ${active ? 'text-[#7C6CF6]' : 'text-[#8E8FA6]'}`} />
               <span className="text-xs font-medium text-white">{card.title}</span>
               <span className="text-[10px] text-[#6F7085] mt-0.5 leading-tight">{card.sub}</span>
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -188,8 +196,11 @@ export function CompatibilityScreen({
         <div className="space-y-2.5 pt-1">
           <button
             type="button"
-            onClick={onScanNewFriend}
-            className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8E80FA] text-white text-sm font-medium transition-colors active:scale-[0.99]"
+            onClick={() => {
+              triggerHaptic('success');
+              onScanNewFriend();
+            }}
+            className="w-full py-3.5 rounded-full bg-[#7C6CF6] hover:bg-[#8E80FA] text-white text-sm font-medium transition-colors press-spring"
           >
             Escanear código de alguém
           </button>
@@ -197,7 +208,7 @@ export function CompatibilityScreen({
           <button
             type="button"
             onClick={handleExport}
-            className="w-full py-3.5 rounded-full bg-[#14141E] hover:bg-[#1C1C2A] border border-white/[0.05] text-[#9A9BB2] hover:text-white text-sm font-medium transition-colors"
+            className="w-full py-3.5 rounded-full bg-[#14141E] hover:bg-[#1C1C2A] border border-white/[0.05] text-[#9A9BB2] hover:text-white text-sm font-medium transition-colors press-spring"
           >
             {exportedToast
               ? 'Perfil .json real exportado com sucesso!'
@@ -258,7 +269,7 @@ export function CompatibilityScreen({
           </div>
         )}
       </section>
-    </motion.div>
+    </div>
   );
 }
 
@@ -603,20 +614,35 @@ export function ProfileScreen({
       </div>
 
       <div className="flex items-center gap-2.5">
-        {(['Histórico', 'Diário', 'Memórias'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setTab(item)}
-            className={`px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              tab === item
-                ? 'bg-[#7C6CF6] text-white'
-                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
-            }`}
-          >
-            {item}
-          </button>
-        ))}
+        {(['Histórico', 'Diário', 'Memórias'] as const).map((item) => {
+          const active = tab === item;
+          return (
+            <motion.button
+              key={item}
+              type="button"
+              whileTap={{ scale: 0.93 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                setTab(item);
+              }}
+              className={`relative px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                active
+                  ? 'text-white'
+                  : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="profileActiveTabPill"
+                  transition={springSnappy}
+                  className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                />
+              )}
+              <span className="relative z-10">{item}</span>
+            </motion.button>
+          );
+        })}
       </div>
 
       {tab === 'Histórico' && (
@@ -763,82 +789,88 @@ export function ProfileScreen({
             </>
           )}
 
-          {composerOpen && (
-            <div
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
-              onClick={() => setComposerOpen(false)}
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[364px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
+          <BottomSheet
+            open={composerOpen}
+            onClose={() => setComposerOpen(false)}
+            ariaLabel="Nova nota no Diário Musical"
+            contentClassName="bg-[#13131C] border-t border-white/10 rounded-t-[28px] px-5 pt-2.5 pb-10 space-y-4 max-h-[82vh] overflow-y-auto no-scrollbar"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">Diário Musical</h3>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  setComposerOpen(false);
+                }}
+                className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+                aria-label="Fechar"
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-white">Diário Musical</h3>
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(false)}
-                    className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
-                    aria-label="Fechar"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
-                    (m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setDiaryMood(m)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          diaryMood === m
-                            ? 'bg-[#7C6CF6] text-white'
-                            : 'bg-[#1A1A28] text-[#8E8FA6]'
-                        }`}
-                      >
-                        {moodLabelPt(m)}
-                      </button>
-                    )
-                  )}
-                </div>
-
-                {tracks.length > 0 && (
-                  <div>
-                    <label className="text-[11px] text-[#8E8FA6] block mb-1">Música</label>
-                    <select
-                      value={diaryTrackId}
-                      onChange={(e) => setDiaryTrackId(e.target.value)}
-                      className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
-                    >
-                      {tracks.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.title} — {t.artist}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <textarea
-                  rows={3}
-                  value={diaryNote}
-                  onChange={(e) => setDiaryNote(e.target.value)}
-                  placeholder="Esta música faz-me lembrar..."
-                  className="w-full bg-[#0B0B11] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none"
-                />
-
-                <button
-                  type="button"
-                  onClick={handleCreateDiaryNote}
-                  disabled={!diaryNote.trim()}
-                  className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
-                >
-                  Salvar no Diário
-                </button>
-              </div>
+                <X className="w-4 h-4" />
+              </motion.button>
             </div>
-          )}
+
+            <div className="flex flex-wrap gap-1.5">
+              {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setDiaryMood(m);
+                  }}
+                  className={`press-spring px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    diaryMood === m
+                      ? 'bg-[#7C6CF6] text-white'
+                      : 'bg-[#1A1A28] text-[#8E8FA6]'
+                  }`}
+                >
+                  {moodLabelPt(m)}
+                </button>
+              ))}
+            </div>
+
+            {tracks.length > 0 && (
+              <div>
+                <label className="text-[11px] text-[#8E8FA6] block mb-1">Música</label>
+                <select
+                  value={diaryTrackId}
+                  onChange={(e) => setDiaryTrackId(e.target.value)}
+                  className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-[#7C6CF6] focus:outline-none"
+                >
+                  {tracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} — {t.artist}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <textarea
+              rows={3}
+              value={diaryNote}
+              onChange={(e) => setDiaryNote(e.target.value)}
+              placeholder="Esta música faz-me lembrar..."
+              className="w-full bg-[#0B0B11] border border-white/10 rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none resize-none"
+            />
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('success');
+                handleCreateDiaryNote();
+              }}
+              disabled={!diaryNote.trim()}
+              className="w-full py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold"
+            >
+              Salvar no Diário
+            </motion.button>
+          </BottomSheet>
         </div>
       )}
 
@@ -904,18 +936,31 @@ export function SettingsScreen({
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [clearedToast, setClearedToast] = useState(false);
+  const hapticsOn = settings.hapticsEnabled ?? isHapticsEnabled();
+
+  const handleToggleHaptics = () => {
+    const next = !hapticsOn;
+    setHapticsEnabled(next);
+    onUpdateSettings({ hapticsEnabled: next });
+    if (next) {
+      triggerHaptic('selection');
+    }
+  };
 
   const handleRefreshLibrary = () => {
+    triggerHaptic('light');
     setScanning(true);
     setScanDone(false);
     window.setTimeout(() => {
       setScanning(false);
       setScanDone(true);
+      triggerHaptic('success');
       window.setTimeout(() => setScanDone(false), 2000);
     }, 650);
   };
 
   const cycleFade = () => {
+    triggerHaptic('selection');
     const next = settings.fadeSeconds === 0 ? 3 : settings.fadeSeconds === 3 ? 6 : 0;
     onUpdateSettings({ fadeSeconds: next });
   };
@@ -930,7 +975,10 @@ export function SettingsScreen({
       <header className="flex items-center gap-3">
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => {
+            triggerHaptic('light');
+            onBack();
+          }}
           className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2]"
           aria-label="Voltar"
         >
@@ -939,10 +987,10 @@ export function SettingsScreen({
         <h1 className="text-xl font-semibold tracking-wide text-white uppercase">DEFINIÇÕES</h1>
       </header>
 
-      {/* APARÊNCIA: Tema Claro / Escuro */}
+      {/* APARÊNCIA: Tema Claro / Escuro + Feedback Tátil */}
       <section className="space-y-2.5">
         <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
-          APARÊNCIA
+          APARÊNCIA &amp; SENSAÇÃO
         </h2>
 
         <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl p-4 space-y-3.5">
@@ -977,7 +1025,11 @@ export function SettingsScreen({
                   key={id}
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  onClick={() => onUpdateSettings({ theme: id })}
+                  transition={springSnappy}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onUpdateSettings({ theme: id });
+                  }}
                   className={`relative py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active ? 'theme-keep-dark text-white' : 'text-[#8E8FA6] hover:text-white'
                   }`}
@@ -985,7 +1037,7 @@ export function SettingsScreen({
                   {active && (
                     <motion.span
                       layoutId="settingsThemeActivePill"
-                      transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                      transition={springSnappy}
                       className="absolute inset-0 rounded-full bg-[#7C6CF6]"
                     />
                   )}
@@ -995,6 +1047,38 @@ export function SettingsScreen({
               );
             })}
           </div>
+        </div>
+
+        {/* Feedback Tátil (Haptics) Toggle */}
+        <div className="bg-[#12121B] border border-white/[0.05] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#132924] text-[#5EE0B5] flex items-center justify-center shrink-0">
+              <Vibrate className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">Feedback tátil</p>
+              <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                Vibrações curtas e sutis em botões, gestos e menus
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hapticsOn}
+            onClick={handleToggleHaptics}
+            className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+              hapticsOn ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
+            }`}
+            aria-label="Alternar feedback tátil"
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white transition-transform duration-200 ${
+                hapticsOn ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
       </section>
 
@@ -1006,7 +1090,10 @@ export function SettingsScreen({
         <div className="divide-y divide-white/[0.05]">
           <button
             type="button"
-            onClick={onTriggerImportFiles}
+            onClick={() => {
+              triggerHaptic('light');
+              onTriggerImportFiles();
+            }}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
@@ -1025,7 +1112,10 @@ export function SettingsScreen({
 
           <button
             type="button"
-            onClick={onTriggerImportFolder}
+            onClick={() => {
+              triggerHaptic('light');
+              onTriggerImportFolder();
+            }}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
@@ -1087,7 +1177,10 @@ export function SettingsScreen({
               type="button"
               role="switch"
               aria-checked={settings.autoUpdate}
-              onClick={() => onUpdateSettings({ autoUpdate: !settings.autoUpdate })}
+              onClick={() => {
+                triggerHaptic('selection');
+                onUpdateSettings({ autoUpdate: !settings.autoUpdate });
+              }}
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 settings.autoUpdate ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
@@ -1161,7 +1254,10 @@ export function SettingsScreen({
               type="button"
               role="switch"
               aria-checked={settings.replayGain}
-              onClick={() => onUpdateSettings({ replayGain: !settings.replayGain })}
+              onClick={() => {
+                triggerHaptic('selection');
+                onUpdateSettings({ replayGain: !settings.replayGain });
+              }}
               className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
                 settings.replayGain ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
               }`}
@@ -1177,7 +1273,10 @@ export function SettingsScreen({
 
           <button
             type="button"
-            onClick={onOpenOnboarding}
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenOnboarding();
+            }}
             className="w-full flex items-center justify-between gap-3 py-4 text-left hover:bg-white/[0.02] transition-colors"
           >
             <div className="flex items-center gap-3.5 min-w-0">
@@ -1199,6 +1298,7 @@ export function SettingsScreen({
           <button
             type="button"
             onClick={() => {
+              triggerHaptic('success');
               onClearStats();
               setClearedToast(true);
               window.setTimeout(() => setClearedToast(false), 2200);
