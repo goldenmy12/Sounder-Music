@@ -49,6 +49,7 @@ import {
   trackBelongsToArtist,
 } from '../audio/metadataParser';
 import { CoverArt } from '../components/CoverArt';
+import { triggerHaptic } from '../utils/haptics';
 
 interface CoverPhotoPickerModalProps {
   open: boolean;
@@ -3371,7 +3372,7 @@ export function ArtistDetailScreen({
                       {similarAlbums.length}
                     </span>
                   </div>
-                  <div className="flex gap-3.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+                  <div className="carousel-scroll flex gap-3.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
                     {similarAlbums.map((alb) => {
                       const albPlaying =
                         isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
@@ -3379,8 +3380,11 @@ export function ArtistDetailScreen({
                         <button
                           key={alb.id}
                           type="button"
-                          onClick={() => onNavigate({ type: 'album-detail', albumId: alb.id })}
-                          className="w-[140px] shrink-0 text-left group min-w-0"
+                          onClick={() => {
+                            triggerHaptic('light');
+                            onNavigate({ type: 'album-detail', albumId: alb.id });
+                          }}
+                          className="press-spring-card w-[140px] shrink-0 snap-start text-left group min-w-0"
                         >
                           <CoverArt
                             src={alb.coverUrl}

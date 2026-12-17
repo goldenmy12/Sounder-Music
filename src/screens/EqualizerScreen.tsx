@@ -4,6 +4,7 @@ import { ChevronLeft, RotateCcw, Sliders, Sparkles, Volume2 } from 'lucide-react
 import { CoverArt } from '../components/CoverArt';
 import { useI18n } from '../i18n/translations';
 import type { EqualizerState, Track } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
 
 interface EqualizerScreenProps {
   eqState: EqualizerState;
@@ -46,6 +47,7 @@ export function EqualizerScreen({
 }: EqualizerScreenProps) {
   const { tr } = useI18n();
   const handleSelectPreset = (preset: EqPreset) => {
+    triggerHaptic('selection');
     onChangeEq({
       ...eqState,
       enabled: true,
@@ -68,6 +70,7 @@ export function EqualizerScreen({
   };
 
   const handleReset = () => {
+    triggerHaptic('light');
     onChangeEq({
       enabled: eqState.enabled,
       presetId: 'flat',

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { formatDuration } from '../data/musicData';
+import { triggerHaptic } from '../utils/haptics';
 
 interface WavyPlayerScrubberProps {
   trackId: string;
@@ -94,7 +95,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       const dur = Math.max(1, soundEngine.getDuration() || safeDuration);
       const liveTime = isDraggingRef.current
         ? dragRatioRef.current * dur
-        : Math.min(dur, Math.max(0, soundEngine.getCurrentTime()));
+        : Math.min(dur, Math.max(0, soundEngine.getPreciseCurrentTime()));
       const ratio = Math.min(1, Math.max(0, liveTime / dur));
 
       // Update elapsed text without React re-render
@@ -177,6 +178,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     };
 
     scheduleLoop();
+
     const unsubTime = soundEngine.subscribe('timeupdate', () => {
       drawFrame(performance.now());
     });
@@ -197,9 +199,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     const step = Math.round(ratio * 40);
     if (step !== lastHapticStepRef.current) {
       lastHapticStepRef.current = step;
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate(6);
-      }
+      triggerHaptic('selection');
     }
     const dur = Math.max(1, soundEngine.getDuration() || safeDuration);
     const targetSec = ratio * dur;

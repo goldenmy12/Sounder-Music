@@ -674,18 +674,36 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
 
     for (const m of matches) {
       const timeSec = parseTimestampTokens(m[1], m[2], m[3]);
-      const parsed = parseEnhancedWordsFromRaw(rawContent, timeSec);
+      const [mainPart, inlineTrans] = rawContent.split(/\s+\/\/\s+/);
+      const parsed = parseEnhancedWordsFromRaw(mainPart, timeSec);
       if (!parsed.cleanText) continue;
       timedLines.push({
         timeSec,
         text: parsed.cleanText,
+        ...(inlineTrans?.trim() ? { translation: inlineTrans.trim() } : {}),
         ...(parsed.words ? { words: parsed.words } : {}),
       });
     }
   }
 
   if (timedLines.length > 0) {
-    const sorted = timedLines.sort((a, b) => a.timeSec - b.timeSec);
+    // Merge consecutive bilingual lines that share the same timestamp
+    const merged: LyricLine[] = [];
+    for (const entry of timedLines) {
+      const prev = merged[merged.length - 1];
+      if (
+        prev &&
+        Math.abs(prev.timeSec - entry.timeSec) < 0.08 &&
+        !prev.translation &&
+        !entry.words
+      ) {
+        prev.translation = entry.text;
+      } else {
+        merged.push(entry);
+      }
+    }
+
+    const sorted = merged.sort((a, b) => a.timeSec - b.timeSec);
     for (let i = 0; i < sorted.length; i += 1) {
       const words = sorted[i].words;
       if (words && words.length > 0) {
@@ -713,10 +731,14 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
   const usableDur = Math.max(10, safeDur - 6);
   const step = usableDur / plainLines.length;
 
-  return plainLines.map((text, idx) => ({
-    timeSec: Math.round(idx * step),
-    text,
-  }));
+  return plainLines.map((text, idx) => {
+    const [mainPart, inlineTrans] = text.split(/\s+\/\/\s+/);
+    return {
+      timeSec: Math.round(idx * step),
+      text: mainPart.trim(),
+      ...(inlineTrans?.trim() ? { translation: inlineTrans.trim() } : {}),
+    };
+  });
 }
 
 /* ============================================================================

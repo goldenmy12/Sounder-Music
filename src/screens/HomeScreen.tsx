@@ -14,6 +14,7 @@ import type { FullListeningStats } from '../analytics/statsEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { DynamicPlaylistsCarousel } from '../components/DynamicPlaylistsCarousel';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -21,17 +22,23 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
+import type { DynamicPlaylist } from '../services/dynamicPlaylists';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
 
 interface HomeScreenProps {
   tracks: Track[];
   events: ListeningEvent[];
   stats: FullListeningStats;
+  dynamicPlaylists?: DynamicPlaylist[];
+  savedPlaylists?: UserPlaylist[];
   currentTrackId: string | null;
   isPlaying: boolean;
   profileBannerUrl?: string | null;
   onNavigate: (screen: AppScreen) => void;
   onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onRefreshDynamicPlaylists?: () => void;
+  onBookmarkDynamicPlaylist?: (playlist: DynamicPlaylist, coverUrl: string) => void;
   onOpenTrackMenu?: (track: Track) => void;
   onCreatePlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
   onTriggerImportFiles: () => void;
@@ -48,11 +55,15 @@ export function HomeScreen({
   tracks,
   events,
   stats,
+  dynamicPlaylists = [],
+  savedPlaylists = [],
   currentTrackId,
   isPlaying,
   profileBannerUrl,
   onNavigate,
   onPlayTrack,
+  onRefreshDynamicPlaylists,
+  onBookmarkDynamicPlaylist,
   onOpenTrackMenu,
   onTriggerImportFiles,
   onTriggerImportFolder,
@@ -80,6 +91,7 @@ export function HomeScreen({
 
   const handleRefreshMix = () => {
     if (tracks.length === 0) return;
+    triggerHaptic('light');
     const now = Date.now();
     clearPersistedDailyMix();
     setSpinRefresh(true);
@@ -329,6 +341,27 @@ export function HomeScreen({
             </div>
           </section>
 
+          {/* PLAYLIST DA CASA (Dynamic Editorial Mixes — 24 offline rules) */}
+          {dynamicPlaylists.length > 0 && onRefreshDynamicPlaylists && onBookmarkDynamicPlaylist && (
+            <DynamicPlaylistsCarousel
+              playlists={dynamicPlaylists}
+              tracks={tracks}
+              savedPlaylists={savedPlaylists}
+              currentTrackId={currentTrackId}
+              isPlaying={isPlaying}
+              onRefresh={onRefreshDynamicPlaylists}
+              onOpenPlaylist={(pl) =>
+                onNavigate({ type: 'dynamic-playlist-detail', dynamicPlaylistId: pl.id })
+              }
+              onPlayPlaylist={(_pl, orderedTracks) => {
+                if (orderedTracks[0]) {
+                  onPlayTrack(orderedTracks[0], orderedTracks);
+                }
+              }}
+              onBookmarkPlaylist={onBookmarkDynamicPlaylist}
+            />
+          )}
+
           {/* ÚLTIMAS FAIXAS (Real Listening Events) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
@@ -443,7 +476,7 @@ export function HomeScreen({
                 </button>
               </div>
 
-              <div className="flex items-start gap-4 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
+              <div className="carousel-scroll flex items-start gap-4 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
                 {stats.derivedArtists.slice(0, 6).map((artist) => {
                   const isArtistPlaying =
                     isPlaying && Boolean(currentTrackId) && artist.trackIds.includes(currentTrackId!);
@@ -451,8 +484,11 @@ export function HomeScreen({
                     <button
                       key={artist.id}
                       type="button"
-                      onClick={() => onNavigate({ type: 'artist-detail', artistId: artist.id })}
-                      className="flex flex-col items-center gap-2 shrink-0 w-[96px] group"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'artist-detail', artistId: artist.id });
+                      }}
+                      className="press-spring-card flex flex-col items-center gap-2 shrink-0 snap-start w-[96px] group"
                     >
                       <ArtistPortrait
                         artistName={artist.name}
@@ -483,14 +519,17 @@ export function HomeScreen({
                 </h2>
                 <button
                   type="button"
-                  onClick={() => onNavigate({ type: 'library', initialTab: 'Álbuns' })}
-                  className="liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onNavigate({ type: 'library', initialTab: 'Álbuns' });
+                  }}
+                  className="press-spring liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
                 >
                   {tr('Ver tudo', 'See all')}
                 </button>
               </div>
 
-              <div className="flex items-start gap-3.5 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
+              <div className="carousel-scroll flex items-start gap-3.5 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
                 {stats.derivedAlbums.slice(0, 6).map((album) => {
                   const isAlbumPlaying =
                     isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
@@ -498,8 +537,11 @@ export function HomeScreen({
                     <button
                       key={album.id}
                       type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: album.id })}
-                      className="text-left shrink-0 w-[132px] group"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'album-detail', albumId: album.id });
+                      }}
+                      className="press-spring-card text-left shrink-0 snap-start w-[132px] group"
                     >
                       <CoverArt
                         src={album.coverUrl}
@@ -539,8 +581,11 @@ export function HomeScreen({
                 </h2>
                 <button
                   type="button"
-                  onClick={onTriggerImportFiles}
-                  className="liquid-glass-surface px-3 py-1 rounded-full text-[11px] text-white hover:bg-white/[0.12] transition-colors"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onTriggerImportFiles();
+                  }}
+                  className="press-spring liquid-glass-surface px-3 py-1 rounded-full text-[11px] text-white hover:bg-white/[0.12] transition-colors"
                 >
                   {tr('+ Importar mais', '+ Import more')}
                 </button>
@@ -552,7 +597,8 @@ export function HomeScreen({
                     key={card.genre}
                     role="button"
                     tabIndex={0}
-                    onClick={() =>
+                    onClick={() => {
+                      triggerHaptic('light');
                       onNavigate({
                         type: 'smart-playlist',
                         title: card.genre,
@@ -562,8 +608,8 @@ export function HomeScreen({
                         ),
                         trackIds: card.genreTracks.map((t) => t.id),
                         accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
-                      })
-                    }
+                      });
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -579,9 +625,9 @@ export function HomeScreen({
                         });
                       }
                     }}
-                    className={`theme-keep-dark liquid-glass-surface relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
+                    className={`press-spring-card theme-keep-dark liquid-glass-surface relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
                       GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
-                    } active:scale-[0.98] transition-transform cursor-pointer`}
+                    } cursor-pointer`}
                   >
                     <div>
                       <p className="text-sm font-semibold text-white truncate">{card.genre}</p>
@@ -594,6 +640,7 @@ export function HomeScreen({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        triggerHaptic('light');
                         if (card.matchTrack) {
                           onPlayTrack(
                             card.matchTrack,
@@ -601,7 +648,7 @@ export function HomeScreen({
                           );
                         }
                       }}
-                      className="liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
+                      className="press-spring-icon liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                       aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
                     >
                       <Play className="w-3 h-3 ml-0.5" fill="currentColor" />

@@ -23,6 +23,8 @@ import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
 import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
+import { triggerHaptic } from '../utils/haptics';
+import { iconPopKeyframes, springSnappy } from '../utils/motion';
 
 interface PlayerScreenProps {
   track: Track;
@@ -720,8 +722,11 @@ export function PlayerScreen({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.88 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                onClick={() => onToggleIslandMode('pipeline')}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('pipeline');
+                }}
                 style={{
                   ['--glass-bg' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
                   ['--glass-bg-light' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
@@ -739,8 +744,11 @@ export function PlayerScreen({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.86 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                onClick={() => onNavigate({ type: 'equalizer' })}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onNavigate({ type: 'equalizer' });
+                }}
                 style={{
                   color: eqEnabled ? coverBright : topPillText,
                 }}
@@ -760,8 +768,11 @@ export function PlayerScreen({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.86 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                onClick={() => onToggleIslandMode('track-info')}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('track-info');
+                }}
                 style={{
                   color: activeIslandMode === 'track-info' ? coverBright : topPillText,
                 }}
@@ -792,9 +803,7 @@ export function PlayerScreen({
                 albumLongPressTimerRef.current = window.setTimeout(() => {
                   albumLongPressTimerRef.current = null;
                   setIsPressingCover(false);
-                  if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                    navigator.vibrate(22);
-                  }
+                  triggerHaptic('medium');
                   onToggleIslandMode('track-info');
                 }, 400);
               }}
@@ -824,9 +833,7 @@ export function PlayerScreen({
                   const dx = touch.clientX - albumPressOriginRef.current.x;
                   const dy = Math.abs(touch.clientY - albumPressOriginRef.current.y);
                   if (Math.abs(dx) > 52 && Math.abs(dx) > dy * 1.2) {
-                    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                      navigator.vibrate(12);
-                    }
+                    triggerHaptic('light');
                     if (dx < 0) triggerNext();
                     else triggerPrev();
                   }
@@ -921,14 +928,17 @@ export function PlayerScreen({
           </div>
 
           {/* Bottom-Left Floating Borderless Liquid Glass Lyrics Trigger on Album Art */}
-          <button
+          <motion.button
             type="button"
             data-no-swipe="true"
+            whileTap={{ scale: 0.88 }}
+            transition={springSnappy}
             onPointerDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
+              triggerHaptic('light');
               onToggleIslandMode('lyrics');
             }}
             style={
@@ -944,7 +954,7 @@ export function PlayerScreen({
                     color: 'rgba(255, 255, 255, 0.92)',
                   }
             }
-            className="liquid-glass liquid-glass-pill absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-[transform,color] duration-200"
+            className="liquid-glass liquid-glass-pill absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-200"
             aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
             title={
               track.lyrics.length > 0
@@ -955,7 +965,7 @@ export function PlayerScreen({
             }
           >
             <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
-          </button>
+          </motion.button>
         </div>
 
         {/* ZONE 3 + 4 + 5: Lower Playback Stack with crisp hierarchical separation */}
@@ -965,7 +975,10 @@ export function PlayerScreen({
             <div className="min-w-0 flex-1">
               <button
                 type="button"
-                onClick={() => onNavigate({ type: 'track-stats', trackId: track.id })}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onNavigate({ type: 'track-stats', trackId: track.id });
+                }}
                 className="transition-colors block max-w-full text-left"
                 title="Abrir página da música"
               >
@@ -985,9 +998,10 @@ export function PlayerScreen({
                     {idx > 0 && <span className="opacity-60">, </span>}
                     <button
                       type="button"
-                      onClick={() =>
-                        onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) })
-                      }
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'artist-detail', artistId: slugifyId('art', artName) });
+                      }}
                       className="hover:opacity-100 transition-opacity"
                     >
                       {artName}
@@ -999,7 +1013,10 @@ export function PlayerScreen({
                     <span className="opacity-55 shrink-0"> - </span>
                     <button
                       type="button"
-                      onClick={() => onNavigate({ type: 'album-detail', albumId: track.albumId })}
+                      onClick={() => {
+                        triggerHaptic('light');
+                        onNavigate({ type: 'album-detail', albumId: track.albumId });
+                      }}
                       className="hover:opacity-100 transition-opacity uppercase shrink-0"
                     >
                       {track.album}
@@ -1013,8 +1030,10 @@ export function PlayerScreen({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.84 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                animate={track.liked ? { scale: iconPopKeyframes } : { scale: 1 }}
+                transition={springSnappy}
                 onClick={() => {
+                  triggerHaptic('light');
                   if (onToggleLike) {
                     onToggleLike(track.id);
                   } else {
@@ -1041,7 +1060,10 @@ export function PlayerScreen({
                 isActivePanel={activeIslandMode === 'timer'}
                 accentColor={coverBright}
                 mutedColor={coverSubtitle}
-                onToggle={() => onToggleIslandMode('timer')}
+                onToggle={() => {
+                  triggerHaptic('light');
+                  onToggleIslandMode('timer');
+                }}
               />
             </div>
           </div>
@@ -1063,13 +1085,16 @@ export function PlayerScreen({
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={() => setInfoModeIdx((prev) => (prev + 1) % infoSlides.length)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setInfoModeIdx((prev) => (prev + 1) % infoSlides.length);
+                }}
                 style={{
                   ['--glass-bg' as string]: glassBtnBg,
                   ['--glass-bg-light' as string]: glassBtnBg,
                   color: coverTitle,
                 }}
-                className="liquid-glass liquid-glass-pill relative max-w-full h-[23px] px-3 py-0 rounded-full active:scale-[0.98] transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
+                className="press-spring liquid-glass liquid-glass-pill relative max-w-full h-[23px] px-3 py-0 rounded-full transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
                 title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
               >
                 {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track */}
@@ -1139,8 +1164,11 @@ export function PlayerScreen({
             <motion.button
               type="button"
               whileTap={{ scale: 0.85 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={() => onToggleIslandMode('queue')}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                onToggleIslandMode('queue');
+              }}
               style={{
                 color: activeIslandMode === 'queue' ? coverBright : coverSubtitle,
               }}
@@ -1159,8 +1187,11 @@ export function PlayerScreen({
             <motion.button
               type="button"
               whileTap={{ scale: 0.84, x: -3 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-              onClick={triggerPrev}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                triggerPrev();
+              }}
               style={{ color: controlMuted }}
               className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
               aria-label="Faixa anterior"
@@ -1172,8 +1203,11 @@ export function PlayerScreen({
               type="button"
               whileHover={{ scale: 1.07 }}
               whileTap={{ scale: 0.86 }}
-              transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-              onClick={onTogglePlay}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                onTogglePlay();
+              }}
               style={{ color: coverTitle }}
               className="w-14 h-14 flex items-center justify-center transition-colors duration-300"
               aria-label={isPlaying ? 'Pausar' : 'Tocar'}
@@ -1182,7 +1216,7 @@ export function PlayerScreen({
                 key={isPlaying ? 'pause' : 'play'}
                 initial={{ scale: 0.72, opacity: 0.45 }}
                 animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                transition={springSnappy}
                 className="inline-flex items-center justify-center"
               >
                 <PlayerPlayPauseGlyph isPlaying={isPlaying} className="w-12 h-12" />
@@ -1192,8 +1226,11 @@ export function PlayerScreen({
             <motion.button
               type="button"
               whileTap={{ scale: 0.84, x: 3 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-              onClick={triggerNext}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('light');
+                triggerNext();
+              }}
               style={{ color: controlMuted }}
               className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
               aria-label="Próxima faixa"
@@ -1204,8 +1241,11 @@ export function PlayerScreen({
             <motion.button
               type="button"
               whileTap={{ scale: 0.85, rotate: 12 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-              onClick={onToggleShuffle}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                onToggleShuffle();
+              }}
               style={{
                 color: repeatOne || shuffle ? coverBright : coverSubtitle,
               }}
@@ -1232,9 +1272,12 @@ export function PlayerScreen({
           <div className="flex justify-center pt-0.5">
             <button
               type="button"
-              onClick={() => onToggleIslandMode('pipeline')}
+              onClick={() => {
+                triggerHaptic('light');
+                onToggleIslandMode('pipeline');
+              }}
               style={{ color: coverSubtitle }}
-              className="inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium tracking-wide px-3 py-1 hover:opacity-100 opacity-85 transition-opacity max-w-[240px]"
+              className="press-spring inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium tracking-wide px-3 py-1 hover:opacity-100 opacity-85 transition-opacity max-w-[240px]"
             >
               <AudioLines className="w-3.5 h-3.5 shrink-0 opacity-85" />
               <span className="truncate">

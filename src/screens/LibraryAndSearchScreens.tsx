@@ -50,6 +50,7 @@ import { MarqueeText } from '../components/MarqueeText';
 import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
 import { VirtualGrid, VirtualList } from '../components/VirtualWindow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
+import { triggerHaptic } from '../utils/haptics';
 
 interface LibraryTrackRowProps {
   track: Track;
@@ -1433,23 +1434,42 @@ export function LibraryScreen({
                         .filter((t): t is Track => Boolean(t));
                       return (
                         <div
-                          onClick={() =>
-                            onNavigate({ type: 'playlist-detail', playlistId: pl.id })
-                          }
-                          className="grid-card-opt rounded-[20px] liquid-glass-surface overflow-hidden cursor-pointer group hover:border-white/25 transition-colors"
+                          onClick={() => {
+                            triggerHaptic('light');
+                            onNavigate({ type: 'playlist-detail', playlistId: pl.id });
+                          }}
+                          className="press-spring-card grid-card-opt rounded-[20px] liquid-glass-surface overflow-hidden cursor-pointer group transition-colors"
                         >
                           <div className="relative">
-                            <PlaylistCollage
-                              tracks={plTracks}
-                              className="w-full aspect-square"
-                            />
+                            {pl.coverUrl ? (
+                              <CoverArt
+                                src={pl.coverUrl}
+                                alt={pl.name}
+                                sizeClass="w-full aspect-square"
+                                roundedClass="rounded-none"
+                              />
+                            ) : (
+                              <PlaylistCollage
+                                tracks={plTracks}
+                                className="w-full aspect-square"
+                              />
+                            )}
+                            {pl.isHouseSuggestion && (
+                              <span
+                                className="theme-keep-dark absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[10px] font-medium text-white tracking-tight"
+                                style={{ backgroundColor: 'rgba(12,12,18,0.62)' }}
+                              >
+                                {tr('Sugestão da casa', 'House mix')}
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (plTracks[0]) onPlayTrack(plTracks[0]);
+                                triggerHaptic('light');
+                                if (plTracks[0]) onPlayTrack(plTracks[0], plTracks);
                               }}
-                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center active:scale-95 transition-colors z-10"
+                              className="press-spring-icon absolute -bottom-4 right-3 w-10 h-10 rounded-full mono-cta flex items-center justify-center transition-colors z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
                               <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
@@ -1466,7 +1486,8 @@ export function LibraryScreen({
                               {pl.createdAtLabel}
                             </p>
                             <p className="font-mono text-[11px] text-[#7E7F96] mt-0.5">
-                              {plTracks.length} {plTracks.length === 1 ? 'Faixa' : 'Faixas'}
+                              {plTracks.length}{' '}
+                              {plTracks.length === 1 ? tr('Faixa', 'Track') : tr('Faixas', 'Tracks')}
                             </p>
                           </div>
                         </div>
