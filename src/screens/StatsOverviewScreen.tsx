@@ -228,7 +228,7 @@ export function StatsOverviewScreen({
           </span>
           <input
             type="date"
-            value={current.mode === 'date' ? current.dateKey : todayKey}
+            value={current.mode === 'date' ? current.dateKey : ''}
             max={todayKey}
             onChange={(e) => {
               if (e.target.value) {

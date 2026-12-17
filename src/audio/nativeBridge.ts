@@ -80,7 +80,34 @@ interface SounderNativePluginApi {
     volume?: number;
     preferDirectPcm?: boolean;
     formatLabel?: string;
+    trackId?: string;
   }) => Promise<{ started?: boolean }>;
+  syncPlaybackQueue?: (opts: {
+    tracks: Array<{
+      id: string;
+      uri: string;
+      title: string;
+      artist: string;
+      album: string;
+      formatLabel?: string;
+      durationSec: number;
+    }>;
+    currentIndex: number;
+    currentTrackId?: string;
+    repeatOne: boolean;
+    shuffle: boolean;
+    preferDirectPcm: boolean;
+  }) => Promise<void>;
+  getNativePlaybackSnapshot?: () => Promise<{
+    active?: boolean;
+    isPlaying?: boolean;
+    trackId?: string;
+    queueIndex?: number;
+    currentTime?: number;
+    duration?: number;
+    completedTrackIds?: string[];
+    pendingWidgetAction?: string;
+  }>;
   getAudioPipelineStatus?: (opts?: {
     uri?: string;
     formatLabel?: string;
@@ -274,7 +301,7 @@ export async function nativeAudioPlay(
   uri: string,
   startSec = 0,
   volume = 0.8,
-  opts?: { preferDirectPcm?: boolean; formatLabel?: string }
+  opts?: { preferDirectPcm?: boolean; formatLabel?: string; trackId?: string }
 ): Promise<boolean> {
   const plugin = getSounderNativePlugin();
   if (!plugin?.nativeAudioPlay) return false;
@@ -285,10 +312,66 @@ export async function nativeAudioPlay(
       volume,
       preferDirectPcm: opts?.preferDirectPcm ?? true,
       formatLabel: opts?.formatLabel,
+      trackId: opts?.trackId,
     });
     return Boolean(res?.started);
   } catch {
     return false;
+  }
+}
+
+export function syncNativePlaybackQueue(opts: {
+  tracks: Array<{
+    id: string;
+    uri: string;
+    title: string;
+    artist: string;
+    album: string;
+    formatLabel?: string;
+    durationSec: number;
+  }>;
+  currentIndex: number;
+  currentTrackId?: string;
+  repeatOne: boolean;
+  shuffle: boolean;
+  preferDirectPcm: boolean;
+}): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.syncPlaybackQueue) return;
+  void plugin.syncPlaybackQueue(opts).catch(() => undefined);
+}
+
+export interface NativePlaybackSnapshot {
+  active: boolean;
+  isPlaying: boolean;
+  trackId: string;
+  queueIndex: number;
+  currentTime: number;
+  duration: number;
+  completedTrackIds: string[];
+  pendingWidgetAction: string;
+}
+
+export async function getNativePlaybackSnapshot(): Promise<NativePlaybackSnapshot | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.getNativePlaybackSnapshot) return null;
+  try {
+    const res = await plugin.getNativePlaybackSnapshot();
+    if (!res) return null;
+    return {
+      active: Boolean(res.active),
+      isPlaying: Boolean(res.isPlaying),
+      trackId: typeof res.trackId === 'string' ? res.trackId : '',
+      queueIndex: typeof res.queueIndex === 'number' ? res.queueIndex : -1,
+      currentTime: typeof res.currentTime === 'number' ? res.currentTime : 0,
+      duration: typeof res.duration === 'number' ? res.duration : 0,
+      completedTrackIds: Array.isArray(res.completedTrackIds)
+        ? res.completedTrackIds.map(String)
+        : [],
+      pendingWidgetAction: typeof res.pendingWidgetAction === 'string' ? res.pendingWidgetAction : '',
+    };
+  } catch {
+    return null;
   }
 }
 

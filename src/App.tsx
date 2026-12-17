@@ -44,6 +44,7 @@ import {
   abandonAudioFocusNative,
   addNativeBackButtonListener,
   addNativePluginListener,
+  getNativePlaybackSnapshot,
   isNativeAndroidApp,
   minimizeNativeApp,
   pickAndScanFolderNative,
@@ -51,6 +52,7 @@ import {
   requestAudioFocusNative,
   rescanSavedFolderNative,
   saveTextFileNative,
+  syncNativePlaybackQueue,
   updateNativeMediaNotification,
   type NativeScannedTrack,
 } from './audio/nativeBridge';
@@ -1753,6 +1755,34 @@ export default function App() {
     };
   }, [currentTrack?.id, activeQueue, isPlaying, settings.gaplessPlayback, settings.fadeSeconds]);
 
+  // Mirror queue & playback flags into native Android service for screen-off auto-advance & instant widget play
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+    const list = activeQueue.length > 0 ? activeQueue : tracks;
+    const nativeItems = list
+      .filter((t) => Boolean(t.nativeUri))
+      .map((t) => ({
+        id: t.id,
+        uri: t.nativeUri!,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        formatLabel: t.formatLabel,
+        durationSec: t.durationSec,
+      }));
+    if (nativeItems.length === 0) return;
+    const curId = currentTrack?.id ?? '';
+    const curIdx = curId ? nativeItems.findIndex((item) => item.id === curId) : 0;
+    syncNativePlaybackQueue({
+      tracks: nativeItems,
+      currentIndex: curIdx >= 0 ? curIdx : 0,
+      currentTrackId: curId || undefined,
+      repeatOne,
+      shuffle,
+      preferDirectPcm: settings.hiResDirectMode ?? true,
+    });
+  }, [activeQueue, tracks, currentTrack?.id, repeatOne, shuffle, settings.hiResDirectMode]);
+
   const handleNextTrack = useCallback(() => {
     const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
     if (!list.length) return;
@@ -1777,6 +1807,111 @@ export default function App() {
     const prevIdx = (idx - 1 + list.length) % list.length;
     void playTrackWithLazyBlob(list[prevIdx]);
   }, [playTrackWithLazyBlob]);
+
+  // Sync UI & listening stats when Android native advances tracks off-screen or toggles playback from widget
+  useEffect(() => {
+    if (!isNativeAndroidApp()) return;
+
+    const recordCompletedById = (completedId: string) => {
+      if (!completedId || recordedPlaySessionRef.current === completedId) return;
+      const finished = tracksRef.current.find((t) => t.id === completedId);
+      if (finished) {
+        recordedPlaySessionRef.current = completedId;
+        recordRealPlay(finished, finished.durationSec);
+      }
+    };
+
+    const syncFromSnapshot = async () => {
+      const snap = await getNativePlaybackSnapshot();
+      if (!snap) return;
+
+      for (const cid of snap.completedTrackIds) {
+        recordCompletedById(cid);
+      }
+
+      if (snap.active && snap.trackId) {
+        const matched = tracksRef.current.find((t) => t.id === snap.trackId);
+        if (matched) {
+          if (currentTrackRef.current?.id !== matched.id) {
+            recordedPlaySessionRef.current = null;
+            recordedOutcomeSessionRef.current = null;
+            loadedTrackIdRef.current = matched.id;
+            setCurrentTrackId(matched.id);
+            setDuration(snap.duration > 0 ? snap.duration : matched.durationSec);
+            soundEngine.syncExternalNativeTrack(
+              matched,
+              snap.isPlaying,
+              snap.currentTime,
+              snap.duration > 0 ? snap.duration : matched.durationSec
+            );
+          } else {
+            soundEngine.syncExternalNativePlayState(snap.isPlaying);
+          }
+        }
+      }
+
+      if (snap.pendingWidgetAction && !snap.isPlaying) {
+        const act = snap.pendingWidgetAction;
+        if (act === 'play' || act === 'toggle') {
+          if (currentTrackRef.current) {
+            soundEngine.play();
+          } else if (tracksRef.current.length > 0) {
+            void playTrackWithLazyBlob(tracksRef.current[0]);
+          }
+        } else if (act === 'next') {
+          handleNextTrack();
+        } else if (act === 'prev') {
+          handlePrevTrack();
+        }
+      }
+    };
+
+    const unsubAutoAdv = addNativePluginListener('nativeTrackAutoAdvanced', (data) => {
+      const nextId = String(data.trackId ?? '');
+      const completedId = String(data.completedTrackId ?? '');
+      const durSec = Number(data.durationSec ?? 0);
+
+      if (completedId) {
+        recordCompletedById(completedId);
+        if (handleSleepTimerTrackEnded()) {
+          soundEngine.pause();
+          return;
+        }
+      }
+
+      const nextTrack = tracksRef.current.find((t) => t.id === nextId);
+      if (!nextTrack) return;
+      loadedTrackIdRef.current = nextTrack.id;
+      recordedPlaySessionRef.current = null;
+      recordedOutcomeSessionRef.current = null;
+      setCurrentTrackId(nextTrack.id);
+      setDuration(durSec > 0 ? durSec : nextTrack.durationSec);
+      soundEngine.syncExternalNativeTrack(nextTrack, true, 0, durSec > 0 ? durSec : nextTrack.durationSec);
+    });
+
+    const unsubNativeState = addNativePluginListener('nativePlaybackStateChanged', (data) => {
+      const playingNow = Boolean(data.isPlaying);
+      soundEngine.syncExternalNativePlayState(playingNow);
+    });
+
+    const onVisResume = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromSnapshot();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisResume);
+    // Catch any cold-start widget launch once tracks are available
+    const initTimer = window.setTimeout(() => {
+      void syncFromSnapshot();
+    }, 350);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      document.removeEventListener('visibilitychange', onVisResume);
+      unsubAutoAdv();
+      unsubNativeState();
+    };
+  }, [handleNextTrack, handlePrevTrack, playTrackWithLazyBlob, recordRealPlay]);
 
   // Subscribe to native Android notification actions + folder scanner events
   useEffect(() => {
@@ -2057,7 +2192,6 @@ export default function App() {
       unsubPlay();
       unsubEnded();
       unsubAdvanced();
-      soundEngine.pause();
     };
   }, [handleNextTrack, recordRealPlay]);
 
