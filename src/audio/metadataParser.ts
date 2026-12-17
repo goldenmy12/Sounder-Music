@@ -1216,7 +1216,29 @@ export async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | u
         el.src = objectUrl;
       });
 
-      const maxDim = 480;
+      const maxDim = 1400;
+      const natMax = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+      const isDirectMime =
+        blob.type === 'image/jpeg' || blob.type === 'image/png' || blob.type === 'image/webp';
+
+      // Preserve untouched original cover bytes at maximum quality whenever <= 1400px and <= 1.4MB
+      if (isDirectMime && natMax > 0 && natMax <= maxDim && blob.size <= 1_400_000) {
+        const directUrl = await new Promise<string | undefined>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+          reader.onerror = () => resolve(undefined);
+          reader.readAsDataURL(blob);
+        });
+        if (directUrl) {
+          if (coverResizeCache.size > 120) {
+            const firstKey = coverResizeCache.keys().next().value;
+            if (firstKey) coverResizeCache.delete(firstKey);
+          }
+          coverResizeCache.set(cacheKey, directUrl);
+          return directUrl;
+        }
+      }
+
       const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
       const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
       const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
@@ -1226,8 +1248,10 @@ export async function optimizeCoverBlobToDataUrl(blob: Blob): Promise<string | u
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
         if (coverResizeCache.size > 120) {
           const firstKey = coverResizeCache.keys().next().value;
           if (firstKey) coverResizeCache.delete(firstKey);

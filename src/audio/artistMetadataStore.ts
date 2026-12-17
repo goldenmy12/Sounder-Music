@@ -126,7 +126,7 @@ export async function saveCachedArtistProfile(profile: CachedArtistProfile): Pro
  */
 async function downloadImageAsOfflineDataUrl(
   url: string,
-  maxDim = 720
+  maxDim = 1200
 ): Promise<string | null> {
   if (!url) return null;
   try {
@@ -145,9 +145,11 @@ async function downloadImageAsOfflineDataUrl(
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bitmap, 0, 0, w, h);
         bitmap.close();
-        return canvas.toDataURL('image/jpeg', 0.88);
+        return canvas.toDataURL('image/jpeg', 0.94);
       }
       bitmap.close();
     } catch {

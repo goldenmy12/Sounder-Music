@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AudioLines,
   Heart,
   Moon,
   Repeat1,
@@ -40,6 +41,7 @@ interface PlayerScreenProps {
   onPrev: () => void;
   onSeek: (sec: number) => void;
   onToggleShuffle: () => void;
+  onToggleLike?: (trackId: string) => void;
   hiResDirectMode?: boolean;
   onBack: () => void;
   onNavigate: (screen: AppScreen) => void;
@@ -147,17 +149,15 @@ function PlayerFastForwardGlyph({ className = 'w-10 h-8' }: { className?: string
   );
 }
 
-/** Isolated "Tocando agora" / final-15s countdown pill (only re-renders in last 15s at 1Hz) */
+/** Isolated "Tocando agora" / final-15s countdown label (only re-renders in last 15s at 1Hz) */
 const PlayerUpNextPill = memo(function PlayerUpNextPill({
   duration,
   nextTrack,
-  pillBg,
   pillText,
   onOpenLibrary,
 }: {
   duration: number;
   nextTrack: Track | null;
-  pillBg: string;
   pillText: string;
   onOpenLibrary: () => void;
 }) {
@@ -192,12 +192,8 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
     <button
       type="button"
       onClick={onOpenLibrary}
-      style={{
-        ['--glass-bg' as string]: pillBg,
-        ['--glass-bg-light' as string]: pillBg,
-        color: pillText,
-      }}
-      className="liquid-glass liquid-glass-pill h-9 px-4 rounded-full text-[12.5px] font-medium transition-colors duration-300 max-w-[205px] truncate active:scale-[0.97]"
+      style={{ color: pillText }}
+      className="h-9 px-1 text-[13px] font-semibold tracking-tight transition-opacity duration-300 max-w-[205px] truncate opacity-85 hover:opacity-100 active:scale-[0.97]"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -220,23 +216,20 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
   );
 });
 
-/** Isolated Sleep Timer badge button (re-renders at most once per minute) */
+/** Isolated bare Sleep Timer moon button (re-renders at most once per minute) */
 const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
   isActivePanel,
   accentColor,
-  glassBg,
-  activeBg,
+  mutedColor,
   onToggle,
 }: {
   isActivePanel: boolean;
   accentColor: string;
-  glassBg: string;
-  activeBg: string;
+  mutedColor: string;
   onToggle: () => void;
 }) {
   const sleepTimerBadge = useSleepTimerBadge();
   const active = Boolean(sleepTimerBadge || isActivePanel);
-  const resolvedBg = active ? activeBg : glassBg;
 
   return (
     <motion.button
@@ -245,18 +238,16 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
       onClick={onToggle}
       style={{
-        ['--glass-bg' as string]: resolvedBg,
-        ['--glass-bg-light' as string]: resolvedBg,
-        color: accentColor,
+        color: active ? accentColor : mutedColor,
       }}
-      className="liquid-glass liquid-glass-pill h-10 min-w-10 px-2.5 rounded-full flex items-center justify-center shrink-0 transition-colors duration-300"
+      className="h-10 min-w-10 px-1.5 flex items-center justify-center shrink-0 transition-colors duration-300 hover:opacity-100"
       aria-label="Temporizador noturno"
       title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
     >
       {sleepTimerBadge ? (
-        <span className="font-mono text-[11px] font-semibold">{sleepTimerBadge}</span>
+        <span className="font-mono text-[11.5px] font-semibold tabular-nums">{sleepTimerBadge}</span>
       ) : (
-        <Moon className="w-[18px] h-[18px]" fill="currentColor" />
+        <Moon className="w-[20px] h-[20px]" fill="currentColor" />
       )}
     </motion.button>
   );
@@ -309,6 +300,7 @@ export function PlayerScreen({
   onPrev,
   onSeek,
   onToggleShuffle,
+  onToggleLike,
   hiResDirectMode = true,
   onBack,
   onNavigate,
@@ -715,17 +707,16 @@ export function PlayerScreen({
           />
         </div>
 
-        {/* Top Action Row: "Tocando agora" glass pill (left) + PCM / EQ / ••• glass controls (right) */}
+        {/* Top Action Row: bare "Tocando agora" (left) + PCM/Hi-Res technical pill + bare EQ & ••• icons (right) */}
         <header className="flex items-center justify-between gap-2">
           <PlayerUpNextPill
             duration={safeDuration}
             nextTrack={nextTrack}
-            pillBg={topPillBg}
             pillText={topPillText}
             onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
           />
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.88 }}
@@ -736,7 +727,7 @@ export function PlayerScreen({
                 ['--glass-bg-light' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
                 color: activeIslandMode === 'pipeline' ? coverTitle : topPillText,
               }}
-              className="liquid-glass liquid-glass-pill h-9 px-3.5 rounded-full flex items-center justify-center transition-colors duration-300 text-[12px] font-semibold tracking-wide"
+              className="liquid-glass liquid-glass-pill h-8 px-3 rounded-full flex items-center justify-center transition-colors duration-300 text-[11.5px] font-semibold tracking-wide"
               aria-label={tr('Motor de áudio e DAC', 'Audio engine & DAC')}
               title={tr('Sinal Hi-Res e DAC', 'Hi-Res Signal & DAC')}
             >
@@ -751,18 +742,16 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onNavigate({ type: 'equalizer' })}
               style={{
-                ['--glass-bg' as string]: eqEnabled ? glassBtnActiveBg : topPillBg,
-                ['--glass-bg-light' as string]: eqEnabled ? glassBtnActiveBg : topPillBg,
-                color: eqEnabled ? coverTitle : topPillText,
+                color: eqEnabled ? coverBright : topPillText,
               }}
-              className="liquid-glass liquid-glass-pill relative w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-300"
+              className="relative w-10 h-10 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
               aria-label={tr('Abrir equalizador', 'Open equalizer')}
               title={tr('Equalizador de áudio', 'Audio equalizer')}
             >
-              <PlayerEqBarsIcon className="w-[18px] h-[18px]" />
+              <PlayerEqBarsIcon className="w-[20px] h-[20px]" />
               {eqEnabled && (
                 <span
-                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                  className="absolute bottom-1.5 w-1 h-1 rounded-full"
                   style={{ backgroundColor: coverBright }}
                 />
               )}
@@ -774,15 +763,13 @@ export function PlayerScreen({
               transition={{ type: 'spring', stiffness: 500, damping: 24 }}
               onClick={() => onToggleIslandMode('track-info')}
               style={{
-                ['--glass-bg' as string]: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
-                ['--glass-bg-light' as string]: activeIslandMode === 'track-info' ? glassBtnActiveBg : topPillBg,
-                color: activeIslandMode === 'track-info' ? coverTitle : topPillText,
+                color: activeIslandMode === 'track-info' ? coverBright : topPillText,
               }}
-              className="liquid-glass liquid-glass-pill w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-300"
+              className="w-10 h-10 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
               aria-label="Mais opções da faixa"
               title="Dados da música"
             >
-              <PlayerMoreDotsIcon className="w-[18px] h-[18px]" />
+              <PlayerMoreDotsIcon className="w-[20px] h-[20px]" />
             </motion.button>
           </div>
         </header>
@@ -918,7 +905,7 @@ export function PlayerScreen({
               className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
-              <div className="drag-heavy-shadow w-full h-full rounded-[24px] overflow-hidden relative">
+              <div className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[24px] overflow-hidden relative">
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}
@@ -931,46 +918,9 @@ export function PlayerScreen({
               </div>
             </div>
           </div>
-
-          {/* Bottom-Left Floating Borderless Liquid Glass Lyrics Trigger (sibling outside coverDragRef so backdrop-filter directly frosts sharp album art) */}
-          <button
-            type="button"
-            data-no-swipe="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleIslandMode('lyrics');
-            }}
-            style={
-              activeIslandMode === 'lyrics'
-                ? {
-                    ['--glass-bg' as string]: 'rgba(18, 22, 30, 0.56)',
-                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.68)',
-                    color: coverBright,
-                  }
-                : {
-                    ['--glass-bg' as string]: 'rgba(24, 28, 34, 0.44)',
-                    ['--glass-bg-light' as string]: 'rgba(255, 255, 255, 0.52)',
-                    color: 'rgba(255, 255, 255, 0.92)',
-                  }
-            }
-            className="liquid-glass liquid-glass-pill absolute bottom-3 left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-[transform,color] duration-200"
-            aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
-            title={
-              track.lyrics.length > 0
-                ? tr('Letra disponível', 'Lyrics available')
-                : isFetchingLyrics
-                  ? tr('Buscando letra...', 'Fetching lyrics...')
-                  : tr('Buscar ou adicionar letra', 'Search or add lyrics')
-            }
-          >
-            <PlayerLyricsLinesIcon className="w-[18px] h-[18px]" />
-          </button>
         </div>
 
-        {/* Track Title (adaptive cover accent color) + Artist - Album + Sleep Timer Moon */}
+        {/* Track Title (adaptive cover accent color) + Artist - Album + bare Sleep Timer Moon */}
         <div className="flex items-center justify-between gap-3 pt-1">
           <div className="min-w-0 flex-1">
             <button
@@ -1021,9 +971,8 @@ export function PlayerScreen({
 
           <PlayerSleepTimerButton
             isActivePanel={activeIslandMode === 'timer'}
-            accentColor={coverTitle}
-            glassBg={glassBtnBg}
-            activeBg={glassBtnActiveBg}
+            accentColor={coverBright}
+            mutedColor={coverSubtitle}
             onToggle={() => onToggleIslandMode('timer')}
           />
         </div>
@@ -1114,7 +1063,7 @@ export function PlayerScreen({
           </button>
         </div>
 
-        {/* Primary 5-Control Transport Row: Queue Glass | Prev | Bold Play/Pause | Next | Shuffle Glass */}
+        {/* Primary 5-Control Transport Row: Bare Queue | Prev | Bold Play/Pause | Next | Bare Shuffle */}
         <div className="pt-1 flex items-center justify-between px-0.5">
           <motion.button
             type="button"
@@ -1122,14 +1071,18 @@ export function PlayerScreen({
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={() => onToggleIslandMode('queue')}
             style={{
-              ['--glass-bg' as string]: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
-              ['--glass-bg-light' as string]: activeIslandMode === 'queue' ? glassBtnActiveBg : glassBtnBg,
-              color: coverTitle,
+              color: activeIslandMode === 'queue' ? coverBright : coverSubtitle,
             }}
-            className="liquid-glass liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center transition-colors duration-300"
+            className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
             aria-label="Abrir fila de reprodução"
           >
-            <PlayerQueueLinesIcon className="w-[18px] h-[18px]" />
+            <PlayerQueueLinesIcon className="w-[20px] h-[20px]" />
+            {activeIslandMode === 'queue' && (
+              <span
+                className="absolute bottom-1.5 w-1 h-1 rounded-full"
+                style={{ backgroundColor: coverBright }}
+              />
+            )}
           </motion.button>
 
           <motion.button
@@ -1183,11 +1136,9 @@ export function PlayerScreen({
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
             onClick={onToggleShuffle}
             style={{
-              ['--glass-bg' as string]: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
-              ['--glass-bg-light' as string]: repeatOne || shuffle ? glassBtnActiveBg : glassBtnBg,
-              color: coverTitle,
+              color: repeatOne || shuffle ? coverBright : coverSubtitle,
             }}
-            className="liquid-glass liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center transition-colors duration-300"
+            className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
             aria-label={
               repeatOne
                 ? tr('Repetir música atual', 'Repeat current track')
@@ -1196,20 +1147,89 @@ export function PlayerScreen({
                   : tr('Ativar ordem aleatória / repetir', 'Toggle shuffle / repeat')
             }
           >
-            {repeatOne ? <Repeat1 className="w-[18px] h-[18px]" /> : <Shuffle className="w-[18px] h-[18px]" />}
+            {repeatOne ? <Repeat1 className="w-[20px] h-[20px]" /> : <Shuffle className="w-[20px] h-[20px]" />}
+            {(repeatOne || shuffle) && (
+              <span
+                className="absolute bottom-1.5 w-1 h-1 rounded-full"
+                style={{ backgroundColor: coverBright }}
+              />
+            )}
           </motion.button>
         </div>
 
-        {/* Centered Audio Output Route Label ("Este dispositivo") -> opens Audio Engine / DAC sheet */}
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            onClick={() => onToggleIslandMode('pipeline')}
-            style={{ color: coverSubtitle }}
-            className="font-mono text-[11px] font-medium tracking-wide px-3 py-0.5 rounded-full hover:opacity-100 opacity-85 transition-opacity truncate max-w-[240px]"
-          >
-            {outputDeviceLabel || tr('Este dispositivo', 'This device')}
-          </button>
+        {/* Bottom Utility Row: Lyrics (left) | Audio Output Route Selector (center) | Favorite (right) */}
+        <div className="grid grid-cols-3 items-center pt-1 px-0.5">
+          <div className="justify-self-start">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.86 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+              onClick={() => onToggleIslandMode('lyrics')}
+              style={{
+                color: activeIslandMode === 'lyrics' ? coverBright : coverSubtitle,
+              }}
+              className="relative w-10 h-10 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              aria-label={tr('Abrir letras na ilha', 'Open lyrics in island')}
+              title={
+                track.lyrics.length > 0
+                  ? tr('Letra disponível', 'Lyrics available')
+                  : isFetchingLyrics
+                    ? tr('Buscando letra...', 'Fetching lyrics...')
+                    : tr('Buscar ou adicionar letra', 'Search or add lyrics')
+              }
+            >
+              <PlayerLyricsLinesIcon className="w-[19px] h-[19px]" />
+              {activeIslandMode === 'lyrics' && (
+                <span
+                  className="absolute bottom-1 w-1 h-1 rounded-full"
+                  style={{ backgroundColor: coverBright }}
+                />
+              )}
+            </motion.button>
+          </div>
+
+          <div className="justify-self-center min-w-0 max-w-full">
+            <button
+              type="button"
+              onClick={() => onToggleIslandMode('pipeline')}
+              style={{ color: coverSubtitle }}
+              className="inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium tracking-wide px-2 py-1.5 hover:opacity-100 opacity-90 transition-opacity max-w-[190px]"
+            >
+              <AudioLines className="w-3.5 h-3.5 shrink-0 opacity-85" />
+              <span className="truncate">
+                {outputDeviceLabel || tr('Este dispositivo', 'This device')}
+              </span>
+            </button>
+          </div>
+
+          <div className="justify-self-end">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.84 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+              onClick={() => {
+                if (onToggleLike) {
+                  onToggleLike(track.id);
+                } else {
+                  onToggleIslandMode('track-info');
+                }
+              }}
+              style={{
+                color: track.liked ? coverBright : coverSubtitle,
+              }}
+              className="w-10 h-10 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              aria-label={
+                track.liked
+                  ? tr('Remover dos favoritos', 'Remove from favorites')
+                  : tr('Favoritar música', 'Favorite track')
+              }
+            >
+              <Heart
+                className="w-[19px] h-[19px]"
+                fill={track.liked ? 'currentColor' : 'none'}
+              />
+            </motion.button>
+          </div>
         </div>
       </div>
     </div>

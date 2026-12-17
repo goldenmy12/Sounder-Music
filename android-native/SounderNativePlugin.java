@@ -1803,13 +1803,23 @@ public class SounderNativePlugin extends Plugin {
 
     private String compressCoverToDataUrl(byte[] rawBytes) {
         try {
+            if (rawBytes == null || rawBytes.length == 0) return null;
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
 
-            int maxDim = 400;
-            int sample = 1;
+            int maxDim = 1400;
             int largest = Math.max(bounds.outWidth, bounds.outHeight);
+
+            // Preserve original untouched embedded artwork bytes at maximum quality when <= 1400px and <= 1.2MB
+            if (largest > 0 && largest <= maxDim && rawBytes.length <= 1_200_000) {
+                String mime = bounds.outMimeType;
+                if ("image/jpeg".equals(mime) || "image/png".equals(mime) || "image/webp".equals(mime)) {
+                    return "data:" + mime + ";base64," + Base64.encodeToString(rawBytes, Base64.NO_WRAP);
+                }
+            }
+
+            int sample = 1;
             while (largest / sample > maxDim * 2) {
                 sample *= 2;
             }
@@ -1829,12 +1839,41 @@ public class SounderNativePlugin extends Plugin {
             }
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out);
+            bmp.compress(Bitmap.CompressFormat.JPEG, 95, out);
             bmp.recycle();
             return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    @PluginMethod
+    public void extractHighResCover(PluginCall call) {
+        String uriStr = call.getString("uri");
+        if (uriStr == null || uriStr.isEmpty()) {
+            JSObject empty = new JSObject();
+            empty.put("coverDataUrl", "");
+            call.resolve(empty);
+            return;
+        }
+        playbackExecutor.execute(() -> {
+            String coverDataUrl = "";
+            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+            try {
+                mmr.setDataSource(getContext(), Uri.parse(uriStr));
+                byte[] pic = mmr.getEmbeddedPicture();
+                if (pic != null && pic.length > 0) {
+                    String encoded = compressCoverToDataUrl(pic);
+                    if (encoded != null) coverDataUrl = encoded;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try { mmr.release(); } catch (Exception ignored) {}
+            }
+            JSObject res = new JSObject();
+            res.put("coverDataUrl", coverDataUrl);
+            call.resolve(res);
+        });
     }
 
     private String resolveAudioExtension(String formatLabel, Uri uri) {

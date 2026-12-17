@@ -263,7 +263,7 @@ async function queryItunesTrackMeta(
   const year = parseValidYear(best.releaseDate);
   const genre = best.primaryGenreName?.trim() || undefined;
   const artworkUrl = best.artworkUrl100
-    ? best.artworkUrl100.replace(/100x100bb/i, '600x600bb')
+    ? best.artworkUrl100.replace(/100x100bb/i, '1200x1200bb')
     : undefined;
   return year || genre || artworkUrl ? { year, genre, artworkUrl } : null;
 }
@@ -614,7 +614,7 @@ export async function searchOnlineTrackMetadata(
         if (!item.trackName || !item.artistName) continue;
         const yr = item.releaseDate ? Number(item.releaseDate.slice(0, 4)) : 0;
         const thumb = item.artworkUrl100 || '';
-        const full = thumb ? thumb.replace(/100x100bb/i, '600x600bb') : undefined;
+        const full = thumb ? thumb.replace(/100x100bb/i, '1200x1200bb') : undefined;
         results.push({
           id: `it-${item.trackId ?? results.length}`,
           title: item.trackName.trim(),
@@ -754,7 +754,7 @@ export async function searchOnlineAlbumCovers(
       for (const item of json.results ?? []) {
         const thumb = item.artworkUrl100 || '';
         if (!thumb) continue;
-        const full = thumb.replace(/100x100bb/i, '600x600bb');
+        const full = thumb.replace(/100x100bb/i, '1200x1200bb');
         if (seen.has(full)) continue;
         seen.add(full);
         results.push({
