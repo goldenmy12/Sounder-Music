@@ -328,33 +328,114 @@ function extractTxxxFrame(bytes: Uint8Array): { desc: string; value: string } | 
 }
 
 /* ============================================================================
- * LRC & PLAIN LYRICS PARSER
+ * LRC, ENHANCED LRC (<mm:ss.xx>) & BILINGUAL TRANSLATION LYRICS PARSER
  * ============================================================================ */
+function parseWordTimings(
+  rawSegment: string,
+  lineStartSec: number
+): { cleanText: string; words?: LyricLine['words'] } {
+  const wordTagRegex = /<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+  const tagMatches = [...rawSegment.matchAll(wordTagRegex)];
+  if (tagMatches.length === 0) {
+    return { cleanText: rawSegment.trim() };
+  }
+
+  const words: NonNullable<LyricLine['words']> = [];
+  for (let i = 0; i < tagMatches.length; i++) {
+    const m = tagMatches[i];
+    const mins = Number(m[1]);
+    const secs = Number(m[2]);
+    const fracStr = m[3] ?? '0';
+    const frac = Number(fracStr) / Math.pow(10, fracStr.length);
+    const wordStart = Math.round((mins * 60 + secs + frac) * 100) / 100;
+
+    const textStart = (m.index ?? 0) + m[0].length;
+    const textEnd = i + 1 < tagMatches.length ? (tagMatches[i + 1].index ?? rawSegment.length) : rawSegment.length;
+    const chunk = rawSegment.slice(textStart, textEnd).trim();
+    if (!chunk) continue;
+
+    // Split multi-word chunks evenly if author grouped multiple words under one tag
+    const tokens = chunk.split(/\s+/).filter(Boolean);
+    tokens.forEach((tok, tokIdx) => {
+      words.push({
+        timeSec: tokIdx === 0 ? Math.max(lineStartSec, wordStart) : wordStart + tokIdx * 0.12,
+        text: tok,
+      });
+    });
+  }
+
+  for (let i = 0; i < words.length - 1; i++) {
+    words[i].endTimeSec = Math.max(words[i].timeSec + 0.08, words[i + 1].timeSec);
+  }
+
+  const cleanText = words.map((w) => w.text).join(' ').trim();
+  return { cleanText, words: words.length > 0 ? words : undefined };
+}
+
 export function parseLyricsTextToLines(rawText: string, durationSec: number): LyricLine[] {
   const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!normalized) return [];
 
   const lrcRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
-  const timedLines: LyricLine[] = [];
+  const rawTimed: LyricLine[] = [];
 
   for (const rawLine of normalized.split('\n')) {
     const matches = [...rawLine.matchAll(lrcRegex)];
     if (matches.length === 0) continue;
-    const lyricText = rawLine.replace(lrcRegex, '').trim();
-    if (!lyricText) continue;
+    const remainder = rawLine.replace(lrcRegex, '').trim();
+    if (!remainder) continue;
 
     for (const m of matches) {
       const mins = Number(m[1]);
       const secs = Number(m[2]);
       const fracStr = m[3] ?? '0';
       const frac = Number(fracStr) / Math.pow(10, fracStr.length);
-      const timeSec = Math.round((mins * 60 + secs + frac) * 10) / 10;
-      timedLines.push({ timeSec, text: lyricText });
+      const timeSec = Math.round((mins * 60 + secs + frac) * 100) / 100;
+
+      // Support optional inline translation split via " // "
+      const [mainPart, inlineTrans] = remainder.split(/\s+\/\/\s+/);
+      const parsedWords = parseWordTimings(mainPart, timeSec);
+      if (!parsedWords.cleanText) continue;
+
+      rawTimed.push({
+        timeSec,
+        text: parsedWords.cleanText,
+        translation: inlineTrans?.trim() || undefined,
+        words: parsedWords.words,
+      });
     }
   }
 
-  if (timedLines.length > 0) {
-    return timedLines.sort((a, b) => a.timeSec - b.timeSec);
+  if (rawTimed.length > 0) {
+    // Merge consecutive bilingual lines that share the same timestamp (standard LRC translation convention)
+    const merged: LyricLine[] = [];
+    for (const entry of rawTimed) {
+      const prev = merged[merged.length - 1];
+      if (
+        prev &&
+        Math.abs(prev.timeSec - entry.timeSec) < 0.08 &&
+        !prev.translation &&
+        !entry.words
+      ) {
+        prev.translation = entry.text;
+      } else {
+        merged.push(entry);
+      }
+    }
+
+    merged.sort((a, b) => a.timeSec - b.timeSec);
+    // Finalize trailing endTimeSec for Enhanced LRC words using next line's start time
+    for (let i = 0; i < merged.length; i++) {
+      const line = merged[i];
+      if (line.words && line.words.length > 0) {
+        const lastWord = line.words[line.words.length - 1];
+        const nextLineStart = merged[i + 1]?.timeSec ?? durationSec;
+        if (!lastWord.endTimeSec) {
+          lastWord.endTimeSec = Math.max(lastWord.timeSec + 0.35, Math.min(nextLineStart, lastWord.timeSec + 1.4));
+        }
+      }
+    }
+    return merged;
   }
 
   // Plain unsynchronized lyrics — distribute evenly across track duration
@@ -368,10 +449,14 @@ export function parseLyricsTextToLines(rawText: string, durationSec: number): Ly
   const usableDur = Math.max(10, safeDur - 6);
   const step = usableDur / plainLines.length;
 
-  return plainLines.map((text, idx) => ({
-    timeSec: Math.round(idx * step),
-    text,
-  }));
+  return plainLines.map((text, idx) => {
+    const [mainPart, inlineTrans] = text.split(/\s+\/\/\s+/);
+    return {
+      timeSec: Math.round(idx * step),
+      text: mainPart.trim(),
+      translation: inlineTrans?.trim() || undefined,
+    };
+  });
 }
 
 /* ============================================================================

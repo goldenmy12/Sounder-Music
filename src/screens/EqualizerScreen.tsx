@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { ChevronLeft, RotateCcw, Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { CoverArt } from '../components/CoverArt';
 import type { EqualizerState, Track } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 
 interface EqualizerScreenProps {
   eqState: EqualizerState;
@@ -43,6 +45,7 @@ export function EqualizerScreen({
   onBack,
 }: EqualizerScreenProps) {
   const handleSelectPreset = (preset: EqPreset) => {
+    triggerHaptic('selection');
     onChangeEq({
       ...eqState,
       enabled: true,
@@ -65,6 +68,7 @@ export function EqualizerScreen({
   };
 
   const handleReset = () => {
+    triggerHaptic('light');
     onChangeEq({
       enabled: eqState.enabled,
       presetId: 'flat',
@@ -105,19 +109,17 @@ export function EqualizerScreen({
   }, [eqState.bands, eqState.enabled]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22 }}
-      className="px-4 pt-5 pb-40 space-y-6"
-    >
+    <div className="px-4 pt-5 pb-40 space-y-6">
       {/* Top Bar */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onBack}
-            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
+            onClick={() => {
+              triggerHaptic('light');
+              onBack();
+            }}
+            className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white press-spring"
             aria-label="Voltar"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -132,16 +134,19 @@ export function EqualizerScreen({
             type="button"
             role="switch"
             aria-checked={eqState.enabled}
-            onClick={() => onChangeEq({ ...eqState, enabled: !eqState.enabled })}
+            onClick={() => {
+              triggerHaptic('selection');
+              onChangeEq({ ...eqState, enabled: !eqState.enabled });
+            }}
             className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
               eqState.enabled ? 'bg-[#7C6CF6]' : 'bg-[#232334]'
             }`}
             aria-label="Ativar ou desativar equalizador"
           >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                eqState.enabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
+            <motion.span
+              animate={{ x: eqState.enabled ? 20 : 0 }}
+              transition={springSnappy}
+              className="block w-5 h-5 rounded-full bg-white"
             />
           </button>
         </div>
@@ -188,7 +193,7 @@ export function EqualizerScreen({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 text-[11px] text-[#8E8FA6] hover:text-white transition-colors"
+            className="inline-flex items-center gap-1 text-[11px] text-[#8E8FA6] hover:text-white transition-colors press-spring"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Resetar</span>
@@ -270,22 +275,31 @@ export function EqualizerScreen({
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+        <div className="carousel-scroll flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
           {EQ_PRESETS.map((preset) => {
             const active = eqState.enabled && eqState.presetId === preset.id;
             return (
-              <button
+              <motion.button
                 key={preset.id}
                 type="button"
+                whileTap={{ scale: 0.93 }}
+                transition={springSnappy}
                 onClick={() => handleSelectPreset(preset)}
-                className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`relative px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
-                    ? 'bg-[#7C6CF6] text-white shadow-[0_4px_14px_rgba(124,108,246,0.35)]'
+                    ? 'text-white shadow-[0_4px_14px_rgba(124,108,246,0.35)]'
                     : 'bg-[#151520] text-[#8E8FA6] hover:text-white border border-white/[0.04]'
                 }`}
               >
-                {preset.label}
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="eqPresetActivePill"
+                    transition={springSnappy}
+                    className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                  />
+                )}
+                <span className="relative z-10">{preset.label}</span>
+              </motion.button>
             );
           })}
         </div>
@@ -460,6 +474,6 @@ export function EqualizerScreen({
           </div>
         </div>
       </section>
-    </motion.div>
+    </div>
   );
 }

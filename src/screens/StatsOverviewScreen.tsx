@@ -16,8 +16,10 @@ import {
 } from '../components/SounderCharts';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import type { AppScreen, StatsSectionTab, Track } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 
-const CARD_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const CARD_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const CARD_VIEWPORT = { once: true, amount: 0.2 } as const;
 
 interface StatsOverviewScreenProps {
@@ -342,7 +344,7 @@ export function StatsOverviewScreen({
       </header>
 
       {/* Top Shortcut Pills: Jump directly to any statistic section */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="carousel-scroll flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {STATS_SECTION_TABS.map((tab) => {
           const active = activeTab === tab;
           return (
@@ -350,7 +352,11 @@ export function StatsOverviewScreen({
               key={tab}
               type="button"
               whileTap={{ scale: 0.93 }}
-              onClick={() => scrollToSection(tab)}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                scrollToSection(tab);
+              }}
               className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active ? 'text-white' : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
               }`}
@@ -358,7 +364,7 @@ export function StatsOverviewScreen({
               {active && (
                 <motion.span
                   layoutId="statsTopActivePill"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  transition={springSnappy}
                   className="absolute inset-0 rounded-full bg-[#7C6CF6]"
                 />
               )}
@@ -380,7 +386,7 @@ export function StatsOverviewScreen({
           <button
             type="button"
             onClick={onTriggerImport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold whitespace-nowrap shrink-0 press-spring"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Importar</span>
@@ -401,7 +407,7 @@ export function StatsOverviewScreen({
           <p className="text-sm text-[#8E8FA6]">Dias ouvindo música sem parar</p>
 
           {recordedDays.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+            <div className="carousel-scroll flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
               {recordedDays.map((item) => {
                 const selected = activeDateKey === item.dateKey;
                 const intensity =
@@ -414,7 +420,11 @@ export function StatsOverviewScreen({
                     key={item.dateKey}
                     type="button"
                     whileTap={{ scale: 0.93 }}
-                    onClick={() => setSelectedDateKey(item.dateKey)}
+                    transition={springSnappy}
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setSelectedDateKey(item.dateKey);
+                    }}
                     style={selected ? { backgroundColor: dayPurple } : undefined}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       selected
@@ -695,7 +705,9 @@ export function StatsOverviewScreen({
                   key={tab}
                   type="button"
                   whileTap={{ scale: 0.93 }}
+                  transition={springSnappy}
                   onClick={() => {
+                    triggerHaptic('selection');
                     setRankingTab(tab);
                     setShowAllRanking(false);
                   }}
@@ -706,7 +718,7 @@ export function StatsOverviewScreen({
                   {active && (
                     <motion.span
                       layoutId="rankingActivePill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      transition={springSnappy}
                       className="absolute inset-0 rounded-full bg-[#7C6CF6]"
                     />
                   )}

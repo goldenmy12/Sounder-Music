@@ -32,6 +32,7 @@ export type AppScreen =
       genreFilter?: string;
     }
   | { type: 'playlist-detail'; playlistId: string }
+  | { type: 'dynamic-playlist-detail'; dynamicPlaylistId: string }
   | { type: 'search'; initialQuery?: string }
   | { type: 'player' }
   | { type: 'equalizer' }
@@ -50,11 +51,24 @@ export interface UserPlaylist {
   trackIds: string[];
   createdAtLabel: string;
   description?: string;
+  coverUrl?: string;
+  reasonText?: string;
+  savedFromDynamicId?: string;
+  savedAtIso?: string;
+  isHouseSuggestion?: boolean;
+}
+
+export interface LyricWord {
+  timeSec: number;
+  endTimeSec?: number;
+  text: string;
 }
 
 export interface LyricLine {
   timeSec: number;
   text: string;
+  translation?: string;
+  words?: LyricWord[];
 }
 
 export interface AudioProfile {
@@ -93,6 +107,8 @@ export interface Track {
   addedAtIso: string;
   lastPlayedIso?: string;
   liked: boolean;
+  likedAtIso?: string;
+  skipCount?: number;
   nativeUri?: string;
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
@@ -112,6 +128,7 @@ export interface ListeningEvent {
   durationSec: number;
   listenedSec: number;
   playedAtIso: string;
+  skipped?: boolean;
 }
 
 export interface DerivedAlbum {
@@ -167,4 +184,5 @@ export interface AppSettings {
   fadeSeconds: 0 | 3 | 6;
   replayGain: boolean;
   theme?: 'dark' | 'light';
+  hapticsEnabled?: boolean;
 }

@@ -360,6 +360,24 @@ class SounderAudioEngine {
     return this.currentTime;
   }
 
+  /**
+   * High-precision live playback timestamp intended for requestAnimationFrame loops
+   * (progress scrubbers, mini-player bar, and word-by-word lyrics).
+   */
+  public getPreciseCurrentTime(): number {
+    if (this.currentTrack?.localObjectUrl && this.htmlAudio) {
+      const t = this.htmlAudio.currentTime;
+      if (Number.isFinite(t)) {
+        return Math.max(0, Math.min(this.duration, t));
+      }
+    }
+    if (this.playing && this.lastTickPerf > 0) {
+      const extra = (performance.now() - this.lastTickPerf) / 1000;
+      return Math.max(0, Math.min(this.duration, this.currentTime + Math.max(0, extra)));
+    }
+    return this.currentTime;
+  }
+
   public getDuration(): number {
     return this.duration;
   }

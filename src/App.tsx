@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, type PanInfo } from 'motion/react';
 import { computeFullStats } from './analytics/statsEngine';
 import { prefetchArtistsMetadata } from './audio/artistMetadataStore';
 import {
@@ -19,6 +19,12 @@ import {
 } from './audio/nativeBridge';
 import { parseAudioFile, parseLyricsTextToLines } from './audio/metadataParser';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
+import {
+  SheetDepthProvider,
+  ToastBanner,
+  useSheetDepthCount,
+  type ToastState,
+} from './components/AnimatedOverlays';
 import { AppSplashOverlay } from './components/AppSplashOverlay';
 import { CoverArt } from './components/CoverArt';
 import {
@@ -26,7 +32,12 @@ import {
   type PlayerIslandMode,
   type SleepTimerState,
 } from './components/PlayerMorphIsland';
-import { pickAccentForString, slugifyId, USER_PROFILE_DATA } from './data/musicData';
+import {
+  pickAccentForString,
+  slugifyId,
+  toLocalDateKey,
+  USER_PROFILE_DATA,
+} from './data/musicData';
 import {
   AlbumDetailScreen,
   ArtistDetailScreen,
@@ -45,56 +56,11 @@ import {
   SettingsScreen,
 } from './screens/ProfileCompatSettingsScreens';
 import { StatsOverviewScreen } from './screens/StatsOverviewScreen';
-
-const MemoHomeScreen = memo(HomeScreen);
-const MemoLibraryScreen = memo(LibraryScreen);
-const MemoSearchScreen = memo(SearchScreen);
-const MemoStatsOverviewScreen = memo(StatsOverviewScreen);
-
-function useEngineCurrentTime(): number {
-  const [time, setTime] = useState(() => soundEngine.getCurrentTime());
-  useEffect(() => {
-    setTime(soundEngine.getCurrentTime());
-    return soundEngine.subscribe('timeupdate', () => {
-      setTime(soundEngine.getCurrentTime());
-    });
-  }, []);
-  return time;
-}
-
-const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
-  trackDuration,
-}: {
-  trackDuration: number;
-}) {
-  const t = useEngineCurrentTime();
-  const dur = Math.max(1, soundEngine.getDuration() || trackDuration);
-  const pct = Math.min(100, Math.max(2, (t / dur) * 100));
-  return (
-    <div className="px-3.5 pb-2">
-      <div className="w-full h-[3px] rounded-full bg-[#222232] overflow-hidden">
-        <div
-          className="mini-player-bar h-full bg-white rounded-full transition-all duration-150"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-});
-
-function PlayerScreenWithClock(
-  props: Omit<React.ComponentProps<typeof PlayerScreen>, 'currentTime'>
-) {
-  const currentTime = useEngineCurrentTime();
-  return <PlayerScreen {...props} currentTime={currentTime} />;
-}
-
-function LyricsScreenWithClock(
-  props: Omit<React.ComponentProps<typeof LyricsScreen>, 'currentTime'>
-) {
-  const currentTime = useEngineCurrentTime();
-  return <LyricsScreen {...props} currentTime={currentTime} />;
-}
+import {
+  getCurrentTimeSlot,
+  getDynamicPlaylistsWithCache,
+  type DynamicPlaylist,
+} from './services/dynamicPlaylists';
 import type {
   AppScreen,
   AppSettings,
@@ -105,6 +71,71 @@ import type {
   Track,
   UserPlaylist,
 } from './types/music';
+import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from './utils/haptics';
+import {
+  EASE_IOS,
+  springGentle,
+  springSheet,
+  springSnappy,
+  tabContentTransition,
+} from './utils/motion';
+
+const MemoHomeScreen = memo(HomeScreen);
+const MemoLibraryScreen = memo(LibraryScreen);
+const MemoSearchScreen = memo(SearchScreen);
+const MemoStatsOverviewScreen = memo(StatsOverviewScreen);
+
+/**
+ * 60fps requestAnimationFrame Mini-Player Progress Bar (zero React re-renders per frame).
+ */
+const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
+  trackDuration,
+  isPlaying,
+}: {
+  trackDuration: number;
+  isPlaying: boolean;
+}) {
+  const fillRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const update = () => {
+      const t = soundEngine.getPreciseCurrentTime();
+      const dur = Math.max(1, soundEngine.getDuration() || trackDuration);
+      const ratio = Math.min(1, Math.max(0.015, t / dur));
+      if (fillRef.current) {
+        fillRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+      if (isPlaying) {
+        rafId = window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    if (isPlaying) {
+      rafId = window.requestAnimationFrame(update);
+    }
+
+    const unsub = soundEngine.subscribe('timeupdate', update);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      unsub();
+    };
+  }, [trackDuration, isPlaying]);
+
+  return (
+    <div className="px-3.5 pb-2">
+      <div className="w-full h-[3px] rounded-full bg-[#222232] overflow-hidden">
+        <div
+          ref={fillRef}
+          className="mini-player-bar h-full w-full origin-left bg-white rounded-full will-change-transform"
+          style={{ transform: 'scaleX(0.02)' }}
+        />
+      </div>
+    </div>
+  );
+});
 
 const STORAGE_KEY = 'sounder_android_library_v2';
 
@@ -279,6 +310,17 @@ function estimateAudioProfileForGenre(genre: string, durationSec: number): Track
 }
 
 export default function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <SheetDepthProvider>
+        <AppShell />
+      </SheetDepthProvider>
+    </MotionConfig>
+  );
+}
+
+function AppShell() {
+  const activeSheetCount = useSheetDepthCount();
   const saved = useMemo(() => loadSavedLibrary(), []);
 
   // Zero fake preloaded songs — starts cleanly with user's persisted library (or empty)
@@ -303,11 +345,43 @@ export default function App() {
     fadeSeconds: saved?.settings?.fadeSeconds ?? 3,
     replayGain: saved?.settings?.replayGain ?? true,
     theme: saved?.settings?.theme ?? 'dark',
+    hapticsEnabled: saved?.settings?.hapticsEnabled ?? isHapticsEnabled(),
   }));
   const [eqState, setEqState] = useState<EqualizerState>(
     () => saved?.equalizer ?? DEFAULT_EQUALIZER_STATE
   );
   const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
+  const [isDraggingIsland, setIsDraggingIsland] = useState<boolean>(false);
+
+  // Toast feedback banner (for saved dynamic playlists & quick actions)
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((next: Omit<ToastState, 'id'>, durationMs = 3400) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ ...next, id: Date.now() });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Keep haptics utility synchronized with persisted settings
+  useEffect(() => {
+    if (settings.hapticsEnabled !== undefined) {
+      setHapticsEnabled(settings.hapticsEnabled);
+    }
+  }, [settings.hapticsEnabled]);
 
   const activeTheme = settings.theme ?? 'dark';
 
@@ -318,6 +392,71 @@ export default function App() {
       metaTheme.setAttribute('content', activeTheme === 'light' ? '#F4F5FA' : '#0A0A0E');
     }
   }, [activeTheme]);
+
+  // Dynamic Playlists ("Sugestão da casa") — generated asynchronously via requestIdleCallback
+  // and automatically refreshed whenever the calendar day or time-of-day window changes.
+  const [dynamicPlaylists, setDynamicPlaylists] = useState<DynamicPlaylist[]>([]);
+  const [dynamicRefreshSeed, setDynamicRefreshSeed] = useState(0);
+  const [dynamicTimeKey, setDynamicTimeKey] = useState(
+    () => `${toLocalDateKey(new Date())}:${getCurrentTimeSlot()}`
+  );
+
+  useEffect(() => {
+    const checkRollover = () => {
+      const nextKey = `${toLocalDateKey(new Date())}:${getCurrentTimeSlot()}`;
+      setDynamicTimeKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    const interval = window.setInterval(checkRollover, 60_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkRollover();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tracks.length < 4) {
+      setDynamicPlaylists([]);
+      return;
+    }
+    let cancelled = false;
+    const runGeneration = () => {
+      if (cancelled) return;
+      const computed = getDynamicPlaylistsWithCache(tracks, events, {
+        refreshSeed: dynamicRefreshSeed,
+        forceRefresh: dynamicRefreshSeed > 0,
+      });
+      if (!cancelled) {
+        setDynamicPlaylists(computed);
+      }
+    };
+
+    const win = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(runGeneration, { timeout: 450 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(id);
+      };
+    }
+
+    const timer = window.setTimeout(runGeneration, 32);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [tracks, events, dynamicRefreshSeed, dynamicTimeKey]);
+
+  const handleRefreshDynamicPlaylists = useCallback(() => {
+    setDynamicRefreshSeed((s) => s + 1);
+  }, []);
 
   const [importingProgress, setImportingProgress] = useState<{
     done: number;
@@ -601,18 +740,34 @@ export default function App() {
     [playTrackWithLazyBlob]
   );
 
-  const handleNextTrack = useCallback(() => {
-    const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
-    if (!list.length) return;
-    const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
-    let nextIdx = (idx + 1) % list.length;
-    if (shuffleRef.current && list.length > 1) {
-      do {
-        nextIdx = Math.floor(Math.random() * list.length);
-      } while (nextIdx === idx);
-    }
-    void playTrackWithLazyBlob(list[nextIdx]);
-  }, [playTrackWithLazyBlob]);
+  const handleNextTrack = useCallback(
+    (isManualSkip = true) => {
+      const active = currentTrackRef.current;
+      if (isManualSkip && active) {
+        const cur = soundEngine.getCurrentTime();
+        const dur = Math.max(1, soundEngine.getDuration() || active.durationSec);
+        if (cur > 1.2 && cur < Math.min(30, dur * 0.45)) {
+          setTracks((prev) =>
+            prev.map((t) =>
+              t.id === active.id ? { ...t, skipCount: (t.skipCount ?? 0) + 1 } : t
+            )
+          );
+        }
+      }
+
+      const list = activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current;
+      if (!list.length) return;
+      const idx = list.findIndex((t) => t.id === currentTrackRef.current?.id);
+      let nextIdx = (idx + 1) % list.length;
+      if (shuffleRef.current && list.length > 1) {
+        do {
+          nextIdx = Math.floor(Math.random() * list.length);
+        } while (nextIdx === idx);
+      }
+      void playTrackWithLazyBlob(list[nextIdx]);
+    },
+    [playTrackWithLazyBlob]
+  );
 
   const handlePrevTrack = useCallback(() => {
     if (soundEngine.getCurrentTime() > 4) {
@@ -767,7 +922,7 @@ export default function App() {
         setSleepTimer({ mode: 'tracks', remainingTracks: timer.remainingTracks - 1 });
       }
 
-      handleNextTrack();
+      handleNextTrack(false);
     });
 
     return () => {
@@ -1073,7 +1228,11 @@ export default function App() {
 
   const handleToggleLike = useCallback((trackId: string) => {
     setTracks((prev) =>
-      prev.map((t) => (t.id === trackId ? { ...t, liked: !t.liked } : t))
+      prev.map((t) =>
+        t.id === trackId
+          ? { ...t, liked: !t.liked, likedAtIso: !t.liked ? new Date().toISOString() : undefined }
+          : t
+      )
     );
   }, []);
 
@@ -1110,6 +1269,52 @@ export default function App() {
   const handleDeletePlaylist = useCallback((playlistId: string) => {
     setPlaylists((prev) => prev.filter((pl) => pl.id !== playlistId));
   }, []);
+
+  const handleBookmarkDynamicPlaylist = useCallback(
+    (dynPl: DynamicPlaylist, coverUrl: string) => {
+      const existing = playlists.find((p) => p.savedFromDynamicId === dynPl.id);
+      if (existing) {
+        triggerHaptic('light');
+        showToast(
+          {
+            message: 'Playlist já salva na Biblioteca',
+            actionLabel: 'Abrir',
+            onAction: () => navigate({ type: 'playlist-detail', playlistId: existing.id }),
+            secondaryLabel: 'Desfazer',
+            onSecondary: () => {
+              handleDeletePlaylist(existing.id);
+              showToast({ message: 'Playlist removida da Biblioteca' }, 2400);
+            },
+          },
+          4500
+        );
+        return;
+      }
+
+      const snapshot: UserPlaylist = {
+        id: `pl-dyn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: dynPl.title,
+        trackIds: Array.from(new Set(dynPl.trackIds)),
+        createdAtLabel: formatDateDash(),
+        coverUrl: coverUrl || undefined,
+        reasonText: dynPl.reasonText,
+        savedFromDynamicId: dynPl.id,
+        savedAtIso: new Date().toISOString(),
+        isHouseSuggestion: true,
+      };
+      setPlaylists((prev) => [snapshot, ...prev]);
+      triggerHaptic('success');
+      showToast(
+        {
+          message: 'Playlist salva na Biblioteca',
+          actionLabel: 'Abrir',
+          onAction: () => navigate({ type: 'playlist-detail', playlistId: snapshot.id }),
+        },
+        3600
+      );
+    },
+    [playlists, showToast, navigate, handleDeletePlaylist]
+  );
 
   const handleTogglePlaylistTrack = useCallback((trackId: string) => {
     setPlaylists((prev) => {
@@ -1259,6 +1464,16 @@ export default function App() {
     folderInputRef.current?.click();
   }, [handleImportFiles]);
 
+  const handleMiniPlayerDragEnd = useCallback(
+    (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+      if (info.offset.y < -28 || info.velocity.y < -320) {
+        triggerHaptic('light');
+        navigate({ type: 'player' });
+      }
+    },
+    [navigate]
+  );
+
   const showBottomChrome = currentScreen.type !== 'onboarding';
 
   const showMiniPlayer =
@@ -1269,7 +1484,8 @@ export default function App() {
     currentScreen.type !== 'compatibility-result' &&
     currentScreen.type !== 'settings';
 
-  const isHomeTab = currentScreen.type === 'home';
+  const isHomeTab =
+    currentScreen.type === 'home' || currentScreen.type === 'dynamic-playlist-detail';
   const isLibraryTab =
     currentScreen.type === 'library' ||
     currentScreen.type === 'playlist-detail' ||
@@ -1316,8 +1532,12 @@ export default function App() {
         }}
       />
 
-      {/* Native 6.3" Android Viewport Shell (412x915 dp / 20:9 proportion on desktop, full-bleed on mobile) */}
-      <div className="relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] bg-[#0A0A0E] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col">
+      {/* Native 6.3" Android Viewport Shell with subtle iOS scale(0.97) sheet depth recoil */}
+      <motion.div
+        animate={{ scale: activeSheetCount > 0 ? 0.97 : 1 }}
+        transition={springSheet}
+        className="relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] bg-[#0A0A0E] sm:rounded-[42px] sm:border sm:border-white/[0.09] sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col will-change-transform"
+      >
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>
           {showLaunchSplash && (
@@ -1330,7 +1550,7 @@ export default function App() {
           ref={scrollContainerRef}
           onTouchStart={(e) => {
             const target = e.target as HTMLElement;
-            if (target.closest('.overflow-x-auto, input[type="range"]')) return;
+            if (target.closest('.overflow-x-auto, .carousel-scroll, input[type="range"]')) return;
             const touch = e.touches[0];
             if (!touch) return;
             (scrollContainerRef.current as unknown as { __tabSwipe?: { x: number; y: number } }).__tabSwipe = {
@@ -1364,117 +1584,205 @@ export default function App() {
             const nextIdx = dx < 0 ? currentIdx + 1 : currentIdx - 1;
             if (nextIdx < 0 || nextIdx >= rootOrder.length) return;
             const targetTab = rootOrder[nextIdx];
+            triggerHaptic('selection');
             if (targetTab === 'library') {
               navigateRootTab({ type: 'library', initialTab: 'Músicas' });
             } else {
               navigateRootTab({ type: targetTab });
             }
           }}
-          className={`flex-1 overflow-y-auto no-scrollbar relative ${
-            currentScreen.type !== 'player' ? 'pt-[env(safe-area-inset-top,0px)]' : ''
-          }`}
+          className={`flex-1 relative ${
+            currentScreen.type === 'lyrics' ? 'overflow-hidden' : 'overflow-y-auto no-scrollbar'
+          } ${currentScreen.type !== 'player' ? 'pt-[env(safe-area-inset-top,0px)]' : ''}`}
         >
-          <AnimatePresence initial={false}>
+          <AnimatePresence mode="wait" initial={false}>
             {currentScreen.type === 'onboarding' && (
-              <OnboardingScreen
+              <motion.div
                 key="onboarding"
-                importedCount={tracks.length}
-                onTriggerImportFiles={triggerImportFiles}
-                onTriggerImportFolder={triggerImportFolder}
-                onComplete={() => {
-                  setHasCompletedOnboarding(true);
-                  navigateRootTab({ type: 'home' });
-                }}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <OnboardingScreen
+                  importedCount={tracks.length}
+                  onTriggerImportFiles={triggerImportFiles}
+                  onTriggerImportFolder={triggerImportFolder}
+                  onComplete={() => {
+                    triggerHaptic('success');
+                    setHasCompletedOnboarding(true);
+                    navigateRootTab({ type: 'home' });
+                  }}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'home' && (
-              <MemoHomeScreen
+              <motion.div
                 key="home"
-                tracks={tracks}
-                events={events}
-                stats={stats}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                onNavigate={navigate}
-                onPlayTrack={handlePlayTrack}
-                onCreatePlaylist={handleCreatePlaylist}
-                onTriggerImportFiles={triggerImportFiles}
-                onTriggerImportFolder={triggerImportFolder}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <MemoHomeScreen
+                  tracks={tracks}
+                  events={events}
+                  stats={stats}
+                  dynamicPlaylists={dynamicPlaylists}
+                  savedPlaylists={playlists}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  onNavigate={navigate}
+                  onPlayTrack={handlePlayTrack}
+                  onRefreshDynamicPlaylists={handleRefreshDynamicPlaylists}
+                  onBookmarkDynamicPlaylist={handleBookmarkDynamicPlaylist}
+                  onTriggerImportFiles={triggerImportFiles}
+                  onTriggerImportFolder={triggerImportFolder}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'stats-overview' && (
-              <MemoStatsOverviewScreen
+              <motion.div
                 key="stats-overview"
-                stats={stats}
-                tracks={tracks}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                initialTab={currentScreen.initialTab}
-                onBack={goBack}
-                onNavigate={navigate}
-                onPlayTrack={handlePlayTrack}
-                onTriggerImport={triggerImportFiles}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <MemoStatsOverviewScreen
+                  stats={stats}
+                  tracks={tracks}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  initialTab={currentScreen.initialTab}
+                  onBack={goBack}
+                  onNavigate={navigate}
+                  onPlayTrack={handlePlayTrack}
+                  onTriggerImport={triggerImportFiles}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'library' && (
-              <MemoLibraryScreen
+              <motion.div
                 key={`library-${currentScreen.initialTab ?? 'Músicas'}-${currentScreen.genreFilter ?? ''}`}
-                tracks={tracks}
-                albums={stats.derivedAlbums}
-                artists={stats.derivedArtists}
-                playlists={playlists}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                initialTab={currentScreen.initialTab}
-                genreFilter={currentScreen.genreFilter}
-                onBack={goBack}
-                onNavigate={navigate}
-                onPlayTrack={handlePlayTrack}
-                onTriggerImportFiles={triggerImportFiles}
-                onTriggerImportFolder={triggerImportFolder}
-                onUpdateTrackMeta={handleUpdateTrackMeta}
-                onDeleteTrack={handleDeleteTrack}
-                onCreatePlaylist={handleCreatePlaylist}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <MemoLibraryScreen
+                  tracks={tracks}
+                  albums={stats.derivedAlbums}
+                  artists={stats.derivedArtists}
+                  playlists={playlists}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  initialTab={currentScreen.initialTab}
+                  genreFilter={currentScreen.genreFilter}
+                  onBack={goBack}
+                  onNavigate={navigate}
+                  onPlayTrack={handlePlayTrack}
+                  onTriggerImportFiles={triggerImportFiles}
+                  onTriggerImportFolder={triggerImportFolder}
+                  onUpdateTrackMeta={handleUpdateTrackMeta}
+                  onDeleteTrack={handleDeleteTrack}
+                  onCreatePlaylist={handleCreatePlaylist}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'playlist-detail' && (
-              <PlaylistDetailScreen
+              <motion.div
                 key={`playlist-${currentScreen.playlistId}`}
-                playlist={playlists.find((p) => p.id === currentScreen.playlistId) ?? null}
-                allTracks={tracks}
-                events={events}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                onBack={goBack}
-                onPlayTrack={handlePlayTrack}
-                onNavigate={navigate}
-                onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
-                onRenamePlaylist={handleRenamePlaylist}
-                onDeletePlaylist={handleDeletePlaylist}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <PlaylistDetailScreen
+                  playlist={playlists.find((p) => p.id === currentScreen.playlistId) ?? null}
+                  allTracks={tracks}
+                  events={events}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  onBack={goBack}
+                  onPlayTrack={handlePlayTrack}
+                  onNavigate={navigate}
+                  onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
+                  onRenamePlaylist={handleRenamePlaylist}
+                  onDeletePlaylist={handleDeletePlaylist}
+                />
+              </motion.div>
             )}
 
+            {currentScreen.type === 'dynamic-playlist-detail' && (() => {
+              const dynPl =
+                dynamicPlaylists.find((p) => p.id === currentScreen.dynamicPlaylistId) ?? null;
+              const savedSnap = dynPl
+                ? playlists.find((p) => p.savedFromDynamicId === dynPl.id) ?? null
+                : null;
+              return (
+                <motion.div
+                  key={`dyn-${currentScreen.dynamicPlaylistId}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={tabContentTransition}
+                  className="min-h-full"
+                >
+                  <PlaylistDetailScreen
+                    playlist={null}
+                    dynamicPlaylist={dynPl}
+                    isDynamicSaved={Boolean(savedSnap)}
+                    allTracks={tracks}
+                    events={events}
+                    currentTrackId={currentTrack?.id ?? null}
+                    isPlaying={isPlaying}
+                    onBack={goBack}
+                    onPlayTrack={handlePlayTrack}
+                    onNavigate={navigate}
+                    onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
+                    onRenamePlaylist={handleRenamePlaylist}
+                    onDeletePlaylist={handleDeletePlaylist}
+                    onBookmarkDynamic={handleBookmarkDynamicPlaylist}
+                  />
+                </motion.div>
+              );
+            })()}
+
             {currentScreen.type === 'search' && (
-              <MemoSearchScreen
+              <motion.div
                 key="search"
-                tracks={tracks}
-                albums={stats.derivedAlbums}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                initialQuery={currentScreen.initialQuery}
-                onBack={goBack}
-                onNavigate={navigate}
-                onPlayTrack={handlePlayTrack}
-                onTriggerImportFiles={triggerImportFiles}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <MemoSearchScreen
+                  tracks={tracks}
+                  albums={stats.derivedAlbums}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  initialQuery={currentScreen.initialQuery}
+                  onBack={goBack}
+                  onNavigate={navigate}
+                  onPlayTrack={handlePlayTrack}
+                  onTriggerImportFiles={triggerImportFiles}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'player' && currentTrack && (
-              <PlayerScreenWithClock
+              <PlayerScreen
                 key="player"
                 track={currentTrack}
                 queue={activeQueue}
@@ -1487,30 +1795,40 @@ export default function App() {
                 sleepTimer={sleepTimer}
                 onToggleIslandMode={togglePlayerIslandMode}
                 onTogglePlay={() => soundEngine.toggle()}
-                onNext={handleNextTrack}
+                onNext={() => handleNextTrack(true)}
                 onPrev={handlePrevTrack}
                 onSeek={(sec) => soundEngine.seek(sec)}
                 onToggleShuffle={() => setShuffle((s) => !s)}
                 onSaveDiary={handleSaveDiary}
+                onDismiss={goBack}
                 onNavigate={navigate}
               />
             )}
 
             {currentScreen.type === 'equalizer' && (
-              <EqualizerScreen
+              <motion.div
                 key="equalizer"
-                eqState={eqState}
-                currentTrack={currentTrack}
-                isPlaying={isPlaying}
-                onChangeEq={setEqState}
-                onBack={goBack}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <EqualizerScreen
+                  eqState={eqState}
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  onChangeEq={setEqState}
+                  onBack={goBack}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'lyrics' && currentTrack && (
-              <LyricsScreenWithClock
+              <LyricsScreen
                 key={`lyrics-${currentScreen.trackId}`}
                 track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
+                isPlaying={isPlaying}
                 onBack={goBack}
                 onSeek={(sec) => soundEngine.seek(sec)}
                 onNavigate={navigate}
@@ -1519,105 +1837,161 @@ export default function App() {
             )}
 
             {currentScreen.type === 'track-stats' && currentTrack && (
-              <TrackStatsScreen
+              <motion.div
                 key={`track-stats-${currentScreen.trackId}`}
-                track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
-                allTracks={tracks}
-                events={events}
-                onBack={goBack}
-                onPlayTrack={handlePlayTrack}
-                onNavigate={navigate}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <TrackStatsScreen
+                  track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
+                  allTracks={tracks}
+                  events={events}
+                  onBack={goBack}
+                  onPlayTrack={handlePlayTrack}
+                  onNavigate={navigate}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'album-detail' && (
-              <AlbumDetailScreen
+              <motion.div
                 key={`album-${currentScreen.albumId}`}
-                albumId={currentScreen.albumId}
-                albums={stats.derivedAlbums}
-                allTracks={tracks}
-                events={events}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                onBack={goBack}
-                onPlayTrack={handlePlayTrack}
-                onNavigate={navigate}
-                onUpdateAlbumCover={handleUpdateAlbumCover}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <AlbumDetailScreen
+                  albumId={currentScreen.albumId}
+                  albums={stats.derivedAlbums}
+                  allTracks={tracks}
+                  events={events}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  onBack={goBack}
+                  onPlayTrack={handlePlayTrack}
+                  onNavigate={navigate}
+                  onUpdateAlbumCover={handleUpdateAlbumCover}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'artist-detail' && (
-              <ArtistDetailScreen
+              <motion.div
                 key={`artist-${currentScreen.artistId}`}
-                artistId={currentScreen.artistId}
-                artists={stats.derivedArtists}
-                albums={stats.derivedAlbums}
-                allTracks={tracks}
-                events={events}
-                currentTrackId={currentTrack?.id ?? null}
-                isPlaying={isPlaying}
-                onBack={goBack}
-                onPlayTrack={handlePlayTrack}
-                onNavigate={navigate}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <ArtistDetailScreen
+                  artistId={currentScreen.artistId}
+                  artists={stats.derivedArtists}
+                  albums={stats.derivedAlbums}
+                  allTracks={tracks}
+                  events={events}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  onBack={goBack}
+                  onPlayTrack={handlePlayTrack}
+                  onNavigate={navigate}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'compatibility' && (
-              <CompatibilityScreen
+              <motion.div
                 key="compatibility"
-                records={compatibilityList}
-                onBack={goBack}
-                onOpenResult={(id) =>
-                  navigate({ type: 'compatibility-result', comparisonId: id })
-                }
-                onScanNewFriend={handleScanNewFriend}
-                onExportProfileFile={handleExportProfileFile}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <CompatibilityScreen
+                  records={compatibilityList}
+                  onBack={goBack}
+                  onOpenResult={(id) =>
+                    navigate({ type: 'compatibility-result', comparisonId: id })
+                  }
+                  onScanNewFriend={handleScanNewFriend}
+                  onExportProfileFile={handleExportProfileFile}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'compatibility-result' && (
-              <CompatibilityResultScreen
+              <motion.div
                 key={`compat-res-${currentScreen.comparisonId}`}
-                record={
-                  compatibilityList.find((c) => c.id === currentScreen.comparisonId) ??
-                  compatibilityList[0] ??
-                  null
-                }
-                onBack={goBack}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <CompatibilityResultScreen
+                  record={
+                    compatibilityList.find((c) => c.id === currentScreen.comparisonId) ??
+                    compatibilityList[0] ??
+                    null
+                  }
+                  onBack={goBack}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'profile' && (
-              <ProfileScreen
+              <motion.div
                 key={`profile-${currentScreen.initialTab ?? 'Diário'}`}
-                initialTab={currentScreen.initialTab}
-                events={events}
-                diaryEntries={diaryEntries}
-                tracks={tracks}
-                stats={stats}
-                bannerUrl={profileBannerUrl}
-                onUpdateBannerUrl={setProfileBannerUrl}
-                onSaveDiary={handleSaveDiary}
-                onDeleteDiary={handleDeleteDiary}
-                onBack={goBack}
-                onPlayTrack={handlePlayTrack}
-                onNavigate={navigate}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <ProfileScreen
+                  initialTab={currentScreen.initialTab}
+                  events={events}
+                  diaryEntries={diaryEntries}
+                  tracks={tracks}
+                  stats={stats}
+                  bannerUrl={profileBannerUrl}
+                  onUpdateBannerUrl={setProfileBannerUrl}
+                  onSaveDiary={handleSaveDiary}
+                  onDeleteDiary={handleDeleteDiary}
+                  onBack={goBack}
+                  onPlayTrack={handlePlayTrack}
+                  onNavigate={navigate}
+                />
+              </motion.div>
             )}
 
             {currentScreen.type === 'settings' && (
-              <SettingsScreen
+              <motion.div
                 key="settings"
-                settings={settings}
-                songCount={tracks.length}
-                playsCount={stats.totalPlays}
-                onBack={goBack}
-                onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-                onTriggerImportFiles={triggerImportFiles}
-                onTriggerImportFolder={triggerImportFolder}
-                onClearStats={handleClearStats}
-                onOpenOnboarding={() => navigate({ type: 'onboarding' })}
-              />
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={tabContentTransition}
+                className="min-h-full"
+              >
+                <SettingsScreen
+                  settings={settings}
+                  songCount={tracks.length}
+                  playsCount={stats.totalPlays}
+                  onBack={goBack}
+                  onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+                  onTriggerImportFiles={triggerImportFiles}
+                  onTriggerImportFolder={triggerImportFolder}
+                  onClearStats={handleClearStats}
+                  onOpenOnboarding={() => navigate({ type: 'onboarding' })}
+                />
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -1630,13 +2004,19 @@ export default function App() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setPlayerIslandMode(null)}
+              transition={{ duration: 0.2, ease: EASE_IOS }}
+              onClick={() => {
+                triggerHaptic('light');
+                setPlayerIslandMode(null);
+              }}
               aria-label="Fechar painel expandido"
-              className="absolute inset-0 z-20 bg-black/22 cursor-default"
+              className="absolute inset-0 z-20 bg-black/26 cursor-default"
             />
           )}
         </AnimatePresence>
+
+        {/* Discreet Spring Toast Banner (Dynamic Playlist Bookmarks & Feedback) */}
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
         {/* Unified Floating Rounded Control UI: Morphing Player Island / Mini-Player + 4-Icon Android Nav */}
         {showBottomChrome && (
@@ -1650,7 +2030,9 @@ export default function App() {
           <div
             className={`bottom-chrome-card pointer-events-auto overflow-hidden transition-colors duration-200 ${
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null
-                ? 'player-morphed-island bg-[#11121B]/88 backdrop-blur-md rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]'
+                ? `player-morphed-island bg-[#11121B]/92 ${
+                    isDraggingIsland ? '' : 'backdrop-blur-md'
+                  } rounded-[28px] border border-white/[0.12] shadow-[0_18px_52px_rgba(0,0,0,0.82)]`
                 : 'bg-[#0B0B11] rounded-[24px] border border-white/[0.04] shadow-[0_10px_34px_rgba(0,0,0,0.75)]'
             }`}
           >
@@ -1662,7 +2044,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0, y: 14 }}
                   animate={{ opacity: 1, height: 'auto', y: 0 }}
                   exit={{ opacity: 0, height: 0, y: 10 }}
-                  transition={{ type: 'spring', stiffness: 380, damping: 33 }}
+                  transition={springSheet}
                   className="overflow-hidden"
                 >
                   <PlayerMorphIsland
@@ -1679,7 +2061,11 @@ export default function App() {
                     onUpdateTrackMeta={handleUpdateTrackMeta}
                     onDeleteTrack={handleDeleteTrack}
                     onNavigate={navigate}
-                    onClose={() => setPlayerIslandMode(null)}
+                    onDragStateChange={setIsDraggingIsland}
+                    onClose={() => {
+                      setIsDraggingIsland(false);
+                      setPlayerIslandMode(null);
+                    }}
                   />
                 </motion.div>
               )}
@@ -1692,6 +2078,7 @@ export default function App() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
+                  transition={springGentle}
                   className="overflow-hidden border-b border-white/[0.06]"
                 >
                   <div className="px-3.5 py-2 flex items-center justify-between gap-2 bg-[#141424]/70">
@@ -1722,80 +2109,107 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Upper Mini-Player Row: Compact cover/title/buttons above full-width progress line */}
+            {/* Upper Mini-Player Row: Smooth springGentle collapse/expand + Swipe-Up to open Player */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  transition={{ duration: 0.18 }}
+                  key="mini-player-morph"
+                  initial={{ opacity: 0, height: 0, y: 12 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: 10 }}
+                  transition={springGentle}
+                  className="overflow-hidden"
                 >
-                  <div className="px-3.5 py-2 flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate({ type: 'player' })}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
-                    >
-                      <CoverArt
-                        src={currentTrack.coverUrl}
-                        alt={currentTrack.title}
-                        accentColor={currentTrack.accentColor}
-                        sizeClass="w-10 h-10"
-                        roundedClass="rounded-[9px]"
-                        isPlaying={isPlaying}
-                        showEqualizer={isPlaying}
-                      />
-                      <div className="min-w-0 flex-1 pr-1">
-                        <p className="text-[14px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
-                          {currentTrack.title}
-                        </p>
-                        <p className="text-[11.5px] text-[#8E8FA6] mt-0.5 truncate">
-                          {currentTrack.artist} · {currentTrack.album}
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <motion.button
+                  <motion.div
+                    drag="y"
+                    dragDirectionLock
+                    dragConstraints={{ top: -64, bottom: 0 }}
+                    dragElastic={0.18}
+                    dragSnapToOrigin
+                    onDragEnd={handleMiniPlayerDragEnd}
+                    className="touch-pan-x"
+                  >
+                    <div className="px-3.5 py-2 flex items-center gap-2.5">
+                      <button
                         type="button"
-                        whileTap={{ scale: 0.82 }}
-                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                        onClick={() => soundEngine.toggle()}
-                        className={`w-8 h-8 flex items-center justify-center transition-colors ${
-                          isPlaying
-                            ? 'text-[#7C6CF6]'
-                            : 'text-[#3A3B50] hover:text-[#6F7085]'
-                        }`}
-                        aria-label={isPlaying ? 'Pausar' : 'Tocar'}
+                        onClick={() => {
+                          triggerHaptic('light');
+                          navigate({ type: 'player' });
+                        }}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
                       >
-                        <motion.span
-                          key={isPlaying ? 'pause' : 'play'}
-                          initial={{ scale: 0.72, opacity: 0.5 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-                          className="inline-flex items-center justify-center scale-[0.82]"
+                        <CoverArt
+                          src={currentTrack.coverUrl}
+                          alt={currentTrack.title}
+                          accentColor={currentTrack.accentColor}
+                          sizeClass="w-10 h-10"
+                          roundedClass="rounded-[9px]"
+                          isPlaying={isPlaying}
+                          showEqualizer={isPlaying}
+                        />
+                        <div className="min-w-0 flex-1 pr-1">
+                          <p className="text-[14px] font-semibold text-[#F4F4F8] leading-tight truncate group-hover:text-[#9688FF] transition-colors">
+                            {currentTrack.title}
+                          </p>
+                          <p className="text-[11.5px] text-[#8E8FA6] mt-0.5 truncate">
+                            {currentTrack.artist} · {currentTrack.album}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.84 }}
+                          transition={springSnappy}
+                          onClick={() => {
+                            triggerHaptic('light');
+                            soundEngine.toggle();
+                          }}
+                          className={`w-8 h-8 flex items-center justify-center transition-colors ${
+                            isPlaying
+                              ? 'text-[#7C6CF6]'
+                              : 'text-[#3A3B50] hover:text-[#6F7085]'
+                          }`}
+                          aria-label={isPlaying ? 'Pausar' : 'Tocar'}
                         >
-                          <ControlPlayIcon isPlaying={isPlaying} />
-                        </motion.span>
-                      </motion.button>
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.82, x: 2 }}
-                        transition={{ type: 'spring', stiffness: 480, damping: 24 }}
-                        onClick={handleNextTrack}
-                        className="w-8 h-8 flex items-center justify-center text-[#3A3B50] hover:text-[#6F7085] transition-colors"
-                        aria-label="Próxima música"
-                      >
-                        <span className="inline-flex items-center justify-center scale-[0.82]">
-                          <ControlNextIcon />
-                        </span>
-                      </motion.button>
+                          <AnimatePresence mode="wait" initial={false}>
+                            <motion.span
+                              key={isPlaying ? 'pause' : 'play'}
+                              initial={{ scale: 0.7, opacity: 0, rotate: -14 }}
+                              animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                              exit={{ scale: 0.7, opacity: 0, rotate: 14 }}
+                              transition={springSnappy}
+                              className="inline-flex items-center justify-center scale-[0.82]"
+                            >
+                              <ControlPlayIcon isPlaying={isPlaying} />
+                            </motion.span>
+                          </AnimatePresence>
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.84, x: 2 }}
+                          transition={springSnappy}
+                          onClick={() => {
+                            triggerHaptic('light');
+                            handleNextTrack(true);
+                          }}
+                          className="w-8 h-8 flex items-center justify-center text-[#3A3B50] hover:text-[#6F7085] transition-colors"
+                          aria-label="Próxima música"
+                        >
+                          <span className="inline-flex items-center justify-center scale-[0.82]">
+                            <ControlNextIcon />
+                          </span>
+                        </motion.button>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Full-width edge-to-edge time progress line */}
-                  <MiniPlayerProgressBar trackDuration={currentTrack.durationSec} />
+                    {/* Full-width edge-to-edge 60fps rAF progress line */}
+                    <MiniPlayerProgressBar
+                      trackDuration={currentTrack.durationSec}
+                      isPlaying={isPlaying}
+                    />
+                  </motion.div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1840,15 +2254,23 @@ export default function App() {
                 <motion.button
                   key={item.id}
                   type="button"
-                  whileTap={{ scale: 0.84 }}
-                  transition={{ type: 'spring', stiffness: 520, damping: 26 }}
-                  onClick={item.onClick}
+                  whileTap={{ scale: 0.86 }}
+                  transition={springSnappy}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    item.onClick();
+                  }}
                   className="relative h-full flex flex-col items-center justify-center"
                   aria-label={item.label}
                 >
                   <motion.span
-                    animate={{ scale: item.active ? 1.08 : 1, y: item.active ? -1.5 : 0 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                    key={`${item.id}-${item.active ? 'on' : 'off'}`}
+                    animate={
+                      item.active
+                        ? { scale: [0.86, 1.06, 1], y: -1.5 }
+                        : { scale: 1, y: 0 }
+                    }
+                    transition={springSnappy}
                     className="inline-flex items-center justify-center"
                   >
                     {item.icon}
@@ -1856,7 +2278,7 @@ export default function App() {
                   {item.active && (
                     <motion.span
                       layoutId="bottomNavActiveDot"
-                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                      transition={springSnappy}
                       className="absolute bottom-1.5 w-4 h-[3px] rounded-full bg-[#7C6CF6]"
                     />
                   )}
@@ -1866,7 +2288,7 @@ export default function App() {
           </div>
         </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }

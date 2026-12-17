@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowDownWideNarrow,
@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import { BottomSheet, PopoverMenu } from '../components/AnimatedOverlays';
 import { formatDuration } from '../data/musicData';
 import type {
   AppScreen,
@@ -26,6 +27,8 @@ import type {
 } from '../types/music';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
+import { triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 import { PlaylistCollage } from './PlaylistDetailScreen';
 
 interface LibraryScreenProps {
@@ -111,6 +114,7 @@ export function LibraryScreen({
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   // Long-press on a track row to open metadata editor
+  const [pressingTrackId, setPressingTrackId] = useState<string | null>(null);
   const trackLongPressTimerRef = useRef<number | null>(null);
   const trackLongPressTriggeredRef = useRef(false);
   const trackLongPressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -121,7 +125,16 @@ export function LibraryScreen({
       trackLongPressTimerRef.current = null;
     }
     trackLongPressOriginRef.current = null;
+    setPressingTrackId(null);
   };
+
+  useEffect(() => {
+    return () => {
+      if (trackLongPressTimerRef.current !== null) {
+        window.clearTimeout(trackLongPressTimerRef.current);
+      }
+    };
+  }, []);
 
   const openEditor = (t: Track) => {
     setEditingTrack(t);
@@ -344,71 +357,90 @@ export function LibraryScreen({
             </button>
           )}
 
-          <button
+          <motion.button
             type="button"
-            onClick={() => setMenuOpen((o) => !o)}
+            whileTap={{ scale: 0.9 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setMenuOpen((o) => !o);
+            }}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
             aria-label="Mais opções da biblioteca"
           >
             <MoreHorizontal className="w-4 h-4" />
-          </button>
+          </motion.button>
 
-          {menuOpen && (
-            <div className="absolute right-0 top-11 w-52 bg-[#181825] border border-white/10 rounded-xl shadow-2xl py-1.5 z-30">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setCreatePlOpen(true);
-                }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
-                <span>Criar nova playlist</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onTriggerImportFiles();
-                }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#7C6CF6]" />
-                <span>Importar músicas (MP3/WAV)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onTriggerImportFolder();
-                }}
-                className="w-full px-3.5 py-2.5 text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
-              >
-                <FolderUp className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                <span>Importar pasta de músicas</span>
-              </button>
-            </div>
-          )}
+          <PopoverMenu open={menuOpen} onClose={() => setMenuOpen(false)}>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                setCreatePlOpen(true);
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#7C6CF6]" />
+              <span>Criar nova playlist</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onTriggerImportFiles();
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#7C6CF6]" />
+              <span>Importar músicas (MP3/WAV)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onTriggerImportFolder();
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/[0.06] flex items-center gap-2.5"
+            >
+              <FolderUp className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <span>Importar pasta de músicas</span>
+            </button>
+          </PopoverMenu>
         </div>
       </header>
 
-      {/* Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {tabs.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setTab(item)}
-            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              tab === item
-                ? 'bg-[#7C6CF6] text-white'
-                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
-            }`}
-          >
-            {item}
-          </button>
-        ))}
+      {/* Filter Pills with Spring Sliding Indicator */}
+      <div className="carousel-scroll flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {tabs.map((item) => {
+          const active = tab === item;
+          return (
+            <motion.button
+              key={item}
+              type="button"
+              whileTap={{ scale: 0.93 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                setTab(item);
+              }}
+              className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active ? 'text-white' : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="libraryTabActivePill"
+                  transition={springSnappy}
+                  className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                />
+              )}
+              <span className="relative z-10">{item}</span>
+            </motion.button>
+          );
+        })}
       </div>
 
       {/* Active Genre Filter Banner */}
@@ -494,22 +526,22 @@ export function LibraryScreen({
             <div className="space-y-3">
               {sortedTracks.map((track) => {
                 const isCurrent = track.id === currentTrackId;
+                const isPressing = pressingTrackId === track.id;
                 return (
                   <div
                     key={track.id}
                     onPointerDown={(e) => {
                       trackLongPressTriggeredRef.current = false;
-                      trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
                       cancelTrackLongPress();
                       trackLongPressOriginRef.current = { x: e.clientX, y: e.clientY };
+                      setPressingTrackId(track.id);
                       trackLongPressTimerRef.current = window.setTimeout(() => {
                         trackLongPressTimerRef.current = null;
                         trackLongPressTriggeredRef.current = true;
-                        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-                          navigator.vibrate(18);
-                        }
+                        setPressingTrackId(null);
+                        triggerHaptic('medium');
                         openEditor(track);
-                      }, 480);
+                      }, 400);
                     }}
                     onPointerMove={(e) => {
                       if (!trackLongPressOriginRef.current) return;
@@ -527,9 +559,14 @@ export function LibraryScreen({
                         trackLongPressTriggeredRef.current = false;
                         return;
                       }
+                      triggerHaptic('light');
                       onPlayTrack(track, sortedTracks);
                     }}
-                    className="flex items-center gap-3.5 py-1.5 cursor-pointer group select-none"
+                    style={{
+                      transform: isPressing ? 'scale(0.968)' : 'scale(1)',
+                      transition: 'transform 180ms var(--ease-ios)',
+                    }}
+                    className="track-row-opt flex items-center gap-3.5 py-1.5 cursor-pointer group select-none will-change-transform"
                   >
                     <CoverArt
                       src={track.coverUrl}
@@ -780,27 +817,48 @@ export function LibraryScreen({
                       return (
                         <div
                           key={pl.id}
-                          onClick={() =>
-                            onNavigate({ type: 'playlist-detail', playlistId: pl.id })
-                          }
-                          className="rounded-[20px] bg-[#12131B] border border-white/[0.05] overflow-hidden cursor-pointer group hover:border-[#7C6CF6]/40 transition-colors"
+                          onClick={() => {
+                            triggerHaptic('light');
+                            onNavigate({ type: 'playlist-detail', playlistId: pl.id });
+                          }}
+                          className="press-spring-card rounded-[20px] bg-[#12131B] border border-white/[0.05] overflow-hidden cursor-pointer group hover:border-[#7C6CF6]/40 transition-colors"
                         >
                           <div className="relative">
-                            <PlaylistCollage
-                              tracks={plTracks}
-                              className="w-full aspect-square"
-                            />
-                            <button
+                            {pl.coverUrl ? (
+                              <CoverArt
+                                src={pl.coverUrl}
+                                alt={pl.name}
+                                sizeClass="w-full aspect-square"
+                                roundedClass="rounded-none"
+                              />
+                            ) : (
+                              <PlaylistCollage
+                                tracks={plTracks}
+                                className="w-full aspect-square"
+                              />
+                            )}
+                            {pl.isHouseSuggestion && (
+                              <span
+                                className="theme-keep-dark absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[9.5px] font-medium text-white border border-white/15"
+                                style={{ backgroundColor: 'rgba(10,10,16,0.62)' }}
+                              >
+                                Sugestão da casa
+                              </span>
+                            )}
+                            <motion.button
                               type="button"
+                              whileTap={{ scale: 0.88 }}
+                              transition={springSnappy}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (plTracks[0]) onPlayTrack(plTracks[0]);
+                                triggerHaptic('light');
+                                if (plTracks[0]) onPlayTrack(plTracks[0], plTracks);
                               }}
-                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full bg-[#7C6CF6] hover:bg-[#8D7FF8] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(124,108,246,0.45)] active:scale-95 transition-all z-10"
+                              className="absolute -bottom-4 right-3 w-10 h-10 rounded-full bg-[#7C6CF6] hover:bg-[#8D7FF8] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(124,108,246,0.45)] z-10"
                               aria-label={`Tocar ${pl.name}`}
                             >
                               <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
-                            </button>
+                            </motion.button>
                           </div>
 
                           <div className="px-3.5 pt-4 pb-3.5">
@@ -872,122 +930,132 @@ export function LibraryScreen({
         </>
       )}
 
-      {/* Create Playlist Modal */}
-      {createPlOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
-          onClick={() => setCreatePlOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[368px] max-h-[80vh] bg-[#13131C] border border-white/10 rounded-3xl p-5 flex flex-col gap-4"
+      {/* Create Playlist Bottom Sheet */}
+      <BottomSheet
+        open={createPlOpen}
+        onClose={() => setCreatePlOpen(false)}
+        ariaLabel="Nova Playlist"
+        contentClassName="bg-[#13131C] border-t border-white/10 rounded-t-[28px] px-5 pt-2.5 pb-10 max-h-[82vh] flex flex-col gap-4"
+      >
+        <div className="flex items-center justify-between shrink-0">
+          <h3 className="text-base font-semibold text-white">Nova Playlist</h3>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setCreatePlOpen(false);
+            }}
+            className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
+            aria-label="Fechar"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">Nova Playlist</h3>
-              <button
-                type="button"
-                onClick={() => setCreatePlOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
-                aria-label="Fechar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-[11px] text-[#8E8FA6] block mb-1.5">Nome da playlist</label>
-              <input
-                type="text"
-                value={newPlName}
-                onChange={(e) => setNewPlName(e.target.value)}
-                placeholder="Ex: Walk Night, Madrugada..."
-                className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none"
-                autoFocus
-              />
-            </div>
-
-            {tracks.length > 0 && (
-              <div className="flex-1 min-h-0 flex flex-col gap-2">
-                <span className="text-[11px] text-[#8E8FA6]">
-                  Selecionar faixas ({newPlTrackIds.length})
-                </span>
-                <div className="overflow-y-auto no-scrollbar space-y-2 max-h-[240px]">
-                  {tracks.map((trk) => {
-                    const checked = newPlTrackIds.includes(trk.id);
-                    return (
-                      <button
-                        key={trk.id}
-                        type="button"
-                        onClick={() =>
-                          setNewPlTrackIds((prev) =>
-                            checked ? prev.filter((id) => id !== trk.id) : [...prev, trk.id]
-                          )
-                        }
-                        className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors ${
-                          checked
-                            ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
-                            : 'bg-[#0D0D15] border-white/[0.04]'
-                        }`}
-                      >
-                        <CoverArt
-                          src={trk.coverUrl}
-                          alt={trk.title}
-                          accentColor={trk.accentColor}
-                          sizeClass="w-9 h-9"
-                          roundedClass="rounded-lg"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-white truncate">{trk.title}</p>
-                          <p className="text-[10px] text-[#7E7F96] truncate">{trk.artist}</p>
-                        </div>
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[#7C6CF6] text-white'
-                              : 'bg-[#1A1A28] border border-white/10 text-transparent'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleConfirmCreatePlaylist}
-              disabled={!newPlName.trim()}
-              className="w-full py-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
-            >
-              Criar playlist
-            </button>
-          </div>
+            <X className="w-4 h-4" />
+          </motion.button>
         </div>
-      )}
 
-      {/* Tag Editor Modal */}
-      {editingTrack && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setEditingTrack(null)}
+        <div>
+          <label className="text-[11px] text-[#8E8FA6] block mb-1.5">Nome da playlist</label>
+          <input
+            type="text"
+            value={newPlName}
+            onChange={(e) => setNewPlName(e.target.value)}
+            placeholder="Ex: Walk Night, Madrugada..."
+            className="w-full bg-[#0B0B11] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-[#5F6075] focus:border-[#7C6CF6] focus:outline-none"
+            autoFocus
+          />
+        </div>
+
+        {tracks.length > 0 && (
+          <div className="flex-1 min-h-0 flex flex-col gap-2">
+            <span className="text-[11px] text-[#8E8FA6]">
+              Selecionar faixas ({newPlTrackIds.length})
+            </span>
+            <div className="overflow-y-auto no-scrollbar space-y-2 max-h-[240px]">
+              {tracks.map((trk) => {
+                const checked = newPlTrackIds.includes(trk.id);
+                return (
+                  <button
+                    key={trk.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setNewPlTrackIds((prev) =>
+                        checked ? prev.filter((id) => id !== trk.id) : [...prev, trk.id]
+                      );
+                    }}
+                    className={`press-spring w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors ${
+                      checked
+                        ? 'bg-[#1D1B35] border-[#7C6CF6]/60'
+                        : 'bg-[#0D0D15] border-white/[0.04]'
+                    }`}
+                  >
+                    <CoverArt
+                      src={trk.coverUrl}
+                      alt={trk.title}
+                      accentColor={trk.accentColor}
+                      sizeClass="w-9 h-9"
+                      roundedClass="rounded-lg"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-white truncate">{trk.title}</p>
+                      <p className="text-[10px] text-[#7E7F96] truncate">{trk.artist}</p>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                        checked
+                          ? 'bg-[#7C6CF6] text-white'
+                          : 'bg-[#1A1A28] border border-white/10 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.96 }}
+          transition={springSnappy}
+          onClick={() => {
+            triggerHaptic('success');
+            handleConfirmCreatePlaylist();
+          }}
+          disabled={!newPlName.trim()}
+          className="w-full py-3 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] disabled:opacity-40 text-white text-xs font-semibold transition-colors shrink-0"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[360px] bg-[#13131C] border border-white/10 rounded-3xl p-5 space-y-4"
-          >
+          Criar playlist
+        </motion.button>
+      </BottomSheet>
+
+      {/* Tag Editor / Track Options Bottom Sheet */}
+      <BottomSheet
+        open={Boolean(editingTrack)}
+        onClose={() => setEditingTrack(null)}
+        ariaLabel="Dados da música"
+        contentClassName="bg-[#13131C] border-t border-white/10 rounded-t-[28px] px-5 pt-2.5 pb-10 space-y-4 max-h-[84vh] overflow-y-auto no-scrollbar"
+      >
+        {editingTrack && (
+          <>
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">Editar informações</h3>
-              <button
+              <h3 className="text-base font-semibold text-white">Dados da música</h3>
+              <motion.button
                 type="button"
-                onClick={() => setEditingTrack(null)}
+                whileTap={{ scale: 0.88 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('light');
+                  setEditingTrack(null);
+                }}
                 className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2]"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </motion.button>
             </div>
 
             <div className="flex items-center gap-3.5 bg-[#0B0B11] border border-white/10 rounded-2xl p-3">
@@ -1014,8 +1082,11 @@ export function LibraryScreen({
                 />
                 <button
                   type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 text-xs font-medium text-[#B9B0FF] hover:bg-[#7C6CF6]/30 inline-flex items-center gap-1.5"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    coverInputRef.current?.click();
+                  }}
+                  className="press-spring px-3 py-1.5 rounded-full bg-[#7C6CF6]/20 border border-[#7C6CF6]/45 text-xs font-medium text-[#B9B0FF] hover:bg-[#7C6CF6]/30 inline-flex items-center gap-1.5"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>Adicionar / alterar capa</span>
@@ -1024,7 +1095,10 @@ export function LibraryScreen({
                   <input
                     type="checkbox"
                     checked={applyCoverToAlbum}
-                    onChange={(e) => setApplyCoverToAlbum(e.target.checked)}
+                    onChange={(e) => {
+                      triggerHaptic('selection');
+                      setApplyCoverToAlbum(e.target.checked);
+                    }}
                     className="rounded accent-[#7C6CF6]"
                   />
                   <span>Aplicar capa a todo o álbum</span>
@@ -1088,6 +1162,7 @@ export function LibraryScreen({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('medium');
                   onDeleteTrack(editingTrack.id);
                   setEditingTrack(null);
                 }}
@@ -1097,17 +1172,22 @@ export function LibraryScreen({
                 <span>Remover</span>
               </button>
 
-              <button
+              <motion.button
                 type="button"
-                onClick={saveEditor}
+                whileTap={{ scale: 0.95 }}
+                transition={springSnappy}
+                onClick={() => {
+                  triggerHaptic('success');
+                  saveEditor();
+                }}
                 className="px-5 py-2 rounded-full bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold"
               >
                 Salvar tags
-              </button>
+              </motion.button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </BottomSheet>
     </div>
   );
 }
@@ -1236,21 +1316,34 @@ export function SearchScreen({
         )}
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['Tudo', 'Músicas', 'Artistas', 'Álbuns', 'Gêneros'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setScope(item)}
-            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              scope === item
-                ? 'bg-[#7C6CF6] text-white'
-                : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
-            }`}
-          >
-            {item}
-          </button>
-        ))}
+      <div className="carousel-scroll flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {(['Tudo', 'Músicas', 'Artistas', 'Álbuns', 'Gêneros'] as const).map((item) => {
+          const active = scope === item;
+          return (
+            <motion.button
+              key={item}
+              type="button"
+              whileTap={{ scale: 0.93 }}
+              transition={springSnappy}
+              onClick={() => {
+                triggerHaptic('selection');
+                setScope(item);
+              }}
+              className={`relative px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active ? 'text-white' : 'bg-[#151520] text-[#8E8FA6] hover:text-white'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="searchScopeActivePill"
+                  transition={springSnappy}
+                  className="absolute inset-0 rounded-full bg-[#7C6CF6]"
+                />
+              )}
+              <span className="relative z-10">{item}</span>
+            </motion.button>
+          );
+        })}
       </div>
 
       <p className="text-xs text-[#7E7F96]">

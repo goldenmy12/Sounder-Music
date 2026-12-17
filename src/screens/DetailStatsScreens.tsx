@@ -25,6 +25,7 @@ import {
   type CachedArtistProfile,
 } from '../audio/artistMetadataStore';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
+import { BottomSheet, PopoverMenu } from '../components/AnimatedOverlays';
 import { CoverArt } from '../components/CoverArt';
 import {
   AlbumDonutChart,
@@ -43,6 +44,8 @@ import type {
   TimelineFilter,
   Track,
 } from '../types/music';
+import { triggerHaptic } from '../utils/haptics';
+import { springSnappy } from '../utils/motion';
 
 function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -323,57 +326,55 @@ export function TrackStatsScreen({
         </button>
 
         <div className="relative">
-          <button
+          <motion.button
             type="button"
-            onClick={() => setMenuOpen((v) => !v)}
+            whileTap={{ scale: 0.9 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setMenuOpen((v) => !v);
+            }}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white transition-colors"
             aria-label="Opções da música"
           >
             <MoreHorizontal className="w-4 h-4" />
-          </button>
+          </motion.button>
 
-          <AnimatePresence>
-            {menuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-48 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate({ type: 'album-detail', albumId: track.albumId });
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
-                >
-                  Ir para o álbum
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate({ type: 'artist-detail', artistId: track.artistId });
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
-                >
-                  Ir para o artista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate({ type: 'lyrics', trackId: track.id });
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
-                >
-                  Ver letra
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <PopoverMenu open={menuOpen} onClose={() => setMenuOpen(false)} widthClass="w-48">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onNavigate({ type: 'album-detail', albumId: track.albumId });
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+            >
+              Ir para o álbum
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onNavigate({ type: 'artist-detail', artistId: track.artistId });
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+            >
+              Ir para o artista
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onNavigate({ type: 'lyrics', trackId: track.id });
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] text-left text-xs text-white transition-colors"
+            >
+              Ver letra
+            </button>
+          </PopoverMenu>
         </div>
       </header>
 
@@ -708,66 +709,66 @@ export function AlbumDetailScreen({
         </button>
 
         <div className="relative">
-          <button
+          <motion.button
             type="button"
-            onClick={() => setMenuOpen((v) => !v)}
+            whileTap={{ scale: 0.9 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setMenuOpen((v) => !v);
+            }}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
             aria-label="Opções do álbum"
           >
             <MoreHorizontal className="w-4 h-4" />
-          </button>
+          </motion.button>
 
-          <AnimatePresence>
-            {menuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-56 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
+          <PopoverMenu open={menuOpen} onClose={() => setMenuOpen(false)} widthClass="w-56">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                onNavigate({ type: 'artist-detail', artistId: album.artistId });
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+            >
+              <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <span>Ir para {album.artist}</span>
+            </button>
+            {onUpdateAlbumCover && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setMenuOpen(false);
+                  albumCoverInputRef.current?.click();
+                }}
+                className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onNavigate({ type: 'artist-detail', artistId: album.artistId });
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <UserRound className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                  <span>Ir para {album.artist}</span>
-                </button>
-                {onUpdateAlbumCover && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      albumCoverInputRef.current?.click();
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
-                    <span>Alterar capa do álbum</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleRefreshAlbumData}
-                  disabled={refreshingAlbumMeta}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 text-[#7C6CF6] ${
-                      refreshingAlbumMeta ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span>
-                    {refreshingAlbumMeta ? 'Atualizando álbum...' : 'Atualizar faixas offline'}
-                  </span>
-                </button>
-              </motion.div>
+                <ImagePlus className="w-3.5 h-3.5 text-[#E87564]" />
+                <span>Alterar capa do álbum</span>
+              </button>
             )}
-          </AnimatePresence>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                handleRefreshAlbumData();
+              }}
+              disabled={refreshingAlbumMeta}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#7C6CF6] ${
+                  refreshingAlbumMeta ? 'animate-spin' : ''
+                }`}
+              />
+              <span>
+                {refreshingAlbumMeta ? 'Atualizando álbum...' : 'Atualizar faixas offline'}
+              </span>
+            </button>
+          </PopoverMenu>
         </div>
       </header>
 
@@ -1324,19 +1325,22 @@ export function ArtistDetailScreen({
     if (!myShareCode) return;
     try {
       await navigator.clipboard.writeText(myShareCode);
+      triggerHaptic('success');
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Clipboard fallback ignored silently
+      triggerHaptic('error');
     }
   };
 
   const handleApplyFriendCode = () => {
     const parsed = decodeArtistShareCode(friendCodeInput);
     if (!parsed) {
+      triggerHaptic('error');
       setFriendCodeError(true);
       return;
     }
+    triggerHaptic('success');
     setFriendCodeError(false);
     setFriendCompare(parsed);
   };
@@ -1501,47 +1505,46 @@ export function ArtistDetailScreen({
         </button>
 
         <div className="relative">
-          <button
+          <motion.button
             type="button"
-            onClick={() => setMenuOpen((v) => !v)}
+            whileTap={{ scale: 0.9 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setMenuOpen((v) => !v);
+            }}
             className="w-9 h-9 rounded-full bg-[#151520] border border-white/[0.06] flex items-center justify-center text-[#D4D5E2] hover:text-white"
             aria-label="Opções do artista"
           >
             <MoreHorizontal className="w-4 h-4" />
-          </button>
+          </motion.button>
 
-          <AnimatePresence>
-            {menuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-52 rounded-2xl bg-[#151522] border border-white/[0.08] shadow-2xl p-1.5 z-30"
-              >
-                <button
-                  type="button"
-                  onClick={handleRefreshArtistMeta}
-                  disabled={refreshingMeta}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
-                  <span>{refreshingMeta ? 'Baixando dados...' : 'Atualizar foto e bio'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setCompareOpen(true);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <CompareFriendIcon className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                  <span>Comparar com amigo</span>
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <PopoverMenu open={menuOpen} onClose={() => setMenuOpen(false)} widthClass="w-52">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                handleRefreshArtistMeta();
+              }}
+              disabled={refreshingMeta}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#7C6CF6] ${refreshingMeta ? 'animate-spin' : ''}`} />
+              <span>{refreshingMeta ? 'Baixando dados...' : 'Atualizar foto e bio'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setMenuOpen(false);
+                setCompareOpen(true);
+              }}
+              className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
+            >
+              <CompareFriendIcon className="w-3.5 h-3.5 text-[#5EE0B5]" />
+              <span>Comparar com amigo</span>
+            </button>
+          </PopoverMenu>
         </div>
       </header>
 
@@ -1807,169 +1810,165 @@ export function ArtistDetailScreen({
         )}
       </section>
 
-      {/* FRIEND ARTIST COMPARISON SHEET */}
-      <AnimatePresence>
-        {compareOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end justify-center"
-            onClick={() => setCompareOpen(false)}
+      {/* FRIEND ARTIST COMPARISON BOTTOM SHEET */}
+      <BottomSheet
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        ariaLabel="Duelo de Artista"
+        contentClassName="bg-[#0F0F18] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-2.5 pb-10 space-y-5 max-h-[82vh] overflow-y-auto no-scrollbar"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 text-[#9B8EFF] flex items-center justify-center">
+              <CompareFriendIcon className="w-4 h-4" />
+            </span>
+            <div>
+              <h3 className="text-base font-semibold text-white">Duelo de Artista</h3>
+              <p className="text-[11px] text-[#7E7F96]">Compare {artist.name} com um amigo</p>
+            </div>
+          </div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            transition={springSnappy}
+            onClick={() => {
+              triggerHaptic('light');
+              setCompareOpen(false);
+            }}
+            className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white"
+            aria-label="Fechar comparação"
           >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[412px] bg-[#0F0F18] border-t border-white/[0.08] rounded-t-[28px] px-5 pt-5 pb-10 space-y-5 max-h-[82vh] overflow-y-auto"
+            <X className="w-4 h-4" />
+          </motion.button>
+        </div>
+
+        {/* Your snapshot card */}
+        <div className="bg-[#151522] border border-white/[0.06] rounded-2xl p-3.5 flex items-center gap-3">
+          <CoverArt
+            src={heroPhotoSrc ?? ''}
+            alt={artist.name}
+            sizeClass="w-12 h-12"
+            roundedClass="rounded-xl"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-white truncate">Seu resumo · {artist.name}</p>
+            <p className="text-[11px] text-[#8E8FA6] font-mono tabular-nums mt-0.5">
+              {totalPlays} plays · {totalMinutes} min · Top: {rankedTracks[0]?.title ?? '—'}
+            </p>
+          </div>
+        </div>
+
+        {/* Copy your Artist Code */}
+        <div className="space-y-2">
+          <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
+            1. Envie seu código deste artista
+          </p>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={springSnappy}
+            onClick={handleCopyShareCode}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            {copiedCode ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>Código copiado!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copiar código de {artist.name}</span>
+              </>
+            )}
+          </motion.button>
+        </div>
+
+        {/* Paste Friend's Code */}
+        <div className="space-y-2">
+          <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
+            2. Cole o código do seu amigo
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={friendCodeInput}
+              onChange={(e) => {
+                setFriendCodeInput(e.target.value);
+                setFriendCodeError(false);
+              }}
+              placeholder="SNDR-..."
+              className="flex-1 bg-[#151522] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#5E6075] outline-none focus:border-[#7C6CF6]"
+            />
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              transition={springSnappy}
+              onClick={handleApplyFriendCode}
+              className="px-4 py-2 rounded-xl bg-[#1E1E30] hover:bg-[#2A2A42] text-xs font-medium text-white transition-colors shrink-0"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#7C6CF6]/20 text-[#9B8EFF] flex items-center justify-center">
-                    <CompareFriendIcon className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-white">Duelo de Artista</h3>
-                    <p className="text-[11px] text-[#7E7F96]">Compare {artist.name} com um amigo</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/[0.06] flex items-center justify-center text-[#9A9BB2] hover:text-white"
-                  aria-label="Fechar comparação"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              Comparar
+            </motion.button>
+          </div>
+          {friendCodeError && (
+            <p className="text-[11px] text-[#E87564]">
+              Código inválido. Peça para seu amigo copiar o código de artista no Sounder.
+            </p>
+          )}
+        </div>
 
-              {/* Your snapshot card */}
-              <div className="bg-[#151522] border border-white/[0.06] rounded-2xl p-3.5 flex items-center gap-3">
-                <CoverArt
-                  src={heroPhotoSrc ?? ''}
-                  alt={artist.name}
-                  sizeClass="w-12 h-12"
-                  roundedClass="rounded-xl"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-white truncate">Seu resumo · {artist.name}</p>
-                  <p className="text-[11px] text-[#8E8FA6] font-mono tabular-nums mt-0.5">
-                    {totalPlays} plays · {totalMinutes} min · Top: {rankedTracks[0]?.title ?? '—'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Copy your Artist Code */}
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
-                  1. Envie seu código deste artista
-                </p>
-                <button
-                  type="button"
-                  onClick={handleCopyShareCode}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#7C6CF6] hover:bg-[#8C7EF8] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Código copiado!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copiar código de {artist.name}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Paste Friend's Code */}
-              <div className="space-y-2">
-                <p className="text-[11px] uppercase tracking-wider text-[#8E8FA6]">
-                  2. Cole o código do seu amigo
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={friendCodeInput}
-                    onChange={(e) => {
-                      setFriendCodeInput(e.target.value);
-                      setFriendCodeError(false);
-                    }}
-                    placeholder="SNDR-..."
-                    className="flex-1 bg-[#151522] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder:text-[#5E6075] outline-none focus:border-[#7C6CF6]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyFriendCode}
-                    className="px-4 py-2 rounded-xl bg-[#1E1E30] hover:bg-[#2A2A42] text-xs font-medium text-white transition-colors shrink-0"
-                  >
-                    Comparar
-                  </button>
-                </div>
-                {friendCodeError && (
-                  <p className="text-[11px] text-[#E87564]">
-                    Código inválido. Peça para seu amigo copiar o código de artista no Sounder.
-                  </p>
-                )}
-              </div>
-
-              {/* Side-by-side result when friend code is loaded */}
-              {friendCompare && (
-                <div className="bg-[#151522] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#A599FF]">Você ({totalPlays})</span>
-                    <span className="text-[11px] text-[#7E7F96]">Reproduções</span>
-                    <span className="font-semibold text-[#5EE0B5]">
-                      Amigo ({friendCompare.plays})
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full rounded-full bg-[#222234] overflow-hidden flex">
-                    <div
-                      className="h-full bg-[#7C6CF6] transition-all"
-                      style={{
-                        width: `${Math.round(
-                          (totalPlays / Math.max(1, totalPlays + friendCompare.plays)) * 100
-                        )}%`,
-                      }}
-                    />
-                    <div className="h-full flex-1 bg-[#5EE0B5]" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                    <div className="bg-black/25 rounded-xl p-2.5">
-                      <p className="text-[#7E7F96]">Sua #1</p>
-                      <p className="text-white font-medium truncate mt-0.5">
-                        {rankedTracks[0]?.title ?? '—'}
-                      </p>
-                    </div>
-                    <div className="bg-black/25 rounded-xl p-2.5">
-                      <p className="text-[#7E7F96]">#1 do amigo</p>
-                      <p className="text-white font-medium truncate mt-0.5">
-                        {friendCompare.topTrack}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Shortcut to full Compatibility Screen */}
-              <button
-                type="button"
-                onClick={() => {
-                  setCompareOpen(false);
-                  onNavigate({ type: 'compatibility' });
+        {/* Side-by-side result when friend code is loaded */}
+        {friendCompare && (
+          <div className="bg-[#151522] border border-[#7C6CF6]/35 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#A599FF]">Você ({totalPlays})</span>
+              <span className="text-[11px] text-[#7E7F96]">Reproduções</span>
+              <span className="font-semibold text-[#5EE0B5]">
+                Amigo ({friendCompare.plays})
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-[#222234] overflow-hidden flex">
+              <div
+                className="h-full bg-[#7C6CF6] transition-all"
+                style={{
+                  width: `${Math.round(
+                    (totalPlays / Math.max(1, totalPlays + friendCompare.plays)) * 100
+                  )}%`,
                 }}
-                className="w-full py-2.5 rounded-xl bg-[#161624] hover:bg-[#1E1E30] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5]" />
-                <span>Abrir Compatibilidade completa</span>
-              </button>
-            </motion.div>
-          </motion.div>
+              />
+              <div className="h-full flex-1 bg-[#5EE0B5]" />
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+              <div className="bg-black/25 rounded-xl p-2.5">
+                <p className="text-[#7E7F96]">Sua #1</p>
+                <p className="text-white font-medium truncate mt-0.5">
+                  {rankedTracks[0]?.title ?? '—'}
+                </p>
+              </div>
+              <div className="bg-black/25 rounded-xl p-2.5">
+                <p className="text-[#7E7F96]">#1 do amigo</p>
+                <p className="text-white font-medium truncate mt-0.5">
+                  {friendCompare.topTrack}
+                </p>
+              </div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
+
+        {/* Shortcut to full Compatibility Screen */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            setCompareOpen(false);
+            onNavigate({ type: 'compatibility' });
+          }}
+          className="press-spring w-full py-2.5 rounded-xl bg-[#161624] hover:bg-[#1E1E30] border border-white/[0.06] text-xs font-medium text-[#C8C9DA] inline-flex items-center justify-center gap-2 transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#5EE0B5]" />
+          <span>Abrir Compatibilidade completa</span>
+        </button>
+      </BottomSheet>
     </motion.div>
   );
 }
