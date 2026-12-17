@@ -45,18 +45,43 @@ function buildAlbumKey(artist: string, albumTitle: string): string {
   return `${normalizeStr(artist)}::${normalizeStr(albumTitle)}`;
 }
 
+let albumDbPromise: Promise<IDBDatabase> | null = null;
+const albumMemoryCache = new Map<string, CachedAlbumTracklist | null>();
+const albumReadInFlight = new Map<string, Promise<CachedAlbumTracklist | null>>();
+
 function openAlbumDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(ALBUM_DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(ALBUM_STORE_NAME)) {
-        db.createObjectStore(ALBUM_STORE_NAME, { keyPath: 'albumKey' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (!albumDbPromise) {
+    albumDbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(ALBUM_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(ALBUM_STORE_NAME)) {
+          db.createObjectStore(ALBUM_STORE_NAME, { keyPath: 'albumKey' });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => {
+          albumDbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        albumDbPromise = null;
+        reject(req.error);
+      };
+    });
+  }
+  return albumDbPromise;
+}
+
+export function getCachedAlbumTracklistSync(
+  artist: string,
+  albumTitle: string
+): CachedAlbumTracklist | null {
+  const key = buildAlbumKey(artist, albumTitle);
+  if (!key || key === '::' || !albumMemoryCache.has(key)) return null;
+  return albumMemoryCache.get(key) ?? null;
 }
 
 export async function getCachedAlbumTracklist(
@@ -65,22 +90,39 @@ export async function getCachedAlbumTracklist(
 ): Promise<CachedAlbumTracklist | null> {
   const key = buildAlbumKey(artist, albumTitle);
   if (!key || key === '::') return null;
-  try {
-    const db = await openAlbumDb();
-    const record = await new Promise<CachedAlbumTracklist | null>((resolve, reject) => {
-      const tx = db.transaction(ALBUM_STORE_NAME, 'readonly');
-      const req = tx.objectStore(ALBUM_STORE_NAME).get(key);
-      req.onsuccess = () => resolve((req.result as CachedAlbumTracklist | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return record;
-  } catch {
-    return null;
+  if (albumMemoryCache.has(key)) {
+    return albumMemoryCache.get(key) ?? null;
   }
+  const existing = albumReadInFlight.get(key);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const db = await openAlbumDb();
+      const record = await new Promise<CachedAlbumTracklist | null>((resolve, reject) => {
+        const tx = db.transaction(ALBUM_STORE_NAME, 'readonly');
+        const req = tx.objectStore(ALBUM_STORE_NAME).get(key);
+        req.onsuccess = () => resolve((req.result as CachedAlbumTracklist | undefined) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+      albumMemoryCache.set(key, record);
+      return record;
+    } catch {
+      return null;
+    } finally {
+      albumReadInFlight.delete(key);
+    }
+  })();
+
+  albumReadInFlight.set(key, task);
+  return task;
 }
 
 export async function saveCachedAlbumTracklist(record: CachedAlbumTracklist): Promise<void> {
+  const key = record.albumKey || buildAlbumKey(record.artist, record.title);
+  if (key && key !== '::') {
+    albumMemoryCache.set(key, record);
+  }
   try {
     const db = await openAlbumDb();
     await new Promise<void>((resolve, reject) => {
@@ -89,7 +131,6 @@ export async function saveCachedAlbumTracklist(record: CachedAlbumTracklist): Pr
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
   } catch {
     // Graceful no-op if IndexedDB is restricted
   }

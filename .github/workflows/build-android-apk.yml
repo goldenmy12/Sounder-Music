@@ -31,7 +31,7 @@ jobs:
 
       - name: Add Capacitor Android native wrapper
         run: |
-          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app
           npx cap add android
 
       - name: Configure Android permissions, edge-to-edge & Sounder launcher icons
@@ -40,20 +40,77 @@ jobs:
             const fs = require("fs");
             const file = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(file, "utf8");
+            if (!xml.includes("xmlns:tools=")) {
+              xml = xml.replace("<manifest ", "<manifest xmlns:tools=\"http://schemas.android.com/tools\" ");
+            }
+            if (xml.includes("android:allowBackup=\"true\"")) {
+              xml = xml.replace("android:allowBackup=\"true\"", "android:allowBackup=\"false\"");
+            } else if (!xml.includes("android:allowBackup=")) {
+              xml = xml.replace("<application ", "<application android:allowBackup=\"false\" ");
+            }
+            if (xml.includes("android:hardwareAccelerated=\"false\"")) {
+              xml = xml.replace("android:hardwareAccelerated=\"false\"", "android:hardwareAccelerated=\"true\"");
+            } else if (!xml.includes("android:hardwareAccelerated=")) {
+              xml = xml.replace("<application ", "<application android:hardwareAccelerated=\"true\" ");
+            }
             const perms = [
               "    <uses-permission android:name=\"android.permission.INTERNET\" />",
               "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
               "    <uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
               "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
+              "    <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" tools:ignore=\"ScopedStorage\" />",
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
-              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
+              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
+              "    <uses-permission android:name=\"android.permission.VIBRATE\" />",
+              "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\" />",
+              "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK\" />"
             ];
             for (const p of perms) {
               if (!xml.includes(p.trim())) {
                 xml = xml.replace("<application", p + "\n    <application");
               }
             }
+            if (!xml.includes("SounderPlaybackService")) {
+              const serviceBlock = [
+                "        <service",
+                "            android:name=\".SounderPlaybackService\"",
+                "            android:enabled=\"true\"",
+                "            android:exported=\"false\"",
+                "            android:foregroundServiceType=\"mediaPlayback\" />",
+                "    </application>"
+              ].join("\n");
+              xml = xml.replace("</application>", serviceBlock);
+            }
+            if (!xml.includes("SounderWidgetProvider")) {
+              const widgetReceiver = [
+                "        <receiver",
+                "            android:name=\".SounderWidgetProvider\"",
+                "            android:exported=\"true\"",
+                "            android:label=\"Sounder Music\">",
+                "            <intent-filter>",
+                "                <action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_PREV\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_PLAY_PAUSE\" />",
+                "                <action android:name=\"com.sounder.music.WIDGET_NEXT\" />",
+                "            </intent-filter>",
+                "            <meta-data",
+                "                android:name=\"android.appwidget.provider\"",
+                "                android:resource=\"@xml/sounder_widget_info\" />",
+                "        </receiver>",
+                "    </application>"
+              ].join("\n");
+              xml = xml.replace("</application>", widgetReceiver);
+            }
             fs.writeFileSync(file, xml);
+
+            const filePathsXml = "android/app/src/main/res/xml/file_paths.xml";
+            if (fs.existsSync(filePathsXml)) {
+              let fp = fs.readFileSync(filePathsXml, "utf8");
+              if (!fp.includes("sounder_cache")) {
+                fp = fp.replace("</paths>", "    <cache-path name=\"sounder_cache\" path=\".\" />\n</paths>");
+                fs.writeFileSync(filePathsXml, fp);
+              }
+            }
 
             const stylesFile = "android/app/src/main/res/values/styles.xml";
             if (fs.existsSync(stylesFile)) {
@@ -77,13 +134,17 @@ jobs:
                 );
                 java = java.replace(
                   "public class MainActivity extends BridgeActivity {}",
-                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n}"
+                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n    @Override\n    public void onPause() {\n        super.onPause();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n    @Override\n    public void onStop() {\n        super.onStop();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n}"
                 );
                 fs.writeFileSync(mainAct, java);
               }
             }
           '
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
+          cp android-native/SounderPlaybackService.java android/app/src/main/java/com/sounder/music/SounderPlaybackService.java
+          cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
+          cp android-native/proguard-rules.pro android/app/proguard-rules.pro
+          cp -r android-native/res/. android/app/src/main/res/
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
             cp public/pwa-512x512.png "android/app/src/main/res/$dir/ic_launcher.png"
@@ -91,6 +152,39 @@ jobs:
             cp public/pwa-maskable-512x512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
           done
           npx cap sync android
+
+      - name: Configure persistent signing key, ProGuard release minification & incremental versionCode
+        env:
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          mkdir -p "$HOME/.android"
+          cp android-native/sounder-debug.keystore "$HOME/.android/debug.keystore"
+          cp android-native/sounder-debug.keystore android/app/sounder-debug.keystore
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const runNum = parseInt(process.env.RUN_NUM || "1", 10);
+            const versionCode = 100 + runNum;
+            const versionName = `1.0.${runNum}`;
+
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+            if (!gradle.includes("sounder-debug.keystore")) {
+              const signingBlock = `    signingConfigs {\n        debug {\n            storeFile file("sounder-debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {`;
+              gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
+            }
+
+            // Enable R8/ProGuard minification & resource shrinking for release builds
+            gradle = gradle.replace(
+              /release\s*\{[\s\S]*?\n\s*\}/,
+              `release {\n            minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug\n            proguardFiles getDefaultProguardFile(\x27proguard-android-optimize.txt\x27), \x27proguard-rules.pro\x27\n        }`
+            );
+
+            fs.writeFileSync(gradlePath, gradle);
+            console.log(`Configured persistent signing key, release minifyEnabled/shrinkResources & versionCode=${versionCode}, versionName=${versionName}`);
+          '
 
       - name: Cache Gradle packages
         uses: actions/cache@v4

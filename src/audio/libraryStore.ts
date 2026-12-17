@@ -127,3 +127,34 @@ export async function loadLibraryStateFromDb<T>(): Promise<T | null> {
     return null;
   }
 }
+
+export async function saveCoverColorsToDb(
+  entries: Record<string, [number, number, number]>
+): Promise<void> {
+  try {
+    const db = await getAudioDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STATE_STORE_NAME, 'readwrite');
+      tx.objectStore(STATE_STORE_NAME).put(entries, 'cover_colors_v1');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Graceful fallback
+  }
+}
+
+export async function loadCoverColorsFromDb(): Promise<Record<string, [number, number, number]> | null> {
+  try {
+    const db = await getAudioDb();
+    return await new Promise<Record<string, [number, number, number]> | null>((resolve, reject) => {
+      const tx = db.transaction(STATE_STORE_NAME, 'readonly');
+      const req = tx.objectStore(STATE_STORE_NAME).get('cover_colors_v1');
+      req.onsuccess = () =>
+        resolve((req.result as Record<string, [number, number, number]> | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
