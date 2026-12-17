@@ -1115,20 +1115,35 @@ html[data-theme="light"] .app-shell-canvas {
 }
 
 .ambient-cover-art-layer {
-  transition: opacity 420ms ease;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ambient-cover-img {
-  filter: blur(96px) saturate(170%);
+  filter: blur(48px) saturate(1.9) contrast(1.06) brightness(0.92);
   transition: opacity 480ms ease, transform 480ms ease;
+}
+.ambient-cover-img-deep {
+  filter: blur(84px) saturate(2.15) brightness(0.85);
 }
 .ambient-gradient-layer {
   transition: opacity 520ms ease;
 }
 .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.92;
+  opacity: 0.96;
 }
 .ambient-mode-app .ambient-cover-art-layer {
   opacity: 0.24;
+}
+
+/* Soft diffused elevation shadow behind Now Playing square album artwork */
+.player-cover-elevation {
+  box-shadow:
+    0 28px 64px -14px rgba(0, 0, 0, 0.64),
+    0 12px 28px -8px rgba(0, 0, 0, 0.44);
+}
+html[data-theme="light"] .player-cover-elevation {
+  box-shadow:
+    0 24px 54px -14px rgba(15, 23, 42, 0.34),
+    0 8px 20px -6px rgba(15, 23, 42, 0.22);
 }
 
 .ambient-glow-blob-top,
@@ -1147,7 +1162,10 @@ html[data-theme="light"] .app-shell-canvas {
 }
 
 html[data-theme="light"] .ambient-mode-player .ambient-cover-art-layer {
-  opacity: 0.44;
+  opacity: 0.56;
+}
+html[data-theme="light"] .ambient-mode-player .ambient-cover-img {
+  filter: blur(50px) saturate(1.75) brightness(1.06);
 }
 html[data-theme="light"] .ambient-mode-app .ambient-cover-art-layer {
   opacity: 0.18;

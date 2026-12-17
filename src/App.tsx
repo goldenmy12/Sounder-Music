@@ -44,6 +44,7 @@ import {
   abandonAudioFocusNative,
   addNativeBackButtonListener,
   addNativePluginListener,
+  extractNativeHighResCover,
   getNativePlaybackSnapshot,
   isNativeAndroidApp,
   minimizeNativeApp,
@@ -1062,6 +1063,51 @@ export default function App() {
       }
     };
   }, [currentTrack, isPlaying]);
+
+  // Automatically upgrade legacy low-res (<620px) embedded Android covers to maximum quality on playback
+  const upgradedCoverKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!currentTrack?.nativeUri || !isNativeAndroidApp()) return;
+    const upgradeKey = currentTrack.albumId || currentTrack.id;
+    if (upgradedCoverKeysRef.current.has(upgradeKey)) return;
+
+    let cancelled = false;
+    const tryUpgrade = async () => {
+      const existingUrl = currentTrack.coverUrl?.trim() ?? '';
+      let needsUpgrade = !existingUrl;
+      if (!needsUpgrade) {
+        needsUpgrade = await new Promise<boolean>((resolve) => {
+          const probe = new Image();
+          probe.onload = () =>
+            resolve(Math.max(probe.naturalWidth, probe.naturalHeight) < 620);
+          probe.onerror = () => resolve(true);
+          probe.src = existingUrl;
+        });
+      }
+      upgradedCoverKeysRef.current.add(upgradeKey);
+      if (!needsUpgrade || cancelled) return;
+
+      const hiResUrl = await extractNativeHighResCover(currentTrack.nativeUri!);
+      if (cancelled || !hiResUrl || hiResUrl === existingUrl) return;
+
+      const targetAlbumId = currentTrack.albumId;
+      const targetTrackId = currentTrack.id;
+      startTransition(() => {
+        setTracks((prev) =>
+          prev.map((t) =>
+            t.id === targetTrackId || (targetAlbumId && t.albumId === targetAlbumId)
+              ? { ...t, coverUrl: hiResUrl }
+              : t
+          )
+        );
+      });
+    };
+
+    void tryUpgrade();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.id, currentTrack?.albumId, currentTrack?.nativeUri, currentTrack?.coverUrl]);
 
   const syncRootTabParams = useCallback((screen: AppScreen) => {
     if (screen.type === 'library' && (screen.initialTab !== undefined || screen.genreFilter !== undefined)) {
@@ -3495,6 +3541,7 @@ export default function App() {
                     onPrev={handlePrevTrack}
                     onSeek={(sec) => soundEngine.seek(sec)}
                     onToggleShuffle={handleToggleShuffleCycle}
+                    onToggleLike={handleToggleLike}
                     hiResDirectMode={settings.hiResDirectMode ?? true}
                     onBack={goBack}
                     onNavigate={navigate}

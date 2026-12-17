@@ -131,6 +131,7 @@ interface SounderNativePluginApi {
   abandonAudioFocus?: () => Promise<void>;
   getFirstInstallTime?: () => Promise<{ firstInstallTime?: number }>;
   getDeviceId?: () => Promise<{ deviceId?: string }>;
+  extractHighResCover?: (opts: { uri: string }) => Promise<{ coverDataUrl?: string }>;
   addListener: (
     eventName: string,
     cb: (data: Record<string, unknown>) => void
@@ -550,6 +551,20 @@ export async function getNativeDeviceId(): Promise<string | null> {
     const res = await plugins.SounderNative.getDeviceId();
     if (typeof res?.deviceId === 'string' && res.deviceId.trim().length > 0) {
       return res.deviceId.trim().toUpperCase();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function extractNativeHighResCover(uri: string): Promise<string | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.extractHighResCover || !uri) return null;
+  try {
+    const res = await plugin.extractHighResCover({ uri });
+    if (typeof res?.coverDataUrl === 'string' && res.coverDataUrl.startsWith('data:image')) {
+      return res.coverDataUrl;
     }
     return null;
   } catch {

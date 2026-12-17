@@ -8,17 +8,17 @@ interface AmbientCoverBackdropProps {
   intensity: 'player' | 'app';
 }
 
-interface DualGradientLayerState {
+interface DualCoverLayerState {
   slots: [string, string];
   frontSlot: 0 | 1;
 }
 
 /**
- * Pure, textureless multi-zone ambient gradient backdrop for Now Playing & Lyrics:
- * - Crossfades smoothly between two pure CSS multi-radial gradient layers derived from
- *   the album cover's spatial color zones (ZERO visible photo texture, ZERO shapes, 60fps GPU opacity).
- * - Only falls back to an ultra-diffused (96px blurred + 1.65x scaled) cover wash if CORS
- *   blocks pixel sampling on an external URL.
+ * Dynamic, detailed heavy-blur album artwork backdrop for Now Playing & Lyrics:
+ * - Renders the actual album artwork across dual GPU-crossfaded heavy-blur layers
+ *   with preserved saturation and counter-rotated ambient corner depth, matching
+ *   rich Apple Music-style tonal movement while staying 100% GPU-composited at 60fps.
+ * - Falls back cleanly to the cover-derived radial gradient when a track has no artwork.
  */
 export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   coverUrl,
@@ -26,67 +26,67 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
   intensity,
 }: AmbientCoverBackdropProps) {
   const isLight = useIsLightTheme();
-  const activeGradient = isLight ? palette.ambientGradientLight : palette.ambientGradientDark;
+  const normalized = coverUrl?.trim() ?? '';
 
-  const [gradLayers, setGradLayers] = useState<DualGradientLayerState>(() => ({
-    slots: [activeGradient, activeGradient],
+  const [imgLayers, setImgLayers] = useState<DualCoverLayerState>(() => ({
+    slots: [normalized, normalized],
     frontSlot: 0,
   }));
-  const gradLayersRef = useRef(gradLayers);
-  gradLayersRef.current = gradLayers;
+  const imgLayersRef = useRef(imgLayers);
+  imgLayersRef.current = imgLayers;
 
   useEffect(() => {
-    const cur = gradLayersRef.current;
-    if (cur.slots[cur.frontSlot] === activeGradient) return;
-    const nextSlot: 0 | 1 = cur.frontSlot === 0 ? 1 : 0;
-    setGradLayers((prev) => {
-      const nextSlots: [string, string] = [...prev.slots] as [string, string];
-      nextSlots[nextSlot] = activeGradient;
-      return { slots: nextSlots, frontSlot: nextSlot };
-    });
-  }, [activeGradient]);
+    const cur = imgLayersRef.current;
+    if (cur.slots[cur.frontSlot] === normalized) return;
 
-  // Rare fallback: only decode cover <img> if external CORS prevented pixel sampling
-  const normalized = coverUrl?.trim() ?? '';
-  const needsBlurFallback = Boolean(normalized && !palette.sampledFromPixels);
-  const [fallbackImgUrl, setFallbackImgUrl] = useState<string>(() =>
-    needsBlurFallback && isCoverUrlDecoded(normalized) ? normalized : ''
-  );
+    const commitUrl = (url: string) => {
+      const latest = imgLayersRef.current;
+      if (latest.slots[latest.frontSlot] === url) return;
+      const nextSlot: 0 | 1 = latest.frontSlot === 0 ? 1 : 0;
+      setImgLayers((prev) => {
+        const nextSlots: [string, string] = [...prev.slots] as [string, string];
+        nextSlots[nextSlot] = url;
+        return { slots: nextSlots, frontSlot: nextSlot };
+      });
+    };
 
-  useEffect(() => {
-    if (!needsBlurFallback) {
-      setFallbackImgUrl('');
+    if (!normalized || isCoverUrlDecoded(normalized)) {
+      commitUrl(normalized);
       return;
     }
-    if (isCoverUrlDecoded(normalized)) {
-      setFallbackImgUrl(normalized);
-      return;
-    }
+
     let cancelled = false;
     const img = new Image();
     img.decoding = 'async';
-    const commit = () => {
+    const done = () => {
       if (cancelled) return;
       markCoverUrlDecoded(normalized);
-      setFallbackImgUrl(normalized);
+      commitUrl(normalized);
     };
     img.onload = () => {
       if (typeof img.decode === 'function') {
-        img.decode().then(commit).catch(commit);
+        img.decode().then(done).catch(done);
       } else {
-        commit();
+        done();
       }
     };
+    img.onerror = () => {
+      if (!cancelled) commitUrl('');
+    };
     img.src = normalized;
-    if (img.complete && img.naturalWidth > 0) commit();
+    if (img.complete && img.naturalWidth > 0) done();
+
     return () => {
       cancelled = true;
       img.onload = null;
+      img.onerror = null;
       img.src = '';
     };
-  }, [needsBlurFallback, normalized]);
+  }, [normalized]);
 
   const isPlayer = intensity === 'player';
+  const fallbackGradient = isLight ? palette.ambientGradientLight : palette.ambientGradientDark;
+  const hasActiveArt = Boolean(imgLayers.slots[imgLayers.frontSlot]);
 
   return (
     <div
@@ -98,43 +98,65 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
       }}
       aria-hidden="true"
     >
-      {/* Rare CORS fallback: ultra-diffused blur wash (never rendered when pixel gradient succeeds) */}
-      {needsBlurFallback && fallbackImgUrl && (
-        <div className="ambient-cover-art-layer absolute inset-0 overflow-hidden">
-          <img
-            src={fallbackImgUrl}
-            alt=""
-            decoding="async"
-            draggable={false}
-            className="ambient-cover-img absolute inset-0 w-full h-full object-cover"
-            style={{
-              transform: 'scale3d(1.65, 1.65, 1)',
-            }}
-          />
-        </div>
-      )}
+      {/* Base color-matched gradient foundation (also serves tracks without artwork) */}
+      <div
+        className="ambient-gradient-layer absolute inset-0"
+        style={{
+          background: fallbackGradient,
+          opacity: hasActiveArt ? 0.55 : 1,
+        }}
+      />
 
-      {/* Dual-layer pure textureless gradient crossfade derived from album cover color zones */}
+      {/* Dual-slot pre-decoded dynamic heavy-blur album cover layers (GPU opacity crossfade only) */}
       {([0, 1] as const).map((slotIdx) => {
-        const isFront = gradLayers.frontSlot === slotIdx;
+        const src = imgLayers.slots[slotIdx];
+        const isFront = imgLayers.frontSlot === slotIdx;
+        if (!src) return null;
         return (
           <div
             key={slotIdx}
-            className="ambient-gradient-layer absolute inset-0"
+            className="ambient-cover-art-layer absolute inset-0 overflow-hidden will-change-[opacity]"
             style={{
-              background: gradLayers.slots[slotIdx],
-              opacity: isFront ? (needsBlurFallback && fallbackImgUrl ? 0.68 : 1) : 0,
+              opacity: isFront ? 1 : 0,
             }}
-          />
+          >
+            {/* Secondary deeper counter-rotated glow layer for rich multi-directional color flow */}
+            <img
+              src={src}
+              alt=""
+              decoding="async"
+              draggable={false}
+              className="ambient-cover-img-deep absolute inset-0 w-full h-full object-cover"
+              style={{
+                transform: 'scale3d(1.62, 1.62, 1) rotate(180deg)',
+                opacity: isLight ? 0.35 : 0.52,
+              }}
+            />
+            {/* Primary detailed heavy-blur album art layer preserving vivid color regions & tonal depth */}
+            <img
+              src={src}
+              alt=""
+              decoding="async"
+              draggable={false}
+              className="ambient-cover-img absolute inset-0 w-full h-full object-cover"
+              style={{
+                transform: 'scale3d(1.36, 1.36, 1)',
+              }}
+            />
+          </div>
         );
       })}
 
-      {/* Cover-tinted vertical readability scrim: preserves authentic bright top while grounding lower controls */}
+      {/* Subtle dark/light readability overlay: keeps blurred cover vibrant while ensuring crisp contrast */}
       <div
         className="ambient-cover-scrim absolute inset-0 transition-[background] duration-500"
         style={
           isPlayer
-            ? { background: isLight ? palette.playerScrimLight : palette.playerScrim }
+            ? {
+                background: isLight
+                  ? 'linear-gradient(180deg, rgba(250,250,253,0.44) 0%, rgba(246,246,250,0.52) 48%, rgba(242,242,247,0.74) 100%)'
+                  : 'linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.28) 44%, rgba(0,0,0,0.52) 78%, rgba(0,0,0,0.68) 100%)',
+              }
             : undefined
         }
       />
