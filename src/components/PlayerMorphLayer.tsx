@@ -40,6 +40,13 @@ interface MorphGeometry {
   startOffset: number;
   mini: Rect;
   hero: Rect;
+  /**
+   * Non-square origin (e.g. a 5:4 card): `mini` is the square that covers it, and the clone
+   * starts cropped to the origin's shape (fraction of the clone cut from each side), opening up
+   * to the full square as it flies.
+   */
+  cropX: number;
+  cropY: number;
 }
 
 export interface PlayerMorphDrag {
@@ -65,6 +72,23 @@ export const playerMorphProgress: MotionValue<number> = motionValue(0);
 let pendingVelocity = 0;
 export function setPendingPlayerMorphVelocity(pxPerSec: number, travelPx = 640) {
   pendingVelocity = pxPerSec / Math.max(1, travelPx);
+}
+
+/**
+ * Optional origin for the next open: any cover on screen (e.g. a stats card) instead of the
+ * mini-player thumbnail. Call it right before navigating to the player. It is used only if the
+ * player opens within ORIGIN_TTL_MS; the close always returns to the mini-player.
+ */
+let pendingOrigin: { el: HTMLElement; at: number } | null = null;
+const ORIGIN_TTL_MS = 600;
+export function setPendingPlayerMorphOrigin(el: HTMLElement | null) {
+  pendingOrigin = el ? { el, at: performance.now() } : null;
+}
+function takePendingOrigin(): HTMLElement | null {
+  const o = pendingOrigin;
+  pendingOrigin = null;
+  if (!o || performance.now() - o.at > ORIGIN_TTL_MS || !o.el.isConnected) return null;
+  return o.el;
 }
 
 // iOS sheet-like spring: ~0.45s response, ~0.86 damping ratio (tiny, soft overshoot)
@@ -169,6 +193,8 @@ export function PlayerMorphLayer({
 
   const geometryRef = useRef<MorphGeometry | null>(null);
   const lastMiniRef = useRef<Rect | null>(null);
+  /** Cover the current open started from, when it is not the mini-player (hidden while flying) */
+  const originElRef = useRef<HTMLElement | null>(null);
   const animRef = useRef<AnimationPlaybackControls | null>(null);
   const settledOpenRef = useRef(false);
   const openRef = useRef(open);
@@ -225,7 +251,16 @@ export function PlayerMorphLayer({
         const y = lerp(geo.mini.y, geo.hero.y, p);
         clone.style.visibility = 'visible';
         clone.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0px) scale(${s.toFixed(4)})`;
-        clone.style.borderRadius = `${(lerp(MINI_RADIUS, HERO_RADIUS, t) / Math.max(0.05, s)).toFixed(2)}px`;
+        const radius = (lerp(MINI_RADIUS, HERO_RADIUS, t) / Math.max(0.05, s)).toFixed(2);
+        if (geo.cropX > 0 || geo.cropY > 0) {
+          const cx = (lerp(geo.cropX, 0, t) * 100).toFixed(3);
+          const cy = (lerp(geo.cropY, 0, t) * 100).toFixed(3);
+          clone.style.borderRadius = '0px';
+          clone.style.clipPath = `inset(${cy}% ${cx}% ${cy}% ${cx}% round ${radius}px)`;
+        } else {
+          clone.style.clipPath = '';
+          clone.style.borderRadius = `${radius}px`;
+        }
         if (hero) hero.style.visibility = 'hidden';
       }
     }
@@ -234,7 +269,7 @@ export function PlayerMorphLayer({
   useEffect(() => progress.on('change', render), [progress, render]);
 
   /** Measures the mini thumbnail, the dock and the hero artwork, relative to the app shell. */
-  const measure = useCallback(() => {
+  const measure = useCallback((originEl: HTMLElement | null = null) => {
     const shell = getShell();
     const sheet = sheetRef.current;
     if (!shell || !sheet) return;
@@ -252,14 +287,31 @@ export function PlayerMorphLayer({
     const prevGeo = geometryRef.current;
     let mini: Rect;
     let startOffset: number;
+    let cropX = 0;
+    let cropY = 0;
     if (prevGeo) {
       mini = prevGeo.mini;
       startOffset = prevGeo.startOffset;
+      cropX = prevGeo.cropX;
+      cropY = prevGeo.cropY;
     } else {
       const miniEl = shell.querySelector<HTMLElement>('[data-morph-mini]');
       const miniRect = miniEl ? miniEl.getBoundingClientRect() : null;
       if (miniRect && miniRect.width > 0) lastMiniRef.current = rel(miniRect);
       mini = lastMiniRef.current ?? { x: 26, y: shellH - 150, w: 52, h: 52 };
+
+      // Opened from another cover on screen: fly from there instead of the mini-player
+      const originRect = originEl ? originEl.getBoundingClientRect() : null;
+      if (originEl && originRect && originRect.width > 0) {
+        const o = rel(originRect);
+        // The clone is square (the hero is): cover the origin with a square, crop the overflow
+        const side = Math.max(o.w, o.h);
+        mini = { x: o.x - (side - o.w) / 2, y: o.y - (side - o.h) / 2, w: side, h: side };
+        cropX = (side - o.w) / 2 / side;
+        cropY = (side - o.h) / 2 / side;
+        originElRef.current = originEl;
+        originEl.dataset.morphSource = 'true';
+      }
 
       // The sheet travels the full height: it slides in from behind the dock and leaves the
       // screen completely on close (nothing lingers around the dock at the end).
@@ -280,7 +332,7 @@ export function PlayerMorphLayer({
     }
     if (hero.w < 1) hero = { ...hero, w: mini.w, h: mini.h };
 
-    geometryRef.current = { startOffset, mini, hero };
+    geometryRef.current = { startOffset, mini, hero, cropX, cropY };
     const clone = cloneRef.current;
     if (clone) {
       clone.style.width = `${hero.w}px`;
@@ -308,6 +360,16 @@ export function PlayerMorphLayer({
         if (s) delete s.dataset.morphing;
         const b = getBase();
         if (b) b.style.willChange = '';
+        // A cover-origin open is done: show that cover again, and close back to the mini-player
+        const originEl = originElRef.current;
+        if (originEl) {
+          delete originEl.dataset.morphSource;
+          originElRef.current = null;
+          const geo = geometryRef.current;
+          if (target === 1 && geo && lastMiniRef.current) {
+            geometryRef.current = { ...geo, mini: lastMiniRef.current, cropX: 0, cropY: 0 };
+          }
+        }
         if (target === 1) {
           settledOpenRef.current = true;
           render(progress.get());
@@ -342,7 +404,7 @@ export function PlayerMorphLayer({
     const shell = getShell();
     shell?.setAttribute('data-player-morphing', 'true');
     if (open) {
-      measure();
+      measure(takePendingOrigin());
       render(progress.get());
       runTo(1);
     } else {
@@ -367,6 +429,10 @@ export function PlayerMorphLayer({
       base.style.transform = '';
       base.style.willChange = '';
       base.dataset.covered = 'false';
+    }
+    if (originElRef.current) {
+      delete originElRef.current.dataset.morphSource;
+      originElRef.current = null;
     }
     geometryRef.current = null;
     progress.jump(0);

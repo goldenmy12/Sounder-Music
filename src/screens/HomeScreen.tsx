@@ -25,6 +25,8 @@ import { useI18n } from '../i18n/translations';
 import type { DynamicPlaylist } from '../services/dynamicPlaylists';
 import type { AppScreen, ListeningEvent, Track, UserPlaylist } from '../types/music';
 import { triggerHaptic } from '../utils/haptics';
+import { motion } from 'motion/react';
+import { REVEAL_SPRING, Reveal } from '../components/ui/SounderUi';
 
 interface HomeScreenProps {
   tracks: Track[];
@@ -141,7 +143,12 @@ export function HomeScreen({
   return (
     <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7">
       {/* Top Bar: Home + Avatar + Settings */}
-      <header className="flex items-center justify-between">
+      <motion.header
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={REVEAL_SPRING}
+        className="flex items-center justify-between"
+      >
         <h1 className="text-[26px] font-semibold tracking-tight text-white">Home</h1>
         <div className="flex items-center gap-2">
           <PWAInstallButton variant="compact" />
@@ -171,31 +178,15 @@ export function HomeScreen({
             <Settings className="w-4 h-4" />
           </button>
         </div>
-      </header>
+      </motion.header>
 
-      {/* 4-column Real Library Stats Ribbon */}
-      <div className="liquid-glass-surface rounded-2xl grid grid-cols-4 divide-x divide-white/[0.06] py-2.5">
-        {statCells.map((cell) => (
-          <button
-            key={cell.label}
-            type="button"
-            onClick={() => onNavigate({ type: 'library', initialTab: cell.tab })}
-            className="px-2.5 py-0.5 text-left hover:bg-white/[0.02] transition-colors flex flex-col gap-0"
-          >
-            <p className="font-mono text-sm font-semibold leading-none text-white tabular-nums">
-              {cell.value}
-            </p>
-            <p className="text-[11px] leading-tight text-zinc-400 truncate">{cell.label}</p>
-          </button>
-        ))}
-      </div>
-
-      {/* Giant Real Streak Section (clean, without date pills underneath) */}
-      <section>
-        <button
+      {/* Streak hero (same card as the stats screen) + library ribbon; tap opens the stats */}
+      <Reveal as="section" className="ui-hero rounded-[28px] overflow-hidden">
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.985 }}
           onClick={() => onNavigate({ type: 'stats-overview' })}
-          className="text-left group block"
+          className="w-full text-left block px-5 pt-5 pb-4"
         >
           <StreakDaysDisplay
             days={stats.streakDays}
@@ -205,11 +196,28 @@ export function HomeScreen({
             animatedCount={false}
             monochrome
           />
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm ui-muted mt-1">
             {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
           </p>
-        </button>
-      </section>
+        </motion.button>
+        <div className="ui-hero-divider h-px mx-5" />
+        <div className="grid grid-cols-4 px-2 py-2">
+          {statCells.map((cell) => (
+            <motion.button
+              key={cell.label}
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={() => onNavigate({ type: 'library', initialTab: cell.tab })}
+              className="px-3 py-1.5 rounded-2xl text-left flex flex-col gap-0.5 min-w-0"
+            >
+              <p className="font-mono text-base font-semibold leading-none text-white tabular-nums">
+                {cell.value}
+              </p>
+              <p className="text-[11px] leading-tight ui-muted truncate">{cell.label}</p>
+            </motion.button>
+          ))}
+        </div>
+      </Reveal>
 
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
       {tracks.length === 0 ? (
@@ -252,7 +260,7 @@ export function HomeScreen({
       ) : (
         <>
           {/* MIX DIÁRIO (Real metrics with silent 24h persistence lock) */}
-          <section className="space-y-3">
+          <Reveal as="section" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -339,7 +347,7 @@ export function HomeScreen({
                 />
               </button>
             </div>
-          </section>
+          </Reveal>
 
           {/* PLAYLIST DA CASA (Dynamic Editorial Mixes — 24 offline rules) */}
           {dynamicPlaylists.length > 0 && onRefreshDynamicPlaylists && onBookmarkDynamicPlaylist && (
@@ -363,9 +371,9 @@ export function HomeScreen({
           )}
 
           {/* ÚLTIMAS FAIXAS (Real Listening Events) */}
-          <section className="space-y-3">
+          <Reveal as="section" className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+              <h2 className="ui-section-title">
                 {tr('ÚLTIMAS FAIXAS', 'RECENT TRACKS')}
               </h2>
               <button
@@ -458,13 +466,13 @@ export function HomeScreen({
                 })}
               </div>
             )}
-          </section>
+          </Reveal>
 
           {/* ARTISTAS RECENTES */}
           {stats.derivedArtists.length > 0 && (
-            <section className="space-y-3">
+            <Reveal as="section" className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                <h2 className="ui-section-title">
                   {tr('ARTISTAS RECENTES', 'RECENT ARTISTS')}
                 </h2>
                 <button
@@ -507,14 +515,14 @@ export function HomeScreen({
                   );
                 })}
               </div>
-            </section>
+            </Reveal>
           )}
 
           {/* ÁLBUNS RECENTES */}
           {stats.derivedAlbums.length > 0 && (
-            <section className="space-y-3">
+            <Reveal as="section" className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                <h2 className="ui-section-title">
                   {tr('ÁLBUNS RECENTES', 'RECENT ALBUMS')}
                 </h2>
                 <button
@@ -569,14 +577,14 @@ export function HomeScreen({
                   );
                 })}
               </div>
-            </section>
+            </Reveal>
           )}
 
           {/* OUÇA AGORA (Top real genres — opens as interactive playlist) */}
           {topGenreCards.length > 0 && (
-            <section className="space-y-3">
+            <Reveal as="section" className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                <h2 className="ui-section-title">
                   {tr('OUÇA AGORA', 'LISTEN NOW')}
                 </h2>
                 <button
@@ -656,7 +664,7 @@ export function HomeScreen({
                   </div>
                 ))}
               </div>
-            </section>
+            </Reveal>
           )}
         </>
       )}

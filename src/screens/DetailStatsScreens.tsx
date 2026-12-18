@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { SegmentedPills, TAB_SWAP_TRANSITION } from '../components/ui/SounderUi';
 import {
   Check,
   ChevronLeft,
-  Copy,
   Globe,
   Heart,
   ImagePlus,
@@ -13,7 +13,6 @@ import {
   Search,
   Shuffle,
   SlidersHorizontal,
-  Sparkles,
   Upload,
   UserRound,
   X,
@@ -21,7 +20,7 @@ import {
 import { buildTimelineForEvents } from '../analytics/statsEngine';
 import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { useCoverAmbientPalette, useIsLightTheme } from '../audio/coverPalette';
-import { summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
+import { describeRadarProfile, summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import {
@@ -404,50 +403,20 @@ function buildRadarInsightForSubject(
   profile: AudioProfile,
   isEn = false
 ): { traits: string[]; insight: string } {
-  const traits: string[] = [];
-  const isMelancholic = profile.melancolia >= 56 && profile.melancolia >= profile.alegria;
-  const isJoyful = profile.alegria >= 62 && profile.alegria > profile.melancolia + 8;
-
-  if (isMelancholic) traits.push(isEn ? 'Melancholic' : 'Melancólico');
-  else if (isJoyful) traits.push(isEn ? 'Joyful & Vibrant' : 'Alegre & Vibrante');
-  else traits.push(isEn ? 'Balanced' : 'Equilibrado');
-
-  if (profile.energia >= 70) traits.push(isEn ? 'Energetic' : 'Energético');
-  else if (profile.atmosfera >= 60) traits.push(isEn ? 'Atmospheric' : 'Atmosférico');
-  else traits.push(isEn ? 'Melodic' : 'Melódico');
-
-  if (profile.dancabilidade >= 68) traits.push(isEn ? 'Groovy' : 'Pulsante');
-  else if (profile.melancolia >= 50) traits.push(isEn ? 'Introspective' : 'Introspectivo');
-  else traits.push(isEn ? 'Fluid' : 'Fluido');
-
-  const moodSummary = isMelancholic
-    ? isEn
-      ? 'a more melancholic and introspective mood'
-      : 'clima mais melancólico e introspectivo'
-    : isJoyful
-      ? isEn
-        ? 'an upbeat, joyful and engaging sound'
-        : 'sonoridade alegre, positiva e envolvente'
-      : profile.energia >= 70
-        ? isEn
-          ? 'high energy and intense rhythm'
-          : 'alta energia e ritmo intenso'
-        : isEn
-          ? 'balanced and atmospheric texture'
-          : 'textura equilibrada e atmosférica';
+  const { traits, summary: moodSummary } = describeRadarProfile(profile, isEn);
 
   const insight =
     plays === 0
       ? isEn
-        ? `Sound profile analyzed for "${name}": ${moodSummary} — press play to cross-reference with your history.`
-        : `Perfil sonoro analisado para "${name}": ${moodSummary} — dê o primeiro play para cruzar com seu histórico.`
+        ? `Sound profile of "${name}": ${moodSummary}. Press play to cross-reference with your history.`
+        : `Perfil sonoro de "${name}": ${moodSummary}. Dê o primeiro play para cruzar com seu histórico.`
       : plays >= 5
         ? isEn
-          ? `"${name}" counts ${plays} plays with ${moodSummary} and a distinct signature.`
-          : `"${name}" soma ${plays} reproduções com ${moodSummary} e assinatura bem marcada.`
+          ? `"${name}" (${plays} plays): ${moodSummary}.`
+          : `"${name}" (${plays} reproduções): ${moodSummary}.`
         : isEn
-          ? `"${name}" brings ${moodSummary} (${plays} ${plays === 1 ? 'play' : 'plays'}).`
-          : `"${name}" traz ${moodSummary} (${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}).`;
+          ? `"${name}" (${plays} ${plays === 1 ? 'play' : 'plays'}): ${moodSummary}.`
+          : `"${name}" (${plays} ${plays === 1 ? 'reprodução' : 'reproduções'}): ${moodSummary}.`;
 
   return { traits, insight };
 }
@@ -563,7 +532,7 @@ function SwipeableMetricCarousel({
         <div
           style={glassStyle}
           className={`w-full shrink-0 snap-start rounded-2xl p-3 flex flex-col justify-between gap-2 ${
-            glassBg ? 'liquid-glass' : 'bg-[#151518]'
+            glassBg ? 'liquid-glass' : 'ui-card'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -632,7 +601,7 @@ function MetricTriplet({
   glassBg?: string;
 }) {
   const { tr } = useI18n();
-  const cardClass = glassBg ? 'liquid-glass rounded-2xl p-3' : 'bg-[#151518] rounded-2xl p-3';
+  const cardClass = glassBg ? 'liquid-glass rounded-2xl p-3' : 'ui-card rounded-[22px] p-3';
   const glassStyle = glassBg
     ? ({
         ['--glass-bg' as string]: glassBg,
@@ -689,7 +658,7 @@ function TopThreeStrip({
 
   return (
     <section className="space-y-3">
-      <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+      <h3 className="ui-section-title">
         {tr('FAIXA MAIS OUVIDA', 'TOP PLAYED TRACKS')}
       </h3>
       <div className="grid grid-cols-3 gap-2.5">
@@ -1011,7 +980,6 @@ interface AlbumDetailScreenProps {
   onUpdateAlbumCover?: (albumId: string, coverUrl: string) => void;
 }
 
-const DONUT_COLORS = ['#E4E4E7', '#5EE0B5', '#E87564', '#5B8DEF'];
 
 function sortAlbumTracksInOrder(tracks: Track[]): Track[] {
   return [...tracks].sort((a, b) => {
@@ -1552,7 +1520,7 @@ export function AlbumDetailScreen({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-2 relative">
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+            <h3 className="ui-section-title">
               {viewMode === 'Stats' ? 'STATS' : tr('MÚSICAS', 'SONGS')}
             </h3>
             {viewMode === 'Músicas' && (
@@ -1625,29 +1593,23 @@ export function AlbumDetailScreen({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(['Músicas', 'Stats'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setViewMode(tab)}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  viewMode === tab
-                    ? 'mono-cta'
-                    : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
-                }`}
-              >
-                {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
-              </button>
-            ))}
-          </div>
+          <SegmentedPills
+            id="album-view"
+            className="shrink-0 flex-nowrap"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: 'Músicas', label: tr('Músicas', 'Songs') },
+              { value: 'Stats', label: 'Stats' },
+            ]}
+          />
         </div>
 
         {/* Direct Stats View vs Full Tracklist + Missing Tracks + Related Albums + Stats */}
         {viewMode === 'Stats' ? (
-          statsBlock
+          <motion.div key="stats" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={TAB_SWAP_TRANSITION}>{statsBlock}</motion.div>
         ) : (
-          <div className="space-y-7">
+          <motion.div key="songs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={TAB_SWAP_TRANSITION} className="space-y-7">
             {/* Numbered Tracklist (plays continuously across all albums by this artist) */}
             {filteredAlbumTracks.length === 0 ? (
               <div className="liquid-glass-surface rounded-2xl p-5 text-center">
@@ -1731,7 +1693,7 @@ export function AlbumDetailScreen({
             {cachedAlbumTracklist && (
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  <h3 className="ui-section-title">
                     {tr('MÚSICAS QUE FALTAM', 'MISSING TRACKS')}
                   </h3>
                   <span className="font-mono text-[10px] text-[#6F7085] tabular-nums">
@@ -1798,7 +1760,7 @@ export function AlbumDetailScreen({
             {/* CANTADO POR (Individual split artists linking to their own pages) */}
             {albumArtists.length > 0 && (
               <section className="space-y-2.5">
-                <h3 className="text-[12px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h3 className="ui-section-title">
                   {tr('CANTADO POR', 'PERFORMED BY')}
                 </h3>
                 <div className="flex flex-wrap gap-2">
@@ -1820,7 +1782,7 @@ export function AlbumDetailScreen({
             {/* ALBUM (Other albums by participating artists) */}
             {relatedAlbums.length > 0 && (
               <section className="space-y-3">
-                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h3 className="ui-section-title">
                   {tr(`OUTROS ÁLBUNS DE ${album.artist}`, `MORE ALBUMS BY ${album.artist}`)}
                 </h3>
                 <div className="grid grid-cols-2 gap-3.5">
@@ -1861,7 +1823,7 @@ export function AlbumDetailScreen({
 
             {/* Album Stats below in exact screenshot order: Linha do Tempo -> Radar Musical -> Donut */}
             {statsBlock}
-          </div>
+          </motion.div>
         )}
       </section>
     </motion.div>
@@ -2460,7 +2422,7 @@ export function ArtistDetailScreen({
       className={`space-y-7 ${viewMode === 'Músicas' ? 'pt-3 border-t border-white/[0.06]' : 'pt-1'}`}
     >
       {viewMode === 'Músicas' && (
-        <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">STATS</h2>
+        <h2 className="ui-section-title">STATS</h2>
       )}
 
       {/* Interactive Listening Distribution Ring */}
@@ -2473,43 +2435,28 @@ export function ArtistDetailScreen({
 
       {/* Artist Ranking (matching Seu Stats: Hoje / Ontem / Tudo + 1:1 square #1 cover) */}
       <section className="space-y-4 pt-2 border-t border-white/[0.06]">
-        <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+        <h3 className="ui-section-title">
           RANKING
         </h3>
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
-            const isActiveTab = rankingFilter === tab;
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setRankingFilter(tab);
-                  setShowAllRanking(false);
-                }}
-                style={
-                  isActiveTab
-                    ? { backgroundColor: artistAccent, color: artistAccentInk }
-                    : {
-                        ['--glass-bg' as string]: artistGlassBg,
-                        ['--glass-bg-light' as string]: artistGlassBg,
-                      }
-                }
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  isActiveTab
-                    ? 'font-semibold'
-                    : 'liquid-glass liquid-glass-pill text-zinc-300 hover:text-white'
-                }`}
-              >
-                {tab === 'Tudo'
-                  ? tr('Desde o início', 'All time')
-                  : tab === 'Hoje'
-                    ? tr('Hoje', 'Today')
-                    : tr('Ontem', 'Yesterday')}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedPills
+          id="artist-ranking-filter"
+          scrollable
+          accent={{ fill: artistAccent, ink: artistAccentInk, glass: artistGlassBg }}
+          value={rankingFilter}
+          onChange={(tab) => {
+            setRankingFilter(tab);
+            setShowAllRanking(false);
+          }}
+          options={(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => ({
+            value: tab,
+            label:
+              tab === 'Tudo'
+                ? tr('Desde o início', 'All time')
+                : tab === 'Hoje'
+                  ? tr('Hoje', 'Today')
+                  : tr('Ontem', 'Yesterday'),
+          }))}
+        />
 
         {rankingLeader ? (
           <>
@@ -2611,7 +2558,7 @@ export function ArtistDetailScreen({
             )}
           </>
         ) : (
-          <div className="bg-[#151518] rounded-2xl p-5 text-center">
+          <div className="ui-card rounded-[22px] p-5 text-center">
             <p className="text-xs text-[#8E8FA6]">
               Nenhuma faixa de {artist.name} reproduzida ainda.
             </p>
@@ -2966,7 +2913,7 @@ export function ArtistDetailScreen({
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-2 relative">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+              <h3 className="ui-section-title">
                 {viewMode === 'Stats' ? 'STATS' : tr('MÚSICAS', 'SONGS')}
               </h3>
               {viewMode === 'Músicas' && (
@@ -3123,44 +3070,28 @@ export function ArtistDetailScreen({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {(['Músicas', 'Stats'] as const).map((tab) => {
-                const isActiveTab = viewMode === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setViewMode(tab)}
-                    style={
-                      isActiveTab
-                        ? { backgroundColor: artistAccent, color: artistAccentInk }
-                        : {
-                            ['--glass-bg' as string]: artistGlassBg,
-                            ['--glass-bg-light' as string]: artistGlassBg,
-                          }
-                    }
-                    className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                      isActiveTab
-                        ? 'font-semibold'
-                        : 'liquid-glass liquid-glass-pill text-zinc-300 hover:text-white'
-                    }`}
-                  >
-                    {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedPills
+              id="artist-view"
+              className="shrink-0 flex-nowrap"
+              accent={{ fill: artistAccent, ink: artistAccentInk, glass: artistGlassBg }}
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'Músicas', label: tr('Músicas', 'Songs') },
+                { value: 'Stats', label: 'Stats' },
+              ]}
+            />
           </div>
 
           {/* When "Stats" is selected, jump directly into statistics without scrolling past tracks/albums/bio */}
           {viewMode === 'Stats' ? (
-            statsBlock
+            <motion.div key="stats" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={TAB_SWAP_TRANSITION}>{statsBlock}</motion.div>
           ) : (
-            <div className="space-y-7">
+            <motion.div key="songs" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={TAB_SWAP_TRANSITION} className="space-y-7">
               {/* MÚSICAS LIST */}
               <div className="space-y-3">
                 {visibleTrackList.length === 0 ? (
-                  <div className="bg-[#151518] rounded-2xl p-5 text-center space-y-2">
+                  <div className="ui-card rounded-[22px] p-5 text-center space-y-2">
                     <p className="text-xs text-[#8E8FA6]">
                       {artistTrackFilter === 'liked'
                         ? tr(
@@ -3263,7 +3194,7 @@ export function ArtistDetailScreen({
               {artistAlbums.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                    <h3 className="ui-section-title">
                       {tr('ÁLBUNS', 'ALBUMS')}
                     </h3>
                     <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
@@ -3325,7 +3256,7 @@ export function ArtistDetailScreen({
               {/* APARECE EM (Albums with other artists present on the user's device) */}
               {hasAppearances && (
                 <section className="space-y-3">
-                  <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                  <h3 className="ui-section-title">
                     {tr('ÁLBUNS COM OUTROS ARTISTAS', 'ALBUMS WITH OTHER ARTISTS')}
                   </h3>
                   <div className="grid grid-cols-2 gap-3.5">
@@ -3368,7 +3299,7 @@ export function ArtistDetailScreen({
               {similarAlbums.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                    <h3 className="ui-section-title">
                       {tr('ÁLBUNS SIMILARES', 'SIMILAR ALBUMS')}
                     </h3>
                     <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
@@ -3416,7 +3347,7 @@ export function ArtistDetailScreen({
 
               {/* SOBRE (Offline-cached API Biography with Ver tudo toggle) */}
               <section className="space-y-2.5">
-                <h3 className="text-[13px] font-medium tracking-wider uppercase text-[#9A9BB2]">
+                <h3 className="ui-section-title">
                   {tr('SOBRE', 'ABOUT')}
                 </h3>
                 <p
@@ -3439,7 +3370,7 @@ export function ArtistDetailScreen({
 
               {/* Full STATS block at bottom when browsing in Músicas mode */}
               {statsBlock}
-            </div>
+            </motion.div>
           )}
         </section>
       </div>

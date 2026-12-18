@@ -1,0 +1,223 @@
+/* ============================================================================
+ * SOUNDER SURFACES — shared design system (components/ui/SounderUi.tsx)
+ * Glass cards, morphing segmented pills, sticky bars, hero glow, share bars, rows.
+ * Used by every screen (stats, home, library, search, details, profile, settings, EQ).
+ * Dark is the default; html[data-theme="light"] and html[data-perf="lite"] override below.
+ * ============================================================================ */
+
+.ui-section-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgb(161 161 170);
+}
+
+.ui-muted {
+  color: rgb(161 161 170);
+}
+
+/* Segmented pills: the active background is one element that morphs between pills */
+.ui-seg-off {
+  color: rgb(161 161 170);
+  background-color: rgba(255, 255, 255, 0.07);
+  transition: color 0.2s ease;
+}
+.ui-seg-off:hover {
+  color: #fff;
+}
+.ui-seg-on {
+  color: #09090b;
+  font-weight: 600;
+  transition: color 0.2s ease;
+}
+.ui-seg-indicator {
+  background-color: #fff;
+}
+
+/* Sticky section nav: frosted band that stays under the status bar while scrolling */
+.ui-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin-left: -16px;
+  margin-right: -16px;
+  padding: 10px 16px;
+  background-color: rgba(9, 9, 11, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+/* Glass metric card */
+.ui-card {
+  background-color: rgba(255, 255, 255, 0.065);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+.ui-icon-chip {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.86);
+}
+.ui-icon-chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Hero (streak) card with a slow drifting glow */
+.ui-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: rgba(255, 255, 255, 0.055);
+}
+.ui-hero::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  background:
+    radial-gradient(38% 42% at 78% 22%, rgba(255, 255, 255, 0.16), transparent 70%),
+    radial-gradient(34% 40% at 18% 88%, rgba(255, 255, 255, 0.08), transparent 70%);
+  animation: ui-hero-drift 14s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes ui-hero-drift {
+  from {
+    transform: translate3d(-4%, -3%, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(5%, 4%, 0) rotate(8deg);
+  }
+}
+.ui-hero-divider {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Ranking share bars */
+.ui-bar-track {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.ui-bar-fill {
+  background-color: rgba(255, 255, 255, 0.78);
+}
+.ui-row {
+  transition: background-color 0.2s ease;
+}
+.ui-row:active {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* ---------- Light theme ---------- */
+html[data-theme='light'] .ui-section-title,
+html[data-theme='light'] .ui-muted,
+html[data-theme='light'] .ui-seg-off {
+  color: rgb(82 82 91);
+}
+html[data-theme='light'] .ui-seg-off {
+  background-color: rgba(9, 9, 11, 0.06);
+}
+html[data-theme='light'] .ui-seg-off:hover {
+  color: #09090b;
+}
+html[data-theme='light'] .ui-seg-on {
+  color: #fff;
+}
+html[data-theme='light'] .ui-seg-indicator {
+  background-color: #09090b;
+}
+html[data-theme='light'] .ui-sticky-bar {
+  background-color: rgba(250, 250, 250, 0.72);
+}
+html[data-theme='light'] .ui-card,
+html[data-theme='light'] .ui-hero {
+  background-color: rgba(255, 255, 255, 0.72);
+}
+html[data-theme='light'] .ui-icon-chip {
+  background-color: rgba(9, 9, 11, 0.06);
+  color: rgba(9, 9, 11, 0.8);
+}
+html[data-theme='light'] .ui-hero::before {
+  background:
+    radial-gradient(38% 42% at 78% 22%, rgba(9, 9, 11, 0.07), transparent 70%),
+    radial-gradient(34% 40% at 18% 88%, rgba(9, 9, 11, 0.04), transparent 70%);
+}
+html[data-theme='light'] .ui-hero-divider,
+html[data-theme='light'] .ui-bar-track {
+  background-color: rgba(9, 9, 11, 0.08);
+}
+html[data-theme='light'] .ui-bar-fill {
+  background-color: rgba(9, 9, 11, 0.72);
+}
+
+/* ---------- Low-end Android / reduced motion: no live blur, no drifting glow ---------- */
+html[data-perf='lite'] .ui-sticky-bar,
+html[data-perf='lite'] .ui-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-perf='lite'] .ui-sticky-bar {
+  background-color: rgba(9, 9, 11, 0.96);
+}
+html[data-perf='lite'] .ui-card {
+  background-color: rgba(34, 34, 40, 0.92);
+}
+html[data-perf='lite'][data-theme='light'] .ui-sticky-bar {
+  background-color: rgba(250, 250, 250, 0.97);
+}
+html[data-perf='lite'][data-theme='light'] .ui-card {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+html[data-perf='lite'] .ui-hero::before {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-hero::before {
+    animation: none;
+  }
+}
+
+/* ---------- Listening calendar (heatmap) ---------- */
+.ui-heat {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.ui-heat[data-level='1'] {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+.ui-heat[data-level='2'] {
+  background-color: rgba(255, 255, 255, 0.4);
+}
+.ui-heat[data-level='3'] {
+  background-color: rgba(255, 255, 255, 0.65);
+}
+.ui-heat[data-level='4'] {
+  background-color: rgba(255, 255, 255, 0.95);
+}
+.ui-heat[data-future='true'] {
+  background-color: transparent;
+}
+.ui-heat[data-selected='true'] {
+  outline: 1.5px solid #fff;
+  outline-offset: 1.5px;
+}
+
+html[data-theme='light'] .ui-heat {
+  background-color: rgba(9, 9, 11, 0.06);
+}
+html[data-theme='light'] .ui-heat[data-level='1'] {
+  background-color: rgba(9, 9, 11, 0.18);
+}
+html[data-theme='light'] .ui-heat[data-level='2'] {
+  background-color: rgba(9, 9, 11, 0.36);
+}
+html[data-theme='light'] .ui-heat[data-level='3'] {
+  background-color: rgba(9, 9, 11, 0.6);
+}
+html[data-theme='light'] .ui-heat[data-level='4'] {
+  background-color: rgba(9, 9, 11, 0.88);
+}
+html[data-theme='light'] .ui-heat[data-future='true'] {
+  background-color: transparent;
+}
+html[data-theme='light'] .ui-heat[data-selected='true'] {
+  outline-color: #09090b;
+}

@@ -53,7 +53,6 @@ import {
   prepareNativeAudioUrl,
   requestAudioFocusNative,
   rescanSavedFolderNative,
-  saveTextFileNative,
   syncNativePlaybackQueue,
   updateNativeMediaNotification,
   type NativeScannedTrack,
@@ -73,6 +72,7 @@ import {
   analyzeTrackAudioSlice,
   classifyTrackMoodAndProfile,
 } from './audio/moodAnalyzer';
+import { startBackgroundAudioAnalysis } from './audio/backgroundAnalysis';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import {
@@ -116,7 +116,6 @@ import {
   pickAccentForString,
   slugifyId,
   toLocalDateKey,
-  USER_PROFILE_DATA,
 } from './data/musicData';
 import { dispatchBackHandler } from './hooks/useBackHandler';
 import { createI18nValue, I18nContext } from './i18n/translations';
@@ -1103,6 +1102,27 @@ function AppShell() {
     }, 1500);
     return () => window.clearTimeout(timer);
   }, [currentTrack?.id, currentTrack?.localObjectUrl]);
+
+  // Background analysis of the rest of the library (one track at a time, idle-only), so the
+  // Musical Radar and mood follow each song's real sound instead of a per-genre guess
+  useEffect(() => {
+    return startBackgroundAudioAnalysis({
+      getTracks: () =>
+        // On Android each analysis copies the file into the app cache: limit it to played tracks
+        isNativeAndroidApp() ? tracksRef.current.filter((t) => t.plays > 0) : tracksRef.current,
+      resolveUrl: async (track) => {
+        if (track.localObjectUrl && !track.localObjectUrl.endsWith('.audio')) return { url: track.localObjectUrl };
+        if (track.nativeUri) {
+          const url = await prepareNativeAudioUrl(track.nativeUri, track.id, track.formatLabel);
+          return url ? { url } : null;
+        }
+        const blob = await loadAudioBlob(track.id);
+        if (!blob) return null;
+        const url = URL.createObjectURL(blob);
+        return { url, release: () => URL.revokeObjectURL(url) };
+      },
+    });
+  }, []);
 
   const playerAmbientPalette = useCoverAmbientPalette(
     currentTrack?.coverUrl ?? '',

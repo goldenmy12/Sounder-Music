@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -27,7 +27,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   Send,
   ShieldCheck,
   Sliders,
@@ -43,6 +42,7 @@ import { BottomSheet } from '../components/AnimatedOverlays';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import { setHapticsEnabled, triggerHaptic } from '../utils/haptics';
 import { springSnappy } from '../utils/motion';
+import { ActiveIndicator, Reveal, SegmentedPills } from '../components/ui/SounderUi';
 import {
   validateStatsBackupJson,
   type SounderStatsBackup,
@@ -363,26 +363,16 @@ export function ProfileScreen({
         </button>
       </div>
 
-      <div className="flex items-center gap-2.5">
-        {(['Histórico', 'Diário', 'Memórias'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setTab(item)}
-            className={`px-5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              tab === item
-                ? 'mono-cta'
-                : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
-            }`}
-          >
-            {item === 'Histórico'
-              ? tr('Histórico', 'History')
-              : item === 'Diário'
-                ? tr('Diário', 'Diary')
-                : tr('Memórias', 'Memories')}
-          </button>
-        ))}
-      </div>
+      <SegmentedPills
+        id="profile-tabs"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'Histórico', label: tr('Histórico', 'History') },
+          { value: 'Diário', label: tr('Diário', 'Diary') },
+          { value: 'Memórias', label: tr('Memórias', 'Memories') },
+        ]}
+      />
 
       {tab === 'Histórico' && (
         <div className="space-y-6">
@@ -402,7 +392,7 @@ export function ProfileScreen({
             <>
               {todayEvents.length > 0 && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="ui-section-title">
                     {tr('HOJE', 'TODAY')}
                   </h2>
                   <div className="space-y-3">{todayEvents.slice(0, 12).map(renderEventRow)}</div>
@@ -411,7 +401,7 @@ export function ProfileScreen({
 
               {yesterdayEvents.length > 0 && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="ui-section-title">
                     {tr('ONTEM', 'YESTERDAY')}
                   </h2>
                   <div className="space-y-3">
@@ -422,7 +412,7 @@ export function ProfileScreen({
 
               {olderEvents.length > 0 && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="ui-section-title">
                     {tr('ANTERIORES', 'EARLIER')}
                   </h2>
                   <div className="space-y-3">{olderEvents.slice(0, 12).map(renderEventRow)}</div>
@@ -563,29 +553,15 @@ export function ProfileScreen({
                 </motion.button>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
-                  (m) => (
-                    <motion.button
-                      key={m}
-                      type="button"
-                      whileTap={{ scale: 0.93 }}
-                      transition={springSnappy}
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        setDiaryMood(m);
-                      }}
-                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                        diaryMood === m
-                          ? 'mono-cta font-semibold'
-                          : 'bg-white/[0.08] text-zinc-400'
-                      }`}
-                    >
-                      {moodLabelPt(m)}
-                    </motion.button>
-                  )
+              <SegmentedPills
+                id="diary-mood"
+                size="sm"
+                value={diaryMood}
+                onChange={setDiaryMood}
+                options={(['Nostálgico', 'Calmo', 'Melancólico', 'Energético'] as DiaryMood[]).map(
+                  (m) => ({ value: m, label: moodLabelPt(m) })
                 )}
-              </div>
+              />
 
               {tracks.length > 0 && (
                 <div>
@@ -1001,9 +977,9 @@ export function SettingsScreen({
       </header>
 
       {/* SOUNDER UNLIMITED & LICENÇA */}
-      <section className="space-y-2.5">
+      <Reveal as="section" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2 pb-0.5">
-          <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96]">
+          <h2 className="ui-section-title">
             SOUNDER UNLIMITED
           </h2>
           {billing?.isUnlimited && <UnlimitedBadge compact />}
@@ -1060,11 +1036,11 @@ export function SettingsScreen({
             </>
           )}
         </div>
-      </section>
+      </Reveal>
 
       {/* APARÊNCIA & SENSAÇÃO: Tema Claro / Escuro + Idioma + Feedback Tátil */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+      <Reveal as="section" className="space-y-2.5">
+        <h2 className="ui-section-title pb-0.5">
           {tr('APARÊNCIA & SENSAÇÃO', 'APPEARANCE & FEEL')}
         </h2>
 
@@ -1107,12 +1083,13 @@ export function SettingsScreen({
                     triggerHaptic('selection');
                     onUpdateSettings({ theme: id });
                   }}
-                  className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`relative isolate py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
-                      ? 'mono-cta'
+                      ? 'ui-seg-on'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
+                  {active && <ActiveIndicator layoutId="settings-theme" />}
                   <Icon className="w-3.5 h-3.5" />
                   <span>{label}</span>
                 </motion.button>
@@ -1157,12 +1134,13 @@ export function SettingsScreen({
                     triggerHaptic('selection');
                     onUpdateSettings({ language: id });
                   }}
-                  className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`relative isolate py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                     active
-                      ? 'mono-cta'
+                      ? 'ui-seg-on'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
+                  {active && <ActiveIndicator layoutId="settings-language" />}
                   <span>{label}</span>
                 </motion.button>
               );
@@ -1216,10 +1194,10 @@ export function SettingsScreen({
             </div>
           );
         })()}
-      </section>
+      </Reveal>
 
-      <section className="space-y-2 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
+      <Reveal as="section" className="space-y-2 pt-2 border-t border-white/[0.06]">
+        <h2 className="ui-section-title pb-1">
           {tr('BIBLIOTECA', 'LIBRARY')}
         </h2>
 
@@ -1507,12 +1485,15 @@ export function SettingsScreen({
                           key={opt.sec}
                           type="button"
                           onClick={() => onUpdateSettings({ minTrackDurationSec: opt.sec })}
-                          className={`py-2 px-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                          className={`relative isolate py-2 px-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
                             active
-                              ? 'mono-cta'
-                              : 'bg-[#1A1A20] text-zinc-400 hover:text-white'
+                              ? 'ui-seg-on'
+                              : 'ui-seg-off'
                           }`}
                         >
+                          {active && (
+                            <ActiveIndicator layoutId="settings-min-duration" className="rounded-xl" />
+                          )}
                           {opt.label}
                         </button>
                       );
@@ -1694,10 +1675,10 @@ export function SettingsScreen({
             </button>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section className="space-y-2 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-1">
+      <Reveal as="section" className="space-y-2 pt-2 border-t border-white/[0.06]">
+        <h2 className="ui-section-title pb-1">
           {tr('REPRODUÇÕES', 'PLAYBACK')}
         </h2>
 
@@ -1840,12 +1821,13 @@ export function SettingsScreen({
                     key={sec}
                     type="button"
                     onClick={() => onUpdateSettings({ fadeSeconds: sec })}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
+                    className={`relative isolate px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                       active
-                        ? 'mono-cta'
-                        : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
+                        ? 'ui-seg-on'
+                        : 'ui-seg-off'
                     }`}
                   >
+                    {active && <ActiveIndicator layoutId="settings-fade" />}
                     {sec === 0 ? tr('Desativado', 'Off') : `${sec}s`}
                   </button>
                 );
@@ -1927,12 +1909,13 @@ export function SettingsScreen({
                     key={pct}
                     type="button"
                     onClick={() => onUpdateSettings({ playCountThresholdPct: pct })}
-                    className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold transition-colors ${
+                    className={`relative isolate px-3 py-1 rounded-full text-[11px] font-mono font-semibold transition-colors ${
                       active
-                        ? 'mono-cta'
-                        : 'bg-[#141418] border border-white/[0.06] text-zinc-400 hover:text-white'
+                        ? 'ui-seg-on'
+                        : 'ui-seg-off'
                     }`}
                   >
+                    {active && <ActiveIndicator layoutId="settings-play-threshold" />}
                     {pct}%
                   </button>
                 );
@@ -2015,11 +1998,11 @@ export function SettingsScreen({
 
           <PWAInstallButton variant="settings" />
         </div>
-      </section>
+      </Reveal>
 
       {/* BACKUP E RESTAURAÇÃO DE ESTATÍSTICAS */}
-      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-[#7E7F96] pb-0.5">
+      <Reveal as="section" className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <h2 className="ui-section-title pb-0.5">
           {tr('ESTATÍSTICAS E BACKUP', 'STATISTICS & BACKUP')}
         </h2>
 
@@ -2214,11 +2197,11 @@ export function SettingsScreen({
             </div>
           )}
         </div>
-      </section>
+      </Reveal>
 
       {/* FEEDBACK E SUPORTE (Bugs e Sugestões) */}
-      <section className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-zinc-400 pb-0.5">
+      <Reveal as="section" className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+        <h2 className="ui-section-title pb-0.5">
           {tr('FEEDBACK E SUPORTE', 'FEEDBACK & SUPPORT')}
         </h2>
 
@@ -2248,7 +2231,7 @@ export function SettingsScreen({
           </div>
           <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
         </button>
-      </section>
+      </Reveal>
 
       <footer className="pt-4 pb-2 text-center">
         <p className="text-xs text-zinc-400">
@@ -2314,12 +2297,13 @@ export function SettingsScreen({
                     key={id}
                     type="button"
                     onClick={() => setFeedbackKind(id)}
-                    className={`py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`relative isolate py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                       active
-                        ? 'mono-cta'
+                        ? 'ui-seg-on'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
+                    {active && <ActiveIndicator layoutId="settings-feedback-kind" />}
                     <Icon className="w-3.5 h-3.5" />
                     <span>{label}</span>
                   </button>

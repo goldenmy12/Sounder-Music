@@ -1,0 +1,227 @@
+/* ============================================================================
+ * NOW PLAYING — fluid layout (screens/PlayerAndLyricsScreens.tsx → PlayerScreen)
+ *
+ * The player root is a size container, so every size below scales with the space the
+ * player actually has (cqh = 1% of its height, cqw = 1% of its width) and stays inside
+ * min/max bounds. Short phones get a smaller cover and tighter spacing so the controls
+ * never fall under the dock; tall phones get a bigger cover, text and buttons.
+ *
+ * The base rules use vh/vw (old Android WebViews without container queries; the player
+ * fills the viewport there). The @supports block overrides them with container units.
+ * Keep the two in step: same clamp() bounds, same percentages.
+ * ============================================================================ */
+
+.np-root {
+  --np-pad-x: clamp(16px, 5.2vw, 26px);
+  /* Space between the big zones (header / cover / meta / transport) */
+  --np-gap: clamp(8px, 1.8vh, 22px);
+  /* Space inside the lower stack (title, scrubber, pill, transport) */
+  --np-stack-gap: clamp(8px, 1.7vh, 20px);
+  /* Cover never takes more than this share of the height */
+  --np-cover-max: 40.5vh;
+  /* Fluid sizes */
+  --np-title: clamp(19px, 2.5vh, 28px);
+  --np-subtitle: clamp(12.5px, 1.55vh, 17px);
+  --np-hit: clamp(36px, 4.4vh, 46px);
+  --np-icon: clamp(19px, 2.15vh, 24px);
+  --np-pill-h: clamp(23px, 2.5vh, 29px);
+  --np-pill-text: clamp(9.5px, 1vh, 11.5px);
+  --np-play: clamp(52px, 7.2vh, 78px);
+  --np-skip-w: clamp(36px, 4.5vh, 52px);
+  --np-skip-h: clamp(29px, 3.6vh, 42px);
+  --np-output: clamp(11px, 1.15vh, 12.5px);
+  --np-head-h: clamp(34px, 4.1vh, 44px);
+  --np-head-text: clamp(11px, 1.3vh, 13px);
+  --np-label-h: clamp(26px, 3vh, 32px);
+  --np-cover-gap-top: clamp(14px, 2.1vh, 26px);
+  --np-cover-gap-bottom: clamp(12px, 1.9vh, 24px);
+  padding-left: var(--np-pad-x);
+  padding-right: var(--np-pad-x);
+}
+
+/* Container units: relative to the player's own usable height (viewport minus insets and dock) */
+@supports (container-type: size) {
+  .np-root {
+    container-type: size;
+    --np-pad-x: clamp(16px, 5.2cqw, 26px);
+    --np-gap: clamp(8px, 1.8cqh, 22px);
+    --np-stack-gap: clamp(8px, 1.7cqh, 20px);
+    --np-cover-max: 49cqh;
+    --np-title: clamp(19px, 3cqh, 28px);
+    --np-subtitle: clamp(12.5px, 1.85cqh, 17px);
+    --np-hit: clamp(36px, 5.2cqh, 46px);
+    --np-icon: clamp(19px, 2.55cqh, 24px);
+    --np-pill-h: clamp(23px, 3cqh, 29px);
+    --np-pill-text: clamp(9.5px, 1.2cqh, 11.5px);
+    --np-play: clamp(52px, 8.6cqh, 78px);
+    --np-skip-w: clamp(36px, 5.4cqh, 52px);
+    --np-skip-h: clamp(29px, 4.3cqh, 42px);
+    --np-output: clamp(11px, 1.35cqh, 12.5px);
+    --np-head-h: clamp(34px, 4.9cqh, 44px);
+    --np-head-text: clamp(11px, 1.55cqh, 13px);
+    --np-label-h: clamp(26px, 3.6cqh, 32px);
+    --np-cover-gap-top: clamp(14px, 2.5cqh, 26px);
+    --np-cover-gap-bottom: clamp(12px, 2.3cqh, 24px);
+  }
+}
+
+/* Zones: header, top spacer, cover, bottom spacer, lower stack, end spacer.
+ * Cover sits right under the header and the title right under the cover (fixed, fluid gaps).
+ * The lower stack takes the leftover height and spreads it evenly between its groups
+ * (meta / scrubber+pill / transport / output), so nothing piles up at the bottom. */
+.np-spacer-top {
+  flex: 0 0 var(--np-cover-gap-top);
+}
+
+.np-spacer-bottom {
+  flex: 0 0 var(--np-cover-gap-bottom);
+}
+
+.np-spacer-end {
+  flex: 0 0 var(--np-gap);
+}
+
+/* Header: "Now playing" / PCM glass capsules (cover-tinted, like the quality pill) + plain icon buttons, all on one line height */
+.np-head {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 0.8vh, 8px);
+}
+
+.np-head > header {
+  min-height: var(--np-head-h);
+}
+
+.np-head-actions {
+  gap: clamp(4px, 1.4vw, 8px);
+}
+
+.np-head-label {
+  height: var(--np-label-h);
+  padding-left: clamp(10px, 3vw, 14px);
+  padding-right: clamp(10px, 3vw, 14px);
+}
+
+.np-head-btn {
+  width: var(--np-head-h);
+  height: var(--np-head-h);
+  flex-shrink: 0;
+}
+
+.np-head-text {
+  font-size: var(--np-head-text);
+  line-height: 1;
+}
+
+.np-head-icon {
+  width: calc(var(--np-head-h) * 0.5);
+  height: calc(var(--np-head-h) * 0.5);
+}
+
+.np-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: 1 0 auto;
+  gap: var(--np-stack-gap);
+}
+
+/* Hero cover: full width on regular phones, height-limited (and centered) on short ones */
+.np-cover {
+  align-self: center;
+  /* Same width as the header row (reference), height-limited on short phones */
+  width: min(100%, var(--np-cover-max));
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+}
+
+.np-title {
+  font-size: var(--np-title);
+  line-height: 1.15;
+}
+
+.np-subtitle {
+  font-size: var(--np-subtitle);
+}
+
+/* Heart / sleep timer / queue / shuffle */
+.np-hit {
+  width: var(--np-hit);
+  height: var(--np-hit);
+}
+
+.np-icon {
+  width: var(--np-icon);
+  height: var(--np-icon);
+}
+
+/* Technical info pill under the scrubber */
+.np-pill {
+  height: var(--np-pill-h);
+}
+
+.np-pill-text {
+  font-size: var(--np-pill-text);
+}
+
+/* Transport: play/pause is the anchor, skip glyphs scale with it */
+.np-play {
+  width: var(--np-play);
+  height: var(--np-play);
+}
+
+.np-play-glyph {
+  width: 86%;
+  height: 86%;
+}
+
+.np-skip-glyph {
+  width: var(--np-skip-w);
+  height: var(--np-skip-h);
+}
+
+.np-output {
+  font-size: var(--np-output);
+}
+
+/* Short screens: drop the least important rows so the transport always fits above the dock.
+ * Heights are the player's usable height (viewport minus top inset and dock): 600px ≈ a
+ * 700px-tall phone, 470px ≈ a 580px-tall one. The media queries are the same cut-offs for
+ * WebViews without container queries (viewport height ≈ usable height + ~110px). */
+@media (max-height: 710px) {
+  .np-output-row {
+    display: none;
+  }
+}
+
+@media (max-height: 580px) {
+  .np-pill-row {
+    display: none;
+  }
+}
+
+@supports (container-type: size) {
+  @media (max-height: 710px) {
+    .np-output-row {
+      display: flex;
+    }
+  }
+
+  @media (max-height: 580px) {
+    .np-pill-row {
+      display: flex;
+    }
+  }
+
+  @container (max-height: 600px) {
+    .np-output-row {
+      display: none;
+    }
+  }
+
+  @container (max-height: 470px) {
+    .np-pill-row {
+      display: none;
+    }
+  }
+}

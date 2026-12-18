@@ -4,7 +4,7 @@ import {
   normalizeGenreLabel,
   splitGenreNames,
 } from '../audio/metadataParser';
-import { classifyTrackMoodAndProfile } from '../audio/moodAnalyzer';
+import { classifyTrackMoodAndProfile, describeRadarProfile } from '../audio/moodAnalyzer';
 import { slugifyId, toLocalDateKey } from '../data/musicData';
 import type { AppLanguage } from '../i18n/translations';
 import type {
@@ -582,8 +582,8 @@ export function computeFullStats(
   };
 
   // Hybrid mood & audio profile aggregation across listening events
-  let melCount = 0;
-  let nostalgicCount = 0;
+  const moodWeights = new Map<string, number>();
+  const addMood = (mood: string, w: number) => moodWeights.set(mood, (moodWeights.get(mood) ?? 0) + w);
   let sumEnergy = 0;
   let sumValence = 0;
   let sumDance = 0;
@@ -595,23 +595,25 @@ export function computeFullStats(
   let totalExpectedSec = 0;
   let totalListenedFromEvents = 0;
   if (totalPlays > 0) {
+    // One assessment per track (it is the same for every play of that track)
+    const assessmentByTrack = new Map<string, ReturnType<typeof classifyTrackMoodAndProfile>>();
     for (const ev of events) {
       const t = trackById.get(ev.trackId);
-      const assessment = classifyTrackMoodAndProfile({
-        id: ev.trackId,
-        title: t?.title ?? ev.title,
-        artist: t?.artist ?? ev.artist,
-        genre: t?.genre ?? ev.genre,
-        releaseYear: t?.releaseYear ?? ev.year,
-        bpm: t?.bpm,
-        lyrics: t?.lyrics,
-      });
-      if (assessment.moodTag === 'Melancólico' || assessment.melancholyScore >= 56) {
-        melCount += 1;
+      let assessment = assessmentByTrack.get(ev.trackId);
+      if (!assessment) {
+        assessment = classifyTrackMoodAndProfile({
+          id: ev.trackId,
+          title: t?.title ?? ev.title,
+          artist: t?.artist ?? ev.artist,
+          genre: t?.genre ?? ev.genre,
+          releaseYear: t?.releaseYear ?? ev.year,
+          bpm: t?.bpm,
+          lyrics: t?.lyrics,
+        });
+        assessmentByTrack.set(ev.trackId, assessment);
       }
-      if (assessment.moodTag === 'Nostálgico') {
-        nostalgicCount += 1;
-      }
+      // "Focado" is the no-clear-color tag: it counts less so real colors can surface
+      addMood(assessment.moodTag, assessment.moodTag === 'Focado' ? 0.6 : 1);
       sumEnergy += assessment.energyScore;
       sumValence += assessment.valenceScore;
       sumDance += assessment.danceScore;
@@ -626,40 +628,33 @@ export function computeFullStats(
       totalSkipped += t.skipCount ?? 0;
     });
   }
-  const melancholyShare = totalPlays > 0 ? melCount / totalPlays : 0;
-  const nostalgicShare = totalPlays > 0 ? nostalgicCount / totalPlays : 0;
-  const avgEnergyVal = totalPlays > 0 ? sumEnergy / totalPlays : 0;
   const avgBpmVal = totalPlays > 0 ? Math.round(sumBpm / totalPlays) : 0;
 
+  // Diary moods are what the user said they felt: each entry weighs like several plays
+  const diaryWeight = Math.max(2, totalPlays * 0.08);
+  diaryEntries.forEach((d) => addMood(d.mood, diaryWeight));
+
+  // Dominant mood = the strongest share of the mix. When no color clearly leads (or only
+  // "Focado" does), describe the listening behavior instead.
   let dominantMoodRaw = 'Aguardando';
-  if (totalPlays > 0) {
-    if (melancholyShare >= 0.35) {
-      dominantMoodRaw = 'Melancólico';
-    } else if (diaryEntries.length >= 2) {
-      const moodFreq = new Map<string, number>();
-      diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
-      dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
-    } else if (avgEnergyVal >= 70 || avgBpmVal >= 122) {
-      dominantMoodRaw = 'Energético';
-    } else if (nostalgicShare >= 0.38) {
-      dominantMoodRaw = 'Nostálgico';
-    } else if (avgEnergyVal <= 46 && avgBpmVal > 0 && avgBpmVal <= 92) {
-      dominantMoodRaw = 'Calmo';
-    } else if (peakHour !== null && (peakHour >= 20 || peakHour <= 4)) {
+  const rankedMoods = Array.from(moodWeights.entries()).sort((a, b) => b[1] - a[1]);
+  if (rankedMoods.length > 0) {
+    const totalWeight = rankedMoods.reduce((s, [, w]) => s + w, 0);
+    const [topMood, topWeight] = rankedMoods[0];
+    const nightPlays = hourlyCounts.reduce((s, c, h) => (h >= 21 || h <= 4 ? s + c : s), 0);
+    const clearLead = topMood !== 'Focado' && topWeight / totalWeight >= 0.38;
+    if (clearLead) {
+      dominantMoodRaw = topMood;
+    } else if (totalPlays >= 6 && nightPlays / totalPlays >= 0.5) {
       dominantMoodRaw = 'Noturno';
     } else if (avgRepeatsPerTrack >= 2.3) {
       dominantMoodRaw = 'Introspectivo';
     } else if (realDiscoveryPlays >= 4 && uniqueArtistsPlayed >= 4) {
       dominantMoodRaw = 'Explorador';
     } else {
-      dominantMoodRaw = 'Focado';
+      dominantMoodRaw = topMood;
     }
-  } else if (diaryEntries.length > 0) {
-    const moodFreq = new Map<string, number>();
-    diaryEntries.forEach((d) => moodFreq.set(d.mood, (moodFreq.get(d.mood) ?? 0) + 1));
-    dominantMoodRaw = Array.from(moodFreq.entries()).sort((a, b) => b[1] - a[1])[0][0];
-  }
-  const dominantMood = translateMood(dominantMoodRaw);
+  }  const dominantMood = translateMood(dominantMoodRaw);
 
   // Real Sonic & Emotional Radar Musical (0..100 each axis)
   const energyScore =
@@ -689,17 +684,12 @@ export function computeFullStats(
       isEn ? 'Import tracks' : 'Importe faixas'
     );
   } else {
-    if (melancholyScore >= 58 && melancholyScore > joyScore) {
-      radarTraits.push(isEn ? 'Melancholic' : 'Melancólico');
-    } else if (joyScore >= 64) {
-      radarTraits.push(isEn ? 'Bright & Upbeat' : 'Alegre & Vibrante');
-    } else {
-      radarTraits.push(dominantMood);
-    }
-
-    if (energyScore >= 68) radarTraits.push(isEn ? 'High energy' : 'Alta energia');
-    else if (atmosphereScore >= 62) radarTraits.push(isEn ? 'Atmospheric' : 'Atmosférico');
-    else radarTraits.push(isEn ? 'Balanced pulse' : 'Pulso equilibrado');
+    // Mood first (same as the mood card), then what stands out in this profile
+    radarTraits.push(dominantMood);
+    const standout = describeRadarProfile(radarProfile, isEn).traits.find(
+      (trait) => trait.toLowerCase() !== dominantMood.toLowerCase()
+    );
+    if (standout) radarTraits.push(standout);
 
     if (peakHour !== null && (peakHour >= 19 || peakHour <= 4)) {
       radarTraits.push(isEn ? 'Night owl' : 'Noturno');

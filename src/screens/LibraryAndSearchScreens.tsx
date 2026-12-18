@@ -50,6 +50,8 @@ import { MarqueeText } from '../components/MarqueeText';
 import { SwipeToQueueRow } from '../components/SwipeToQueueRow';
 import { VirtualGrid, VirtualList } from '../components/VirtualWindow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
+import { motion } from 'motion/react';
+import { SegmentedPills, TAB_SWAP_TRANSITION } from '../components/ui/SounderUi';
 import { triggerHaptic } from '../utils/haptics';
 
 interface LibraryTrackRowProps {
@@ -843,36 +845,27 @@ export function LibraryScreen({
         </div>
       </header>
 
-      {/* Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {tabs.map((item) => {
-          const tabLabelMap: Record<typeof item, string> = {
+      {/* Filter pills: the active background morphs between tabs */}
+      <SegmentedPills
+        id="library-tabs"
+        scrollable
+        value={tab}
+        onChange={(item) => {
+          setTab(item);
+          if (item !== 'Pastas') setSelectedFolderName(null);
+        }}
+        options={tabs.map((item) => ({
+          value: item,
+          label: {
             Músicas: tr('Músicas', 'Songs'),
             Álbuns: tr('Álbuns', 'Albums'),
             Artistas: tr('Artistas', 'Artists'),
             Pastas: tr('Pastas', 'Folders'),
             Playlist: tr('Playlist', 'Playlists'),
             Gêneros: tr('Gêneros', 'Genres'),
-          };
-          return (
-            <button
-              key={item}
-              type="button"
-              onClick={() => {
-                setTab(item);
-                if (item !== 'Pastas') setSelectedFolderName(null);
-              }}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                tab === item
-                  ? 'mono-cta font-semibold'
-                  : 'liquid-glass-surface text-zinc-400 hover:text-white'
-              }`}
-            >
-              {tabLabelMap[item]}
-            </button>
-          );
-        })}
-      </div>
+          }[item],
+        }))}
+      />
 
       {/* Active Genre Filter Banner */}
       {activeGenre && (
@@ -981,7 +974,13 @@ export function LibraryScreen({
           </div>
         </div>
       ) : (
-        <div className="relative">
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={TAB_SWAP_TRANSITION}
+          className="relative"
+        >
           {tab === 'Músicas' && (
             <div className="space-y-3">
               {selectionMode && (
@@ -1181,7 +1180,7 @@ export function LibraryScreen({
               {/* PRINCIPAIS ARTISTAS horizontal circular carousel */}
               {topArtists.length > 0 && (
                 <section className="space-y-3.5">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  <h2 className="ui-section-title">
                     {tr('PRINCIPAIS ARTISTAS', 'TOP ARTISTS')}
                   </h2>
 
@@ -1229,7 +1228,7 @@ export function LibraryScreen({
               {/* TODOS OS ARTISTAS 2-column circular grid with shuffle button */}
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  <h2 className="ui-section-title">
                     {tr('TODOS OS ARTISTAS', 'ALL ARTISTS')}
                   </h2>
                   <button
@@ -1285,7 +1284,7 @@ export function LibraryScreen({
               {/* PLAYLISTS PERSONALIZADAS */}
               {personalizedPlaylists.length > 0 && (
                 <section className="space-y-3.5">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-zinc-400">
+                  <h2 className="ui-section-title">
                     PLAYLISTS PERSONALIZADAS
                   </h2>
 
@@ -1358,7 +1357,7 @@ export function LibraryScreen({
                 />
 
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[13px] font-medium tracking-wider uppercase text-[#8E8FA6]">
+                  <h2 className="ui-section-title">
                     SUAS PLAYLISTS
                   </h2>
                   <div className="flex items-center gap-3">
@@ -1694,7 +1693,7 @@ export function LibraryScreen({
               )}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       {/* Create Playlist Modal */}
@@ -2158,30 +2157,19 @@ export function SearchScreen({
         )}
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['Tudo', 'Músicas', 'Artistas', 'Álbuns', 'Gêneros'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setScope(item)}
-            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              scope === item
-                ? 'mono-cta font-semibold'
-                : 'bg-[#141418] text-zinc-400 hover:text-white border border-white/[0.06]'
-            }`}
-          >
-            {item === 'Tudo'
-              ? tr('Tudo', 'All')
-              : item === 'Músicas'
-                ? tr('Músicas', 'Songs')
-                : item === 'Artistas'
-                  ? tr('Artistas', 'Artists')
-                  : item === 'Álbuns'
-                    ? tr('Álbuns', 'Albums')
-                    : tr('Gêneros', 'Genres')}
-          </button>
-        ))}
-      </div>
+      <SegmentedPills
+        id="search-scope"
+        scrollable
+        value={scope}
+        onChange={setScope}
+        options={[
+          { value: 'Tudo', label: tr('Tudo', 'All') },
+          { value: 'Músicas', label: tr('Músicas', 'Songs') },
+          { value: 'Artistas', label: tr('Artistas', 'Artists') },
+          { value: 'Álbuns', label: tr('Álbuns', 'Albums') },
+          { value: 'Gêneros', label: tr('Gêneros', 'Genres') },
+        ]}
+      />
 
       <p className="text-xs text-zinc-400">
         <span className="text-white font-semibold">
