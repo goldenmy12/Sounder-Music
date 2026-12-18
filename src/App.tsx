@@ -3442,7 +3442,8 @@ function AppShell() {
       <motion.div
         animate={{ scale: activeSheetCount > 0 ? 0.97 : 1 }}
         transition={springSheet}
-        className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] overflow-hidden flex flex-col will-change-transform"
+        className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] overflow-hidden flex flex-col"
+        style={{ willChange: activeSheetCount > 0 ? 'transform' : 'auto' }}
       >
         {/* Full-Bleed Blurred Album Cover Backdrop on Now Playing & Lyrics; Pure Black on Home, Library, Stats & Search */}
         {isPlayerBackdropScreen && (

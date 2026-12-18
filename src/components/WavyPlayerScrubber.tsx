@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { soundEngine } from '../audio/soundEngine';
 import { formatDuration } from '../data/musicData';
+import { isLowEndDevice } from '../utils/devicePerformance';
 import { triggerHaptic } from '../utils/haptics';
 
 interface WavyPlayerScrubberProps {
@@ -21,7 +22,7 @@ interface WavyPlayerScrubberProps {
 /**
  * Clean 60fps Adaptive Music Scrubber:
  * - Zero React re-renders during playback (100% canvas + direct DOM elapsed readout).
- * - Crisp rounded bar with vibrant adaptive cover accent fill & circular thumb (morphs subtly on drag with haptic feedback).
+ * - Caches computed theme colors outside the rAF loop & adapts DPR/idle cadence for weak Android GPUs.
  * - Halts rAF completely when paused or occluded (0% idle CPU).
  */
 export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
@@ -58,7 +59,12 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     lastFormattedSecRef.current = -1;
     lastFrameMsRef.current = performance.now();
     let rafId = 0;
+    const lowEnd = isLowEndDevice();
+    const minIdleFrameMs = lowEnd ? 32 : 0; // ~30fps idle on weak phones, instant 60fps when dragging
+    const maxDpr = lowEnd ? 1.25 : 2;
+    let lastDrawMs = 0;
 
+    // Resolve theme colors ONCE per effect instead of calling getComputedStyle 60x/sec
     const readThemeColors = () => {
       const style = window.getComputedStyle(document.documentElement);
       const isLight = document.documentElement.dataset.theme === 'light';
@@ -70,16 +76,24 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
           : style.getPropertyValue('--scrubber-track').trim() || 'rgba(255,255,255,0.16)';
       return { fill, track };
     };
+    let cachedColors = readThemeColors();
 
-    const drawFrame = (nowMs: number): boolean => {
+    const drawFrame = (nowMs: number, force = false): boolean => {
       const canvas = canvasRef.current;
       const wrap = trackWrapRef.current;
       if (!canvas || !wrap) return false;
 
+      if (!force && minIdleFrameMs > 0 && !isDraggingRef.current && thumbMorphRef.current === 0) {
+        if (nowMs - lastDrawMs < minIdleFrameMs) {
+          return isPlaying && !isOccluded;
+        }
+      }
+      lastDrawMs = nowMs;
+
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMsRef.current) / 1000));
       lastFrameMsRef.current = nowMs;
 
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       const cssW = Math.max(1, wrap.clientWidth);
       const cssH = 26;
       const targetW = Math.round(cssW * dpr);
@@ -110,7 +124,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       thumbMorphRef.current += (targetMorph - thumbMorphRef.current) * smooth;
       if (Math.abs(targetMorph - thumbMorphRef.current) < 0.004) thumbMorphRef.current = targetMorph;
 
-      const { fill, track } = readThemeColors();
+      const { fill, track } = cachedColors;
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -180,10 +194,13 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     scheduleLoop();
 
     const unsubTime = soundEngine.subscribe('timeupdate', () => {
-      drawFrame(performance.now());
+      drawFrame(performance.now(), true);
     });
 
-    const onResize = () => drawFrame(performance.now());
+    const onResize = () => {
+      cachedColors = readThemeColors();
+      drawFrame(performance.now(), true);
+    };
     window.addEventListener('resize', onResize, { passive: true });
 
     return () => {

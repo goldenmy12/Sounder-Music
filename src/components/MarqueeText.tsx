@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 
 interface MarqueeTextProps {
   text: string;
@@ -7,34 +7,107 @@ interface MarqueeTextProps {
   as?: 'p' | 'span' | 'h1' | 'h2' | 'h3' | 'h4';
 }
 
+interface MeasureJob {
+  box: HTMLElement;
+  span: HTMLSpanElement;
+  onResult: (overflowPx: number) => void;
+}
+
 /**
- * Smooth 60fps horizontal marquee that activates ONLY when text overflows
- * its container width. Short text renders statically without any animation.
+ * Single global rAF-batched measurement queue so scrolling through 3,000+ track rows
+ * never creates per-row ResizeObservers or causes forced synchronous layout thrashing.
  */
-export const MarqueeText: React.FC<MarqueeTextProps> = ({
+const pendingJobs = new Map<HTMLElement, MeasureJob>();
+const activeJobs = new Map<HTMLElement, MeasureJob>();
+let flushRafId = 0;
+let resizeListenerAttached = false;
+let resizeDebounceTimer = 0;
+
+function flushMeasurements() {
+  flushRafId = 0;
+  if (pendingJobs.size === 0) return;
+
+  // Phase 1: batch all DOM geometry reads together (single layout pass)
+  const results: Array<{ onResult: (px: number) => void; overflow: number }> = [];
+  pendingJobs.forEach((job) => {
+    const diff = Math.ceil(job.span.scrollWidth - job.box.clientWidth);
+    results.push({ onResult: job.onResult, overflow: diff > 4 ? diff : 0 });
+  });
+  pendingJobs.clear();
+
+  // Phase 2: dispatch React state updates after all reads complete
+  for (let i = 0; i < results.length; i++) {
+    results[i].onResult(results[i].overflow);
+  }
+}
+
+function scheduleMeasure(job: MeasureJob) {
+  pendingJobs.set(job.box, job);
+  if (!flushRafId && typeof window !== 'undefined') {
+    flushRafId = window.requestAnimationFrame(flushMeasurements);
+  }
+}
+
+function ensureResizeListener() {
+  if (resizeListenerAttached || typeof window === 'undefined') return;
+  resizeListenerAttached = true;
+  window.addEventListener(
+    'resize',
+    () => {
+      if (resizeDebounceTimer) window.clearTimeout(resizeDebounceTimer);
+      resizeDebounceTimer = window.setTimeout(() => {
+        resizeDebounceTimer = 0;
+        activeJobs.forEach((job) => scheduleMeasure(job));
+      }, 140);
+    },
+    { passive: true }
+  );
+}
+
+/**
+ * Smooth 60fps horizontal marquee engineered for low-end Android devices:
+ * - Zero per-row ResizeObservers & zero synchronous reflows during scroll.
+ * - Short strings (< 16 chars) skip DOM measurement completely.
+ * - Batches all width measurements into a single rAF read pass.
+ */
+export const MarqueeText: React.FC<MarqueeTextProps> = memo(function MarqueeText({
   text,
   className = '',
   style,
   as: Tag = 'span',
-}) => {
+}) {
   const containerRef = useRef<HTMLElement | null>(null);
   const measureRef = useRef<HTMLSpanElement | null>(null);
   const [overflowPx, setOverflowPx] = useState(0);
 
   useEffect(() => {
-    const measure = () => {
-      const box = containerRef.current;
-      const span = measureRef.current;
-      if (!box || !span) return;
-      const diff = Math.ceil(span.scrollWidth - box.clientWidth);
-      setOverflowPx(diff > 4 ? diff : 0);
+    // Fast path: short labels virtually never overflow container widths
+    if (!text || text.length < 15) {
+      setOverflowPx((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+
+    const box = containerRef.current;
+    const span = measureRef.current;
+    if (!box || !span) return;
+
+    ensureResizeListener();
+
+    const job: MeasureJob = {
+      box,
+      span,
+      onResult: (nextOverflow) => {
+        setOverflowPx((prev) => (prev === nextOverflow ? prev : nextOverflow));
+      },
     };
 
-    measure();
-    const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (ro && containerRef.current) ro.observe(containerRef.current);
-    return () => ro?.disconnect();
+    activeJobs.set(box, job);
+    scheduleMeasure(job);
+
+    return () => {
+      activeJobs.delete(box);
+      pendingJobs.delete(box);
+    };
   }, [text]);
 
   const isOverflowing = overflowPx > 0;
@@ -65,4 +138,4 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
       </span>
     </Tag>
   );
-};
+});

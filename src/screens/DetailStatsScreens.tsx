@@ -49,6 +49,7 @@ import {
   trackBelongsToArtist,
 } from '../audio/metadataParser';
 import { CoverArt } from '../components/CoverArt';
+import { useBlurredBackdropUrl } from '../utils/blurredCoverCache';
 import { triggerHaptic } from '../utils/haptics';
 
 interface CoverPhotoPickerModalProps {
@@ -2324,6 +2325,10 @@ export function ArtistDetailScreen({
     displayTracks[0]?.accentColor ?? '#A1A1AA'
   );
   const isLight = useIsLightTheme();
+  const artistBlurredBackdropUrl = useBlurredBackdropUrl(
+    artistPaletteSrc,
+    isLight ? 'artist-light' : 'artist-dark'
+  );
 
   const artistAccent = isLight ? artistPalette.accentDark : artistPalette.accent;
   const artistAccentBright = isLight ? artistPalette.accentDark : artistPalette.accentBright;
@@ -2663,17 +2668,15 @@ export function ArtistDetailScreen({
                 'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.82) 38%, rgba(0,0,0,0.22) 72%, rgba(0,0,0,0) 100%)',
             }}
           >
-            <img
-              src={artistPaletteSrc}
-              alt=""
-              aria-hidden="true"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover scale-150"
-              style={{
-                filter: 'blur(96px) saturate(165%)',
-              }}
-            />
+            {artistBlurredBackdropUrl && (
+              <img
+                src={artistBlurredBackdropUrl}
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                className="w-full h-full object-cover scale-150"
+              />
+            )}
           </div>
         )}
       </div>
