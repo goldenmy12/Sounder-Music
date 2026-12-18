@@ -99,6 +99,12 @@ import { FastScrollbar } from './components/FastScrollbar';
 import { MarqueeText } from './components/MarqueeText';
 import { MiniPlayerSwipeCard } from './components/MiniPlayerSwipeCard';
 import {
+  DockPlayerTint,
+  MiniPlayerMorphCollapse,
+  PlayerMorphLayer,
+  setPendingPlayerMorphVelocity,
+} from './components/PlayerMorphLayer';
+import {
   PlayerMorphIsland,
   type PlayerIslandMode,
 } from './components/PlayerMorphIsland';
@@ -621,6 +627,11 @@ function AppShell() {
   // Android Navigation Stack (opens directly on Home after launch splash)
   const [navStack, setNavStack] = useState<AppScreen[]>(() => [{ type: 'home' }]);
   const currentScreen = navStack[navStack.length - 1];
+  // The player is an overlay: everything else renders the screen underneath it
+  const baseScreen: AppScreen =
+    currentScreen.type === 'player'
+      ? [...navStack].reverse().find((s) => s.type !== 'player') ?? { type: 'home' }
+      : currentScreen;
   const currentScreenRef = useRef<AppScreen>(currentScreen);
   currentScreenRef.current = currentScreen;
   const navStackRef = useRef<AppScreen[]>(navStack);
@@ -690,8 +701,8 @@ function AppShell() {
 
   // Synchronously restore saved scrollTop before browser paint & trigger directional GPU tab slide
   useLayoutEffect(() => {
-    if (isRootTabType(currentScreen.type)) {
-      const key = currentScreen.type;
+    if (isRootTabType(baseScreen.type)) {
+      const key = baseScreen.type;
       const el = tabScrollRefs.current[key];
       if (el) {
         el.scrollTop = tabScrollPositions.current[key];
@@ -722,11 +733,11 @@ function AppShell() {
         detailScrollRef.current.scrollTop = 0;
       }
     }
-  }, [currentScreen]);
+  }, [baseScreen]);
 
   const getRootTabClass = (key: RootTabKey): string => {
     const base = 'absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)]';
-    if (currentScreen.type === key) {
+    if (baseScreen.type === key) {
       if (tabTransition.entering === key) {
         return `${base} block z-10 ${
           tabTransition.dir === 1 ? 'tab-enter-from-right' : 'tab-enter-from-left'
@@ -734,7 +745,7 @@ function AppShell() {
       }
       return `${base} block z-10`;
     }
-    if (tabTransition.exiting === key && isRootTabType(currentScreen.type)) {
+    if (tabTransition.exiting === key && isRootTabType(baseScreen.type)) {
       return `${base} block z-0 ${
         tabTransition.dir === 1 ? 'tab-exit-to-left' : 'tab-exit-to-right'
       }`;
@@ -3093,6 +3104,7 @@ function AppShell() {
     (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       if (info.offset.y < -28 || info.velocity.y < -320) {
         triggerHaptic('light');
+        setPendingPlayerMorphVelocity(Math.max(0, -info.velocity.y));
         navigate({ type: 'player' });
       }
     },
@@ -3352,37 +3364,37 @@ function AppShell() {
 
   const showBottomChrome = currentScreen.type !== 'onboarding';
 
+  // The mini-player row stays mounted under the open player: the morph progress collapses it
+  // (MiniPlayerMorphCollapse), so it grows back in sync with the sheet on close.
   const showMiniPlayer =
     showBottomChrome &&
     currentTrack !== null &&
-    currentScreen.type !== 'player' &&
-    currentScreen.type !== 'settings';
+    baseScreen.type !== 'settings';
 
+  // Tab highlight follows the screen under the player, so it never jumps when the player closes
   const isInsideSearchFlow =
     navStack[0]?.type === 'search' &&
-    currentScreen.type !== 'player' &&
-    currentScreen.type !== 'lyrics' &&
-    currentScreen.type !== 'equalizer' &&
-    currentScreen.type !== 'settings';
+    baseScreen.type !== 'lyrics' &&
+    baseScreen.type !== 'equalizer' &&
+    baseScreen.type !== 'settings';
 
   const isHomeTab =
-    currentScreen.type === 'home' ||
-    currentScreen.type === 'smart-playlist' ||
-    currentScreen.type === 'dynamic-playlist-detail';
-  const isSearchTab = currentScreen.type === 'search' || isInsideSearchFlow;
+    baseScreen.type === 'home' ||
+    baseScreen.type === 'smart-playlist' ||
+    baseScreen.type === 'dynamic-playlist-detail';
+  const isSearchTab = baseScreen.type === 'search' || isInsideSearchFlow;
   const isLibraryTab =
     !isSearchTab &&
-    (currentScreen.type === 'library' ||
-      currentScreen.type === 'playlist-detail' ||
-      currentScreen.type === 'player' ||
-      currentScreen.type === 'lyrics' ||
-      currentScreen.type === 'equalizer' ||
-      currentScreen.type === 'album-detail' ||
-      currentScreen.type === 'artist-detail');
+    (baseScreen.type === 'library' ||
+      baseScreen.type === 'playlist-detail' ||
+      baseScreen.type === 'lyrics' ||
+      baseScreen.type === 'equalizer' ||
+      baseScreen.type === 'album-detail' ||
+      baseScreen.type === 'artist-detail');
   const isStatsTab =
     !isSearchTab &&
-    (currentScreen.type === 'stats-overview' ||
-      currentScreen.type === 'track-stats');
+    (baseScreen.type === 'stats-overview' ||
+      baseScreen.type === 'track-stats');
 
   const isLightTheme = (settings.theme ?? 'dark') === 'light';
   const isPlayerBackdropScreen =
@@ -3464,7 +3476,7 @@ function AppShell() {
         style={{ willChange: activeSheetCount > 0 ? 'transform' : 'auto' }}
       >
         {/* Full-Bleed Blurred Album Cover Backdrop on Now Playing & Lyrics; Pure Black on Home, Library, Stats & Search */}
-        {isPlayerBackdropScreen && (
+        {currentScreen.type === 'lyrics' && (
           <AmbientCoverBackdrop
             coverUrl={currentTrack?.coverUrl ?? ''}
             palette={playerAmbientPalette}
@@ -3495,6 +3507,7 @@ function AppShell() {
         {/* Main Screen Viewport: 4 Keep-Alive Root Tabs with Independent Scroll + Detail Overlay */}
         <div
           ref={viewportSwipeRef}
+          data-morph-base="true"
           onTouchStart={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest('.overflow-x-auto, .carousel-scroll, input[type="range"]')) return;
@@ -3675,17 +3688,17 @@ function AppShell() {
           )}
 
           {/* Non-Root / Detail Screens Scroll Container */}
-          {!isRootTabType(currentScreen.type) && (
+          {!isRootTabType(baseScreen.type) && (
             <div
               ref={detailScrollRef}
               className={`absolute inset-0 overflow-y-auto no-scrollbar ${
-                currentScreen.type !== 'player' && currentScreen.type !== 'artist-detail'
+                baseScreen.type !== 'artist-detail'
                   ? 'pt-[env(safe-area-inset-top,0px)]'
                   : ''
               }`}
             >
               <AnimatePresence initial={false}>
-                {currentScreen.type === 'onboarding' && (
+                {baseScreen.type === 'onboarding' && (
                   <OnboardingScreen
                     key="onboarding"
                     importedCount={tracks.length}
@@ -3698,10 +3711,10 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'playlist-detail' && (
+                {baseScreen.type === 'playlist-detail' && (
                   <PlaylistDetailScreen
-                    key={`playlist-${currentScreen.playlistId}`}
-                    playlist={playlists.find((p) => p.id === currentScreen.playlistId) ?? null}
+                    key={`playlist-${baseScreen.playlistId}`}
+                    playlist={playlists.find((p) => p.id === baseScreen.playlistId) ?? null}
                     allTracks={visibleTracks}
                     events={events}
                     currentTrackId={currentTrack?.id ?? null}
@@ -3716,15 +3729,15 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'dynamic-playlist-detail' && (() => {
+                {baseScreen.type === 'dynamic-playlist-detail' && (() => {
                   const activeDyn =
-                    dynamicPlaylists.find((p) => p.id === currentScreen.dynamicPlaylistId) ?? null;
+                    dynamicPlaylists.find((p) => p.id === baseScreen.dynamicPlaylistId) ?? null;
                   const savedMatch = activeDyn
                     ? playlists.find((p) => p.savedFromDynamicId === activeDyn.id) ?? null
                     : null;
                   return (
                     <PlaylistDetailScreen
-                      key={`dyn-playlist-${currentScreen.dynamicPlaylistId}`}
+                      key={`dyn-playlist-${baseScreen.dynamicPlaylistId}`}
                       playlist={null}
                       dynamicPlaylist={activeDyn}
                       isDynamicSaved={Boolean(savedMatch)}
@@ -3744,12 +3757,12 @@ function AppShell() {
                   );
                 })()}
 
-                {currentScreen.type === 'smart-playlist' && (
+                {baseScreen.type === 'smart-playlist' && (
                   <SmartPlaylistDetailScreen
-                    key={`smart-pl-${currentScreen.title}`}
-                    title={currentScreen.title}
-                    subtitle={currentScreen.subtitle}
-                    tracks={currentScreen.trackIds
+                    key={`smart-pl-${baseScreen.title}`}
+                    title={baseScreen.title}
+                    subtitle={baseScreen.subtitle}
+                    tracks={baseScreen.trackIds
                       .map((id) => visibleTracks.find((t) => t.id === id))
                       .filter((t): t is Track => Boolean(t))}
                     currentTrackId={currentTrack?.id ?? null}
@@ -3762,33 +3775,7 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'player' && currentTrack && (
-                  <PlayerScreen
-                    key="player"
-                    track={currentTrack}
-                    queue={activeQueue}
-                    events={events}
-                    isPlaying={isPlaying}
-                    duration={duration}
-                    shuffle={shuffle}
-                    repeatOne={repeatOne}
-                    eqEnabled={eqState.enabled}
-                    isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
-                    activeIslandMode={playerIslandMode}
-                    onToggleIslandMode={togglePlayerIslandMode}
-                    onTogglePlay={() => soundEngine.toggle()}
-                    onNext={handleNextTrack}
-                    onPrev={handlePrevTrack}
-                    onSeek={(sec) => soundEngine.seek(sec)}
-                    onToggleShuffle={handleToggleShuffleCycle}
-                    onToggleLike={handleToggleLike}
-                    hiResDirectMode={settings.hiResDirectMode ?? true}
-                    onBack={goBack}
-                    onNavigate={navigate}
-                  />
-                )}
-
-                {currentScreen.type === 'equalizer' && (
+                {baseScreen.type === 'equalizer' && (
                   <EqualizerScreen
                     key="equalizer"
                     eqState={eqState}
@@ -3799,10 +3786,10 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'track-stats' && currentTrack && (
+                {baseScreen.type === 'track-stats' && currentTrack && (
                   <TrackStatsScreen
-                    key={`track-stats-${currentScreen.trackId}`}
-                    track={tracks.find((t) => t.id === currentScreen.trackId) ?? currentTrack}
+                    key={`track-stats-${baseScreen.trackId}`}
+                    track={tracks.find((t) => t.id === baseScreen.trackId) ?? currentTrack}
                     allTracks={visibleTracks}
                     events={events}
                     onBack={goBack}
@@ -3811,10 +3798,10 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'album-detail' && (
+                {baseScreen.type === 'album-detail' && (
                   <AlbumDetailScreen
-                    key={`album-${currentScreen.albumId}`}
-                    albumId={currentScreen.albumId}
+                    key={`album-${baseScreen.albumId}`}
+                    albumId={baseScreen.albumId}
                     albums={stats.derivedAlbums}
                     allTracks={visibleTracks}
                     events={events}
@@ -3828,10 +3815,10 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'artist-detail' && (
+                {baseScreen.type === 'artist-detail' && (
                   <ArtistDetailScreen
-                    key={`artist-${currentScreen.artistId}`}
-                    artistId={currentScreen.artistId}
+                    key={`artist-${baseScreen.artistId}`}
+                    artistId={baseScreen.artistId}
                     artists={stats.derivedArtists}
                     albums={stats.derivedAlbums}
                     allTracks={visibleTracks}
@@ -3845,10 +3832,10 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'profile' && (
+                {baseScreen.type === 'profile' && (
                   <ProfileScreen
-                    key={`profile-${currentScreen.initialTab ?? 'Diário'}`}
-                    initialTab={currentScreen.initialTab}
+                    key={`profile-${baseScreen.initialTab ?? 'Diário'}`}
+                    initialTab={baseScreen.initialTab}
                     events={events}
                     diaryEntries={diaryEntries}
                     tracks={visibleTracks}
@@ -3864,7 +3851,7 @@ function AppShell() {
                   />
                 )}
 
-                {currentScreen.type === 'settings' && (
+                {baseScreen.type === 'settings' && (
                   <SettingsScreen
                     key="settings"
                     settings={settings}
@@ -3899,6 +3886,40 @@ function AppShell() {
             </div>
           )}
         </div>
+
+        {/* Now Playing morph layer: the player slides/morphs over the screen underneath */}
+        {currentTrack && (
+          <PlayerMorphLayer
+            open={currentScreen.type === 'player'}
+            coverUrl={currentTrack.coverUrl}
+            accentColor={currentTrack.accentColor}
+            palette={playerAmbientPalette}
+            onDismiss={goBack}
+          >
+            <PlayerScreen
+              track={currentTrack}
+              queue={activeQueue}
+              events={events}
+              isPlaying={isPlaying}
+              duration={duration}
+              shuffle={shuffle}
+              repeatOne={repeatOne}
+              eqEnabled={eqState.enabled}
+              isFetchingLyrics={fetchingLyricsTrackId === currentTrack.id}
+              activeIslandMode={playerIslandMode}
+              onToggleIslandMode={togglePlayerIslandMode}
+              onTogglePlay={() => soundEngine.toggle()}
+              onNext={handleNextTrack}
+              onPrev={handlePrevTrack}
+              onSeek={(sec) => soundEngine.seek(sec)}
+              onToggleShuffle={handleToggleShuffleCycle}
+              onToggleLike={handleToggleLike}
+              hiResDirectMode={settings.hiResDirectMode ?? true}
+              onBack={goBack}
+              onNavigate={navigate}
+            />
+          </PlayerMorphLayer>
+        )}
 
         {/* Global Track Context Menu Sheet (Same "Dados da música" menu as Now Playing cover tap) */}
         <AnimatePresence>
@@ -3990,24 +4011,21 @@ function AppShell() {
           {(() => {
             const isMorphedOnPlayer =
               currentScreen.type === 'player' && currentTrack && playerIslandMode !== null;
-            const usePlayerDockTint =
-              currentScreen.type === 'player' && !isLightTheme && playerAmbientPalette.hasCover;
-            const dockInlineStyle: React.CSSProperties | undefined = usePlayerDockTint
-              ? {
-                  ['--glass-bg' as string]: isMorphedOnPlayer
-                    ? playerAmbientPalette.playerModalBg
-                    : playerAmbientPalette.playerNavBg,
-                  backgroundImage: isMorphedOnPlayer
-                    ? `radial-gradient(ellipse 85% 42% at 72% 68%, ${playerAmbientPalette.playerModalGlow} 0%, transparent 72%)`
-                    : undefined,
-                }
-              : undefined;
+            // Player tint follows the morph progress (DockPlayerTint); only the island panel swaps it
+            const canTintDock = !isLightTheme && playerAmbientPalette.hasCover;
+            const dockInlineStyle: React.CSSProperties | undefined =
+              canTintDock && isMorphedOnPlayer
+                ? {
+                    ['--glass-bg' as string]: playerAmbientPalette.playerModalBg,
+                    backgroundImage: `radial-gradient(ellipse 85% 42% at 72% 68%, ${playerAmbientPalette.playerModalGlow} 0%, transparent 72%)`,
+                  }
+                : undefined;
 
             return (
           <div
             style={dockInlineStyle}
             data-dragging={isDraggingIsland ? 'true' : undefined}
-            className={`bottom-chrome-card liquid-glass pointer-events-auto transition-[border-radius] duration-300 ${
+            className={`bottom-chrome-card liquid-glass relative pointer-events-auto transition-[border-radius] duration-300 ${
               isMorphedOnPlayer
                 ? 'player-morphed-island rounded-[30px]'
                 : showMiniPlayer && currentTrack
@@ -4015,6 +4033,10 @@ function AppShell() {
                   : 'rounded-[30px]'
             }`}
           >
+            {canTintDock && !isMorphedOnPlayer && (
+              <DockPlayerTint color={playerAmbientPalette.playerNavBg} />
+            )}
+
             {/* Morphed Player Island Panel (Fila / Temporizador / Dados da música / Letras / Diário / Motor de Áudio) */}
             <AnimatePresence initial={false} mode="wait">
               {isMorphedOnPlayer && (
@@ -4099,11 +4121,17 @@ function AppShell() {
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  transition={springSnappy}
+                  key="mini-player-row"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{
+                    height: springSheet,
+                    opacity: { duration: 0.16, ease: [0.22, 1, 0.36, 1] },
+                  }}
+                  className="overflow-hidden"
                 >
+                  <MiniPlayerMorphCollapse>
                   <motion.div
                     drag="y"
                     dragDirectionLock
@@ -4118,6 +4146,7 @@ function AppShell() {
                         triggerHaptic('light');
                         navigate({ type: 'player' });
                       }}
+                      data-morph-mini="true"
                       className="press-spring-icon shrink-0 rounded-[12px] overflow-hidden focus:outline-none"
                       aria-label="Abrir player"
                     >
@@ -4216,6 +4245,7 @@ function AppShell() {
                       </div>
                     </div>
                   </motion.div>
+                  </MiniPlayerMorphCollapse>
                 </motion.div>
               )}
             </AnimatePresence>

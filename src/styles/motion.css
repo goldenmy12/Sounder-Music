@@ -226,6 +226,41 @@ html[data-theme="light"] .lyric-word {
 }
 
 /* ============================================================================
+ * NOW PLAYING MORPH LAYER (components/PlayerMorphLayer.tsx)
+ * Everything below is driven per frame by a single progress value via transform/opacity.
+ * ============================================================================ */
+.player-morph-sheet {
+  will-change: transform;
+}
+
+/* Rounded sheet corners only while morphing (one repaint at start/end, never per frame) */
+.player-morph-sheet[data-morphing] {
+  border-radius: 28px 28px 0 0;
+}
+
+html[data-perf="lite"] .player-morph-sheet[data-morphing] {
+  border-radius: 0;
+}
+
+.player-morph-clone {
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
+}
+
+[data-morph-base] {
+  transform-origin: 50% 35%;
+}
+
+/* Screen underneath is fully covered by the open player: skip painting it */
+[data-morph-base][data-covered="true"] {
+  visibility: hidden;
+}
+
+/* The flying clone stands in for the mini-player thumbnail while the player is up */
+[data-player-morphing] [data-morph-mini] {
+  visibility: hidden;
+}
+
+/* ============================================================================
  * REDUCED MOTION ACCESSIBILITY
  * ============================================================================ */
 @media (prefers-reduced-motion: reduce) {

@@ -22,6 +22,7 @@ import { LosslessWaveIcon } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
+import { usePlayerMorphDrag } from '../components/PlayerMorphLayer';
 import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
 import { triggerHaptic } from '../utils/haptics';
 import { iconPopKeyframes, springSnappy } from '../utils/motion';
@@ -608,7 +609,13 @@ export function PlayerScreen({
     el.style.transform = `translate3d(${visualX}px, 0px, 0px)`;
   };
 
-  // Swipe-down gesture handlers (0 React re-renders during drag)
+  // Swipe-down gesture handlers (0 React re-renders during drag).
+  // Inside the morph layer the finger drives the whole player→mini-player morph 1:1;
+  // the legacy translate fallback only runs if the screen is rendered outside the layer.
+  const morphDrag = usePlayerMorphDrag();
+  const morphDraggingRef = useRef(false);
+  const dragSlopRef = useRef(0);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (activeIslandMode !== null) return;
     const target = e.target as HTMLElement;
@@ -616,12 +623,35 @@ export function PlayerScreen({
     dragStartYRef.current = e.clientY;
     dragStartXRef.current = e.clientX;
     dragOffsetYRef.current = 0;
+    morphDraggingRef.current = false;
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragStartYRef.current === null || dragStartXRef.current === null) return;
     const dy = e.clientY - dragStartYRef.current;
     const dx = Math.abs(e.clientX - dragStartXRef.current);
+
+    if (morphDrag) {
+      if (!morphDraggingRef.current) {
+        if (dy > 10 && dy > dx * 1.15) {
+          morphDraggingRef.current = true;
+          // Start tracking from where the finger is now, so the sheet doesn't jump by the slop
+          dragSlopRef.current = dy;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Synthetic events may not support pointer capture
+          }
+          setRootDraggingAttr(true);
+          morphDrag.begin();
+        } else {
+          return;
+        }
+      }
+      morphDrag.move(dy - dragSlopRef.current);
+      return;
+    }
+
     if (dy > 10 && dy > dx * 1.15) {
       const nextOffset = Math.min(160, dy * 0.7);
       dragOffsetYRef.current = nextOffset;
@@ -634,10 +664,20 @@ export function PlayerScreen({
 
   const handlePointerEnd = () => {
     if (dragStartYRef.current === null) return;
-    const hadDrag = dragOffsetYRef.current > 0;
-    const shouldDismiss = dragOffsetYRef.current >= 56;
     dragStartYRef.current = null;
     dragStartXRef.current = null;
+
+    if (morphDrag) {
+      if (morphDraggingRef.current) {
+        morphDraggingRef.current = false;
+        setRootDraggingAttr(false);
+        morphDrag.end();
+      }
+      return;
+    }
+
+    const hadDrag = dragOffsetYRef.current > 0;
+    const shouldDismiss = dragOffsetYRef.current >= 56;
     dragOffsetYRef.current = 0;
     if (hadDrag) {
       applyRootDrag(0, true);
@@ -692,6 +732,7 @@ export function PlayerScreen({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handlePointerEnd}
       style={{
         touchAction: activeIslandMode !== null ? 'auto' : 'none',
         ['--player-accent' as string]: coverTitle,
@@ -913,7 +954,10 @@ export function PlayerScreen({
               className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
-              <div className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[24px] overflow-hidden relative">
+              <div
+                data-morph-hero="true"
+                className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[24px] overflow-hidden relative"
+              >
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}
