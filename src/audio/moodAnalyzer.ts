@@ -1,5 +1,6 @@
 import type { AudioProfile, LyricLine, Track } from '../types/music';
 import { splitGenreNames } from './metadataParser';
+import { waitForUiQuiet, yieldToUi } from '../utils/uiActivity';
 
 export type TrackMoodTag = 'Melancólico' | 'Energético' | 'Calmo' | 'Nostálgico' | 'Focado';
 
@@ -144,21 +145,37 @@ const ENERGETIC_KEYWORDS = [
   'pular',
 ];
 
-/** Whole-word matcher (Unicode letters), so "dor" no longer matches "adore" and "pain" not "painting". */
-function buildWordMatchers(words: string[]): RegExp[] {
-  return words.map((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u'));
-}
-const MELANCHOLY_MATCHERS = buildWordMatchers(MELANCHOLY_KEYWORDS);
-const ENERGETIC_MATCHERS = buildWordMatchers(ENERGETIC_KEYWORDS);
+/**
+ * Whole-word matching (Unicode letters), so "dor" no longer matches "adore" and "pain" not
+ * "painting". Every keyword is a single word, so splitting the text into words and looking them
+ * up in a Set gives the same result as one regex per keyword, at a fraction of the cost.
+ */
+const MELANCHOLY_SET = new Set(MELANCHOLY_KEYWORDS);
+const ENERGETIC_SET = new Set(ENERGETIC_KEYWORDS);
 
-function countKeywordHits(haystack: string, matchers: RegExp[]): number {
-  let hits = 0;
-  for (const re of matchers) {
-    if (re.test(haystack)) hits += 1;
+/** Distinct keywords found, capped at 3 (callers never use more). */
+function countKeywordHits(words: string[], keywords: Set<string>): number {
+  const found = new Set<string>();
+  for (const w of words) {
+    if (keywords.has(w)) {
+      found.add(w);
+      if (found.size >= 3) break;
+    }
   }
-  return hits;
+  return found.size;
 }
 
+/** Stats recompute the whole library on every analysis update, so results are memoized by text. */
+const keywordHitCache = new Map<string, { mel: number; ene: number }>();
+function keywordHits(text: string): { mel: number; ene: number } {
+  const hit = keywordHitCache.get(text);
+  if (hit) return hit;
+  const words = text.split(/[^\p{L}]+/u).filter(Boolean);
+  const res = { mel: countKeywordHits(words, MELANCHOLY_SET), ene: countKeywordHits(words, ENERGETIC_SET) };
+  if (keywordHitCache.size > 6000) keywordHitCache.clear();
+  keywordHitCache.set(text, res);
+  return res;
+}
 interface GenreProfile {
   re: RegExp;
   e: number; // energy
@@ -216,7 +233,17 @@ const NEUTRAL_PROFILE: Omit<GenreProfile, 're'> = { e: 56, v: 54, d: 54, m: 40, 
  */
 const GUESSED_BPM_VALUES = new Set([80, 84, 94, 104, 108, 112, 124, 132]);
 
+const genrePriorCache = new Map<string, Omit<GenreProfile, 're'>>();
 function genrePrior(rawGenre: string): Omit<GenreProfile, 're'> {
+  const hit = genrePriorCache.get(rawGenre);
+  if (hit) return hit;
+  const res = computeGenrePrior(rawGenre);
+  if (genrePriorCache.size > 2000) genrePriorCache.clear();
+  genrePriorCache.set(rawGenre, res);
+  return res;
+}
+
+function computeGenrePrior(rawGenre: string): Omit<GenreProfile, 're'> {
   const tokens = splitGenreNames(rawGenre || '')
     .map((g) => g.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[-_]+/g, ' '))
     // The importer's "no genre" placeholder carries no information
@@ -291,8 +318,7 @@ export function classifyTrackMoodAndProfile(input: {
     .map((l) => l.text)
     .join(' ');
   const textCorpus = `${input.title ?? ''} ${lyricsSample}`.toLowerCase();
-  const melHits = Math.min(3, countKeywordHits(textCorpus, MELANCHOLY_MATCHERS));
-  const eneHits = Math.min(3, countKeywordHits(textCorpus, ENERGETIC_MATCHERS));
+  const { mel: melHits, ene: eneHits } = keywordHits(textCorpus);
   melancholy += melHits * 8 - eneHits * 5;
   valence += eneHits * 7 - melHits * 7;
   energy += eneHits * 5 - melHits * 3;
@@ -357,6 +383,8 @@ export async function analyzeTrackAudioSlice(
 
   inFlightAnalysis.add(trackId);
   try {
+    // Never compete with a gesture or the player morph for the main thread
+    await waitForUiQuiet();
     const response = await fetch(audioUrl);
     if (!response.ok) return null;
     // Hi-res FLAC/WAV files can be 50MB+: decode only the first 16MB (about a minute even at
@@ -373,6 +401,7 @@ export async function analyzeTrackAudioSlice(
     const ctx = new AudioCtx();
     try {
       const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+      await yieldToUi();
       const sampleRate = audioBuffer.sampleRate;
       const channel = audioBuffer.getChannelData(0);
       const totalSamples = channel.length;
@@ -391,7 +420,13 @@ export async function analyzeTrackAudioSlice(
       let winSq = 0;
       let winCount = 0;
 
+      // Processed in ~4ms chunks so the loop never blocks a frame on slow phones
+      let chunkStart = performance.now();
       for (let i = startIdx; i < startIdx + sliceLen; i++) {
+        if ((i & 0x3fff) === 0 && performance.now() - chunkStart > 4) {
+          await yieldToUi();
+          chunkStart = performance.now();
+        }
         const s = channel[i];
         sumSq += s * s;
         if ((s >= 0 && prevSample < 0) || (s < 0 && prevSample >= 0)) {

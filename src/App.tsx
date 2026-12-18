@@ -73,6 +73,7 @@ import {
   classifyTrackMoodAndProfile,
 } from './audio/moodAnalyzer';
 import { startBackgroundAudioAnalysis } from './audio/backgroundAnalysis';
+import { isUiBusy, waitForUiQuiet } from './utils/uiActivity';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
 import {
@@ -716,6 +717,22 @@ function AppShell() {
     'stats-overview': null,
     search: null,
   });
+  // Remembers a tab's scroll offset at most once per frame, read inside rAF: reading scrollTop
+  // in every scroll event forced a synchronous layout while reveals/animations were pending.
+  const pendingTabScrollRef = useRef<Map<RootTabKey, HTMLElement>>(new Map());
+  const tabScrollRafRef = useRef(0);
+  const rememberTabScroll = useCallback((key: RootTabKey, el: HTMLElement) => {
+    pendingTabScrollRef.current.set(key, el);
+    if (tabScrollRafRef.current) return;
+    tabScrollRafRef.current = requestAnimationFrame(() => {
+      tabScrollRafRef.current = 0;
+      pendingTabScrollRef.current.forEach((node, k) => {
+        // A tab switched away from in the meantime is display:none (scrollTop 0): keep its value
+        if (currentScreenRef.current.type === k) tabScrollPositions.current[k] = node.scrollTop;
+      });
+      pendingTabScrollRef.current.clear();
+    });
+  }, []);
   const tabScrollPositions = useRef<Record<RootTabKey, number>>({
     home: 0,
     library: 0,
@@ -904,9 +921,25 @@ function AppShell() {
 
   const [analysisTick, setAnalysisTick] = useState(0);
   useEffect(() => {
-    const onUpdated = () => setAnalysisTick((n) => n + 1);
+    // Background analysis finishes a track every few seconds; recomputing all stats for each
+    // one stalled the main thread (~200ms) mid-gesture. Batch updates and wait for a quiet UI.
+    let timer: number | null = null;
+    let cancelled = false;
+    const onUpdated = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        void waitForUiQuiet(1500, 60000).then(() => {
+          timer = null;
+          if (!cancelled) setAnalysisTick((n) => n + 1);
+        });
+      }, 12000);
+    };
     window.addEventListener('sounder-audio-analysis-updated', onUpdated);
-    return () => window.removeEventListener('sounder-audio-analysis-updated', onUpdated);
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener('sounder-audio-analysis-updated', onUpdated);
+    };
   }, []);
 
   const [dayRolloverKey, setDayRolloverKey] = useState<string>(() => {
@@ -966,12 +999,25 @@ function AppShell() {
       setStats(computeFullStats(visibleTracks, events, diaryEntries, activeLanguage));
       return;
     }
-    return scheduleIdleWork(() => {
+    // A full stats pass takes 100ms+ on slow phones: never start it mid-gesture or mid-morph
+    let cancelIdle: (() => void) | null = null;
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      if (isUiBusy(900)) {
+        cancelIdle = scheduleIdleWork(run, 700);
+        return;
+      }
       const nextStats = computeFullStats(visibleTracks, events, diaryEntries, activeLanguage);
       startTransition(() => {
         setStats(nextStats);
       });
-    }, 600);
+    };
+    cancelIdle = scheduleIdleWork(run, 600);
+    return () => {
+      cancelled = true;
+      cancelIdle?.();
+    };
   }, [visibleTracks, events, diaryEntries, activeLanguage, analysisTick, dayRolloverKey]);
 
   const tracksRef = useRef(tracks);
@@ -3651,7 +3697,7 @@ function AppShell() {
               }}
               onScroll={(e) => {
                 if (currentScreenRef.current.type === 'home') {
-                  tabScrollPositions.current.home = e.currentTarget.scrollTop;
+                  rememberTabScroll('home', e.currentTarget);
                 }
               }}
               className={getRootTabClass('home')}
@@ -3687,7 +3733,7 @@ function AppShell() {
                 }}
                 onScroll={(e) => {
                   if (currentScreenRef.current.type === 'library') {
-                    tabScrollPositions.current.library = e.currentTarget.scrollTop;
+                    rememberTabScroll('library', e.currentTarget);
                   }
                 }}
                 className={getRootTabClass('library')}
@@ -3733,7 +3779,7 @@ function AppShell() {
               }}
               onScroll={(e) => {
                 if (currentScreenRef.current.type === 'stats-overview') {
-                  tabScrollPositions.current['stats-overview'] = e.currentTarget.scrollTop;
+                  rememberTabScroll('stats-overview', e.currentTarget);
                 }
               }}
               className={getRootTabClass('stats-overview')}
@@ -3767,7 +3813,7 @@ function AppShell() {
               }}
               onScroll={(e) => {
                 if (currentScreenRef.current.type === 'search') {
-                  tabScrollPositions.current.search = e.currentTarget.scrollTop;
+                  rememberTabScroll('search', e.currentTarget);
                 }
               }}
               className={getRootTabClass('search')}

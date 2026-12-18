@@ -116,15 +116,28 @@ export function HomeScreen({
     const topGenres = stats.tagCloud.slice(0, 3);
     if (topGenres.length === 0) return [];
     const byGenreKey = new Map<string, Track[]>();
+    const seenByKey = new Map<string, Set<string>>();
     for (const tag of topGenres) {
-      byGenreKey.set(getGenreGroupKey(tag.genre), []);
+      const key = getGenreGroupKey(tag.genre);
+      byGenreKey.set(key, []);
+      seenByKey.set(key, new Set());
     }
+    // Many tracks share the same genre string: resolve its group keys once
+    const keysByGenre = new Map<string, string[]>();
     for (const t of tracks) {
-      const genres = splitGenreNames(t.genre || '');
-      const keys = genres.length > 0 ? genres.map(getGenreGroupKey) : [getGenreGroupKey(t.genre || '')];
+      const raw = t.genre || '';
+      let keys = keysByGenre.get(raw);
+      if (!keys) {
+        const genres = splitGenreNames(raw);
+        keys = genres.length > 0 ? genres.map(getGenreGroupKey) : [getGenreGroupKey(raw)];
+        keysByGenre.set(raw, keys);
+      }
       for (const key of keys) {
         const bucket = byGenreKey.get(key);
-        if (bucket && !bucket.some((x) => x.id === t.id)) {
+        const seen = seenByKey.get(key);
+        // Set lookup instead of bucket.some(): that scan made this loop quadratic
+        if (bucket && seen && !seen.has(t.id)) {
+          seen.add(t.id);
           bucket.push(t);
         }
       }

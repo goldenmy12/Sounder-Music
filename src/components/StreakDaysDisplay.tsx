@@ -1,4 +1,5 @@
-import { memo, useId } from 'react';
+import { memo, useId, useRef } from 'react';
+import { usePauseWhenOffscreen } from '../utils/visibility';
 import type { StreakTrend } from '../analytics/statsEngine';
 import { AnimatedNumber } from './SounderCharts';
 
@@ -33,6 +34,8 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
   const tier = getStreakHeatTier(days);
   const isHeated = tier >= 5;
   const gradId = useId().replace(/:/g, '');
+  const numberRef = useRef<HTMLSpanElement | null>(null);
+  usePauseWhenOffscreen(numberRef);
 
   const trendTitle =
     todayPlays !== undefined && previousPlays !== undefined
@@ -65,6 +68,7 @@ export const StreakDaysDisplay = memo(function StreakDaysDisplay({
     <div className={`${monochrome ? '' : `streak-tier-${tier} `}relative inline-flex items-start gap-1.5`}>
       {/* Streak Number (no background glow; monochrome on Home, animated gradient tier on Stats) */}
       <span
+        ref={numberRef}
         className={`relative font-mono text-[56px] leading-none font-semibold tracking-tight tabular-nums ${
           monochrome
             ? 'text-white group-hover:text-zinc-300 transition-colors'

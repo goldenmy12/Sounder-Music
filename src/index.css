@@ -297,6 +297,17 @@ input[type="range"].sounder-scrubber:active::-webkit-slider-thumb {
   background: radial-gradient(circle at 50% 40%, rgba(232, 117, 100, 0.38), transparent 62%);
 }
 
+/* Looping decorative animations stop while off screen (utils/visibility.ts usePauseWhenOffscreen).
+   The gradient text animates background-position, which repaints every frame. */
+[data-offscreen].animate-gradient-text,
+[data-offscreen] .animate-gradient-text,
+[data-offscreen]::before,
+html[data-scrolling] .animate-gradient-text,
+html[data-scrolling] .stat-mood-card::before,
+html[data-scrolling] .stat-era-card::before {
+  animation-play-state: paused;
+}
+
 /* 100% GPU Keep-Alive Root Tab Directional Slide Transitions (transform + opacity only) */
 @keyframes tabSlideInRight {
   from {
@@ -396,16 +407,17 @@ html[data-theme="light"] .missing-tracks-fade {
   }
 }
 
+/* scaleY instead of height: same bars, but on the compositor (height relaid out every frame) */
 @keyframes artistEqBar {
   0%,
   100% {
-    height: 28%;
+    transform: scaleY(0.28);
   }
   45% {
-    height: 100%;
+    transform: scaleY(1);
   }
   75% {
-    height: 48%;
+    transform: scaleY(0.48);
   }
 }
 
@@ -415,6 +427,9 @@ html[data-theme="light"] .missing-tracks-fade {
 }
 
 .artist-eq-bar {
+  height: 100%;
+  transform-origin: 50% 100%;
+  will-change: transform;
   animation: artistEqBar 0.9s ease-in-out infinite;
 }
 
@@ -916,9 +931,12 @@ html[data-theme="light"] .stat-era-card .animate-gradient-text {
   background-image: linear-gradient(90deg, #d96b27, #dc5242, #c9377b);
 }
 
-/* Preserve Crisp White Text on Solid Inline-Colored Buttons and Dark/Gradient Cards */
+/* Preserve Crisp White Text on Solid Inline-Colored Buttons and Dark/Gradient Cards.
+   Descendants are matched by class, never with `*`: a `[style] *` selector makes Chrome restyle
+   the whole subtree of ANY element whose inline style changes, i.e. on every animation frame.
+   Children without their own color class already inherit the button's white. */
 html[data-theme="light"] button[style*="background-color"].text-white,
-html[data-theme="light"] button[style*="background-color"].text-white * {
+html[data-theme="light"] button[style*="background-color"].text-white .text-white {
   color: #ffffff;
 }
 

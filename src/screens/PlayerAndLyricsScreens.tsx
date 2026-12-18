@@ -22,7 +22,7 @@ import { LosslessWaveIcon } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { type PlayerIslandMode } from '../components/PlayerMorphIsland';
-import { usePlayerMorphDrag } from '../components/PlayerMorphLayer';
+import { usePlayerMorphDrag, usePlayerMorphParked } from '../components/PlayerMorphLayer';
 import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
 import { triggerHaptic } from '../utils/haptics';
 import { iconPopKeyframes, springSnappy } from '../utils/motion';
@@ -619,6 +619,7 @@ export function PlayerScreen({
   // Inside the morph layer the finger drives the whole player→mini-player morph 1:1;
   // the legacy translate fallback only runs if the screen is rendered outside the layer.
   const morphDrag = usePlayerMorphDrag();
+  const playerParked = usePlayerMorphParked();
   const morphDraggingRef = useRef(false);
   const dragSlopRef = useRef(0);
 
@@ -736,7 +737,11 @@ export function PlayerScreen({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
-      onLostPointerCapture={handlePointerEnd}
+      // Only our own capture loss ends the drag: a child (the cover swipe) releasing its
+      // capture when we take over bubbles here too, and used to cancel the gesture
+      onLostPointerCapture={(e) => {
+        if (e.target === e.currentTarget) handlePointerEnd();
+      }}
       style={{
         touchAction: activeIslandMode !== null ? 'auto' : 'none',
         ['--player-accent' as string]: coverTitle,
@@ -1130,7 +1135,7 @@ export function PlayerScreen({
               accentColor={coverBright}
               trackColor={ambientPalette.scrubberTrack}
               timeColor={coverSubtitle}
-              isOccluded={activeIslandMode !== null}
+              isOccluded={activeIslandMode !== null || playerParked}
               onSeek={onSeek}
             />
 

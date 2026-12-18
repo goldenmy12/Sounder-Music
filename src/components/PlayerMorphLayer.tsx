@@ -58,6 +58,15 @@ export interface PlayerMorphDrag {
 
 const PlayerMorphDragContext = createContext<PlayerMorphDrag | null>(null);
 
+/**
+ * True while the player is parked: closed but kept mounted (hidden) so the next open is only
+ * an animation, not a full mount + style + raster. Content can stop its own per-frame work.
+ */
+const PlayerMorphParkedContext = createContext(false);
+export function usePlayerMorphParked(): boolean {
+  return useContext(PlayerMorphParkedContext);
+}
+
 export function usePlayerMorphDrag(): PlayerMorphDrag | null {
   return useContext(PlayerMorphDragContext);
 }
@@ -117,18 +126,22 @@ export function MiniPlayerMorphCollapse({ children }: { children: ReactNode }) {
   const innerRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
+    // Natural height, read once per morph: reading it every frame forced a second layout per frame
+    let cachedH = 0;
     const apply = (raw: number) => {
       const outer = outerRef.current;
       const inner = innerRef.current;
       if (!outer || !inner) return;
       const t = clamp01(raw);
       if (t <= 0.0005) {
+        cachedH = 0;
         outer.style.height = '';
         outer.style.pointerEvents = '';
         inner.style.opacity = '';
         return;
       }
-      const h = inner.offsetHeight;
+      if (!cachedH) cachedH = inner.offsetHeight;
+      const h = cachedH;
       outer.style.height = `${(h * (1 - t)).toFixed(2)}px`;
       outer.style.pointerEvents = t > 0.4 ? 'none' : '';
       inner.style.opacity = String(clamp01(1 - t / 0.35));
@@ -139,7 +152,9 @@ export function MiniPlayerMorphCollapse({ children }: { children: ReactNode }) {
 
   return (
     <div ref={outerRef} className="overflow-hidden" style={{ contain: 'layout paint' }}>
-      <div ref={innerRef}>{children}</div>
+      <div ref={innerRef} style={{ willChange: 'opacity' }}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -159,7 +174,7 @@ export function DockPlayerTint({ color }: { color: string }) {
       ref={ref}
       aria-hidden="true"
       className="absolute inset-0 -z-10 pointer-events-none"
-      style={{ backgroundColor: color, borderRadius: 'inherit', opacity: 0 }}
+      style={{ backgroundColor: color, borderRadius: 'inherit', opacity: 0, willChange: 'opacity' }}
     />
   );
 }
@@ -183,13 +198,41 @@ export function PlayerMorphLayer({
   children,
 }: PlayerMorphLayerProps) {
   const [mounted, setMounted] = useState(open);
+  // Closed but kept mounted and hidden (content-visibility), instead of unmounting
+  const [parked, setParked] = useState(false);
   const progress = playerMorphProgress;
+
+  // Pre-mount (parked) once the app is idle, so even the first open skips the mount cost
+  useEffect(() => {
+    if (mounted) return;
+    let idleId = 0;
+    const timer = window.setTimeout(() => {
+      const ric =
+        window.requestIdleCallback ?? ((cb: () => void, _opts?: IdleRequestOptions) => window.setTimeout(cb, 1));
+      idleId = ric(
+        () => {
+          setParked(true);
+          setMounted(true);
+        },
+        { timeout: 2500 }
+      ) as number;
+    }, 3500);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId) window.cancelIdleCallback?.(idleId);
+    };
+  }, [mounted]);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const cloneRef = useRef<HTMLDivElement | null>(null);
+  // Two copies of the artwork with fixed corner radii (one right for the mini-player size, one
+  // for the hero size), cross-faded by opacity. Changing border-radius every frame repainted the
+  // whole artwork texture each frame; opacity runs on the compositor with no repaint.
+  const cloneHeroLayerRef = useRef<HTMLDivElement | null>(null);
+  const cloneMiniLayerRef = useRef<HTMLDivElement | null>(null);
 
   const geometryRef = useRef<MorphGeometry | null>(null);
   const lastMiniRef = useRef<Rect | null>(null);
@@ -236,32 +279,44 @@ export function PlayerMorphLayer({
     }
 
     const settled = settledOpenRef.current && openRef.current && raw >= 0.999;
-    if (base) base.dataset.covered = settled ? 'true' : 'false';
+    // Write attributes only when they change: data-covered is used in selectors, and rewriting it
+    // every frame made the browser restyle the whole app behind the sheet on each frame
+    const covered = settled ? 'true' : 'false';
+    if (base && base.dataset.covered !== covered) base.dataset.covered = covered;
 
     // Cover clone: flies between the mini thumbnail and the hero artwork rect
     const clone = cloneRef.current;
     const hero = getHero();
     if (clone) {
       if (settled) {
-        clone.style.visibility = 'hidden';
-        if (hero) hero.style.visibility = '';
+        if (clone.style.visibility !== 'hidden') clone.style.visibility = 'hidden';
+        if (hero && hero.style.visibility) hero.style.visibility = '';
       } else {
         const s = lerp(geo.mini.w / geo.hero.w, 1, p);
         const x = lerp(geo.mini.x, geo.hero.x, p);
         const y = lerp(geo.mini.y, geo.hero.y, p);
-        clone.style.visibility = 'visible';
+        if (clone.style.visibility !== 'visible') clone.style.visibility = 'visible';
         clone.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0px) scale(${s.toFixed(4)})`;
-        const radius = (lerp(MINI_RADIUS, HERO_RADIUS, t) / Math.max(0.05, s)).toFixed(2);
+        const heroLayer = cloneHeroLayerRef.current;
+        const miniLayer = cloneMiniLayerRef.current;
         if (geo.cropX > 0 || geo.cropY > 0) {
+          // Opening from another cover (rare): crop + radius per frame on the clone itself
+          const radius = (lerp(MINI_RADIUS, HERO_RADIUS, t) / Math.max(0.05, s)).toFixed(2);
           const cx = (lerp(geo.cropX, 0, t) * 100).toFixed(3);
           const cy = (lerp(geo.cropY, 0, t) * 100).toFixed(3);
-          clone.style.borderRadius = '0px';
           clone.style.clipPath = `inset(${cy}% ${cx}% ${cy}% ${cx}% round ${radius}px)`;
+          if (heroLayer) heroLayer.style.opacity = '1';
+          if (miniLayer) miniLayer.style.opacity = '0';
         } else {
-          clone.style.clipPath = '';
-          clone.style.borderRadius = `${radius}px`;
+          if (clone.style.clipPath) clone.style.clipPath = '';
+          // At least one layer is always fully opaque, so the artwork never turns see-through;
+          // only the corner pixels blend from the round mini corners to the hero corners.
+          const heroOpacity = clamp01(t * 2).toFixed(3);
+          const miniOpacity = clamp01(2 - t * 2).toFixed(3);
+          if (heroLayer && heroLayer.style.opacity !== heroOpacity) heroLayer.style.opacity = heroOpacity;
+          if (miniLayer && miniLayer.style.opacity !== miniOpacity) miniLayer.style.opacity = miniOpacity;
         }
-        if (hero) hero.style.visibility = 'hidden';
+        if (hero && hero.style.visibility !== 'hidden') hero.style.visibility = 'hidden';
       }
     }
   }, []);
@@ -338,6 +393,12 @@ export function PlayerMorphLayer({
       clone.style.width = `${hero.w}px`;
       clone.style.height = `${hero.h}px`;
     }
+    // Corner radii in the clone's own (hero-sized) space, set once per morph: the mini layer
+    // looks like MINI_RADIUS once scaled down to the thumbnail, the hero layer like HERO_RADIUS
+    const sMini = Math.max(0.05, mini.w / Math.max(1, hero.w));
+    const cropped = cropX > 0 || cropY > 0;
+    if (cloneHeroLayerRef.current) cloneHeroLayerRef.current.style.borderRadius = cropped ? '0px' : `${HERO_RADIUS}px`;
+    if (cloneMiniLayerRef.current) cloneMiniLayerRef.current.style.borderRadius = `${(MINI_RADIUS / sMini).toFixed(2)}px`;
   }, []);
 
   const runTo = useCallback(
@@ -398,9 +459,10 @@ export function PlayerMorphLayer({
   // Close: spring back to 0 from wherever the finger or animation left it, then unmount.
   // Mount in the same commit the route opens, while the mini-player is still in its place.
   if (open && !mounted) setMounted(true);
+  if (open && parked) setParked(false);
 
   useLayoutEffect(() => {
-    if (!mounted) return;
+    if (!mounted || parked) return;
     const shell = getShell();
     shell?.setAttribute('data-player-morphing', 'true');
     if (open) {
@@ -412,16 +474,16 @@ export function PlayerMorphLayer({
       settledOpenRef.current = false;
       render(progress.get());
       runTo(0, () => {
-        if (!openRef.current) setMounted(false);
+        if (!openRef.current) setParked(true);
       });
     }
     // runTo/measure/render are stable; re-run only when the open state flips
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mounted]);
+  }, [open, mounted, parked]);
 
-  // Cleanup when unmounted: restore the screen underneath and the mini-player cover
+  // Cleanup when parked/unmounted: restore the screen underneath and the mini-player cover
   useEffect(() => {
-    if (mounted) return;
+    if (mounted && !parked) return;
     const shell = getShell();
     shell?.removeAttribute('data-player-morphing');
     const base = getBase();
@@ -436,7 +498,7 @@ export function PlayerMorphLayer({
     }
     geometryRef.current = null;
     progress.jump(0);
-  }, [mounted, progress]);
+  }, [mounted, parked, progress]);
 
   useEffect(() => () => animRef.current?.stop(), []);
 
@@ -505,8 +567,16 @@ export function PlayerMorphLayer({
 
   return (
     <>
-      <div ref={wrapperRef} className="player-morph-layer absolute inset-0 z-[15] pointer-events-none">
-        <div ref={scrimRef} className="absolute inset-0 bg-black" style={{ opacity: 0 }} />
+      <div
+        ref={wrapperRef}
+        className="player-morph-layer absolute inset-0 z-[15] pointer-events-none"
+        // Parked: the sheet just sits off-screen (translated 100% down), so it is not painted but
+        // its styles stay computed. content-visibility/visibility would make the next open restyle
+        // the whole player (60ms+ on slow phones), which is exactly what parking avoids.
+        data-parked={parked ? 'true' : undefined}
+        aria-hidden={parked || undefined}
+      >
+        <div ref={scrimRef} className="absolute inset-0 bg-black" style={{ opacity: 0, willChange: 'opacity' }} />
         <div
           ref={sheetRef}
           className={`player-morph-sheet absolute inset-0 overflow-hidden ${
@@ -518,9 +588,11 @@ export function PlayerMorphLayer({
           <div
             ref={contentRef}
             className="absolute inset-0 overflow-y-auto no-scrollbar"
-            style={{ opacity: 0 }}
+            style={{ opacity: 0, willChange: 'opacity' }}
           >
-            <PlayerMorphDragContext.Provider value={drag}>{children}</PlayerMorphDragContext.Provider>
+            <PlayerMorphParkedContext.Provider value={parked}>
+              <PlayerMorphDragContext.Provider value={drag}>{children}</PlayerMorphDragContext.Provider>
+            </PlayerMorphParkedContext.Provider>
           </div>
         </div>
       </div>
@@ -536,14 +608,34 @@ export function PlayerMorphLayer({
           willChange: 'transform',
         }}
       >
-        <CoverArt
-          src={coverUrl}
-          alt=""
-          accentColor={accentColor}
-          sizeClass="w-full h-full"
-          roundedClass="rounded-none"
-          eager
-        />
+        <div
+          ref={cloneHeroLayerRef}
+          className="absolute inset-0 overflow-hidden"
+          style={{ willChange: 'opacity', borderRadius: HERO_RADIUS }}
+        >
+          <CoverArt
+            src={coverUrl}
+            alt=""
+            accentColor={accentColor}
+            sizeClass="w-full h-full"
+            roundedClass="rounded-none"
+            eager
+          />
+        </div>
+        <div
+          ref={cloneMiniLayerRef}
+          className="absolute inset-0 overflow-hidden"
+          style={{ willChange: 'opacity', opacity: 0 }}
+        >
+          <CoverArt
+            src={coverUrl}
+            alt=""
+            accentColor={accentColor}
+            sizeClass="w-full h-full"
+            roundedClass="rounded-none"
+            eager
+          />
+        </div>
       </div>
     </>
   );

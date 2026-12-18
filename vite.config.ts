@@ -12,6 +12,9 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        // Registered from main.tsx, and only on the web: inside the Android app the service worker
+        // kept serving the old cached bundle after an APK update
+        injectRegister: null,
         includeAssets: [
           'apple-touch-icon.png',
           'icon.svg',

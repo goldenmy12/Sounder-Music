@@ -252,9 +252,11 @@ html[data-perf="lite"] .player-morph-sheet[data-morphing] {
   transform-origin: 50% 35%;
 }
 
-/* Screen underneath is fully covered by the open player: skip painting it */
+/* Screen underneath is fully covered by the open player: skip drawing it.
+   opacity, not visibility: visibility is inherited, so toggling it restyled every element of
+   the screen underneath at the start and end of each morph. */
 [data-morph-base][data-covered="true"] {
-  visibility: hidden;
+  opacity: 0;
 }
 
 /* The flying clone stands in for the mini-player thumbnail while the player is up */
