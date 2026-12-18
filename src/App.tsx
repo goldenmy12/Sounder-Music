@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from 'react';
 import {
   memo,
   startTransition,
@@ -118,19 +119,13 @@ import {
   ArtistDetailScreen,
   TrackStatsScreen,
 } from './screens/DetailStatsScreens';
-import { EqualizerScreen } from './screens/EqualizerScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
-import { OnboardingScreen } from './screens/OnboardingScreen';
 import { PlayerScreen } from './screens/PlayerAndLyricsScreens';
 import {
   PlaylistDetailScreen,
   SmartPlaylistDetailScreen,
 } from './screens/PlaylistDetailScreen';
-import {
-  ProfileScreen,
-  SettingsScreen,
-} from './screens/ProfileCompatSettingsScreens';
 import { StatsOverviewScreen } from './screens/StatsOverviewScreen';
 import {
   getCurrentTimeSlot,
@@ -180,6 +175,29 @@ function scheduleIdleWork(task: () => void, timeoutMs = 800): () => void {
 const MemoHomeScreen = memo(HomeScreen);
 const MemoLibraryScreen = memo(LibraryScreen);
 const MemoSearchScreen = memo(SearchScreen);
+function lazyScreen<C extends ComponentType<any>>(
+  loader: () => Promise<{ default: C }>
+): C {
+  const L = lazy(loader as () => Promise<{ default: ComponentType<any> }>);
+  const Wrapped = (props: any) => (
+    <Suspense fallback={null}>
+      <L {...props} />
+    </Suspense>
+  );
+  return Wrapped as unknown as C;
+}
+const EqualizerScreen = lazyScreen(() =>
+  import('./screens/EqualizerScreen').then((m) => ({ default: m.EqualizerScreen }))
+);
+const OnboardingScreen = lazyScreen(() =>
+  import('./screens/OnboardingScreen').then((m) => ({ default: m.OnboardingScreen }))
+);
+const ProfileScreen = lazyScreen(() =>
+  import('./screens/ProfileCompatSettingsScreens').then((m) => ({ default: m.ProfileScreen }))
+);
+const SettingsScreen = lazyScreen(() =>
+  import('./screens/ProfileCompatSettingsScreens').then((m) => ({ default: m.SettingsScreen }))
+);
 const MemoStatsOverviewScreen = memo(StatsOverviewScreen);
 
 /** Zero-re-render mini-player progress bar driven via DOM ref + rAF + GPU scale3d */

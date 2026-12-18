@@ -884,7 +884,7 @@ export function PlaylistDetailScreen({
           </div>
 
           <div className="overflow-y-auto no-scrollbar space-y-2.5 flex-1">
-            {allTracks.map((trk) => {
+<VirtualList items={allTracks} itemHeight={56} gap={10} overscan={5} getItemKey={(trk) => trk.id} renderItem={(trk) => {
               const selected = playlistTrackIdSet.has(trk.id);
               return (
                 <button
@@ -919,7 +919,7 @@ export function PlaylistDetailScreen({
                   </span>
                 </button>
               );
-            })}
+}} />
           </div>
 
           <motion.button
@@ -1087,7 +1087,7 @@ export function SmartPlaylistDetailScreen({
           </div>
         ) : (
           <div className="space-y-2">
-            {tracks.map((trk, idx) => {
+<VirtualList items={tracks} itemHeight={56} gap={8} overscan={5} getItemKey={(trk) => trk.id} renderItem={(trk, idx) => {
               const isCurrent = trk.id === currentTrackId;
               return (
                 <div
@@ -1129,7 +1129,7 @@ export function SmartPlaylistDetailScreen({
                   </div>
                 </div>
               );
-            })}
+}} />
           </div>
         )}
       </section>
