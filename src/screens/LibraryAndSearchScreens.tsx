@@ -1736,8 +1736,14 @@ export function LibraryScreen({
                 <span className="text-[11px] text-zinc-400">
                   Selecionar faixas ({newPlTrackIds.length})
                 </span>
-                <div className="overflow-y-auto no-scrollbar space-y-2 max-h-[240px]">
-                  {tracks.map((trk) => {
+                <div className="overflow-y-auto no-scrollbar max-h-[240px]">
+                  <VirtualList
+                    items={tracks}
+                    itemHeight={54}
+                    gap={8}
+                    overscan={4}
+                    getItemKey={(trk) => trk.id}
+                    renderItem={(trk) => {
                     const checked = newPlTrackIdSet.has(trk.id);
                     return (
                       <button
@@ -1776,7 +1782,8 @@ export function LibraryScreen({
                         </span>
                       </button>
                     );
-                  })}
+                    }}
+                  />
                 </div>
               </div>
             )}
