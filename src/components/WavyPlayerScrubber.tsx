@@ -230,6 +230,15 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     }
   };
 
+  // Durante o arrasto só atualiza a UI; o seek real é limitado (~7/s) e confirmado no pointerup
+  const lastLiveSeekMsRef = useRef(0);
+  const handleDragMove = (clientX: number) => {
+    const now = performance.now();
+    const commit = now - lastLiveSeekMsRef.current >= 140;
+    if (commit) lastLiveSeekMsRef.current = now;
+    handlePointerSeek(clientX, commit);
+  };
+
   return (
     <div className="mt-1 space-y-0.5" data-no-swipe="true">
       <div
@@ -249,7 +258,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         onPointerMove={(e) => {
           if (!isDraggingRef.current) return;
           e.stopPropagation();
-          handlePointerSeek(e.clientX, true);
+          handleDragMove(e.clientX);
         }}
         onPointerUp={(e) => {
           if (!isDraggingRef.current) return;
