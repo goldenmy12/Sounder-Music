@@ -149,23 +149,14 @@ html[data-theme='light'] .ui-bar-fill {
   background-color: rgba(9, 9, 11, 0.72);
 }
 
-/* ---------- Low-end Android / reduced motion: no live blur, no drifting glow ---------- */
-html[data-perf='lite'] .ui-sticky-bar,
-html[data-perf='lite'] .ui-card {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* ---------- Low-end Android: glass blur stays on, with a smaller (cheaper) radius ---------- */
 html[data-perf='lite'] .ui-sticky-bar {
-  background-color: rgba(9, 9, 11, 0.96);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
 }
 html[data-perf='lite'] .ui-card {
-  background-color: rgba(34, 34, 40, 0.92);
-}
-html[data-perf='lite'][data-theme='light'] .ui-sticky-bar {
-  background-color: rgba(250, 250, 250, 0.97);
-}
-html[data-perf='lite'][data-theme='light'] .ui-card {
-  background-color: rgba(255, 255, 255, 0.96);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
 }
 html[data-perf='lite'] .ui-hero::before {
   animation: none;

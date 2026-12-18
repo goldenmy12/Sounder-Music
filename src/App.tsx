@@ -177,6 +177,44 @@ function scheduleIdleWork(task: () => void, timeoutMs = 800): () => void {
   return () => window.clearTimeout(timer);
 }
 
+const PT_COLLATOR = new Intl.Collator('pt-BR');
+
+function sameTrackIgnoringUrl(a: Track, b: Track): boolean {
+  const ak = Object.keys(a) as (keyof Track)[];
+  const bk = Object.keys(b) as (keyof Track)[];
+  let aCount = 0;
+  for (const k of ak) {
+    if (k === 'localObjectUrl') continue;
+    aCount++;
+    if (a[k] !== b[k]) return false;
+  }
+  let bCount = 0;
+  for (const k of bk) {
+    if (k !== 'localObjectUrl') bCount++;
+  }
+  return aCount === bCount;
+}
+
+function useStableTracks(raw: Track[]): Track[] {
+  const ref = useRef<Track[]>(raw);
+  const stable = useMemo(() => {
+    const prev = ref.current;
+    if (prev === raw) return prev;
+    if (prev.length !== raw.length) return raw;
+    let changed = false;
+    const out = raw.map((t, i) => {
+      const p = prev[i];
+      if (p === t) return p;
+      if (p.id === t.id && sameTrackIgnoringUrl(p, t)) return p;
+      changed = true;
+      return t;
+    });
+    return changed ? out : prev;
+  }, [raw]);
+  ref.current = stable;
+  return stable;
+}
+
 const MemoHomeScreen = memo(HomeScreen);
 const MemoLibraryScreen = memo(LibraryScreen);
 const MemoSearchScreen = memo(SearchScreen);
@@ -504,7 +542,10 @@ function AppShell() {
   const saved = useMemo(() => loadSavedLibrary(), []);
 
   // Zero fake preloaded songs — starts cleanly with user's persisted library (or empty)
-  const [tracks, setTracks] = useState<Track[]>(() => saved?.tracks ?? []);
+  const [rawTracks, setTracks] = useState<Track[]>(() => saved?.tracks ?? []);
+  // Referência estável: mudanças só em `localObjectUrl` (resolver URL/pré-carregar) NÃO
+  // recriam o array — evita reordenar a biblioteca, recalcular stats, regravar o DB, etc.
+  const tracks = useStableTracks(rawTracks);
   const [events, setEvents] = useState<ListeningEvent[]>(() => saved?.events ?? []);
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>(
     () => saved?.diaryEntries ?? []
@@ -824,7 +865,7 @@ function AppShell() {
     [tracks, contextMenuTrackId]
   );
 
-  const currentTrack = useMemo(
+  const currentTrackBase = useMemo(
     () =>
       visibleTracks.find((t) => t.id === currentTrackId) ??
       tracks.find((t) => t.id === currentTrackId) ??
@@ -833,10 +874,24 @@ function AppShell() {
       null,
     [visibleTracks, tracks, currentTrackId]
   );
+  const currentTrackRawUrl = useMemo(
+    () =>
+      currentTrackBase
+        ? rawTracks.find((t) => t.id === currentTrackBase.id)?.localObjectUrl
+        : undefined,
+    [rawTracks, currentTrackBase]
+  );
+  const currentTrack = useMemo(
+    () =>
+      currentTrackBase && currentTrackRawUrl !== currentTrackBase.localObjectUrl
+        ? { ...currentTrackBase, localObjectUrl: currentTrackRawUrl }
+        : currentTrackBase,
+    [currentTrackBase, currentTrackRawUrl]
+  );
 
   // Active playback queue: follows the displayed list order (defaults to Músicas A-Z order)
   const activeQueue = useMemo(() => {
-    const defaultSorted = [...visibleTracks].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    const defaultSorted = [...visibleTracks].sort((a, b) => PT_COLLATOR.compare(a.title, b.title));
     if (!playbackQueueIds || playbackQueueIds.length === 0) {
       return defaultSorted;
     }
@@ -1097,10 +1152,16 @@ function AppShell() {
     if (!currentTrack?.id || !currentTrack.localObjectUrl) return;
     const trackId = currentTrack.id;
     const url = currentTrack.localObjectUrl;
+    let cancelIdle: (() => void) | null = null;
     const timer = window.setTimeout(() => {
-      void analyzeTrackAudioSlice(trackId, url);
-    }, 1500);
-    return () => window.clearTimeout(timer);
+      cancelIdle = scheduleIdleWork(() => {
+        void analyzeTrackAudioSlice(trackId, url);
+      }, 4000);
+    }, 6000);
+    return () => {
+      window.clearTimeout(timer);
+      cancelIdle?.();
+    };
   }, [currentTrack?.id, currentTrack?.localObjectUrl]);
 
   // Background analysis of the rest of the library (one track at a time, idle-only), so the
@@ -1222,7 +1283,15 @@ function AppShell() {
         window.clearTimeout(abandonTimer);
       }
     };
-  }, [currentTrack, isPlaying]);
+  }, [
+    currentTrack?.id,
+    currentTrack?.title,
+    currentTrack?.artist,
+    currentTrack?.album,
+    currentTrack?.coverUrl,
+    currentTrack?.durationSec,
+    isPlaying,
+  ]);
 
   // Automatically upgrade legacy low-res (<620px) embedded Android covers to maximum quality on playback
   const upgradedCoverKeysRef = useRef<Set<string>>(new Set());
@@ -1962,31 +2031,43 @@ function AppShell() {
   }, [currentTrack?.id, activeQueue, isPlaying, settings.gaplessPlayback, settings.fadeSeconds]);
 
   // Mirror queue & playback flags into native Android service for screen-off auto-advance & instant widget play
+  // (debounced + deduped por assinatura: só reenvia quando a fila/estado realmente muda)
+  const nativeQueueSigRef = useRef('');
   useEffect(() => {
     if (!isNativeAndroidApp()) return;
-    const list = activeQueue.length > 0 ? activeQueue : tracks;
-    const nativeItems = list
-      .filter((t) => Boolean(t.nativeUri))
-      .map((t) => ({
-        id: t.id,
-        uri: t.nativeUri!,
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        formatLabel: t.formatLabel,
-        durationSec: t.durationSec,
-      }));
-    if (nativeItems.length === 0) return;
-    const curId = currentTrack?.id ?? '';
-    const curIdx = curId ? nativeItems.findIndex((item) => item.id === curId) : 0;
-    syncNativePlaybackQueue({
-      tracks: nativeItems,
-      currentIndex: curIdx >= 0 ? curIdx : 0,
-      currentTrackId: curId || undefined,
-      repeatOne,
-      shuffle,
-      preferDirectPcm: settings.hiResDirectMode ?? true,
-    });
+    const timer = window.setTimeout(() => {
+      const list = activeQueue.length > 0 ? activeQueue : tracks;
+      const nativeItems = list
+        .filter((t) => Boolean(t.nativeUri))
+        .map((t) => ({
+          id: t.id,
+          uri: t.nativeUri!,
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          formatLabel: t.formatLabel,
+          durationSec: t.durationSec,
+        }));
+      if (nativeItems.length === 0) return;
+      const curId = currentTrack?.id ?? '';
+      const curIdx = curId ? nativeItems.findIndex((item) => item.id === curId) : 0;
+      const preferDirectPcm = settings.hiResDirectMode ?? true;
+      const sig =
+        nativeItems
+          .map((i) => `${i.id}|${i.title}|${i.artist}|${i.album}|${i.durationSec}`)
+          .join('\n') + `#${curId}#${repeatOne}#${shuffle}#${preferDirectPcm}`;
+      if (sig === nativeQueueSigRef.current) return;
+      nativeQueueSigRef.current = sig;
+      syncNativePlaybackQueue({
+        tracks: nativeItems,
+        currentIndex: curIdx >= 0 ? curIdx : 0,
+        currentTrackId: curId || undefined,
+        repeatOne,
+        shuffle,
+        preferDirectPcm,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [activeQueue, tracks, currentTrack?.id, repeatOne, shuffle, settings.hiResDirectMode]);
 
   const handleNextTrack = useCallback(() => {
@@ -2580,7 +2661,7 @@ function AppShell() {
         };
         void saveLibraryStateToDb(payload);
       }, 2500);
-    }, 1200);
+    }, 4000);
     return () => {
       window.clearTimeout(timer);
       cancelIdle?.();
