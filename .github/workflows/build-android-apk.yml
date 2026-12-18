@@ -123,23 +123,9 @@ jobs:
                 fs.writeFileSync(stylesFile, styles);
               }
             }
-
-            const mainAct = "android/app/src/main/java/com/sounder/music/MainActivity.java";
-            if (fs.existsSync(mainAct)) {
-              let java = fs.readFileSync(mainAct, "utf8");
-              if (!java.includes("WindowCompat")) {
-                java = java.replace(
-                  "import com.getcapacitor.BridgeActivity;",
-                  "import android.graphics.Color;\nimport android.os.Bundle;\nimport android.view.WindowManager;\nimport androidx.core.view.WindowCompat;\nimport androidx.core.view.WindowInsetsControllerCompat;\nimport com.getcapacitor.BridgeActivity;"
-                );
-                java = java.replace(
-                  "public class MainActivity extends BridgeActivity {}",
-                  "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(SounderNativePlugin.class);\n        super.onCreate(savedInstanceState);\n        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);\n        getWindow().setStatusBarColor(Color.TRANSPARENT);\n        getWindow().setNavigationBarColor(Color.TRANSPARENT);\n        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {\n            WindowManager.LayoutParams lp = getWindow().getAttributes();\n            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;\n            getWindow().setAttributes(lp);\n        }\n        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());\n        if (ctrl != null) {\n            ctrl.setAppearanceLightStatusBars(false);\n            ctrl.setAppearanceLightNavigationBars(false);\n        }\n    }\n    @Override\n    public void onPause() {\n        super.onPause();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n    @Override\n    public void onStop() {\n        super.onStop();\n        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {\n            getBridge().getWebView().onResume();\n            getBridge().getWebView().resumeTimers();\n        }\n    }\n}"
-                );
-                fs.writeFileSync(mainAct, java);
-              }
-            }
           '
+          # Capacitor 9 generates its own onCreate; ship the full MainActivity instead of patching it
+          cp android-native/MainActivity.java android/app/src/main/java/com/sounder/music/MainActivity.java
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
           cp android-native/SounderPlaybackService.java android/app/src/main/java/com/sounder/music/SounderPlaybackService.java
           cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
