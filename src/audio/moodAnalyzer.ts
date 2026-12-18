@@ -308,9 +308,12 @@ export async function analyzeTrackAudioSlice(
   try {
     const response = await fetch(audioUrl);
     if (!response.ok) return null;
+    // Evita baixar/decodificar ficheiros grandes (lossless/hi-res) inteiros: custa CPU e RAM e trava a UI
+    const MAX_ANALYSIS_BYTES = 12 * 1024 * 1024;
+    const declaredLen = Number(response.headers.get('content-length') || 0);
+    if (declaredLen > MAX_ANALYSIS_BYTES) return null;
     const arrayBuffer = await response.arrayBuffer();
-    // Skip very large buffers (>28MB) to keep mobile memory safe
-    if (arrayBuffer.byteLength > 28 * 1024 * 1024) return null;
+    if (arrayBuffer.byteLength > MAX_ANALYSIS_BYTES) return null;
 
     const AudioCtx =
       window.AudioContext ||

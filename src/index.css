@@ -1424,24 +1424,16 @@ html[data-theme="light"] .lossless-shimmer-sheen {
   }
 }
 
-/* ===== Low-end device tier (set by applyDevicePerfAttribute) ===== */
+/* ===== Low-end device tier (set by applyDevicePerfAttribute) =====
+   O blur de vidro continua LIGADO em todos os aparelhos; no tier lite só
+   usamos um raio menor (mais barato para a GPU) para manter 60fps. */
 html[data-perf="lite"] .liquid-glass-surface,
 html[data-perf="lite"] .liquid-glass,
 html[data-perf="lite"] .bottom-chrome-card {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
 }
-html[data-perf="lite"] .liquid-glass-surface {
-  background-color: rgba(34, 34, 40, 0.92) !important;
-}
-html[data-perf="lite"] .lossless-shimmer-sheen {
-  animation: none !important;
-}
-/* Never run backdrop blur while dragging/swiping (all tiers) */
-.bottom-chrome-card[data-dragging="true"],
-.swipe-row-dragging,
-[data-dragging="true"] .liquid-glass,
-[data-dragging="true"] .liquid-glass-surface {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+html[data-perf="lite"] .liquid-glass-modal {
+  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+  backdrop-filter: blur(20px) saturate(150%) !important;
 }
