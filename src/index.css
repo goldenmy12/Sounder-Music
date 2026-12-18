@@ -1423,3 +1423,25 @@ html[data-theme="light"] .lossless-shimmer-sheen {
     scroll-behavior: auto !important;
   }
 }
+
+/* ===== Low-end device tier (set by applyDevicePerfAttribute) ===== */
+html[data-perf="lite"] .liquid-glass-surface,
+html[data-perf="lite"] .liquid-glass,
+html[data-perf="lite"] .bottom-chrome-card {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-perf="lite"] .liquid-glass-surface {
+  background-color: rgba(34, 34, 40, 0.92) !important;
+}
+html[data-perf="lite"] .lossless-shimmer-sheen {
+  animation: none !important;
+}
+/* Never run backdrop blur while dragging/swiping (all tiers) */
+.bottom-chrome-card[data-dragging="true"],
+.swipe-row-dragging,
+[data-dragging="true"] .liquid-glass,
+[data-dragging="true"] .liquid-glass-surface {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
