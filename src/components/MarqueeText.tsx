@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { observeVisibility } from '../utils/visibility';
 
 interface MarqueeTextProps {
   text: string;
@@ -113,6 +114,35 @@ export const MarqueeText: React.FC<MarqueeTextProps> = memo(function MarqueeText
   const isOverflowing = overflowPx > 0;
   const durationSec = Math.min(18, Math.max(6, overflowPx / 26 + 4));
 
+  // Web Animation with concrete px values: it runs on the compositor. The old CSS keyframes read
+  // var(--marquee-shift), which Chrome can't composite, so every marquee (even off-screen ones)
+  // restyled on the main thread every frame. Off-screen marquees are paused.
+  useEffect(() => {
+    const span = measureRef.current;
+    if (!span || !isOverflowing || typeof span.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const shift = `translate3d(-${overflowPx + 12}px, 0, 0)`;
+    const rest = 'translate3d(0, 0, 0)';
+    const anim = span.animate(
+      [
+        { transform: rest, offset: 0 },
+        { transform: rest, offset: 0.18, easing: 'ease-in-out' },
+        { transform: shift, offset: 0.52 },
+        { transform: shift, offset: 0.68, easing: 'ease-in-out' },
+        { transform: rest, offset: 1 },
+      ],
+      { duration: durationSec * 1000, iterations: Infinity }
+    );
+    const unobserve = observeVisibility(span, (visible) => {
+      if (visible) anim.play();
+      else anim.pause();
+    });
+    return () => {
+      unobserve();
+      anim.cancel();
+    };
+  }, [isOverflowing, overflowPx, durationSec]);
+
   return (
     <Tag
       ref={containerRef as React.RefObject<never>}
@@ -122,17 +152,8 @@ export const MarqueeText: React.FC<MarqueeTextProps> = memo(function MarqueeText
     >
       <span
         ref={measureRef}
-        className={`inline-block whitespace-nowrap ${
-          isOverflowing ? 'sounder-marquee-active' : ''
-        }`}
-        style={
-          isOverflowing
-            ? ({
-                '--marquee-shift': `-${overflowPx + 12}px`,
-                '--marquee-duration': `${durationSec.toFixed(1)}s`,
-              } as React.CSSProperties)
-            : undefined
-        }
+        className="inline-block whitespace-nowrap"
+        style={isOverflowing ? { willChange: 'transform' } : undefined}
       >
         {text}
       </span>

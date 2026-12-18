@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Calendar,
@@ -19,6 +19,7 @@ import { toLocalDateKey } from '../data/musicData';
 import { CoverArt } from '../components/CoverArt';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
+import { usePauseWhenOffscreen } from '../utils/visibility';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import {
   AnimatedNumber,
@@ -122,7 +123,11 @@ export function StatsOverviewScreen({
   onOpenPaywall,
 }: StatsOverviewScreenProps) {
   const { tr, lang } = useI18n();
-  const [activeTab, setActiveTab] = useState<StatsSectionTab>(initialTab);
+  // The scroll-spy changes the active pill many times while scrolling. Keeping it in a tiny
+  // store read only by the pill bar means a scroll never re-renders the whole Stats screen
+  // (heatmap, radar, rankings): that re-render cost 100ms+ per section change on slow phones.
+  const [activeTabStore] = useState(() => createActiveTabStore(initialTab));
+  const setActiveTab = activeTabStore.set;
   const [rankingTab, setRankingTab] = useState<'Músicas' | 'Artistas' | 'Álbum'>('Músicas');
   const [showAllRanking, setShowAllRanking] = useState(false);
 
@@ -137,6 +142,11 @@ export function StatsOverviewScreen({
   const obsessedCoverRef = useRef<HTMLDivElement | null>(null);
   const leaderCoverRef = useRef<HTMLDivElement | null>(null);
   const spyLockUntilRef = useRef(0);
+  // Looping sheen + gradient text on these cards pause while scrolled off screen
+  const moodCardRef = useRef<HTMLDivElement | null>(null);
+  const eraCardRef = useRef<HTMLDivElement | null>(null);
+  usePauseWhenOffscreen(moodCardRef);
+  usePauseWhenOffscreen(eraCardRef);
 
   const sectionRefs = useMemo(
     () =>
@@ -678,10 +688,8 @@ export function StatsOverviewScreen({
         <>
           {/* Sticky section nav: the active background morphs between pills; follows the scroll */}
           <div className="ui-sticky-bar -mt-2">
-            <SegmentedPills
-              id="stats-nav"
-              scrollable
-              value={activeTab}
+            <StatsSectionNav
+              store={activeTabStore}
               onChange={scrollToSection}
               options={STATS_SECTION_TABS.map((tab) => ({ value: tab, label: tabLabels[tab] }))}
             />
@@ -787,6 +795,7 @@ export function StatsOverviewScreen({
                   viewport={{ once: true, amount: 0.15 }}
                   transition={{ ...REVEAL_SPRING, delay: 0.24 }}
                   whileTap={{ scale: 0.97 }}
+                  ref={moodCardRef}
                   className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#27272E] via-[#1B1B20] to-[#121215] rounded-[22px] px-3.5 py-3.5 flex flex-col gap-1"
                 >
                   <p className="relative text-[11.5px] text-zinc-400 truncate">{tr('Mood musical', 'Musical mood')}</p>
@@ -802,6 +811,7 @@ export function StatsOverviewScreen({
                   viewport={{ once: true, amount: 0.15 }}
                   transition={{ ...REVEAL_SPRING, delay: 0.29 }}
                   whileTap={{ scale: 0.97 }}
+                  ref={eraCardRef}
                   className="stat-era-card relative overflow-hidden bg-gradient-to-br from-[#2B2422] via-[#1C1817] to-[#121215] rounded-[22px] px-3.5 py-3.5 flex flex-col gap-1"
                 >
                   <p className="relative text-[11.5px] text-zinc-400 truncate">{tr('Era favorita', 'Favorite era')}</p>
@@ -1065,4 +1075,41 @@ export function StatsOverviewScreen({
       )}
     </div>
   );
+}
+
+type ActiveTabStore = {
+  get: () => StatsSectionTab;
+  set: (next: StatsSectionTab | ((prev: StatsSectionTab) => StatsSectionTab)) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+function createActiveTabStore(initial: StatsSectionTab): ActiveTabStore {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      const resolved = typeof next === 'function' ? next(value) : next;
+      if (resolved === value) return;
+      value = resolved;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+function StatsSectionNav({
+  store,
+  onChange,
+  options,
+}: {
+  store: ActiveTabStore;
+  onChange: (tab: StatsSectionTab) => void;
+  options: Array<{ value: StatsSectionTab; label: string }>;
+}) {
+  const value = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return <SegmentedPills id="stats-nav" scrollable value={value} onChange={onChange} options={options} />;
 }
