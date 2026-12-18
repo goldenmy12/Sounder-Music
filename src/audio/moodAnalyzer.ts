@@ -1,11 +1,16 @@
 import type { AudioProfile, LyricLine, Track } from '../types/music';
+import { splitGenreNames } from './metadataParser';
 
 export type TrackMoodTag = 'Melancólico' | 'Energético' | 'Calmo' | 'Nostálgico' | 'Focado';
 
 export interface CachedAudioAnalysis {
   bpm: number;
-  energy: number; // 0..100
+  energy: number; // 0..100 (loudness in dB + brightness)
   brightness: number; // 0..100
+  /** 0..100: how regular the beat is (steady pulse = danceable) */
+  pulse?: number;
+  /** 0..100: loud/quiet contrast inside the slice (dynamic, cinematic songs score high) */
+  dynamics?: number;
   analyzedAt: number;
 }
 
@@ -20,12 +25,19 @@ export interface TrackMoodAssessment {
   audioProfile: AudioProfile;
 }
 
-const ANALYSIS_CACHE_KEY = 'sounder_audio_analysis_v1';
+const ANALYSIS_CACHE_KEY = 'sounder_audio_analysis_v3';
 let memoryAnalysisCache: Record<string, CachedAudioAnalysis> | null = null;
 const inFlightAnalysis = new Set<string>();
 
 function loadAnalysisCache(): Record<string, CachedAudioAnalysis> {
   if (memoryAnalysisCache) return memoryAnalysisCache;
+  try {
+    // Older analysis formats are re-measured; drop them so they do not sit in storage
+    localStorage.removeItem('sounder_audio_analysis_v1');
+    localStorage.removeItem('sounder_audio_analysis_v2');
+  } catch {
+    // ignore storage errors
+  }
   try {
     const raw = localStorage.getItem(ANALYSIS_CACHE_KEY);
     if (raw) {
@@ -76,76 +88,149 @@ const MELANCHOLY_KEYWORDS = [
   'lonely',
   'alone',
   'cry',
+  'crying',
   'tears',
   'heartbreak',
   'broken',
-  'miss',
-  'miss you',
   'goodbye',
   'sorrow',
   'pain',
-  'rain',
   'empty',
-  'dark',
-  'shadow',
-  'fade',
   'ghost',
+  'grief',
+  'hurt',
+  'die',
+  'dying',
   'saudade',
   'triste',
+  'tristeza',
   'solidão',
   'solidao',
   'lágrima',
   'lagrima',
+  'lágrimas',
   'chorar',
+  'choro',
   'dor',
   'vazio',
   'adeus',
-  'chuva',
-  'noite',
-  'melancol',
   'perdido',
-  'lembrança',
+  'sozinho',
+  'sozinha',
 ];
 
 const ENERGETIC_KEYWORDS = [
   'party',
   'dance',
+  'dancing',
   'fire',
-  'burn',
-  'run',
   'jump',
-  'night out',
   'club',
   'electric',
   'power',
-  'fast',
-  'high',
-  'sun',
+  'wild',
   'shine',
+  'happy',
   'festa',
   'dançar',
   'dancar',
+  'dança',
   'fogo',
   'energia',
-  'luz',
-  'verão',
-  'verao',
   'alegria',
+  'feliz',
   'ritmo',
   'batida',
-  'pulso',
-  'drive',
-  'rush',
-  'turbo',
+  'pular',
 ];
 
-function countKeywordHits(haystack: string, words: string[]): number {
+/** Whole-word matcher (Unicode letters), so "dor" no longer matches "adore" and "pain" not "painting". */
+function buildWordMatchers(words: string[]): RegExp[] {
+  return words.map((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u'));
+}
+const MELANCHOLY_MATCHERS = buildWordMatchers(MELANCHOLY_KEYWORDS);
+const ENERGETIC_MATCHERS = buildWordMatchers(ENERGETIC_KEYWORDS);
+
+function countKeywordHits(haystack: string, matchers: RegExp[]): number {
   let hits = 0;
-  for (const w of words) {
-    if (haystack.includes(w)) hits += 1;
+  for (const re of matchers) {
+    if (re.test(haystack)) hits += 1;
   }
   return hits;
 }
+
+interface GenreProfile {
+  re: RegExp;
+  e: number; // energy
+  v: number; // valence (joy)
+  d: number; // danceability
+  m: number; // melancholy
+  a: number; // atmosphere
+  bpm: number;
+}
+
+/**
+ * Genre priors, most specific first ("dream pop" before "pop", "indie rock" before "rock").
+ * They are only a starting point: real audio analysis, lyrics and titles move each track away.
+ */
+const GENRE_PROFILES: GenreProfile[] = [
+  { re: /shoegaze|dream ?pop/, e: 46, v: 44, d: 38, m: 62, a: 82, bpm: 96 },
+  { re: /slowcore|sadcore|\bemo\b/, e: 42, v: 28, d: 30, m: 84, a: 66, bpm: 84 },
+  { re: /post ?rock/, e: 52, v: 40, d: 26, m: 62, a: 84, bpm: 100 },
+  { re: /post ?punk|goth|darkwave|cold ?wave/, e: 66, v: 34, d: 56, m: 68, a: 58, bpm: 128 },
+  { re: /trip ?hop/, e: 42, v: 38, d: 56, m: 64, a: 78, bpm: 92 },
+  { re: /synth ?pop|electropop|hyperpop/, e: 72, v: 70, d: 78, m: 30, a: 40, bpm: 120 },
+  { re: /k ?pop|j ?pop|dance ?pop|bubblegum/, e: 76, v: 80, d: 80, m: 22, a: 30, bpm: 122 },
+  { re: /drum ?(and|&|n) ?bass|d&b|dnb|jungle|breakbeat/, e: 88, v: 58, d: 74, m: 30, a: 34, bpm: 172 },
+  { re: /house|techno|trance|edm|club|uk garage|2 ?step/, e: 84, v: 66, d: 88, m: 24, a: 38, bpm: 126 },
+  { re: /disco|funk|boogie/, e: 76, v: 82, d: 88, m: 18, a: 30, bpm: 118 },
+  { re: /trap|drill/, e: 76, v: 46, d: 74, m: 40, a: 36, bpm: 140 },
+  { re: /hip ?hop|\brap\b/, e: 70, v: 56, d: 78, m: 36, a: 34, bpm: 94 },
+  { re: /r&b|rnb|soul/, e: 56, v: 60, d: 70, m: 44, a: 52, bpm: 96 },
+  { re: /reggaeton|latin|dancehall|afrobeat|baile/, e: 80, v: 78, d: 90, m: 18, a: 28, bpm: 100 },
+  { re: /samba|pagode|axe|forro/, e: 76, v: 84, d: 86, m: 22, a: 28, bpm: 104 },
+  { re: /sertanejo/, e: 64, v: 62, d: 66, m: 48, a: 36, bpm: 110 },
+  { re: /bossa|mpb/, e: 40, v: 58, d: 54, m: 52, a: 66, bpm: 100 },
+  { re: /metal|hardcore|grind/, e: 94, v: 38, d: 42, m: 46, a: 26, bpm: 150 },
+  { re: /punk|grunge|garage/, e: 88, v: 54, d: 56, m: 40, a: 24, bpm: 160 },
+  { re: /indie rock|alt(ernative)? rock|alt rock/, e: 70, v: 50, d: 52, m: 46, a: 44, bpm: 122 },
+  { re: /indie pop|bedroom pop/, e: 58, v: 62, d: 62, m: 40, a: 52, bpm: 112 },
+  { re: /folk|acoustic|singer ?songwriter|country|americana/, e: 40, v: 52, d: 42, m: 54, a: 64, bpm: 100 },
+  { re: /blues/, e: 48, v: 40, d: 50, m: 64, a: 56, bpm: 92 },
+  { re: /jazz|swing/, e: 46, v: 62, d: 56, m: 40, a: 64, bpm: 116 },
+  { re: /classical|classica|orchestr|piano|instrumental|soundtrack|score|\bost\b/, e: 32, v: 48, d: 24, m: 52, a: 84, bpm: 90 },
+  { re: /ambient|new age|drone|lo ?fi|chill/, e: 24, v: 50, d: 34, m: 44, a: 90, bpm: 84 },
+  { re: /gospel|worship/, e: 56, v: 72, d: 52, m: 36, a: 58, bpm: 100 },
+  { re: /reggae|\bska\b/, e: 58, v: 76, d: 78, m: 24, a: 46, bpm: 90 },
+  { re: /rock/, e: 76, v: 54, d: 50, m: 40, a: 36, bpm: 124 },
+  { re: /indie|alternativ|\balt\b/, e: 58, v: 48, d: 50, m: 48, a: 54, bpm: 114 },
+  { re: /pop/, e: 66, v: 70, d: 72, m: 30, a: 36, bpm: 116 },
+  { re: /electronic|eletronic|electro|dance/, e: 76, v: 62, d: 80, m: 28, a: 46, bpm: 124 },
+];
+
+const NEUTRAL_PROFILE: Omit<GenreProfile, 're'> = { e: 56, v: 54, d: 54, m: 40, a: 50, bpm: 112 };
+
+/**
+ * BPM values the old importer wrote from the genre guess (not read from the file). They look
+ * like real tempos but only echo the genre, so they must not count as a measured tempo.
+ */
+const GUESSED_BPM_VALUES = new Set([80, 84, 94, 104, 108, 112, 124, 132]);
+
+function genrePrior(rawGenre: string): Omit<GenreProfile, 're'> {
+  const tokens = splitGenreNames(rawGenre || '')
+    .map((g) => g.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[-_]+/g, ' '))
+    // The importer's "no genre" placeholder carries no information
+    .filter((g) => g && g !== 'alternativo');
+  const matched = tokens
+    .map((tok) => GENRE_PROFILES.find((p) => p.re.test(tok)))
+    .filter((p): p is GenreProfile => Boolean(p));
+  if (matched.length === 0) return NEUTRAL_PROFILE;
+  // "Pop / Rock / Alternative" is the average of the three, not whichever regex matched first
+  const avg = (k: keyof Omit<GenreProfile, 're'>) => matched.reduce((s, p) => s + p[k], 0) / matched.length;
+  return { e: avg('e'), v: avg('v'), d: avg('d'), m: avg('m'), a: avg('a'), bpm: avg('bpm') };
+}
+
+const clamp = (n: number, lo = 6, hi = 96) => Math.max(lo, Math.min(hi, n));
 
 export function classifyTrackMoodAndProfile(input: {
   id?: string;
@@ -157,123 +242,89 @@ export function classifyTrackMoodAndProfile(input: {
   lyrics?: LyricLine[];
 }): TrackMoodAssessment {
   const cached = input.id ? getCachedAudioAnalysis(input.id) : null;
-  const g = (input.genre ?? '').toLowerCase();
-  const titleLower = (input.title ?? '').toLowerCase();
+  const prior = genrePrior(input.genre ?? '');
+
+  let energy = prior.e;
+  let valence = prior.v;
+  let dance = prior.d;
+  let melancholy = prior.m;
+  let atmosphere = prior.a;
+
+  // 1. Tempo: measured (audio analysis) > tag from the file > genre guess
+  const taggedBpm =
+    input.bpm && input.bpm >= 45 && input.bpm <= 220 && !GUESSED_BPM_VALUES.has(Math.round(input.bpm))
+      ? input.bpm
+      : null;
+  const measuredBpm = cached && (cached.pulse ?? 50) >= 25 ? cached.bpm : null;
+  const bpm = measuredBpm ?? taggedBpm ?? prior.bpm;
+  const hasRealTempo = measuredBpm !== null || taggedBpm !== null;
+  if (hasRealTempo) {
+    // Faster songs read as more energetic/danceable, slow ones as heavier
+    const tempoShift = clamp((bpm - prior.bpm) * 0.35, -14, 14);
+    energy += tempoShift * 0.8;
+    dance += 14 - Math.min(28, Math.abs(bpm - 118) * 0.45);
+    melancholy -= tempoShift * 0.5;
+  }
+
+  // 2. Real audio of this track (loudness, brightness, pulse, dynamics) weighs more than the genre
+  if (cached) {
+    const b = cached.brightness;
+    const pulse = cached.pulse ?? 50;
+    const dyn = cached.dynamics ?? 50;
+    const audioEnergy = cached.energy;
+    const audioValence = clamp(52 + (b - 50) * 0.45 + (bpm - 112) * 0.22 + (audioEnergy - 55) * 0.2);
+    const audioDance = clamp(pulse * 0.6 + (100 - Math.min(100, Math.abs(bpm - 120) * 1.6)) * 0.4);
+    const audioMelancholy = clamp(
+      48 - (audioEnergy - 55) * 0.45 - (b - 50) * 0.35 - (bpm - 112) * 0.18 + (dyn - 50) * 0.15
+    );
+    const audioAtmosphere = clamp((100 - audioEnergy) * 0.5 + dyn * 0.3 + (100 - pulse) * 0.2);
+    energy = energy * 0.3 + audioEnergy * 0.7;
+    valence = valence * 0.5 + audioValence * 0.5;
+    dance = dance * 0.4 + audioDance * 0.6;
+    melancholy = melancholy * 0.45 + audioMelancholy * 0.55;
+    atmosphere = atmosphere * 0.4 + audioAtmosphere * 0.6;
+  }
+
+  // 3. Title & lyrics (whole words only)
   const lyricsSample = (input.lyrics ?? [])
-    .slice(0, 28)
-    .map((l) => l.text.toLowerCase())
+    .slice(0, 40)
+    .map((l) => l.text)
     .join(' ');
-  const textCorpus = `${titleLower} ${lyricsSample}`;
+  const textCorpus = `${input.title ?? ''} ${lyricsSample}`.toLowerCase();
+  const melHits = Math.min(3, countKeywordHits(textCorpus, MELANCHOLY_MATCHERS));
+  const eneHits = Math.min(3, countKeywordHits(textCorpus, ENERGETIC_MATCHERS));
+  melancholy += melHits * 8 - eneHits * 5;
+  valence += eneHits * 7 - melHits * 7;
+  energy += eneHits * 5 - melHits * 3;
+  dance += eneHits * 4;
 
-  let energy = 58;
-  let valence = 56;
-  let dance = 58;
-  let melancholy = 32;
-  let estBpm = input.bpm && input.bpm >= 45 && input.bpm <= 220 ? input.bpm : 108;
-
-  // 1. Genre heuristics
-  if (/emo|post-punk|goth|shoegaze|sad|doom|blues|slowcore|darkwave/.test(g)) {
-    energy = 44;
-    valence = 26;
-    dance = 36;
-    melancholy = 82;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 84;
-  } else if (/dream pop|indie|alt|alternative|folk|acoustic|singer|ballad|mpb/.test(g)) {
-    energy = 48;
-    valence = 44;
-    dance = 46;
-    melancholy = 64;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 94;
-  } else if (/ambient|lo-?fi|chill|classical|jazz|bossa|instrumental|soundtrack/.test(g)) {
-    energy = 34;
-    valence = 52;
-    dance = 42;
-    melancholy = 46;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 80;
-  } else if (/edm|house|techno|trance|dance|electronic|eletr[oô]nica|synthpop|disco|funk|hip-?hop|trap|pop|reggaeton/.test(g)) {
-    energy = 82;
-    valence = 74;
-    dance = 86;
-    melancholy = 22;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 124;
-  } else if (/rock|metal|punk|hardcore|grunge|ska/.test(g)) {
-    energy = 84;
-    valence = 52;
-    dance = 56;
-    melancholy = 42;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 132;
-  } else if (/soul|r&b|sertanejo|samba|pagode|latin/.test(g)) {
-    energy = 64;
-    valence = 62;
-    dance = 72;
-    melancholy = 44;
-    if (!input.bpm || input.bpm === 104 || input.bpm === 112) estBpm = 104;
-  }
-
-  // 2. Title & Lyrics keyword signals
-  const melHits = countKeywordHits(textCorpus, MELANCHOLY_KEYWORDS);
-  const eneHits = countKeywordHits(textCorpus, ENERGETIC_KEYWORDS);
-
-  if (melHits > 0) {
-    melancholy = Math.min(96, melancholy + melHits * 14);
-    valence = Math.max(12, valence - melHits * 11);
-    energy = Math.max(18, energy - melHits * 6);
-  }
-  if (eneHits > 0) {
-    energy = Math.min(96, energy + eneHits * 10);
-    valence = Math.min(94, valence + eneHits * 9);
-    dance = Math.min(96, dance + eneHits * 8);
-    melancholy = Math.max(10, melancholy - eneHits * 8);
-  }
-
-  // 3. Decade nostalgia adjustment
+  // 4. Older releases lean a little nostalgic
   const yr = input.releaseYear ?? 0;
   const isOlderEra = yr >= 1950 && yr <= 2005;
-  if (isOlderEra) {
-    melancholy = Math.min(95, melancholy + 6);
-  }
+  if (isOlderEra) melancholy += 4;
 
-  // 4. Blend cached real audio slice analysis (if available)
-  if (cached) {
-    estBpm = cached.bpm;
-    energy = Math.round(energy * 0.4 + cached.energy * 0.6);
-    if (cached.bpm < 92 && cached.energy < 48) {
-      melancholy = Math.min(96, melancholy + 14);
-      valence = Math.max(16, valence - 10);
-    } else if (cached.bpm >= 118 && cached.energy >= 64) {
-      dance = Math.min(96, Math.round(dance * 0.5 + 45));
-      valence = Math.min(95, valence + 8);
-    }
-  }
+  // 5. Atmosphere also follows the final energy/tempo
+  atmosphere = atmosphere * 0.6 + ((100 - energy) * 0.6 + melancholy * 0.2 + (bpm < 96 ? 14 : bpm > 128 ? -8 : 4)) * 0.4;
 
-  // 5. Compute atmospheric / introspective depth (high for chill/ambient/acoustic/melancholic slow tracks)
-  let atmosphere = Math.round(
-    (100 - energy) * 0.56 +
-      melancholy * 0.28 +
-      (estBpm < 98 ? 18 : estBpm > 124 ? -12 : 4)
-  );
-  if (/ambient|lo-?fi|chill|shoegaze|dream pop|classical|acoustic|soundtrack|ballad|slowcore/.test(g)) {
-    atmosphere = Math.min(96, atmosphere + 14);
-  } else if (/edm|techno|punk|hardcore|metal|trap|reggaeton/.test(g)) {
-    atmosphere = Math.max(14, atmosphere - 12);
-  }
-  atmosphere = Math.max(12, Math.min(96, atmosphere));
+  energy = clamp(energy);
+  valence = clamp(valence);
+  dance = clamp(dance);
+  melancholy = clamp(melancholy);
+  atmosphere = clamp(atmosphere);
 
-  // 6. Determine primary mood tag
-  let moodTag: TrackMoodTag = 'Focado';
-  if (melancholy >= 60 && valence <= 48) {
-    moodTag = 'Melancólico';
-  } else if (energy >= 70 && valence >= 55) {
-    moodTag = 'Energético';
-  } else if (energy <= 46 && melancholy < 60) {
-    moodTag = 'Calmo';
-  } else if (isOlderEra && melancholy >= 44) {
-    moodTag = 'Nostálgico';
-  }
+  // 6. Mood tag: the strongest color wins; nothing clearly dominant reads as "Focado"
+  const scores: Array<[TrackMoodTag, number]> = [
+    ['Melancólico', melancholy * 0.65 + (100 - valence) * 0.35],
+    ['Energético', energy * 0.55 + dance * 0.25 + valence * 0.2],
+    ['Calmo', (100 - energy) * 0.6 + atmosphere * 0.4],
+    ['Nostálgico', isOlderEra ? melancholy * 0.45 + atmosphere * 0.3 + 18 : 0],
+  ];
+  scores.sort((x, y) => y[1] - x[1]);
+  const moodTag: TrackMoodTag = scores[0][1] >= 55 ? scores[0][0] : 'Focado';
 
   return {
     moodTag,
-    estimatedBpm: Math.round(estBpm),
+    estimatedBpm: Math.round(bpm),
     melancholyScore: Math.round(melancholy),
     energyScore: Math.round(energy),
     valenceScore: Math.round(valence),
@@ -308,9 +359,11 @@ export async function analyzeTrackAudioSlice(
   try {
     const response = await fetch(audioUrl);
     if (!response.ok) return null;
-    const arrayBuffer = await response.arrayBuffer();
-    // Skip very large buffers (>28MB) to keep mobile memory safe
-    if (arrayBuffer.byteLength > 28 * 1024 * 1024) return null;
+    // Hi-res FLAC/WAV files can be 50MB+: decode only the first 16MB (about a minute even at
+    // 24-bit/96kHz). MP3, FLAC and WAV all decode fine from a head slice, and memory stays bounded.
+    const fileBlob = await response.blob();
+    const HEAD_BYTES = 16 * 1024 * 1024;
+    const arrayBuffer = await (fileBlob.size > HEAD_BYTES ? fileBlob.slice(0, HEAD_BYTES) : fileBlob).arrayBuffer();
 
     const AudioCtx =
       window.AudioContext ||
@@ -356,9 +409,13 @@ export async function analyzeTrackAudioSlice(
       }
 
       const rms = Math.sqrt(sumSq / Math.max(1, sliceLen));
-      const energyPct = Math.min(98, Math.max(12, Math.round(rms * 310)));
       const zcrPerSec = zeroCrossings / Math.max(1, sliceLen / sampleRate);
-      const brightnessPct = Math.min(98, Math.max(10, Math.round((zcrPerSec / 4500) * 100)));
+      const brightnessPct = Math.min(98, Math.max(4, Math.round((zcrPerSec / 4500) * 100)));
+      // Loudness in dB (-30 dBFS quiet .. -8 dBFS loud master) blended with brightness. The old
+      // linear rms*310 saturated at the top for nearly every modern release.
+      const loudnessDb = 20 * Math.log10(Math.max(1e-5, rms));
+      const loudnessPct = Math.max(0, Math.min(100, ((loudnessDb + 30) / 22) * 100));
+      const energyPct = Math.min(98, Math.max(4, Math.round(loudnessPct * 0.72 + brightnessPct * 0.28)));
 
       // Peak-interval BPM estimation from 20ms energy envelope
       let avgEnv = 0;
@@ -382,7 +439,14 @@ export async function analyzeTrackAudioSlice(
         }
       }
 
+      // Dynamics: spread of the 20ms envelope (quiet verses vs loud choruses)
+      let envVar = 0;
+      for (const e of energies) envVar += (e - avgEnv) ** 2;
+      const envCv = Math.sqrt(envVar / Math.max(1, energies.length)) / Math.max(1e-6, avgEnv);
+      const dynamicsPct = Math.max(0, Math.min(100, Math.round(envCv * 120)));
+
       let estBpm = 108;
+      let pulsePct = 0;
       if (peakIndices.length >= 4) {
         const intervalsSec: number[] = [];
         for (let i = 1; i < peakIndices.length; i++) {
@@ -392,6 +456,14 @@ export async function analyzeTrackAudioSlice(
         if (intervalsSec.length >= 3) {
           intervalsSec.sort((a, b) => a - b);
           const medianDt = intervalsSec[Math.floor(intervalsSec.length / 2)];
+          // Pulse: share of beat gaps that land on the grid (1x, 2x, 3x the median gap: the peak
+          // picker skips beats, so multiples still mean a steady pulse)
+          const onGrid = intervalsSec.filter((dt) => {
+            const r = dt / medianDt;
+            const k = Math.max(1, Math.round(r));
+            return Math.abs(r - k) / k <= 0.12;
+          }).length;
+          pulsePct = Math.round((onGrid / intervalsSec.length) * 100);
           let bpm = Math.round(60 / medianDt);
           while (bpm < 68) bpm *= 2;
           while (bpm > 168) bpm = Math.round(bpm / 2);
@@ -403,6 +475,8 @@ export async function analyzeTrackAudioSlice(
         bpm: estBpm,
         energy: energyPct,
         brightness: brightnessPct,
+        pulse: pulsePct,
+        dynamics: dynamicsPct,
         analyzedAt: Date.now(),
       };
       saveAnalysisEntry(trackId, result);
@@ -500,4 +574,54 @@ export function summarizeTracksAudioProfile(tracks: Track[]): {
       atmosfera: avgAtmosphere,
     },
   };
+}
+
+const RADAR_AXES: Array<{
+  key: keyof Pick<AudioProfile, 'energia' | 'alegria' | 'melancolia' | 'dancabilidade' | 'atmosfera'>;
+  pt: string;
+  en: string;
+  hiPt: string;
+  hiEn: string;
+  loPt: string;
+  loEn: string;
+}> = [
+  { key: 'energia', pt: 'energia', en: 'energy', hiPt: 'Intenso', hiEn: 'Intense', loPt: 'Contido', loEn: 'Restrained' },
+  { key: 'alegria', pt: 'alegria', en: 'joy', hiPt: 'Luminoso', hiEn: 'Bright', loPt: 'Sombrio', loEn: 'Dark' },
+  { key: 'melancolia', pt: 'melancolia', en: 'melancholy', hiPt: 'Melancólico', hiEn: 'Melancholic', loPt: 'Leve', loEn: 'Light-hearted' },
+  { key: 'dancabilidade', pt: 'dançabilidade', en: 'danceability', hiPt: 'Pulsante', hiEn: 'Groovy', loPt: 'Pouco dançante', loEn: 'Not for dancing' },
+  { key: 'atmosfera', pt: 'atmosfera', en: 'atmosphere', hiPt: 'Atmosférico', hiEn: 'Atmospheric', loPt: 'Direto', loEn: 'Upfront' },
+];
+
+/**
+ * Describes a radar profile by what stands out in it (two strongest axes, weakest axis)
+ * instead of fixed thresholds, which labeled almost every averaged profile "Balanced".
+ */
+export function describeRadarProfile(
+  profile: AudioProfile,
+  isEn = false
+): { traits: string[]; summary: string; balanced: boolean } {
+  const ranked = RADAR_AXES.map((axis) => ({ axis, value: Math.round(profile[axis.key] ?? 0) })).sort(
+    (a, b) => b.value - a.value
+  );
+  // Only call an axis "high" or "low" when it really stands out from a middle value
+  const HIGH = 56;
+  const LOW = 46;
+  const highs = ranked.filter((r) => r.value >= HIGH).slice(0, 2);
+  const weakest = ranked[ranked.length - 1];
+  const low = weakest.value <= LOW && !highs.includes(weakest) ? weakest : null;
+  const balanced = highs.length === 0 && !low;
+  if (balanced) {
+    return {
+      traits: [isEn ? 'Balanced' : 'Equilibrado'],
+      summary: isEn ? 'an even profile where no axis stands out' : 'um perfil equilibrado, sem eixo que se destaque',
+      balanced,
+    };
+  }
+  const traits = [
+    ...highs.map((r) => (isEn ? r.axis.hiEn : r.axis.hiPt)),
+    ...(low ? [isEn ? low.axis.loEn : low.axis.loPt] : []),
+  ];
+  const highPart = highs.map((r) => `${isEn ? r.axis.en : r.axis.pt} (${r.value})`).join(isEn ? ' and ' : ' e ');
+  const lowPart = low ? `${isEn ? 'little' : 'pouca'} ${isEn ? low.axis.en : low.axis.pt} (${low.value})` : '';
+  const summary = [highPart ? `${isEn ? 'more' : 'mais'} ${highPart}` : '', lowPart].filter(Boolean).join(', ');  return { traits, summary, balanced };
 }

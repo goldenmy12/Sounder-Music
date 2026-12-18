@@ -68,6 +68,8 @@ a,
 /* Smooth Horizontal Carousel Scrolling (60fps Android WebView inertia) */
 .carousel-scroll {
   scroll-snap-type: x proximity;
+  /* Snap cards to the page gutter (carousels bleed with -mx-4 px-4), not to the screen edge */
+  scroll-padding-inline: 1rem;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   scroll-behavior: smooth;
@@ -256,7 +258,8 @@ html[data-perf="lite"] .player-morph-sheet[data-morphing] {
 }
 
 /* The flying clone stands in for the mini-player thumbnail while the player is up */
-[data-player-morphing] [data-morph-mini] {
+[data-player-morphing] [data-morph-mini],
+[data-player-morphing] [data-morph-source="true"] {
   visibility: hidden;
 }
 

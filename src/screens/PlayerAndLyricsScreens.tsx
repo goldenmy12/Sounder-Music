@@ -157,11 +157,13 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
   duration,
   nextTrack,
   pillText,
+  glassBg,
   onOpenLibrary,
 }: {
   duration: number;
   nextTrack: Track | null;
   pillText: string;
+  glassBg: string;
   onOpenLibrary: () => void;
 }) {
   const { tr } = useI18n();
@@ -195,8 +197,12 @@ const PlayerUpNextPill = memo(function PlayerUpNextPill({
     <button
       type="button"
       onClick={onOpenLibrary}
-      style={{ color: pillText }}
-      className="h-9 px-1 text-[13px] font-semibold tracking-tight transition-opacity duration-300 max-w-[205px] truncate opacity-85 hover:opacity-100 active:scale-[0.97]"
+      style={{
+        color: pillText,
+        ['--glass-bg' as string]: glassBg,
+        ['--glass-bg-light' as string]: glassBg,
+      }}
+      className="np-head-label np-head-text liquid-glass liquid-glass-pill rounded-full font-normal tracking-tight transition-[color,transform] duration-300 min-w-0 max-w-[62%] truncate active:scale-[0.97]"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -243,14 +249,14 @@ const PlayerSleepTimerButton = memo(function PlayerSleepTimerButton({
       style={{
         color: active ? accentColor : mutedColor,
       }}
-      className="h-10 min-w-10 px-1.5 flex items-center justify-center shrink-0 transition-colors duration-300 hover:opacity-100"
+      className="np-hit px-1.5 flex items-center justify-center shrink-0 transition-colors duration-300 hover:opacity-100"
       aria-label="Temporizador noturno"
       title={sleepTimerBadge ? `Temporizador ativo (${sleepTimerBadge})` : 'Definir temporizador'}
     >
       {sleepTimerBadge ? (
         <span className="font-mono text-[11.5px] font-semibold tabular-nums">{sleepTimerBadge}</span>
       ) : (
-        <Moon className="w-[20px] h-[20px]" fill="currentColor" />
+        <Moon className="np-icon" fill="currentColor" />
       )}
     </motion.button>
   );
@@ -719,9 +725,7 @@ export function PlayerScreen({
   const coverSubtitle = isLight ? 'rgba(24, 24, 27, 0.64)' : ambientPalette.subtitleColor;
   const controlMuted = isLight ? 'rgba(24, 24, 27, 0.42)' : ambientPalette.controlMuted;
   const glassBtnBg = isLight ? 'rgba(255, 255, 255, 0.56)' : ambientPalette.glassBtnBg;
-  const glassBtnActiveBg = isLight ? ambientPalette.accentLightSoftBg : ambientPalette.glassBtnActiveBg;
 
-  const topPillBg = isLight ? 'rgba(255, 255, 255, 0.54)' : ambientPalette.topPillBg;
   const topPillText = isLight ? 'rgba(18, 22, 28, 0.88)' : ambientPalette.topPillText;
   const topHandleColor = isLight ? 'rgba(18, 22, 28, 0.25)' : ambientPalette.topHandleColor;
 
@@ -738,12 +742,12 @@ export function PlayerScreen({
         ['--player-accent' as string]: coverTitle,
         ['--player-accent-bright' as string]: coverBright,
       }}
-      className="relative min-h-full bg-transparent px-5 pt-[max(0.65rem,env(safe-area-inset-top))] pb-[calc(5.55rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
+      className="np-root relative h-full bg-transparent pt-[max(0.65rem,env(safe-area-inset-top))] pb-[calc(5.55rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between select-none"
     >
       {/* Foreground Content: deliberate 5-zone hierarchy (Header -> Hero Cover -> Meta+Progress+Slim Pill -> Transport -> Output) */}
-      <div className="relative z-10 flex flex-col justify-between flex-1 gap-3">
+      <div className="np-zones relative z-10 flex flex-col justify-between flex-1 min-h-0">
         {/* ZONE 1: Swipe Handle + Top Action Row */}
-        <div className="space-y-1.5">
+        <div className="np-head">
           <div className="flex justify-center pt-0.5">
             <div
               className="w-10 h-1 rounded-full transition-colors duration-300"
@@ -755,11 +759,12 @@ export function PlayerScreen({
             <PlayerUpNextPill
               duration={safeDuration}
               nextTrack={nextTrack}
-              pillText={topPillText}
+              pillText={coverTitle}
+              glassBg={glassBtnBg}
               onOpenLibrary={() => onNavigate({ type: 'library', initialTab: 'Músicas' })}
             />
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="np-head-actions flex items-center shrink-0">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.88 }}
@@ -769,11 +774,11 @@ export function PlayerScreen({
                   onToggleIslandMode('pipeline');
                 }}
                 style={{
-                  ['--glass-bg' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
-                  ['--glass-bg-light' as string]: activeIslandMode === 'pipeline' ? glassBtnActiveBg : topPillBg,
-                  color: activeIslandMode === 'pipeline' ? coverTitle : topPillText,
+                  ['--glass-bg' as string]: glassBtnBg,
+                  ['--glass-bg-light' as string]: glassBtnBg,
+                  color: activeIslandMode === 'pipeline' ? coverBright : coverTitle,
                 }}
-                className="liquid-glass liquid-glass-pill h-7 px-3 rounded-full flex items-center justify-center transition-colors duration-300 text-[11px] font-semibold tracking-wide"
+                className="np-head-label np-head-text liquid-glass liquid-glass-pill rounded-full flex items-center justify-center transition-colors duration-300 font-normal tracking-wide"
                 aria-label={tr('Motor de áudio e DAC', 'Audio engine & DAC')}
                 title={tr('Sinal Hi-Res e DAC', 'Hi-Res Signal & DAC')}
               >
@@ -793,11 +798,11 @@ export function PlayerScreen({
                 style={{
                   color: eqEnabled ? coverBright : topPillText,
                 }}
-                className="relative w-9 h-9 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
+                className="np-head-btn relative flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
                 aria-label={tr('Abrir equalizador', 'Open equalizer')}
                 title={tr('Equalizador de áudio', 'Audio equalizer')}
               >
-                <PlayerEqBarsIcon className="w-[19px] h-[19px]" />
+                <PlayerEqBarsIcon className="np-head-icon" />
                 {eqEnabled && (
                   <span
                     className="absolute bottom-1 w-1 h-1 rounded-full"
@@ -817,18 +822,20 @@ export function PlayerScreen({
                 style={{
                   color: activeIslandMode === 'track-info' ? coverBright : topPillText,
                 }}
-                className="w-9 h-9 flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
+                className="np-head-btn flex items-center justify-center transition-opacity duration-200 opacity-85 hover:opacity-100"
                 aria-label="Mais opções da faixa"
                 title="Dados da música"
               >
-                <PlayerMoreDotsIcon className="w-[19px] h-[19px]" />
+                <PlayerMoreDotsIcon className="np-head-icon" />
               </motion.button>
             </div>
           </header>
         </div>
 
         {/* ZONE 2: Hero Album Artwork — Balanced square proportion with soft elevation & bottom-left Lyrics trigger */}
-        <div className="my-auto py-1 w-[calc(100%+10px)] -mx-[5px] aspect-square relative">
+        {/* Fixed gaps around the cover (see .np-spacer-*); leftover height goes below the controls */}
+        <div className="np-spacer-top" aria-hidden="true" />
+        <div className="np-cover relative">
           <div ref={coverDragRef} className="w-full h-full">
             <div
               role="button"
@@ -1012,8 +1019,10 @@ export function PlayerScreen({
           </motion.button>
         </div>
 
+        <div className="np-spacer-bottom" aria-hidden="true" />
+
         {/* ZONE 3 + 4 + 5: Lower Playback Stack with crisp hierarchical separation */}
-        <div className="space-y-4">
+        <div className="np-stack">
           {/* ZONE 3A: Track Title + Artist/Album + Bare [Favorite | Sleep Timer] */}
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0 flex-1">
@@ -1029,12 +1038,12 @@ export function PlayerScreen({
                 <MarqueeText
                   as="span"
                   text={track.title}
-                  className="text-[21px] font-bold tracking-tight uppercase leading-tight transition-colors duration-300"
+                  className="np-title font-bold tracking-tight uppercase transition-colors duration-300"
                   style={{ color: coverTitle }}
                 />
               </button>
               <div
-                className="flex items-center gap-1 text-[13px] font-medium overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-1 transition-colors duration-300"
+                className="np-subtitle flex items-center gap-1 font-medium overflow-x-auto no-scrollbar whitespace-nowrap max-w-full mt-1 transition-colors duration-300"
                 style={{ color: coverSubtitle }}
               >
                 {trackArtists.map((artName, idx) => (
@@ -1087,7 +1096,7 @@ export function PlayerScreen({
                 style={{
                   color: track.liked ? coverBright : coverSubtitle,
                 }}
-                className="w-9 h-9 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+                className="np-hit flex items-center justify-center transition-colors duration-200 hover:opacity-100"
                 aria-label={
                   track.liked
                     ? tr('Remover dos favoritos', 'Remove from favorites')
@@ -1095,7 +1104,7 @@ export function PlayerScreen({
                 }
               >
                 <Heart
-                  className="w-[20px] h-[20px]"
+                  className="np-icon"
                   fill={track.liked ? 'currentColor' : 'none'}
                 />
               </motion.button>
@@ -1126,7 +1135,7 @@ export function PlayerScreen({
             />
 
             {/* Slim Technical Insights Pill + Lossless Wave Seal & GPU Shimmer */}
-            <div className="flex justify-center">
+            <div className="np-pill-row flex justify-center">
               <button
                 type="button"
                 onClick={() => {
@@ -1138,7 +1147,7 @@ export function PlayerScreen({
                   ['--glass-bg-light' as string]: glassBtnBg,
                   color: coverTitle,
                 }}
-                className="press-spring liquid-glass liquid-glass-pill relative max-w-full h-[23px] px-3 py-0 rounded-full transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
+                className="np-pill press-spring liquid-glass liquid-glass-pill relative max-w-full px-3 py-0 rounded-full transition-[color,transform] duration-300 inline-flex items-center gap-1.5"
                 title={tr('Toque para alternar informações da faixa', 'Tap to cycle track info')}
               >
                 {/* GPU-accelerated shimmer sweep ONLY when playing a Lossless track */}
@@ -1167,14 +1176,14 @@ export function PlayerScreen({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -2 }}
                     transition={{ duration: 0.15 }}
-                    className="relative z-10 flex items-center gap-1.5 font-mono text-[9.5px] leading-none tabular-nums truncate max-w-[305px]"
+                    className="np-pill-text relative z-10 flex items-center gap-1.5 font-mono leading-none tabular-nums truncate max-w-[305px]"
                   >
                     {activeInfoSlide.isTechnical ? (
                       <>
                         <span className="truncate">{activeInfoSlide.text}</span>
                         {qualityInfo.isLossless && (
                           <span
-                            className="inline-flex items-center gap-1 font-mono font-semibold text-[9.5px] leading-none tracking-tight shrink-0"
+                            className="inline-flex items-center gap-1 font-mono font-semibold leading-none tracking-tight shrink-0"
                             style={{ color: coverBright }}
                           >
                             <span className="opacity-45">|</span>
@@ -1204,7 +1213,7 @@ export function PlayerScreen({
           </div>
 
           {/* ZONE 4: Primary 5-Control Transport Row */}
-          <div className="pt-1 flex items-center justify-between px-0.5">
+          <div className="flex items-center justify-between px-0.5">
             <motion.button
               type="button"
               whileTap={{ scale: 0.85 }}
@@ -1216,10 +1225,10 @@ export function PlayerScreen({
               style={{
                 color: activeIslandMode === 'queue' ? coverBright : coverSubtitle,
               }}
-              className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              className="np-hit relative flex items-center justify-center transition-colors duration-200 hover:opacity-100"
               aria-label="Abrir fila de reprodução"
             >
-              <PlayerQueueLinesIcon className="w-[20px] h-[20px]" />
+              <PlayerQueueLinesIcon className="np-icon" />
               {activeIslandMode === 'queue' && (
                 <span
                   className="absolute bottom-1.5 w-1 h-1 rounded-full"
@@ -1240,7 +1249,7 @@ export function PlayerScreen({
               className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
               aria-label="Faixa anterior"
             >
-              <PlayerRewindGlyph className="w-10 h-8" />
+              <PlayerRewindGlyph className="np-skip-glyph" />
             </motion.button>
 
             <motion.button
@@ -1253,7 +1262,7 @@ export function PlayerScreen({
                 onTogglePlay();
               }}
               style={{ color: coverTitle }}
-              className="w-14 h-14 flex items-center justify-center transition-colors duration-300"
+              className="np-play flex items-center justify-center transition-colors duration-300"
               aria-label={isPlaying ? 'Pausar' : 'Tocar'}
             >
               <motion.span
@@ -1261,9 +1270,9 @@ export function PlayerScreen({
                 initial={{ scale: 0.72, opacity: 0.45 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={springSnappy}
-                className="inline-flex items-center justify-center"
+                className="w-full h-full inline-flex items-center justify-center"
               >
-                <PlayerPlayPauseGlyph isPlaying={isPlaying} className="w-12 h-12" />
+                <PlayerPlayPauseGlyph isPlaying={isPlaying} className="np-play-glyph" />
               </motion.span>
             </motion.button>
 
@@ -1279,7 +1288,7 @@ export function PlayerScreen({
               className="p-2 hover:opacity-100 transition-[color,opacity] duration-300"
               aria-label="Próxima faixa"
             >
-              <PlayerFastForwardGlyph className="w-10 h-8" />
+              <PlayerFastForwardGlyph className="np-skip-glyph" />
             </motion.button>
 
             <motion.button
@@ -1293,7 +1302,7 @@ export function PlayerScreen({
               style={{
                 color: repeatOne || shuffle ? coverBright : coverSubtitle,
               }}
-              className="relative w-11 h-11 flex items-center justify-center transition-colors duration-200 hover:opacity-100"
+              className="np-hit relative flex items-center justify-center transition-colors duration-200 hover:opacity-100"
               aria-label={
                 repeatOne
                   ? tr('Repetir música atual', 'Repeat current track')
@@ -1302,7 +1311,7 @@ export function PlayerScreen({
                     : tr('Ativar ordem aleatória / repetir', 'Toggle shuffle / repeat')
               }
             >
-              {repeatOne ? <Repeat1 className="w-[20px] h-[20px]" /> : <Shuffle className="w-[20px] h-[20px]" />}
+              {repeatOne ? <Repeat1 className="np-icon" /> : <Shuffle className="np-icon" />}
               {(repeatOne || shuffle) && (
                 <span
                   className="absolute bottom-1.5 w-1 h-1 rounded-full"
@@ -1313,7 +1322,7 @@ export function PlayerScreen({
           </div>
 
           {/* ZONE 5: Centered Audio Output Route Selector ("Este dispositivo") */}
-          <div className="flex justify-center pt-0.5">
+          <div className="np-output-row flex justify-center">
             <button
               type="button"
               onClick={() => {
@@ -1321,7 +1330,7 @@ export function PlayerScreen({
                 onToggleIslandMode('pipeline');
               }}
               style={{ color: coverSubtitle }}
-              className="press-spring inline-flex items-center justify-center gap-1.5 font-mono text-[11px] font-medium tracking-wide px-3 py-1 hover:opacity-100 opacity-85 transition-opacity max-w-[240px]"
+              className="np-output press-spring inline-flex items-center justify-center gap-1.5 font-mono font-medium tracking-wide px-3 py-1 hover:opacity-100 opacity-85 transition-opacity max-w-[240px]"
             >
               <AudioLines className="w-3.5 h-3.5 shrink-0 opacity-85" />
               <span className="truncate">
@@ -1330,6 +1339,8 @@ export function PlayerScreen({
             </button>
           </div>
         </div>
+
+        <div className="np-spacer-end" aria-hidden="true" />
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ export type DiaryMood = 'Nostálgico' | 'Calmo' | 'Melancólico' | 'Energético'
 
 export type StatsSectionTab =
   | 'Início'
+  | 'Calendário'
   | 'Radar'
   | 'Coeficiente'
   | 'Horário de Pico'

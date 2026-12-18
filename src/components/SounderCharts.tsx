@@ -9,6 +9,8 @@ import type {
 } from '../analytics/statsEngine';
 import { classifyTrackMoodAndProfile } from '../audio/moodAnalyzer';
 import { MarqueeText } from './MarqueeText';
+import { ActiveIndicator } from './ui/SounderUi';
+import { triggerHaptic } from '../utils/haptics';
 import { toLocalDateKey } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
@@ -495,7 +497,7 @@ export function InsightCallout({ text }: { text: string }) {
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.42, delay: 0.08, ease: STAT_EASE }}
-      className="bg-[#151518] rounded-2xl px-4 py-3.5 overflow-hidden will-change-transform"
+      className="ui-card rounded-[22px] px-4 py-3.5 overflow-hidden will-change-transform"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -547,6 +549,7 @@ export function TimelineBarChart({
   events = [],
 }: TimelineBarChartProps) {
   const { tr } = useI18n();
+  const pillScope = useId();
   const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Hoje');
   const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -651,24 +654,22 @@ export function TimelineBarChart({
                 setFilter(tab);
                 setSelectedDay(null);
               }}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'mono-cta font-semibold'
-                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+              className={`relative isolate px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                active ? 'ui-seg-on' : 'ui-seg-off'
               }`}
             >
+              {active && <ActiveIndicator layoutId={`timeline-filter-${pillScope}`} />}
               {label}
             </motion.button>
           );
         })}
 
         <label
-          className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            customDateKey
-              ? 'mono-cta font-semibold'
-              : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+          className={`relative isolate inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            customDateKey ? 'ui-seg-on' : 'ui-seg-off'
           }`}
         >
+          {customDateKey && <ActiveIndicator layoutId={`timeline-filter-${pillScope}`} />}
           <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
           <span>
             {customDateKey
@@ -990,6 +991,7 @@ export function PeakHourClockChart({
   externalPeriod,
 }: PeakHourClockChartProps) {
   const { tr } = useI18n();
+  const pillScope = useId();
   const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Hoje');
   const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [activeHour, setActiveHour] = useState<number | null>(null);
@@ -1257,24 +1259,22 @@ export function PeakHourClockChart({
                   setPeriod(tab);
                   setActiveHour(null);
                 }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'mono-cta font-semibold'
-                      : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+                  className={`relative isolate px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'ui-seg-on' : 'ui-seg-off'
                   }`}
                 >
+                  {active && <ActiveIndicator layoutId={`peak-period-${pillScope}`} />}
                   {tabLabel}
                 </motion.button>
               );
             })}
 
             <label
-              className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                customDateKey
-                  ? 'mono-cta font-semibold'
-                  : 'liquid-glass-surface text-[#8E8FA6] hover:text-white'
+              className={`relative isolate inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                customDateKey ? 'ui-seg-on' : 'ui-seg-off'
               }`}
             >
+              {customDateKey && <ActiveIndicator layoutId={`peak-period-${pillScope}`} />}
               <Calendar className="w-3.5 h-3.5 cover-accent-icon shrink-0" />
             <span>
               {customDateKey
@@ -1462,7 +1462,7 @@ export function PeakHourClockChart({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: STAT_EASE }}
-            className="bg-[#151518] rounded-2xl p-4 space-y-3"
+            className="ui-card rounded-[22px] p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -1643,6 +1643,14 @@ interface MusicalRadarChartProps {
   insight: string;
 }
 
+/**
+ * Radar axis value (0..100) -> fraction of the radius. Averaged listening profiles live
+ * between ~20 and ~85, so a linear 0..100 scale drew every profile as the same small pentagon.
+ * Stretching that band makes different artists/albums read as visibly different shapes.
+ */
+function radarRadiusFraction(value: number): number {
+  return Math.max(0.12, Math.min(1, (value - 20) / 65));
+}
 export function MusicalRadarChart({
   profile,
   traits,
@@ -1674,7 +1682,7 @@ export function MusicalRadarChart({
 
   const polygonPoints = axes
     .map((a, idx) => {
-      const p = pointAt(idx, (Math.max(12, a.value) / 100) * maxR);
+      const p = pointAt(idx, radarRadiusFraction(a.value) * maxR);
       return `${p.x},${p.y}`;
     })
     .join(' ');
@@ -1759,7 +1767,7 @@ export function MusicalRadarChart({
                     />
 
                     {axes.map((a, idx) => {
-                      const p = pointAt(idx, (Math.max(12, a.value) / 100) * maxR);
+                      const p = pointAt(idx, radarRadiusFraction(a.value) * maxR);
                       return (
                         <motion.circle
                           key={`dot-${idx}`}
@@ -1969,7 +1977,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
           <>
             <InsightCallout text={dynamicInsight} />
             {topDecadeTracks.length > 0 && activeDecade && (
-              <div className="bg-[#151518] rounded-2xl p-3.5 space-y-2">
+              <div className="ui-card rounded-[22px] p-3.5 space-y-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
                   {tr(
                     `Mais ouvidas em ${activeDecade.label}`,
@@ -2242,7 +2250,7 @@ export function TagCloudChart({ tags, onSelectGenre }: TagCloudChartProps) {
       />
 
       {tags.length === 0 || !cloudLayout ? (
-        <div className="bg-[#151518] rounded-2xl p-6 text-center">
+        <div className="ui-card rounded-[22px] p-6 text-center">
           <p className="text-xs text-[#8E8FA6]">
             {tr(
               'Os gêneros das suas faixas importadas formarão sua nuvem sonora aqui.',
@@ -2514,7 +2522,7 @@ export function MusicalImpressionChart({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: inView ? 1 : 0, y: inView ? 0 : 12 }}
               transition={{ duration: 0.42, delay: 0.08 + idx * 0.06, ease: STAT_EASE }}
-              className="bg-[#151518] rounded-2xl p-3.5 space-y-2.5"
+              className="ui-card rounded-[22px] p-3.5 space-y-2.5"
             >
               <p className="text-xs text-[#9A9BB2]">{card.title}</p>
               <div className="h-2.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
@@ -2559,12 +2567,16 @@ export function AlbumDonutChart({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const inView = useInView(sectionRef, { once: true, amount: 0.08 });
+  const inView = useInView(sectionRef, { once: true, amount: 0.15 });
 
-  const cx = 130;
-  const cy = 130;
-  const radius = 92;
-  const circumference = 2 * Math.PI * radius;
+  // Thin ring with flat ends and exact, even gaps between slices (real arc paths, no dash tricks)
+  const SIZE = 240;
+  const C = SIZE / 2;
+  const R = 96;
+  const STROKE = 14;
+  const GAP_DEG = 3.2;
+  const MIN_DEG = 7;
+  const POP = 6;
 
   const resolvedSegments = segments.map((seg) => ({
     ...seg,
@@ -2574,33 +2586,47 @@ export function AlbumDonutChart({
         : seg.color,
   }));
 
+  const n = resolvedSegments.length;
   const sumPct = resolvedSegments.reduce((s, item) => s + Math.max(1, item.pct), 0) || 100;
-  const gapPx = resolvedSegments.length > 1 ? 16 : 0;
-  const usableCirc = Math.max(40, circumference - gapPx * resolvedSegments.length);
+  const available = 360 - (n > 1 ? GAP_DEG * n : 0);
+  const rawDeg = resolvedSegments.map((s) => (Math.max(1, s.pct) / sumPct) * available);
+  // Keep tiny slices visible, taking the difference from the big ones proportionally
+  const boosted = rawDeg.map((d) => Math.max(MIN_DEG, d));
+  const extra = boosted.reduce((a, b) => a + b, 0) - available;
+  const shrinkable = boosted.reduce((a, d) => a + (d > MIN_DEG ? d - MIN_DEG : 0), 0) || 1;
+  const degs = boosted.map((d) => (d > MIN_DEG ? d - (extra * (d - MIN_DEG)) / shrinkable : d));
 
-  // Pre-compute non-overlapping arc lengths & offsets around the full 360° ring
-  let runningOffset = 0;
+  const polar = (deg: number, r = R) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return [C + r * Math.cos(rad), C + r * Math.sin(rad)] as const;
+  };
+
+  let cursor = n > 1 ? GAP_DEG / 2 : 0;
   const arcs = resolvedSegments.map((seg, idx) => {
-    const rawLen = (Math.max(1, seg.pct) / sumPct) * usableCirc;
-    const dashLength =
-      resolvedSegments.length === 1
-        ? circumference * 0.995
-        : Math.max(14, rawLen);
-    const offset = runningOffset;
-    runningOffset += dashLength + gapPx;
+    const sweep = n === 1 ? 359.99 : degs[idx];
+    const start = cursor;
+    const end = start + sweep;
+    cursor = end + (n > 1 ? GAP_DEG : 0);
+    const [x1, y1] = polar(start);
+    const [x2, y2] = polar(end);
+    const mid = ((start + end) / 2 - 90) * (Math.PI / 180);
     const estPlays = total > 0 ? Math.max(1, Math.round((seg.pct / 100) * total)) : 0;
     return {
       ...seg,
       idx,
-      dashLength,
-      offset,
+      d: `M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${R} ${R} 0 ${sweep > 180 ? 1 : 0} 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`,
+      popX: Math.cos(mid) * POP,
+      popY: Math.sin(mid) * POP,
       estPlays,
     };
   });
 
-  const activeArc =
-    selectedIdx !== null && selectedIdx < arcs.length ? arcs[selectedIdx] : null;
+  const activeArc = selectedIdx !== null && selectedIdx < arcs.length ? arcs[selectedIdx] : null;
   const topArc = arcs[0] ?? null;
+  const toggle = (idx: number) => {
+    triggerHaptic('selection');
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
 
   return (
     <motion.section
@@ -2611,37 +2637,40 @@ export function AlbumDonutChart({
       transition={{ duration: 0.5, ease: STAT_EASE }}
       className="space-y-4"
     >
-      {/* Header with meaningful title + interactive status pill */}
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <ChartExplainTitle
-            title={title}
-            chartKey="distribution"
-            onOpen={() => setExplainOpen(true)}
-          />
-          {subtitle && (
-            <p className="text-[11px] text-[#6F7085] mt-0.5 truncate">{subtitle}</p>
-          )}
+          <ChartExplainTitle title={title} chartKey="distribution" onOpen={() => setExplainOpen(true)} />
+          {subtitle && <p className="text-[11px] ui-muted mt-0.5 truncate">{subtitle}</p>}
         </div>
-
-        {activeArc ? (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            whileTap={{ scale: 0.92 }}
-            onClick={() => setSelectedIdx(null)}
-            className="px-2.5 py-1 rounded-full liquid-glass-surface text-[10.5px] font-medium text-zinc-200 hover:text-white shrink-0"
-          >
-            {tr('Ver total', 'Show total')}
-          </motion.button>
-        ) : (
-          arcs.length > 0 && (
-            <span className="text-[10.5px] text-[#6F7085] shrink-0">
-              {tr('Toque nas fatias', 'Tap slices')}
-            </span>
-          )
-        )}
+        <AnimatePresence initial={false} mode="wait">
+          {activeArc ? (
+            <motion.button
+              key="reset"
+              type="button"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 40 }}
+              onClick={() => setSelectedIdx(null)}
+              className="ui-seg-off px-2.5 py-1 rounded-full text-[10.5px] font-medium shrink-0"
+            >
+              {tr('Ver total', 'Show total')}
+            </motion.button>
+          ) : (
+            arcs.length > 1 && (
+              <motion.span
+                key="hint"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="text-[10.5px] ui-muted shrink-0"
+              >
+                {tr('Toque nas fatias', 'Tap slices')}
+              </motion.span>
+            )
+          )}
+        </AnimatePresence>
       </div>
 
       <ChartExplainModal
@@ -2651,203 +2680,147 @@ export function AlbumDonutChart({
         onClose={() => setExplainOpen(false)}
       />
 
-      {/* Clean Borderless Ring Visualization coherent with MusicalCoefficientChart & PeakHourClockChart */}
-      <div className="space-y-5">
-        <div className="flex justify-center">
-          <div className="relative w-full max-w-[290px] aspect-square flex items-center justify-center">
-            <svg
-              viewBox="12 12 236 236"
-              className="w-full h-full -rotate-90 overflow-visible select-none"
-              role="img"
-              aria-label={title}
-            >
-              {/* Base ring well */}
-              <circle
-                cx={cx}
-                cy={cy}
-                r={radius}
-                fill="none"
-                stroke="var(--chart-track)"
-                strokeWidth="22"
-              />
+      <div className="flex justify-center">
+        <div className="relative w-full max-w-[250px] aspect-square">
+          <svg
+            viewBox={`0 0 ${SIZE} ${SIZE}`}
+            className="w-full h-full overflow-visible select-none"
+            role="img"
+            aria-label={title}
+          >
+            <circle cx={C} cy={C} r={R} fill="none" stroke="var(--chart-track)" strokeWidth={STROKE} />
+            {total > 0 &&
+              arcs.map((arc) => {
+                const isSelected = selectedIdx === arc.idx;
+                const isDimmed = selectedIdx !== null && !isSelected;
+                return (
+                  <motion.path
+                    key={`${arc.label}-${arc.idx}`}
+                    d={arc.d}
+                    fill="none"
+                    stroke={arc.resolvedColor}
+                    strokeWidth={STROKE}
+                    strokeLinecap="butt"
+                    initial={{ pathLength: 0, opacity: 0, x: 0, y: 0 }}
+                    animate={{
+                      pathLength: inView ? 1 : 0,
+                      opacity: inView ? (isDimmed ? 0.25 : 1) : 0,
+                      x: isSelected ? arc.popX : 0,
+                      y: isSelected ? arc.popY : 0,
+                    }}
+                    transition={{
+                      pathLength: { duration: 0.8, delay: 0.08 + arc.idx * 0.1, ease: STAT_EASE },
+                      opacity: { duration: 0.22 },
+                      x: { type: 'spring', stiffness: 420, damping: 26 },
+                      y: { type: 'spring', stiffness: 420, damping: 26 },
+                    }}
+                    className="cursor-pointer"
+                    onClick={() => toggle(arc.idx)}
+                  />
+                );
+              })}
+          </svg>
 
-              {/* Interactive proportional arcs (flat crisp stroke matching other Sounder charts) */}
-              {total > 0 &&
-                arcs.map((arc) => {
-                  const isSelected = selectedIdx === arc.idx;
-                  const isDimmed = selectedIdx !== null && !isSelected;
-                  return (
-                    <motion.circle
-                      key={`${arc.label}-${arc.idx}`}
-                      cx={cx}
-                      cy={cy}
-                      r={radius}
-                      fill="none"
-                      stroke={arc.resolvedColor}
-                      strokeLinecap="round"
-                      strokeDashoffset={-arc.offset}
-                      initial={{
-                        strokeDasharray: `0 ${circumference}`,
-                        opacity: 0,
-                        strokeWidth: 22,
-                      }}
-                      animate={{
-                        strokeDasharray: inView
-                          ? `${arc.dashLength} ${circumference}`
-                          : `0 ${circumference}`,
-                        opacity: inView ? (isDimmed ? 0.28 : 1) : 0,
-                        strokeWidth: isSelected ? 27 : 22,
-                      }}
-                      transition={{
-                        strokeDasharray: {
-                          duration: 0.85,
-                          delay: 0.06 + arc.idx * 0.09,
-                          ease: STAT_EASE,
-                        },
-                        opacity: { duration: 0.25 },
-                        strokeWidth: { type: 'spring', stiffness: 360, damping: 24 },
-                      }}
-                      className="cursor-pointer"
-                      onClick={() =>
-                        setSelectedIdx((prev) => (prev === arc.idx ? null : arc.idx))
-                      }
-                    />
-                  );
-                })}
-            </svg>
-
-            {/* Dynamic Center Hub Readout (Total Plays OR Selected Slice Breakdown) */}
-            <button
-              type="button"
-              onClick={() => activeArc && setSelectedIdx(null)}
-              className="absolute inset-0 m-auto w-[124px] h-[124px] rounded-full flex flex-col items-center justify-center text-center px-2 focus:outline-none"
-              aria-label={activeArc ? 'Voltar ao total de reproduções' : `Total: ${total}`}
-            >
-              <AnimatePresence mode="wait">
-                {activeArc ? (
-                  <motion.div
-                    key={`sel-${activeArc.idx}`}
-                    initial={{ opacity: 0, scale: 0.9, y: 4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.9, y: -4 }}
-                    transition={{ duration: 0.18, ease: STAT_EASE }}
-                    className="flex flex-col items-center"
-                  >
-                    <span
-                      className="font-mono text-4xl font-semibold leading-none tabular-nums"
-                      style={{ color: activeArc.resolvedColor }}
-                    >
-                      {activeArc.pct}%
-                    </span>
-                    <span className="text-[11px] font-semibold text-white line-clamp-2 leading-tight mt-1.5 max-w-[106px]">
-                      {activeArc.label}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#7E7F96] mt-0.5 tabular-nums">
-                      ~{activeArc.estPlays} {activeArc.estPlays === 1 ? 'play' : 'plays'}
-                    </span>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="total"
-                    initial={{ opacity: 0, scale: 0.92 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.92 }}
-                    transition={{ duration: 0.2, ease: STAT_EASE }}
-                    className="flex flex-col items-center"
-                  >
-                    <span className="font-mono text-[46px] leading-none font-semibold text-white tabular-nums">
-                      <AnimatedNumber value={total} duration={0.8} />
-                    </span>
-                    <span className="text-[10px] font-medium uppercase tracking-widest text-[#7E7F96] mt-1.5">
-                      {total === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
-                    </span>
-                    {topArc && total > 0 && (
-                      <span
-                        className="mt-1.5 px-2 py-0.5 rounded-full bg-white/[0.06] font-mono text-[10px] font-medium tabular-nums"
-                        style={{ color: topArc.resolvedColor }}
-                      >
-                        {tr('Líder', 'Top')} · {topArc.pct}%
-                      </span>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </button>
-          </div>
-        </div>
-
-        {/* Interactive Breakdown Rows with Proportional Progress Bars */}
-        {arcs.length > 0 && (
-          <div className="pt-3.5 space-y-2">
-            {arcs.map((arc) => {
-              const isSelected = selectedIdx === arc.idx;
-              const isDimmed = selectedIdx !== null && !isSelected;
-              return (
-                <motion.button
-                  key={`row-${arc.label}-${arc.idx}`}
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() =>
-                    setSelectedIdx((prev) => (prev === arc.idx ? null : arc.idx))
-                  }
-                  animate={{ opacity: isDimmed ? 0.45 : 1 }}
-                  transition={{ duration: 0.2 }}
-                  className={`w-full rounded-xl px-2.5 py-2 text-left transition-colors space-y-1.5 ${
-                    isSelected
-                      ? 'bg-white/[0.08]'
-                      : 'hover:bg-white/[0.04]'
-                  }`}
+          {/* Center readout: total, or the tapped slice */}
+          <button
+            type="button"
+            onClick={() => activeArc && setSelectedIdx(null)}
+            className="absolute inset-0 m-auto w-[150px] h-[150px] rounded-full flex flex-col items-center justify-center text-center px-3 focus:outline-none"
+            aria-label={activeArc ? tr('Voltar ao total', 'Back to total') : `Total: ${total}`}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {activeArc ? (
+                <motion.div
+                  key={`sel-${activeArc.idx}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: STAT_EASE }}
+                  className="flex flex-col items-center min-w-0"
                 >
-                  <div className="flex items-center justify-between gap-2.5 text-xs">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: arc.resolvedColor }}
-                      />
-                      <MarqueeText
-                        as="span"
-                        text={arc.label}
-                        className={`font-medium min-w-0 flex-1 ${
-                          isSelected ? 'text-white' : 'text-[#C8C9DA]'
-                        }`}
-                      />
-                    </div>
-                    <div className="flex items-baseline gap-1.5 shrink-0 font-mono tabular-nums">
-                      <span className="text-[10.5px] text-[#6F7085]">
-                        {arc.estPlays}x
-                      </span>
-                      <span
-                        className="text-xs font-semibold min-w-[34px] text-right"
-                        style={{ color: arc.resolvedColor }}
-                      >
-                        {arc.pct}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Mini proportional bar */}
-                  <div className="h-1.5 w-full rounded-full bg-[#1B1C29] overflow-hidden">
-                    <motion.div
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: inView ? 1 : 0 }}
-                      transition={{
-                        duration: 0.65,
-                        delay: 0.1 + arc.idx * 0.06,
-                        ease: STAT_EASE,
-                      }}
-                      className="h-full rounded-full origin-left will-change-transform"
-                      style={{
-                        width: `${Math.max(5, arc.pct)}%`,
-                        backgroundColor: arc.resolvedColor,
-                      }}
-                    />
-                  </div>
-                </motion.button>
-              );
-            })}
-          </div>
-        )}
+                  <span className="font-mono text-[40px] font-semibold leading-none tabular-nums text-white">
+                    {activeArc.pct}
+                    <span className="text-lg ui-muted">%</span>
+                  </span>
+                  <span className="mt-2 inline-flex items-center gap-1.5 max-w-[130px]">
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeArc.resolvedColor }} />
+                    <span className="text-[11.5px] font-medium text-white truncate">{activeArc.label}</span>
+                  </span>
+                  <span className="font-mono text-[10.5px] ui-muted mt-0.5 tabular-nums">
+                    {activeArc.estPlays} {activeArc.estPlays === 1 ? 'play' : 'plays'}
+                  </span>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="total"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: STAT_EASE }}
+                  className="flex flex-col items-center"
+                >
+                  <span className="font-mono text-[44px] leading-none font-semibold text-white tabular-nums">
+                    <AnimatedNumber value={total} duration={0.8} />
+                  </span>
+                  <span className="text-[11px] ui-muted mt-1.5">
+                    {total === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
+                  </span>
+                  {topArc && total > 0 && arcs.length > 1 && (
+                    <span className="mt-1 text-[10.5px] ui-muted tabular-nums">
+                      {tr('líder', 'top')} <span className="text-white font-medium">{topArc.pct}%</span>
+                    </span>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </button>
+        </div>
       </div>
+
+      {/* Breakdown: same row style as the rankings (dot, name, plays, %, thin share bar) */}
+      {arcs.length > 0 && (
+        <div>
+          {arcs.map((arc) => {
+            const isSelected = selectedIdx === arc.idx;
+            const isDimmed = selectedIdx !== null && !isSelected;
+            return (
+              <motion.button
+                key={`row-${arc.label}-${arc.idx}`}
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => toggle(arc.idx)}
+                animate={{ opacity: isDimmed ? 0.4 : 1 }}
+                transition={{ duration: 0.2 }}
+                className={`ui-row w-full flex items-center gap-3 px-2 py-2.5 rounded-xl text-left min-w-0 ${
+                  isSelected ? 'bg-white/[0.06]' : ''
+                }`}
+              >
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: arc.resolvedColor }} />
+                <span className="flex-1 min-w-0 flex flex-col gap-1.5">
+                  <MarqueeText
+                    as="span"
+                    text={arc.label}
+                    className={`text-[13px] font-medium min-w-0 ${isSelected ? 'text-white' : 'text-zinc-200'}`}
+                  />
+                  <span className="ui-bar-track block h-[3px] w-full rounded-full overflow-hidden">
+                    <motion.span
+                      className="block h-full rounded-full origin-left"
+                      style={{ backgroundColor: arc.resolvedColor }}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: inView ? Math.max(0.03, arc.pct / 100) : 0 }}
+                      transition={{ type: 'spring', stiffness: 170, damping: 24, delay: 0.12 + arc.idx * 0.06 }}
+                    />
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] ui-muted tabular-nums shrink-0">{arc.estPlays}x</span>
+                <span className="font-mono text-[13px] font-semibold text-white tabular-nums shrink-0 w-10 text-right">
+                  {arc.pct}%
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
     </motion.section>
   );
 }
@@ -2870,7 +2843,7 @@ export function CompatibilityGauge({ scorePct, peerName, verdict }: Compatibilit
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={STAT_VIEWPORT}
       transition={{ duration: 0.5, ease: STAT_EASE }}
-      className="bg-[#151518] rounded-3xl px-6 py-8 flex flex-col items-center text-center"
+      className="ui-card rounded-[28px] px-6 py-8 flex flex-col items-center text-center"
     >
       <div className="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
         <svg viewBox="8 8 144 144" className="w-full h-full -rotate-90">

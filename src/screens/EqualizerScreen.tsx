@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, RotateCcw, Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { CoverArt } from '../components/CoverArt';
+import { SegmentedPills } from '../components/ui/SounderUi';
 import { useI18n } from '../i18n/translations';
 import type { EqualizerState, Track } from '../types/music';
 import { triggerHaptic } from '../utils/haptics';
@@ -270,7 +271,7 @@ export function EqualizerScreen({
       {/* Presets Horizontal Pills */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-[12px] font-medium tracking-wider uppercase text-zinc-400">
+          <h2 className="ui-section-title">
             {tr('PREDEFINIÇÕES', 'PRESETS')}
           </h2>
           {eqState.presetId === 'custom' && (
@@ -280,25 +281,24 @@ export function EqualizerScreen({
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-          {EQ_PRESETS.map((preset) => {
-            const active = eqState.enabled && eqState.presetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleSelectPreset(preset)}
-                className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'mono-cta font-semibold'
-                    : 'liquid-glass-surface text-zinc-400 hover:text-white'
-                }`}
-              >
-                {tr(preset.label, preset.labelEn)}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedPills
+          id="eq-presets"
+          scrollable
+          className="pb-1 -mx-4 px-4"
+          value={
+            eqState.enabled && EQ_PRESETS.some((p) => p.id === eqState.presetId)
+              ? eqState.presetId
+              : null
+          }
+          onChange={(id) => {
+            const preset = EQ_PRESETS.find((p) => p.id === id);
+            if (preset) handleSelectPreset(preset);
+          }}
+          options={EQ_PRESETS.map((preset) => ({
+            value: preset.id,
+            label: tr(preset.label, preset.labelEn),
+          }))}
+        />
       </section>
 
       {/* 5-Band Vertical Sliders */}
@@ -363,7 +363,7 @@ export function EqualizerScreen({
 
       {/* Reforço de Áudio: Bass Boost, Treble Boost, Preamp */}
       <section className="space-y-3">
-        <h2 className="text-[12px] font-medium tracking-wider uppercase text-zinc-400">
+        <h2 className="ui-section-title">
           {tr('REFORÇO DE ÁUDIO', 'AUDIO BOOST')}
         </h2>
 

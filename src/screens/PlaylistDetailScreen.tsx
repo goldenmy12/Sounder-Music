@@ -22,6 +22,7 @@ import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { CoverArt } from '../components/CoverArt';
 import { MarqueeText } from '../components/MarqueeText';
 import { VirtualList } from '../components/VirtualWindow';
+import { SegmentedPills } from '../components/ui/SounderUi';
 import {
   AlbumDonutChart,
   AnimatedNumber,
@@ -657,7 +658,7 @@ export function PlaylistDetailScreen({
       <div className="flex items-center justify-between">
         {sectionView === 'Músicas' ? (
           isDynamicMode ? (
-            <span className="text-[12px] font-medium tracking-wider uppercase text-zinc-400">
+            <span className="ui-section-title">
               {tr('FAIXAS DA SUGESTÃO', 'HOUSE MIX TRACKS')}
             </span>
           ) : (
@@ -676,35 +677,21 @@ export function PlaylistDetailScreen({
             </motion.button>
           )
         ) : (
-          <span className="text-[12px] font-medium tracking-wider uppercase text-zinc-400">
+          <span className="ui-section-title">
             {tr('ESTATÍSTICAS DA PLAYLIST', 'PLAYLIST STATS')}
           </span>
         )}
 
-        <div className="flex items-center gap-2">
-          {(['Músicas', 'Stats'] as const).map((tab) => {
-            const active = sectionView === tab;
-            return (
-              <motion.button
-                key={tab}
-                type="button"
-                whileTap={{ scale: 0.93 }}
-                transition={springSnappy}
-                onClick={() => {
-                  triggerHaptic('selection');
-                  setSectionView(tab);
-                }}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                  active
-                    ? 'mono-cta font-semibold'
-                    : 'liquid-glass-surface text-zinc-400 hover:text-white'
-                }`}
-              >
-                {tab === 'Músicas' ? tr('Músicas', 'Songs') : 'Stats'}
-              </motion.button>
-            );
-          })}
-        </div>
+        <SegmentedPills
+          id="playlist-view"
+          className="flex-nowrap"
+          value={sectionView}
+          onChange={setSectionView}
+          options={[
+            { value: 'Músicas', label: tr('Músicas', 'Songs') },
+            { value: 'Stats', label: 'Stats' },
+          ]}
+        />
       </div>
 
       {/* Track List (hidden when Stats filter is selected so user jumps straight to stats) */}
@@ -1075,7 +1062,7 @@ export function SmartPlaylistDetailScreen({
       </div>
 
       <section className="space-y-2.5">
-        <h2 className="text-xs font-medium tracking-wider uppercase text-zinc-400">
+        <h2 className="ui-section-title">
           {tr('MÚSICAS NA LISTA', 'TRACKS IN LIST')}
         </h2>
 

@@ -5,7 +5,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Clock,
   CloudDownload,
   Cpu,
   Disc3,
@@ -1105,9 +1104,6 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   const unlitWordColor = isLightTheme
     ? 'rgba(9, 9, 11, 0.3)'
     : 'rgba(255, 255, 255, 0.34)';
-  const lyricGlow = isLightTheme
-    ? (palette?.accentLightSoftBg ?? 'rgba(9, 9, 11, 0.14)')
-    : (palette?.accentSoftBg ?? 'rgba(255, 255, 255, 0.24)');
 
   return (
     <div className="relative flex-1 min-h-0">
