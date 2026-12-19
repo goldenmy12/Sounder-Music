@@ -168,6 +168,26 @@ type RootTabKey = 'home' | 'library' | 'stats-overview' | 'search';
  * on its own GPU layer, and the Android WebView did not clip it while the row collapsed, so it
  * stayed floating above the dock (e.g. when opening Settings).
  */
+const DUPLICATE_SCAN_URIS_KEY = 'sounder_scan_duplicate_uris_v1';
+function loadDuplicateScanUris(): string[] {
+  try {
+    const raw = localStorage.getItem(DUPLICATE_SCAN_URIS_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberDuplicateScanUri(uri: string) {
+  const list = loadDuplicateScanUris();
+  if (list.includes(uri)) return;
+  list.push(uri);
+  try {
+    localStorage.setItem(DUPLICATE_SCAN_URIS_KEY, JSON.stringify(list.slice(-5000)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function HideWhileExiting({ children }: { children: ReactNode }) {
   const present = useIsPresent();
   return <div style={present ? undefined : { visibility: 'hidden' }}>{children}</div>;
@@ -2388,16 +2408,23 @@ function AppShell() {
           const fresh = mapped.filter((t) => {
             if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
             const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
-            if (existingKeys.has(key)) return false;
+            if (existingKeys.has(key)) {
+              // A second copy of a song already in the library: the folder watch skips it from now on
+              if (t.nativeUri) rememberDuplicateScanUri(t.nativeUri);
+              return false;
+            }
             existingKeys.add(key);
             return true;
           });
+          for (const t of fresh) if (quietScanIds.has(t.id)) quietNewIds.add(t.id);
           return fresh.length > 0 ? [...fresh, ...prev] : prev;
         });
       });
     };
-    // Quiet scans (continuous folder watch) add new songs without the progress banner
-    let quietNewCount = 0;
+    // Quiet scans (continuous folder watch) add new songs without the progress banner; the notice
+    // counts only songs that really joined the library (not ones it already had)
+    const quietScanIds = new Set<string>();
+    const quietNewIds = new Set<string>();
     const unsubStart = addNativePluginListener('folderScanStart', (data) => {
       const total = Number(data.total ?? 0);
       if (data.quiet) return;
@@ -2501,7 +2528,7 @@ function AppShell() {
 
         scannedTracksForEnrich.push(...mapped);
         pendingScanned.push(...mapped);
-        if (data.quiet) quietNewCount += mapped.length;
+        if (data.quiet) for (const t of mapped) quietScanIds.add(t.id);
         if (!scanFlushTimer) scanFlushTimer = window.setTimeout(flushScanned, scanFlushedOnce ? 1200 : 0);
         if (!currentTrackRef.current && mapped[0]) {
           setCurrentTrackId(mapped[0].id);
@@ -2521,16 +2548,19 @@ function AppShell() {
       flushScanned();
       scanFlushedOnce = false;
       if (data.quiet) {
-        if (quietNewCount > 0) {
-          const n = quietNewCount;
+        // The library update runs a moment later: count once it has
+        window.setTimeout(() => {
+          const n = quietNewIds.size;
+          quietNewIds.clear();
+          quietScanIds.clear();
+          if (n === 0) return;
           showToastRef.current?.({
             message:
               n === 1
                 ? (languageRef.current === 'en' ? '1 new song added to your library' : '1 música nova adicionada à biblioteca')
                 : languageRef.current === 'en' ? `${n} new songs added to your library` : `${n} músicas novas adicionadas à biblioteca`,
           });
-        }
-        quietNewCount = 0;
+        }, 1500);
       } else {
         setImportingProgress(null);
       }
@@ -3801,7 +3831,7 @@ function AppShell() {
       lastRun = now;
       const known = tracksRef.current.map((t) => t.nativeUri).filter((u): u is string => Boolean(u));
       if (known.length === 0) return; // nothing imported yet: the first import is the user's
-      void scanForNewFilesNative(known);
+      void scanForNewFilesNative([...known, ...loadDuplicateScanUris()]);
     };
     const first = window.setTimeout(run, 12000);
     const interval = window.setInterval(run, 15 * 60 * 1000);
