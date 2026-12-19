@@ -161,6 +161,7 @@ export function VirtualList<T>({
       ref={containerRef}
       style={{ height: totalHeight, position: 'relative' }}
       className={className}
+      data-virtual-list=""
     >
       {visibleSlice.map(({ item, index }) => (
         <div
@@ -255,6 +256,7 @@ export function VirtualGrid<T>({
       ref={containerRef}
       style={{ height: totalHeight, position: 'relative' }}
       className={className}
+      data-virtual-list=""
     >
       {visibleRows.map(({ rowIdx, cells }) => (
         <div
