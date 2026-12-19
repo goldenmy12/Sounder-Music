@@ -375,7 +375,7 @@ export function StatsOverviewScreen({
       animate={{ opacity: 1, scale: 1 }}
       transition={REVEAL_SPRING}
       whileTap={{ scale: 0.98 }}
-      className="relative w-full aspect-[5/4] rounded-[26px] overflow-hidden text-left block"
+      className="relative w-full aspect-[5/4] land:aspect-[3/1] rounded-[26px] overflow-hidden text-left block"
     >
       <div ref={leaderCoverRef} className="absolute inset-0">
         <CoverArt

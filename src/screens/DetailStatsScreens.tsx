@@ -1621,7 +1621,7 @@ export function AlbumDetailScreen({
       )}
 
       {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
-      <div className={`relative ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
+      <div className={`relative land:w-[min(68dvh,300px)] land:mx-auto ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
         {isListeningToAlbum && (
           <div
             className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2 border-white/75"
@@ -2006,7 +2006,7 @@ export function AlbumDetailScreen({
                 <h3 className="ui-section-title">
                   {tr(`OUTROS ÁLBUNS DE ${album.artist}`, `MORE ALBUMS BY ${album.artist}`)}
                 </h3>
-                <div className="grid grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-2 land:grid-cols-5 gap-3.5">
                   {relatedAlbums.map((rel) => {
                     const relPlaying =
                       isPlaying && Boolean(currentTrackId) && rel.trackIds.includes(currentTrackId!);
@@ -2543,7 +2543,7 @@ export function ArtistDetailScreen({
             <button
               type="button"
               onClick={() => onPlayTrack(rankingLeader.track)}
-              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block"
+              className="relative w-full aspect-square rounded-2xl overflow-hidden text-left group block land:w-[min(68dvh,300px)] land:mx-auto"
             >
               <CoverArt
                 src={rankingLeader.track.coverUrl}
@@ -2837,7 +2837,7 @@ export function ArtistDetailScreen({
         />
 
         {/* Square Artist Portrait (Strictly photo of the person/group, never an album cover) */}
-        <div className={`relative ${isListeningToArtist ? 'p-[3px]' : ''}`}>
+        <div className={`relative land:w-[min(68dvh,300px)] land:mx-auto ${isListeningToArtist ? 'p-[3px]' : ''}`}>
           {isListeningToArtist && (
             <div
               className="artist-playing-ring pointer-events-none absolute inset-0 rounded-[27px] border-2"
@@ -3281,7 +3281,7 @@ export function ArtistDetailScreen({
                       {artistAlbums.length}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-2 land:grid-cols-5 gap-3.5">
                     {visibleArtistAlbums.map((alb) => {
                       const albPlaying =
                         isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
@@ -3339,7 +3339,7 @@ export function ArtistDetailScreen({
                   <h3 className="ui-section-title">
                     {tr('ÁLBUNS COM OUTROS ARTISTAS', 'ALBUMS WITH OTHER ARTISTS')}
                   </h3>
-                  <div className="grid grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-2 land:grid-cols-5 gap-3.5">
                     {localAppearanceAlbums.map((alb) => {
                       const albPlaying =
                         isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);

@@ -815,7 +815,7 @@ function AppShell() {
     }
   }, []);
   const getRootTabClass = (key: RootTabKey): string => {
-    const base = 'absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)]';
+    const base = 'screen-scroll absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)]';
     if (baseScreen.type === key) {
       if (tabTransition.entering === key) {
         return `${base} block z-10 ${
@@ -3680,7 +3680,7 @@ function AppShell() {
     <MotionConfig reducedMotion="user">
     <div
       style={rootAccentVars}
-      className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4"
+      className="min-h-dvh w-full bg-[#040407] flex items-center justify-center frame:py-4 frame:px-4"
     >
       {/* Hidden Real Audio File & Folder Pickers */}
       <input
@@ -3715,7 +3715,7 @@ function AppShell() {
       <motion.div
         animate={{ scale: activeSheetCount > 0 ? 0.97 : 1 }}
         transition={springSheet}
-        className="app-shell-canvas relative w-full h-dvh sm:w-auto sm:h-[min(915px,calc(100dvh-2rem))] sm:aspect-[412/915] sm:max-w-[412px] sm:rounded-[42px] overflow-hidden flex flex-col"
+        className="app-shell-canvas relative w-full h-dvh frame:w-auto frame:h-[min(915px,calc(100dvh-2rem))] frame:aspect-[412/915] frame:max-w-[412px] frame:rounded-[42px] overflow-hidden flex flex-col"
         style={{ willChange: activeSheetCount > 0 ? 'transform' : 'auto' }}
       >
         {/* Full-Bleed Blurred Album Cover Backdrop on Now Playing & Lyrics; Pure Black on Home, Library, Stats & Search */}
@@ -3939,7 +3939,7 @@ function AppShell() {
           {!isRootTabType(baseScreen.type) && (
             <div
               ref={detailScrollRef}
-              className={`absolute inset-0 overflow-y-auto no-scrollbar ${
+              className={`screen-scroll absolute inset-0 overflow-y-auto no-scrollbar ${
                 baseScreen.type !== 'artist-detail'
                   ? 'pt-[env(safe-area-inset-top,0px)]'
                   : ''
@@ -4176,7 +4176,7 @@ function AppShell() {
           {contextMenuTrack && (
             <div
               key="context-menu-track-sheet"
-              className="absolute inset-0 z-40 flex flex-col justify-end p-2.5 pb-[calc(1.2rem+env(safe-area-inset-bottom,0px))]"
+              className="absolute inset-0 z-40 flex flex-col justify-end p-2.5 pb-[calc(1.2rem+env(safe-area-inset-bottom,0px))] land:items-center land:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
             >
               {/* Sibling scrim (never wraps .liquid-glass so Chromium never creates an opacity Backdrop Root) */}
               <motion.div
@@ -4193,7 +4193,7 @@ function AppShell() {
                 exit={{ y: 20 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-10 player-morphed-island liquid-glass liquid-glass-modal rounded-[30px] pb-2"
+                className="relative z-10 player-morphed-island liquid-glass liquid-glass-modal rounded-[30px] pb-2 land:w-full land:max-w-[560px] land:max-h-[calc(100dvh-1rem)] land:overflow-y-auto land:no-scrollbar"
               >
                 <PlayerMorphIsland
                   mode="track-info"
@@ -4256,7 +4256,7 @@ function AppShell() {
         {/* Unified Floating Liquid Glass Control Dock: Morphing Player Island / Mini-Player + 4-Tab Nav */}
         {showBottomChrome && (
         <div
-          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
+          className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none land:pb-[calc(0.4rem+env(safe-area-inset-bottom,0px))] land:pl-[max(0.625rem,env(safe-area-inset-left,0px))] land:pr-[max(0.625rem,env(safe-area-inset-right,0px))]"
           // Only the dock switches to the player's accent colors (small subtree)
           style={isPlayerBackdropScreen ? playerAccentVars : undefined}
         >
@@ -4277,7 +4277,7 @@ function AppShell() {
           <div
             style={dockInlineStyle}
             data-dragging={isDraggingIsland ? 'true' : undefined}
-            className={`bottom-chrome-card liquid-glass relative pointer-events-auto transition-[border-radius] duration-300 ${
+            className={`bottom-chrome-card liquid-glass relative pointer-events-auto transition-[border-radius] duration-300 land:flex land:flex-wrap land:items-center land:w-fit land:max-w-[min(100%,860px)] land:mx-auto ${
               isMorphedOnPlayer
                 ? 'player-morphed-island rounded-[30px]'
                 : showMiniPlayer && currentTrack
@@ -4298,6 +4298,7 @@ function AppShell() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
                   transition={springSheet}
+                  className="land:basis-full land:min-w-0"
                 >
                   <PlayerMorphIsland
                     mode={playerIslandMode}
@@ -4381,7 +4382,7 @@ function AppShell() {
                     height: springSheet,
                     opacity: { duration: 0.16, ease: [0.22, 1, 0.36, 1] },
                   }}
-                  className="overflow-hidden"
+                  className="overflow-hidden land:w-[min(540px,calc(100vw-24rem))] land:shrink-0"
                 >
                   <MiniPlayerMorphCollapse>
                   <motion.div
@@ -4390,7 +4391,7 @@ function AppShell() {
                     dragConstraints={{ top: 0, bottom: 0 }}
                     dragElastic={{ top: 0.35, bottom: 0.08 }}
                     onDragEnd={handleMiniPlayerDragEnd}
-                    className="px-4 pt-3.5 pb-2 flex items-center gap-3 overflow-hidden"
+                    className="px-4 pt-3.5 pb-2 land:py-2 land:pr-2 flex items-center gap-3 overflow-hidden"
                   >
                     <button
                       type="button"
@@ -4406,12 +4407,12 @@ function AppShell() {
                         src={currentTrack.coverUrl}
                         alt={currentTrack.title}
                         accentColor={currentTrack.accentColor}
-                        sizeClass="w-[52px] h-[52px]"
+                        sizeClass="w-[52px] h-[52px] land:w-11 land:h-11"
                         roundedClass="rounded-[12px]"
                       />
                     </button>
 
-                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-2 land:gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <MiniPlayerSwipeCard
                           onOpenPlayer={() => {
@@ -4504,7 +4505,7 @@ function AppShell() {
 
             {/* Bottom 4-Tab Bar with Exact Custom Icons + Labels (Início, Biblioteca, Stats, Pesquisa) */}
             <nav
-              className="relative grid grid-cols-4 items-center px-3 pt-2 pb-2.5"
+              className="relative grid grid-cols-4 items-center px-3 pt-2 pb-2.5 land:w-[300px] land:shrink-0 land:py-2.5 land:mx-auto"
               aria-label="Navegação Android"
             >
               {(
@@ -4560,7 +4561,7 @@ function AppShell() {
                     {item.icon}
                   </motion.span>
                   <span
-                    className={`text-[10.5px] leading-none transition-colors duration-150 ${
+                    className={`text-[10.5px] leading-none transition-colors duration-150 land:hidden ${
                       item.active ? 'font-semibold' : 'font-medium'
                     }`}
                     style={{
