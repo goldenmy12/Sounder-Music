@@ -3,6 +3,11 @@
 @import "./styles/player.css";
 @import "./styles/surfaces.css";
 
+/* Phone frame only on big screens (desktop browser); a phone held sideways is wide but short */
+@custom-variant frame (@media (min-width: 640px) and (min-height: 601px));
+/* Phone in landscape */
+@custom-variant land (@media (orientation: landscape) and (max-height: 600px));
+
 @theme {
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -1470,4 +1475,20 @@ html[data-perf="lite"] .bottom-chrome-card {
 html[data-perf="lite"] .liquid-glass-modal {
   -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
   backdrop-filter: blur(20px) saturate(150%) !important;
+}
+
+/* ============================================================================
+ * LANDSCAPE PHONE (wide but short): full-screen shell, content in a centered column,
+ * safe areas on the sides (camera cutout / gesture bar), sheets limited to the height.
+ * ============================================================================ */
+@media (orientation: landscape) and (max-height: 600px) {
+  .screen-scroll {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .screen-scroll > * {
+    max-width: 780px;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }

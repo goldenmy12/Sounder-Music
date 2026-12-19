@@ -126,28 +126,58 @@ export function MiniPlayerMorphCollapse({ children }: { children: ReactNode }) {
   const innerRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
-    // Natural height, read once per morph: reading it every frame forced a second layout per frame
+    // Portrait: the row sits above the tabs and collapses in height. Landscape phone: it sits
+    // beside the tabs and collapses in width (its flex item, the parent), so the dock narrows
+    // to the tabs alone while the player is open.
+    const landMq = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+    // Natural size, read once per morph: reading it every frame forced a second layout per frame
     let cachedH = 0;
+    let cachedW = 0;
+    const reset = () => {
+      const outer = outerRef.current;
+      const inner = innerRef.current;
+      cachedH = 0;
+      cachedW = 0;
+      if (outer) {
+        outer.style.height = '';
+        outer.style.pointerEvents = '';
+        if (outer.parentElement) outer.parentElement.style.maxWidth = '';
+      }
+      if (inner) inner.style.opacity = '';
+    };
     const apply = (raw: number) => {
       const outer = outerRef.current;
       const inner = innerRef.current;
       if (!outer || !inner) return;
       const t = clamp01(raw);
       if (t <= 0.0005) {
-        cachedH = 0;
-        outer.style.height = '';
-        outer.style.pointerEvents = '';
-        inner.style.opacity = '';
+        reset();
         return;
       }
-      if (!cachedH) cachedH = inner.offsetHeight;
-      const h = cachedH;
-      outer.style.height = `${(h * (1 - t)).toFixed(2)}px`;
+      if (landMq.matches) {
+        const host = outer.parentElement;
+        if (host) {
+          if (!cachedW) cachedW = host.offsetWidth;
+          host.style.maxWidth = `${(cachedW * (1 - t)).toFixed(2)}px`;
+        }
+      } else {
+        if (!cachedH) cachedH = inner.offsetHeight;
+        outer.style.height = `${(cachedH * (1 - t)).toFixed(2)}px`;
+      }
       outer.style.pointerEvents = t > 0.4 ? 'none' : '';
       inner.style.opacity = String(clamp01(1 - t / 0.35));
     };
+    const onRotate = () => {
+      reset();
+      apply(playerMorphProgress.get());
+    };
     apply(playerMorphProgress.get());
-    return playerMorphProgress.on('change', apply);
+    landMq.addEventListener('change', onRotate);
+    const off = playerMorphProgress.on('change', apply);
+    return () => {
+      off();
+      landMq.removeEventListener('change', onRotate);
+    };
   }, []);
 
   return (

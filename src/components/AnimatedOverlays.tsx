@@ -144,7 +144,7 @@ export function BottomSheet({
             onDragEnd={handleDragEnd}
             onClick={(e) => e.stopPropagation()}
             data-dragging={isDragging ? 'true' : 'false'}
-            className={`w-full ${maxWidthClass} will-change-transform ${contentClassName}`}
+            className={`w-full ${maxWidthClass} will-change-transform land:max-h-[calc(100dvh-0.5rem)] land:overflow-y-auto land:no-scrollbar ${contentClassName}`}
           >
             {showHandle && (
               <div className="flex justify-center pt-1 pb-3.5 cursor-grab active:cursor-grabbing touch-none">

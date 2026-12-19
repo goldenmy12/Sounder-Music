@@ -22,6 +22,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useIsLandscapePhone } from '../hooks/useLandscape';
 import { parseM3uAndMatchTracks } from '../audio/m3uPlaylist';
 import {
   extractTrackArtists,
@@ -278,6 +279,8 @@ export function LibraryScreen({
   onCreatePlaylist,
 }: LibraryScreenProps) {
   const { tr } = useI18n();
+  // Album / playlist grids: 2 columns standing, 5 on a phone held sideways
+  const gridCols = useIsLandscapePhone() ? 5 : 2;
   const [tab, setTab] = useState<'Músicas' | 'Álbuns' | 'Artistas' | 'Pastas' | 'Playlist' | 'Gêneros'>(
     initialTab
   );
@@ -1131,11 +1134,11 @@ export function LibraryScreen({
           {tab === 'Álbuns' && (
             <VirtualGrid
               items={sortedAlbums}
-              columns={2}
+              columns={gridCols}
               gapPx={16}
               rowGapPx={16}
               overscanRows={3}
-              computeRowHeight={(w) => Math.round((w - 16) / 2) + 48}
+              computeRowHeight={(w) => Math.round((w - 16 * (gridCols - 1)) / gridCols) + 48}
               getItemKey={(album) => album.id}
               renderItem={(album) => {
                 const isAlbumPlaying =
@@ -1241,7 +1244,7 @@ export function LibraryScreen({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-5 gap-y-6">
+                <div className="grid grid-cols-2 land:grid-cols-5 gap-x-5 gap-y-6">
                   {sortedArtists.map((artist) => {
                     const isArtistPlaying =
                       isPlaying &&
@@ -1288,7 +1291,7 @@ export function LibraryScreen({
                     PLAYLISTS PERSONALIZADAS
                   </h2>
 
-                  <div className="grid grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-2 land:grid-cols-5 gap-3.5">
                     {personalizedPlaylists.map((pers) => {
                       const isSaved = Boolean(savedPersonalizedIds[pers.id]);
                       return (
@@ -1421,11 +1424,11 @@ export function LibraryScreen({
                 ) : (
                   <VirtualGrid
                     items={sortedPlaylists}
-                    columns={2}
+                    columns={gridCols}
                     gapPx={14}
                     rowGapPx={14}
                     overscanRows={3}
-                    computeRowHeight={(w) => Math.round((w - 14) / 2) + 94}
+                    computeRowHeight={(w) => Math.round((w - 14 * (gridCols - 1)) / gridCols) + 94}
                     getItemKey={(pl) => pl.id}
                     renderItem={(pl) => {
                       const plTracks = pl.trackIds
