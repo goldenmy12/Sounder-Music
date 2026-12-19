@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -982,8 +982,174 @@ export function SettingsScreen({
     }, 650);
   };
 
+  // Player customization lives on its own page inside Settings
+  const coverShape = settings.playerCoverShape ?? 'soft';
+  const playerBg = settings.playerBackground ?? 'artwork';
+  const playerTimeline = settings.playerTimeline ?? 'regular';
+  const playerSummary = [
+    { square: tr('Bordas retas', 'Square corners'), soft: tr('Bordas suaves', 'Soft corners'), round: tr('Bordas redondas', 'Round corners') }[coverShape],
+    { artwork: tr('fundo da capa', 'artwork background'), gradient: tr('gradiente', 'gradient'), solid: tr('cor sólida', 'solid color') }[playerBg],
+    { thin: tr('barra fina', 'thin bar'), regular: tr('barra padrão', 'regular bar'), thick: tr('barra grossa', 'thick bar'), wave: tr('barra em ondas', 'wave bar') }[playerTimeline],
+  ].join(' · ');
+  const [playerPageOpen, setPlayerPageOpen] = useState(false);
+  const settingsRootRef = useRef<HTMLDivElement | null>(null);
+  const settingsScrollTopRef = useRef(0);
+  const scrollHost = () => settingsRootRef.current?.closest<HTMLElement>('.screen-scroll') ?? null;
+  const openPlayerPage = () => {
+    settingsScrollTopRef.current = scrollHost()?.scrollTop ?? 0;
+    setPlayerPageOpen(true);
+  };
+  const closePlayerPage = () => setPlayerPageOpen(false);
+  useBackHandler(playerPageOpen, closePlayerPage);
+  // Sub-page starts at the top; going back returns to where Settings was
+  useLayoutEffect(() => {
+    const host = scrollHost();
+    if (host) host.scrollTop = playerPageOpen ? 0 : settingsScrollTopRef.current;
+  }, [playerPageOpen]);
+
+  if (playerPageOpen) {
+    const previewRadius = { square: 6, soft: 24, round: 44 }[coverShape] * 0.5;
+    return (
+      <motion.div
+        ref={settingsRootRef}
+        key="settings-player"
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+        className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-6"
+      >
+        <header className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closePlayerPage}
+            className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center"
+            aria-label={tr('Voltar', 'Back')}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <h1 className="text-xl font-semibold tracking-wide text-white uppercase">
+            {tr('Player', 'Player')}
+          </h1>
+        </header>
+
+        {/* Live preview of the Now Playing look */}
+        <div
+          className="relative overflow-hidden rounded-3xl p-5 flex items-center gap-4"
+          style={{
+            background:
+              playerBg === 'solid'
+                ? 'rgb(52, 40, 58)'
+                : playerBg === 'gradient'
+                  ? 'linear-gradient(160deg, rgb(92, 62, 104), rgb(28, 22, 40))'
+                  : 'radial-gradient(circle at 25% 20%, rgba(214, 120, 160, 0.55), transparent 60%), radial-gradient(circle at 80% 90%, rgba(90, 120, 220, 0.5), transparent 55%), rgb(30, 24, 40)',
+          }}
+        >
+          <div
+            className="w-[88px] h-[88px] shrink-0 shadow-[0_10px_30px_rgba(0,0,0,0.35)] transition-[border-radius] duration-300"
+            style={{
+              borderRadius: previewRadius,
+              background: 'linear-gradient(135deg, rgb(236, 150, 120), rgb(150, 70, 140) 55%, rgb(60, 60, 150))',
+            }}
+          />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-white truncate">{tr('Prévia', 'Preview')}</p>
+              <p className="text-xs text-white/60 truncate">{tr('Como o player vai ficar', 'How the player will look')}</p>
+            </div>
+            <svg viewBox="0 0 200 16" className="w-full h-4 overflow-visible" aria-hidden="true">
+              {playerTimeline === 'wave' ? (
+                <path
+                  d={`M2 8 ${Array.from({ length: 24 }, (_, i) => `Q ${2 + i * 5 + 2.5} ${i % 2 ? 11 : 5} ${2 + (i + 1) * 5} 8`).join(' ')}`}
+                  fill="none"
+                  stroke="white"
+                  strokeWidth={2.6}
+                  strokeLinecap="round"
+                />
+              ) : (
+                <line x1="2" y1="8" x2="122" y2="8" stroke="white" strokeLinecap="round"
+                  strokeWidth={playerTimeline === 'thin' ? 2.2 : playerTimeline === 'thick' ? 5.6 : 3.4} />
+              )}
+              <line x1="122" y1="8" x2="198" y2="8" stroke="rgba(255,255,255,0.28)" strokeLinecap="round"
+                strokeWidth={playerTimeline === 'thin' ? 2.2 : playerTimeline === 'thick' ? 5.6 : playerTimeline === 'wave' ? 2.6 : 3.4} />
+              <circle cx="122" cy="8" r={playerTimeline === 'thick' ? 6 : playerTimeline === 'thin' ? 4 : 5} fill="white" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="liquid-glass-surface rounded-2xl p-4 space-y-4">          {(
+            [
+              {
+                key: 'playerCoverShape',
+                title: tr('Bordas da capa', 'Artwork corners'),
+                value: settings.playerCoverShape ?? 'soft',
+                options: [
+                  { id: 'square', label: tr('Retas', 'Square') },
+                  { id: 'soft', label: tr('Suaves', 'Soft') },
+                  { id: 'round', label: tr('Redondas', 'Round') },
+                ],
+              },
+              {
+                key: 'playerBackground',
+                title: tr('Fundo', 'Background'),
+                value: settings.playerBackground ?? 'artwork',
+                options: [
+                  { id: 'artwork', label: tr('Capa', 'Artwork') },
+                  { id: 'gradient', label: tr('Gradiente', 'Gradient') },
+                  { id: 'solid', label: tr('Sólido', 'Solid') },
+                ],
+              },
+              {
+                key: 'playerTimeline',
+                title: tr('Barra de progresso', 'Progress bar'),
+                value: settings.playerTimeline ?? 'regular',
+                options: [
+                  { id: 'thin', label: tr('Fina', 'Thin') },
+                  { id: 'regular', label: tr('Padrão', 'Regular') },
+                  { id: 'thick', label: tr('Grossa', 'Thick') },
+                  { id: 'wave', label: tr('Ondas', 'Wave') },
+                ],
+              },
+            ] as const
+          ).map((row) => (
+            <div key={row.key} className="space-y-2">
+              <p className="text-[11px] font-medium text-[#9A9BB2]">{row.title}</p>
+              <div
+                className="liquid-glass-surface grid gap-1 p-1 rounded-full"
+                style={{ gridTemplateColumns: `repeat(${row.options.length}, minmax(0, 1fr))` }}
+              >
+                {row.options.map((opt) => {
+                  const active = row.value === opt.id;
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      transition={springSnappy}
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        onUpdateSettings({ [row.key]: opt.id } as Partial<AppSettings>);
+                      }}
+                      className={`relative isolate py-2 px-2 rounded-full text-[11.5px] font-semibold flex items-center justify-center transition-colors ${
+                        active ? 'ui-seg-on' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {active && <ActiveIndicator layoutId={`settings-player-${row.key}`} />}
+                      <span className="truncate">{opt.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
+      ref={settingsRootRef}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
@@ -1126,87 +1292,26 @@ export function SettingsScreen({
           </div>
         </div>
 
-        {/* Player: artwork corners, background and progress bar */}
-        <div className="liquid-glass-surface rounded-2xl p-4 space-y-4">
-          <div className="flex items-center gap-3.5">
-            <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-              <Disc3 className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">{tr('Player', 'Player')}</p>
-              <p className="text-xs text-[#6F7085] mt-0.5">
-                {tr('Capa, fundo e barra de progresso', 'Artwork, background and progress bar')}
-              </p>
-            </div>
+        {/* Player customization: its own page */}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.985 }}
+          transition={springSnappy}
+          onClick={() => {
+            triggerHaptic('selection');
+            openPlayerPage();
+          }}
+          className="liquid-glass-surface rounded-2xl p-4 w-full flex items-center gap-3.5 text-left"
+        >
+          <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+            <Disc3 className="w-4 h-4" />
           </div>
-          {(
-            [
-              {
-                key: 'playerCoverShape',
-                title: tr('Bordas da capa', 'Artwork corners'),
-                value: settings.playerCoverShape ?? 'soft',
-                options: [
-                  { id: 'square', label: tr('Retas', 'Square') },
-                  { id: 'soft', label: tr('Suaves', 'Soft') },
-                  { id: 'round', label: tr('Redondas', 'Round') },
-                ],
-              },
-              {
-                key: 'playerBackground',
-                title: tr('Fundo', 'Background'),
-                value: settings.playerBackground ?? 'artwork',
-                options: [
-                  { id: 'artwork', label: tr('Capa', 'Artwork') },
-                  { id: 'gradient', label: tr('Gradiente', 'Gradient') },
-                  { id: 'solid', label: tr('Sólido', 'Solid') },
-                ],
-              },
-              {
-                key: 'playerTimeline',
-                title: tr('Barra de progresso', 'Progress bar'),
-                value: settings.playerTimeline ?? 'regular',
-                options: [
-                  { id: 'thin', label: tr('Fina', 'Thin') },
-                  { id: 'regular', label: tr('Padrão', 'Regular') },
-                  { id: 'thick', label: tr('Grossa', 'Thick') },
-                  { id: 'wave', label: tr('Ondas', 'Wave') },
-                ],
-              },
-            ] as const
-          ).map((row) => (
-            <div key={row.key} className="space-y-2">
-              <p className="text-[11px] font-medium text-[#9A9BB2]">{row.title}</p>
-              <div
-                className="liquid-glass-surface grid gap-1 p-1 rounded-full"
-                style={{ gridTemplateColumns: `repeat(${row.options.length}, minmax(0, 1fr))` }}
-              >
-                {row.options.map((opt) => {
-                  const active = row.value === opt.id;
-                  return (
-                    <motion.button
-                      key={opt.id}
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      transition={springSnappy}
-                      aria-pressed={active}
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        onUpdateSettings({ [row.key]: opt.id } as Partial<AppSettings>);
-                      }}
-                      className={`relative isolate py-2 px-2 rounded-full text-[11.5px] font-semibold flex items-center justify-center transition-colors ${
-                        active ? 'ui-seg-on' : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {active && <ActiveIndicator layoutId={`settings-${row.key}`} />}
-                      <span className="truncate">{opt.label}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-white">{tr('Personalizar player', 'Customize player')}</p>
+            <p className="text-xs text-[#6F7085] mt-0.5 truncate">{playerSummary}</p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+        </motion.button>
         {/* Idioma / Language Selector */}
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
