@@ -125,7 +125,10 @@ public class SounderNativePlugin extends Plugin {
     private MediaPlayer nativePlayer;
     private boolean nativePlayerPrepared = false;
     private Runnable nativeProgressRunnable;
-    private float nativeVolume = 0.8f;
+    private float nativeVolume = 1.0f;
+    private volatile boolean directPcmBitPerfect = false;
+    private volatile boolean nativeGaplessEnabled = true;
+    private volatile int nativeCrossfadeSec = 0;
     private long nativePlaySessionId = 0L;
     private static final int ENC_PCM_16BIT = AudioFormat.ENCODING_PCM_16BIT;
     private static final int ENC_PCM_FLOAT = AudioFormat.ENCODING_PCM_FLOAT;
@@ -456,7 +459,7 @@ public class SounderNativePlugin extends Plugin {
                 if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
                     evt.put("state", "gain");
                     if (directPcmTrack != null) {
-                        try { directPcmTrack.setVolume(nativeVolume); } catch (Exception ignored) {}
+                        try { directPcmTrack.setVolume(effectiveTrackVolume(nativeVolume)); } catch (Exception ignored) {}
                     }
                     mainHandler.post(() -> {
                         if (nativePlayer != null && nativePlayerPrepared) {
@@ -471,7 +474,7 @@ public class SounderNativePlugin extends Plugin {
                 } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
                     evt.put("state", "duck");
                     if (directPcmTrack != null) {
-                        try { directPcmTrack.setVolume(nativeVolume * 0.25f); } catch (Exception ignored) {}
+                        try { directPcmTrack.setVolume(effectiveTrackVolume(nativeVolume * 0.25f)); } catch (Exception ignored) {}
                     }
                     mainHandler.post(() -> {
                         if (nativePlayer != null && nativePlayerPrepared) {
@@ -2438,6 +2441,8 @@ public class SounderNativePlugin extends Plugin {
         }
         clearPreferredUsbMixer(activeUsbMixerDevice);
         activeUsbMixerDevice = null;
+        directPcmBitPerfect = false;
+        detachNativeEqualizer();
 
         nativePlayerPrepared = false;
         if (nativePlayer != null) {
@@ -2647,7 +2652,7 @@ public class SounderNativePlugin extends Plugin {
             } catch (Exception ignored) {}
         }
         try {
-            track.setVolume(nativeVolume);
+            track.setVolume(effectiveTrackVolume(nativeVolume));
         } catch (Exception ignored) {}
         return track;
     }
@@ -2684,8 +2689,9 @@ public class SounderNativePlugin extends Plugin {
                 if (Float.isNaN(v) || Float.isInfinite(v) || Math.abs(v) > 8.0f) {
                     return CORRUPT_FLOAT_SENTINEL;
                 }
-                if (v > 0.9998f) v = 0.9998f;
-                else if (v < -0.9998f) v = -0.9998f;
+                // Decoders emit s / 2^(bits-1): keep the value untouched, only bound it to full scale.
+                if (v > 1.0f) v = 1.0f;
+                else if (v < -1.0f) v = -1.0f;
                 floatSamples[i] = v;
             }
             if (targetEncoding == ENC_PCM_FLOAT) {
@@ -2754,8 +2760,7 @@ public class SounderNativePlugin extends Plugin {
         byte[] outBytes = new byte[sampleCount * outBps];
         if (targetEncoding == ENC_PCM_24BIT_PACKED) {
             for (int i = 0; i < sampleCount; i++) {
-                double c = Math.max(-1.0, Math.min(1.0, floatSamples[i]));
-                long v = Math.round(c * 8388607.0);
+                long v = Math.round((double) floatSamples[i] * 8388608.0);
                 if (v > 8388607L) v = 8388607L;
                 else if (v < -8388608L) v = -8388608L;
                 int q = i * 3;
@@ -2765,8 +2770,7 @@ public class SounderNativePlugin extends Plugin {
             }
         } else if (targetEncoding == ENC_PCM_32BIT) {
             for (int i = 0; i < sampleCount; i++) {
-                double c = Math.max(-1.0, Math.min(1.0, floatSamples[i]));
-                long v = Math.round(c * 2147483647.0);
+                long v = Math.round((double) floatSamples[i] * 2147483648.0);
                 if (v > 2147483647L) v = 2147483647L;
                 else if (v < -2147483648L) v = -2147483648L;
                 int q = i * 4;
@@ -2777,8 +2781,7 @@ public class SounderNativePlugin extends Plugin {
             }
         } else {
             for (int i = 0; i < sampleCount; i++) {
-                double c = Math.max(-1.0, Math.min(1.0, floatSamples[i]));
-                int v = (int) Math.round(c * 32767.0);
+                int v = (int) Math.round((double) floatSamples[i] * 32768.0);
                 if (v > 32767) v = 32767;
                 else if (v < -32768) v = -32768;
                 int q = i * 2;
@@ -2866,465 +2869,1177 @@ public class SounderNativePlugin extends Plugin {
         notifyListeners("audioPipelineChanged", info);
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Direct PCM engine: MediaExtractor (+ MediaCodec) -> AudioTrack.
+    // One worker thread per playback session. Consecutive queue items with the same output format
+    // are written into the SAME AudioTrack, so album transitions are truly gapless.
+    // ---------------------------------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------------------------------
+    // Full-resolution FLAC: Android's FLAC *extractor* hands out 16-bit PCM even for 24-bit files
+    // (pcm-encoding=2 with bits-per-sample=24), silently dropping 8 bits. For hi-res FLAC we split
+    // the stream into frames ourselves and feed them to the FLAC *decoder* with float output, which
+    // keeps every bit (s / 2^23 is exact in float).
+    // ---------------------------------------------------------------------------------------------
+
+    private static final int[] FLAC_CRC8 = new int[256];
+    static {
+        for (int i = 0; i < 256; i++) {
+            int c = i;
+            for (int k = 0; k < 8; k++) c = (c & 0x80) != 0 ? ((c << 1) ^ 0x07) : (c << 1);
+            FLAC_CRC8[i] = c & 0xFF;
+        }
+    }
+
+    private static final class FlacFrameReader implements java.io.Closeable {
+        android.os.ParcelFileDescriptor pfd;
+        java.nio.channels.FileChannel ch;
+        long fileLen;
+        long audioStart;
+        int sampleRate;
+        int channels;
+        int bitsPerSample;
+        int minBlock;
+        int maxBlock;
+        int maxFrame;
+        long totalSamples;
+        byte[] streamInfo = new byte[34];
+
+        byte[] buf = new byte[1 << 20];
+        long bufPos;
+        int bufLen;
+        int cur;
+        boolean eof;
+        // parsed header scratch
+        long hdrSample;
+        int hdrBlock;
+
+        void open(Context ctx, Uri uri) throws java.io.IOException {
+            pfd = ctx.getContentResolver().openFileDescriptor(uri, "r");
+            if (pfd == null) throw new java.io.IOException("no fd");
+            ch = new FileInputStream(pfd.getFileDescriptor()).getChannel();
+            fileLen = ch.size();
+            long pos = 0;
+            byte[] h = readAt(0, 10);
+            if (h[0] == 'I' && h[1] == 'D' && h[2] == '3') {
+                int size = ((h[6] & 0x7F) << 21) | ((h[7] & 0x7F) << 14) | ((h[8] & 0x7F) << 7) | (h[9] & 0x7F);
+                pos = 10 + size + ((h[5] & 0x10) != 0 ? 10 : 0);
+            }
+            byte[] magic = readAt(pos, 4);
+            if (magic[0] != 'f' || magic[1] != 'L' || magic[2] != 'a' || magic[3] != 'C') throw new java.io.IOException("not flac");
+            pos += 4;
+            boolean last = false;
+            boolean haveInfo = false;
+            while (!last) {
+                byte[] bh = readAt(pos, 4);
+                last = (bh[0] & 0x80) != 0;
+                int type = bh[0] & 0x7F;
+                int len = ((bh[1] & 0xFF) << 16) | ((bh[2] & 0xFF) << 8) | (bh[3] & 0xFF);
+                pos += 4;
+                if (type == 0 && len >= 34) {
+                    streamInfo = readAt(pos, 34);
+                    haveInfo = true;
+                }
+                pos += len;
+                if (pos > fileLen) throw new java.io.IOException("bad metadata");
+            }
+            if (!haveInfo) throw new java.io.IOException("no streaminfo");
+            byte[] s = streamInfo;
+            minBlock = ((s[0] & 0xFF) << 8) | (s[1] & 0xFF);
+            maxBlock = ((s[2] & 0xFF) << 8) | (s[3] & 0xFF);
+            maxFrame = ((s[7] & 0xFF) << 16) | ((s[8] & 0xFF) << 8) | (s[9] & 0xFF);
+            sampleRate = ((s[10] & 0xFF) << 12) | ((s[11] & 0xFF) << 4) | ((s[12] & 0xFF) >> 4);
+            channels = ((s[12] >> 1) & 0x07) + 1;
+            bitsPerSample = (((s[12] & 0x01) << 4) | ((s[13] & 0xFF) >> 4)) + 1;
+            totalSamples = ((long) (s[13] & 0x0F) << 32) | ((long) (s[14] & 0xFF) << 24)
+                | ((s[15] & 0xFF) << 16) | ((s[16] & 0xFF) << 8) | (s[17] & 0xFF);
+            audioStart = pos;
+            if (maxFrame > 0 && maxFrame * 4 > buf.length) buf = new byte[maxFrame * 4];
+            resetAt(audioStart);
+        }
+
+        byte[] csd() {
+            byte[] c = new byte[4 + 4 + 34];
+            c[0] = 'f'; c[1] = 'L'; c[2] = 'a'; c[3] = 'C';
+            c[4] = (byte) 0x80; c[5] = 0; c[6] = 0; c[7] = 34;
+            System.arraycopy(streamInfo, 0, c, 8, 34);
+            return c;
+        }
+
+        private byte[] readAt(long pos, int n) throws java.io.IOException {
+            ByteBuffer b = ByteBuffer.allocate(n);
+            while (b.hasRemaining()) {
+                int r = ch.read(b, pos + b.position());
+                if (r < 0) throw new java.io.EOFException();
+            }
+            return b.array();
+        }
+
+        void resetAt(long filePos) throws java.io.IOException {
+            bufPos = filePos;
+            bufLen = 0;
+            cur = 0;
+            eof = false;
+            fill();
+        }
+
+        /** Compacts the buffer (dropping bytes before cur) and reads more data. */
+        boolean fill() throws java.io.IOException {
+            if (eof) return false;
+            if (cur > 0) {
+                System.arraycopy(buf, cur, buf, 0, bufLen - cur);
+                bufLen -= cur;
+                bufPos += cur;
+                cur = 0;
+            }
+            if (bufLen == buf.length) buf = java.util.Arrays.copyOf(buf, buf.length * 2);
+            ByteBuffer dst = ByteBuffer.wrap(buf, bufLen, buf.length - bufLen);
+            int r = ch.read(dst, bufPos + bufLen);
+            if (r <= 0) {
+                eof = true;
+                return false;
+            }
+            bufLen += r;
+            return true;
+        }
+
+        /** Validates a frame header at buf[i]; on success fills hdrSample/hdrBlock and returns true. */
+        boolean headerAt(int i) {
+            if (i + 16 > bufLen && !eof) return false;
+            if (i + 6 > bufLen) return false;
+            if ((buf[i] & 0xFF) != 0xFF || ((buf[i + 1] & 0xFE) != 0xF8)) return false;
+            boolean variable = (buf[i + 1] & 0x01) != 0;
+            int b2 = buf[i + 2] & 0xFF;
+            int b3 = buf[i + 3] & 0xFF;
+            int bsCode = b2 >> 4;
+            int srCode = b2 & 0x0F;
+            int chAssign = b3 >> 4;
+            int ssCode = (b3 >> 1) & 0x07;
+            if (bsCode == 0 || srCode == 0x0F || (b3 & 0x01) != 0) return false;
+            if (chAssign >= 11) return false;
+            int frameCh = chAssign < 8 ? chAssign + 1 : 2;
+            if (frameCh != channels) return false;
+            int[] ssBits = { 0, 8, 12, -1, 16, 20, 24, 32 };
+            int ss = ssBits[ssCode];
+            if (ss < 0 || (ss != 0 && ss != bitsPerSample)) return false;
+            int p = i + 4;
+            int first = buf[p] & 0xFF;
+            long num;
+            int extra;
+            if ((first & 0x80) == 0) { num = first; extra = 0; }
+            else if ((first & 0xE0) == 0xC0) { num = first & 0x1F; extra = 1; }
+            else if ((first & 0xF0) == 0xE0) { num = first & 0x0F; extra = 2; }
+            else if ((first & 0xF8) == 0xF0) { num = first & 0x07; extra = 3; }
+            else if ((first & 0xFC) == 0xF8) { num = first & 0x03; extra = 4; }
+            else if ((first & 0xFE) == 0xFC) { num = first & 0x01; extra = 5; }
+            else if (first == 0xFE) { num = 0; extra = 6; }
+            else return false;
+            p++;
+            if (p + extra + 4 > bufLen) return false;
+            for (int k = 0; k < extra; k++) {
+                int c = buf[p++] & 0xFF;
+                if ((c & 0xC0) != 0x80) return false;
+                num = (num << 6) | (c & 0x3F);
+            }
+            int block;
+            if (bsCode == 1) block = 192;
+            else if (bsCode <= 5) block = 576 << (bsCode - 2);
+            else if (bsCode == 6) block = (buf[p++] & 0xFF) + 1;
+            else if (bsCode == 7) { block = (((buf[p] & 0xFF) << 8) | (buf[p + 1] & 0xFF)) + 1; p += 2; }
+            else block = 256 << (bsCode - 8);
+            if (srCode == 12) p += 1;
+            else if (srCode == 13 || srCode == 14) p += 2;
+            if (p >= bufLen) return false;
+            int crc = 0;
+            for (int k = i; k < p; k++) crc = FLAC_CRC8[(crc ^ buf[k]) & 0xFF];
+            if (crc != (buf[p] & 0xFF)) return false;
+            int fixedBlock = minBlock == maxBlock && minBlock > 0 ? minBlock : block;
+            hdrSample = variable ? num : num * fixedBlock;
+            hdrBlock = block;
+            return true;
+        }
+
+        /**
+         * Copies the next complete frame into dst. Returns the frame's first sample index,
+         * or -1 at end of stream.
+         */
+        long readFrame(ByteBuffer dst) throws java.io.IOException {
+            // Locate a valid header at cur
+            while (true) {
+                while (cur + 16 > bufLen && !eof) fill();
+                if (cur >= bufLen) return -1;
+                if (headerAt(cur)) break;
+                cur++;
+            }
+            long sample = hdrSample;
+            long expectedNext = hdrSample + hdrBlock;
+            int scan = cur + 2;
+            while (true) {
+                boolean found = false;
+                for (; scan + 1 < bufLen; scan++) {
+                    if ((buf[scan] & 0xFF) == 0xFF && (buf[scan + 1] & 0xFE) == 0xF8) {
+                        if (scan + 16 > bufLen && !eof) break;
+                        if (headerAt(scan) && hdrSample == expectedNext) { found = true; break; }
+                    }
+                }
+                if (found) break;
+                if (eof) { scan = bufLen; break; }
+                int rel = scan - cur;
+                fill();
+                scan = cur + Math.max(2, rel);
+            }
+            int len = scan - cur;
+            if (len > dst.remaining()) throw new java.io.IOException("frame larger than codec buffer: " + len);
+            dst.put(buf, cur, len);
+            cur = scan;
+            return sample;
+        }
+
+        /** Positions the reader on the frame containing targetSample; returns that frame's first sample. */
+        long seekToSample(long targetSample) throws java.io.IOException {
+            if (targetSample <= 0 || totalSamples <= 0) {
+                resetAt(audioStart);
+                return 0L;
+            }
+            long audioLen = Math.max(1L, fileLen - audioStart);
+            double bytesPerSample = audioLen / (double) totalSamples;
+            long guess = audioStart + (long) (targetSample * bytesPerSample);
+            for (int attempt = 0; attempt < 12; attempt++) {
+                guess = Math.max(audioStart, Math.min(fileLen - 1, guess));
+                resetAt(guess);
+                long found = -1L;
+                while (true) {
+                    while (cur + 16 > bufLen && !eof) fill();
+                    if (cur >= bufLen) break;
+                    if (headerAt(cur)) { found = hdrSample; break; }
+                    cur++;
+                }
+                if (found < 0) { guess -= 65536; continue; }
+                if (found <= targetSample || guess <= audioStart) return found;
+                // Landed after the target: step back proportionally and try again
+                guess -= (long) ((found - targetSample) * bytesPerSample) + 8192;
+            }
+            resetAt(audioStart);
+            return 0L;
+        }
+
+        @Override
+        public void close() {
+            try { if (ch != null) ch.close(); } catch (Exception ignored) {}
+            try { if (pfd != null) pfd.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * Decodes a hi-res FLAC through MediaCodec with float output. Returns FILE_RESULT_* or throws.
+     * {@code wroteAny[0]} tells the caller whether audio already reached the track (no silent fallback then).
+     */
+    private int decodeHiResFlac(
+        PcmOutput out,
+        Uri uri,
+        String ext,
+        double startSec,
+        long sessionId,
+        AudioDeviceInfo preferredOut,
+        boolean isHandOver,
+        int bitrateKbps,
+        boolean[] wroteAny
+    ) throws Exception {
+        FlacFrameReader reader = new FlacFrameReader();
+        MediaCodec decoder = null;
+        try {
+            reader.open(getContext(), uri);
+            int rate = reader.sampleRate;
+            int channels = reader.channels;
+            MediaFormat fmt = MediaFormat.createAudioFormat("audio/flac", rate, channels);
+            fmt.setByteBuffer("csd-0", ByteBuffer.wrap(reader.csd()));
+            fmt.setInteger(MediaFormat.KEY_PCM_ENCODING, ENC_PCM_FLOAT);
+            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(262144, reader.maxFrame + 64));
+            decoder = MediaCodec.createDecoderByType("audio/flac");
+            String decoderName = "";
+            try { decoderName = decoder.getName(); } catch (Exception ignored) {}
+            decoder.configure(fmt, null, null, 0);
+            decoder.start();
+
+            long skipFrames = 0L;
+            if (!isHandOver && startSec > 0.2) {
+                long target = (long) (startSec * rate);
+                long at = reader.seekToSample(target);
+                skipFrames = Math.max(0L, target - at);
+                directPcmPosUs = (long) (target * 1_000_000.0 / rate);
+            }
+
+            int sourceEncoding = -1;
+            boolean formatReady = false;
+            byte[] pcmTmp = new byte[65536];
+            MediaCodec.BufferInfo bufInfo = new MediaCodec.BufferInfo();
+            boolean inputEOS = false;
+            int emptyAfterInputEos = 0;
+            long[] lastNotifyMs = new long[] { 0L };
+
+            while (directPcmActive && sessionId == nativePlaySessionId) {
+                if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
+
+                long pendingSeek = directPcmSeekUs;
+                if (pendingSeek >= 0L) {
+                    directPcmSeekUs = -1L;
+                    commitPendingAdvance(out, sessionId);
+                    long target = (long) (pendingSeek / 1_000_000.0 * rate);
+                    long at = reader.seekToSample(target);
+                    skipFrames = Math.max(0L, target - at);
+                    try { decoder.flush(); } catch (Exception ignored) {}
+                    if (out.track != null) {
+                        try { out.track.pause(); out.track.flush(); out.track.play(); } catch (Exception ignored) {}
+                        out.framesWritten = 0L;
+                        out.baseHead = playbackHeadFrames(out.track);
+                    }
+                    directPcmPosUs = pendingSeek;
+                    inputEOS = false;
+                    emptyAfterInputEos = 0;
+                }
+
+                if (!inputEOS) {
+                    int inIdx = decoder.dequeueInputBuffer(10000);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
+                        if (inBuf != null) {
+                            inBuf.clear();
+                            long sample = reader.readFrame(inBuf);
+                            if (sample < 0) {
+                                decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inputEOS = true;
+                            } else {
+                                long ptsUs = (long) (sample * 1_000_000.0 / rate);
+                                decoder.queueInputBuffer(inIdx, 0, inBuf.position(), ptsUs, 0);
+                            }
+                        }
+                    }
+                }
+
+                int outIdx = decoder.dequeueOutputBuffer(bufInfo, 10000);
+                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || (outIdx >= 0 && !formatReady)) {
+                    MediaFormat newFmt = decoder.getOutputFormat();
+                    int newRate = newFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? newFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : rate;
+                    int newCh = newFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? newFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
+                    sourceEncoding = newFmt.containsKey(MediaFormat.KEY_PCM_ENCODING) ? newFmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : ENC_PCM_16BIT;
+                    if (sourceEncoding == ENC_PCM_16BIT && !wroteAny[0]) {
+                        // This decoder can't give us more than 16 bits: no gain over the extractor path.
+                        throw new IllegalStateException("FLAC decoder ignores float output");
+                    }
+                    ensureOutputTrack(out, newRate, newCh, sourceEncoding, reader.bitsPerSample, preferredOut, sessionId);
+                    android.util.Log.i("SounderPCM", "hires-flac codec=" + decoderName + " src=" + sourceEncoding + " target=" + out.targetEncoding + " rate=" + out.sampleRate + " bits=" + reader.bitsPerSample);
+                    JSObject pipeline = describeDirectPipeline(ext, reader.bitsPerSample, rate, channels, bitrateKbps,
+                        decoderName.isEmpty() ? "FLAC Hi-Res Decoder" : decoderName, preferredOut, out.sampleRate, out.usbBitPerfect);
+                    if (isHandOver && out.pendingItem != null) out.pendingPipeline = pipeline;
+                    else emitPipelineUpdate(pipeline);
+                    formatReady = true;
+                }
+                if (outIdx >= 0) {
+                    emptyAfterInputEos = 0;
+                    if (bufInfo.size > 0 && directPcmActive && sessionId == nativePlaySessionId) {
+                        ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
+                        if (outBuf != null) {
+                            int frameBytes = bytesPerSampleForEncoding(sourceEncoding) * Math.max(1, out.channels);
+                            int offset = bufInfo.offset;
+                            int size = bufInfo.size;
+                            if (skipFrames > 0) {
+                                long dropBytes = Math.min((long) size, skipFrames * frameBytes);
+                                dropBytes -= dropBytes % frameBytes;
+                                offset += (int) dropBytes;
+                                size -= (int) dropBytes;
+                                skipFrames -= dropBytes / frameBytes;
+                            }
+                            if (size > 0) {
+                                if (pcmTmp.length < size) pcmTmp = new byte[size];
+                                outBuf.position(offset);
+                                outBuf.limit(offset + size);
+                                outBuf.get(pcmTmp, 0, size);
+                                if (!writeOutput(out, pcmTmp, size, sourceEncoding, sessionId)) {
+                                    decoder.releaseOutputBuffer(outIdx, false);
+                                    throw new IllegalStateException("Corrupt float PCM from FLAC decoder");
+                                }
+                                wroteAny[0] = true;
+                            }
+                        }
+                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null && skipFrames == 0) {
+                            directPcmPosUs = bufInfo.presentationTimeUs;
+                        }
+                    }
+                    decoder.releaseOutputBuffer(outIdx, false);
+                    if ((bufInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return FILE_RESULT_EOF;
+                } else if (inputEOS && outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (++emptyAfterInputEos >= 25) return FILE_RESULT_EOF;
+                }
+                notifyProgress(out, sessionId, lastNotifyMs);
+            }
+            return FILE_RESULT_ABORTED;
+        } finally {
+            if (decoder != null) {
+                try { decoder.stop(); } catch (Exception ignored) {}
+                try { decoder.release(); } catch (Exception ignored) {}
+            }
+            reader.close();
+        }
+    }
+
+    private static final int FILE_RESULT_EOF = 0;
+    private static final int FILE_RESULT_ABORTED = 1;
+
+    /** Output state shared by every file decoded in one direct PCM session. */
+    private static final class PcmOutput {
+        AudioTrack track;
+        int sampleRate;
+        int channels;
+        int targetEncoding = -1;
+        boolean usbBitPerfect;
+        long framesWritten;
+        long baseHead;
+        // Gapless hand-over waiting for the previous file's tail to become audible
+        NativeQueueItem pendingItem;
+        int pendingIndex = -1;
+        String pendingCompletedId = "";
+        long pendingBoundaryFrames = -1L;
+        long pendingDurationUs;
+        JSObject pendingPipeline;
+    }
+
+    private long playbackHeadFrames(AudioTrack track) {
+        try {
+            return track.getPlaybackHeadPosition() & 0xFFFFFFFFL;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private float effectiveTrackVolume(float requested) {
+        // Bit-perfect USB output must not be scaled by the app: the DAC/system volume controls loudness.
+        return directPcmBitPerfect ? 1.0f : requested;
+    }
+
+    /** Rate the Android mixer actually runs at for this route (what really reaches the DAC). */
+    private int mixerSampleRate(AudioDeviceInfo dev, int trackRate, boolean usbBitPerfect) {
+        if (usbBitPerfect) return trackRate;
+        ensureAudioFocusSetup();
+        int rate = 0;
+        try {
+            String prop = audioManager != null ? audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE) : null;
+            if (prop != null) rate = Integer.parseInt(prop.trim());
+        } catch (Exception ignored) {}
+        return rate > 0 ? rate : 48000;
+    }
+
+    private JSObject describeDirectPipeline(
+        String ext,
+        int bitDepth,
+        int sourceRate,
+        int channels,
+        int bitrateKbps,
+        String decoderName,
+        AudioDeviceInfo dev,
+        int trackRate,
+        boolean usbBitPerfect
+    ) {
+        String route = describeOutputRoute(dev);
+        String deviceName = (dev != null && dev.getProductName() != null) ? dev.getProductName().toString() : route;
+        boolean isLossless = isLosslessExt(ext);
+        boolean eqOn = nativeEqEnabled;
+        int outRate = mixerSampleRate(dev, trackRate, usbBitPerfect);
+        boolean bluetooth = "Bluetooth".equals(route);
+        boolean resampled = outRate != sourceRate;
+
+        String mode;
+        int score;
+        if (usbBitPerfect && !eqOn) {
+            mode = "Bit-Perfect";
+            score = 100;
+        } else if (bluetooth) {
+            mode = "Bluetooth Codec";
+            score = isLossless ? 80 : 74;
+        } else if (eqOn) {
+            mode = "Native DSP EQ";
+            score = isLossless ? 86 : 80;
+        } else if (isLossless) {
+            mode = resampled ? "Lossless · System Mixer" : "Lossless · Native Rate";
+            score = resampled ? 90 : 95;
+        } else {
+            mode = "Direct PCM";
+            score = 84;
+        }
+        return buildPipelinePayload(
+            "Lossless Bridge",
+            mode,
+            score,
+            route,
+            deviceName,
+            ext,
+            bitDepth,
+            sourceRate,
+            outRate,
+            bitrateKbps,
+            channels,
+            decoderName,
+            usbBitPerfect && !eqOn
+        );
+    }
+
+    private boolean isLosslessExt(String ext) {
+        return "flac".equals(ext) || "wav".equals(ext) || "alac".equals(ext) || "aiff".equals(ext);
+    }
+
+    /** Picks the queue index that should follow the current one (same rules as auto-advance). */
+    private int pickNextQueueIndexLocked() {
+        int queueSize = nativeQueue.size();
+        if (queueSize <= 0) return -1;
+        int curIdx = nativeQueueIndex;
+        if (curIdx < 0 || curIdx >= queueSize) curIdx = 0;
+        if (nativeRepeatOne) return curIdx;
+        if (nativeShuffle && queueSize > 1) {
+            int candidate = curIdx;
+            for (int tries = 0; tries < 8 && candidate == curIdx; tries++) {
+                candidate = shuffleRng.nextInt(queueSize);
+            }
+            if (candidate == curIdx) candidate = (curIdx + 1) % queueSize;
+            return candidate;
+        }
+        return (curIdx + 1) % queueSize;
+    }
+
+    /** Waits until everything written to the track has actually been played (no clipped endings). */
+    private void drainTrack(PcmOutput out, long sessionId) {
+        AudioTrack track = out.track;
+        if (track == null) return;
+        // Keep the track playing (no stop(): a stopped track reports position 0) and wait for the
+        // playback head to pass the last written frame.
+        long rate = Math.max(8000, out.sampleRate);
+        long startMs = SystemClock.elapsedRealtime();
+        long played = playbackHeadFrames(track) - out.baseHead;
+        long pendingFrames = Math.max(0L, out.framesWritten - played);
+        long deadline = startMs + (pendingFrames * 1000L) / rate + 400L;
+        while (sessionId == nativePlaySessionId && SystemClock.elapsedRealtime() < deadline) {
+            if (directPcmPaused) {
+                deadline += 30L;
+            } else if (playbackHeadFrames(track) - out.baseHead >= out.framesWritten) {
+                break;
+            }
+            try { Thread.sleep(directPcmPaused ? 30 : 5); } catch (InterruptedException ie) { break; }
+        }
+        android.util.Log.i("SounderPCM", "drain pending=" + pendingFrames + " frames, took "
+            + (SystemClock.elapsedRealtime() - startMs) + " ms, head=" + (playbackHeadFrames(track) - out.baseHead)
+            + "/" + out.framesWritten);
+    }
+
+    /** Publishes a gapless hand-over once the next file's first sample is audible. */
+    private void commitPendingAdvance(PcmOutput out, long sessionId) {
+        final NativeQueueItem item = out.pendingItem;
+        if (item == null) return;
+        final int idx = out.pendingIndex;
+        final String completedId = out.pendingCompletedId;
+        final long durUs = out.pendingDurationUs;
+        final JSObject pipeline = out.pendingPipeline;
+        android.util.Log.i("SounderPCM", "gapless hand-over -> " + item.title + " at head="
+            + (out.track != null ? playbackHeadFrames(out.track) - out.baseHead : -1) + " boundary=" + out.pendingBoundaryFrames);
+        out.pendingItem = null;
+        out.pendingIndex = -1;
+        out.pendingBoundaryFrames = -1L;
+        out.pendingPipeline = null;
+        if (sessionId != nativePlaySessionId) return;
+        directPcmDurationUs = durUs > 0 ? durUs : (long) (item.durationSec * 1_000_000.0);
+        mainHandler.post(() -> {
+            if (sessionId != nativePlaySessionId) return;
+            synchronized (queueLock) {
+                nativeQueueIndex = idx;
+                if (completedId != null && !completedId.isEmpty()) {
+                    if (pendingCompletedTrackIds.size() >= 50) pendingCompletedTrackIds.remove(0);
+                    pendingCompletedTrackIds.add(completedId);
+                }
+            }
+            activeNativeTrackId = item.id;
+            lastEndedAdvanceAtMs = SystemClock.elapsedRealtime();
+            try {
+                getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt(KEY_SAVED_QUEUE_INDEX, idx)
+                    .apply();
+            } catch (Exception ignored) {}
+            updateNotificationForNativeItemAsync(item, true, 0.0);
+            if (pipeline != null) emitPipelineUpdate(pipeline);
+
+            JSObject evt = new JSObject();
+            evt.put("trackId", item.id);
+            evt.put("index", idx);
+            evt.put("completedTrackId", completedId != null ? completedId : "");
+            evt.put("durationSec", item.durationSec);
+            evt.put("isPlaying", true);
+            evt.put("gapless", true);
+            notifyListeners("nativeTrackAutoAdvanced", evt);
+        });
+    }
+
+    private void checkPendingAdvance(PcmOutput out, long sessionId) {
+        if (out.pendingItem == null || out.track == null) return;
+        if (playbackHeadFrames(out.track) - out.baseHead >= out.pendingBoundaryFrames) {
+            commitPendingAdvance(out, sessionId);
+        }
+    }
+
+    private void releaseOutputTrack(PcmOutput out, AudioDeviceInfo preferredOut) {
+        if (out.track == null) return;
+        detachNativeEqualizer();
+        try { out.track.pause(); out.track.flush(); } catch (Exception ignored) {}
+        try { out.track.release(); } catch (Exception ignored) {}
+        if (directPcmTrack == out.track) directPcmTrack = null;
+        out.track = null;
+        if (out.usbBitPerfect) clearPreferredUsbMixer(preferredOut);
+        out.usbBitPerfect = false;
+        directPcmBitPerfect = false;
+    }
+
+    /**
+     * Makes sure an AudioTrack matching (rate, channels, encoding) is ready. Reuses the current one
+     * when the format is unchanged (gapless); otherwise plays out the old tail first, then rebuilds.
+     * Returns the pipeline payload describing the output.
+     */
+    private void ensureOutputTrack(
+        PcmOutput out,
+        int rate,
+        int channels,
+        int sourceEncoding,
+        int bitDepth,
+        AudioDeviceInfo preferredOut,
+        long sessionId
+    ) {
+        int targetEncoding = chooseTargetAudioTrackEncoding(preferredOut, rate, channels, sourceEncoding, bitDepth);
+        if (out.track != null && out.sampleRate == rate && out.channels == channels && out.targetEncoding == targetEncoding) {
+            return;
+        }
+        if (out.track != null) {
+            drainTrack(out, sessionId);
+            commitPendingAdvance(out, sessionId);
+            releaseOutputTrack(out, preferredOut);
+        }
+        boolean usbBp = !nativeEqEnabled && tryEnableBitPerfectUsbMixer(preferredOut, rate, channels, targetEncoding);
+        AudioTrack track;
+        try {
+            directPcmBitPerfect = usbBp;
+            track = buildHiResAudioTrack(rate, channels, targetEncoding, preferredOut);
+        } catch (Exception buildErr) {
+            if (usbBp) clearPreferredUsbMixer(preferredOut);
+            usbBp = false;
+            directPcmBitPerfect = false;
+            targetEncoding = ENC_PCM_16BIT;
+            track = buildHiResAudioTrack(rate, channels, targetEncoding, preferredOut);
+        }
+        out.track = track;
+        out.sampleRate = rate;
+        out.channels = channels;
+        out.targetEncoding = targetEncoding;
+        out.usbBitPerfect = usbBp;
+        out.framesWritten = 0L;
+        directPcmTrack = track;
+        attachNativeEqualizer(track.getAudioSessionId(), channels);
+        track.play();
+        out.baseHead = playbackHeadFrames(track);
+    }
+
+    /** Writes one decoded buffer; returns false if the source float stream is corrupt. */
+    private boolean writeOutput(PcmOutput out, byte[] data, int size, int sourceEncoding, long sessionId) {
+        int written = writeNormalizedPcm(out.track, data, size, sourceEncoding, out.targetEncoding);
+        if (written == CORRUPT_FLOAT_SENTINEL) return false;
+        int frameBytes = Math.max(1, bytesPerSampleForEncoding(out.targetEncoding) * out.channels);
+        if (written > 0) out.framesWritten += written / frameBytes;
+        checkPendingAdvance(out, sessionId);
+        return true;
+    }
+
+    /** Handles pause; returns false when the session ended while paused. */
+    private boolean waitWhilePaused(PcmOutput out, long sessionId) {
+        if (!directPcmPaused) {
+            if (out.track != null && out.track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
+                try { out.track.play(); } catch (Exception ignored) {}
+            }
+            return true;
+        }
+        if (out.track != null && out.track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+            try { out.track.pause(); } catch (Exception ignored) {}
+        }
+        while (directPcmPaused && directPcmActive && sessionId == nativePlaySessionId) {
+            try { Thread.sleep(30); } catch (InterruptedException ie) { return false; }
+        }
+        if (out.track != null && directPcmActive && sessionId == nativePlaySessionId) {
+            try { out.track.play(); } catch (Exception ignored) {}
+        }
+        return directPcmActive && sessionId == nativePlaySessionId;
+    }
+
+    /** Applies a pending seek: discards buffered audio and restarts frame accounting. */
+    private boolean applyPendingSeek(PcmOutput out, MediaExtractor extractor, MediaCodec decoder, long sessionId) {
+        long pendingSeek = directPcmSeekUs;
+        if (pendingSeek < 0L) return false;
+        directPcmSeekUs = -1L;
+        // A seek during a gapless hand-over targets the new file: publish it first.
+        commitPendingAdvance(out, sessionId);
+        extractor.seekTo(pendingSeek, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+        if (decoder != null) {
+            try { decoder.flush(); } catch (Exception ignored) {}
+        }
+        if (out.track != null) {
+            try { out.track.pause(); out.track.flush(); out.track.play(); } catch (Exception ignored) {}
+            out.framesWritten = 0L;
+            out.baseHead = playbackHeadFrames(out.track);
+        }
+        directPcmPosUs = pendingSeek;
+        return true;
+    }
+
+    private void notifyProgress(PcmOutput out, long sessionId, long[] lastNotifyMs) {
+        long nowMs = SystemClock.elapsedRealtime();
+        if (nowMs - lastNotifyMs[0] < 250L || sessionId != nativePlaySessionId) return;
+        lastNotifyMs[0] = nowMs;
+        JSObject evt = new JSObject();
+        // While the previous file's tail is still playing, keep reporting its end position.
+        double pos = out.pendingItem != null ? directPcmDurationUs / 1_000_000.0 : directPcmPosUs / 1_000_000.0;
+        evt.put("currentTime", Math.max(0.0, pos));
+        evt.put("duration", Math.max(0.0, directPcmDurationUs / 1_000_000.0));
+        evt.put("isPlaying", !directPcmPaused);
+        notifyListeners("nativeAudioTime", evt);
+    }
+
+    /**
+     * Decodes one file into the shared output. Returns FILE_RESULT_EOF when the file was fully
+     * written, FILE_RESULT_ABORTED when the session was stopped/replaced. Throws on decode errors.
+     */
+    private int decodeFileInto(
+        PcmOutput out,
+        Uri uri,
+        String ext,
+        double startSec,
+        long sessionId,
+        AudioDeviceInfo preferredOut,
+        boolean isHandOver
+    ) throws Exception {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaCodec decoder = null;
+        try {
+            extractor.setDataSource(getContext(), uri, null);
+            int audioTrackIndex = -1;
+            MediaFormat trackFormat = null;
+            String mime = "";
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat f = extractor.getTrackFormat(i);
+                String m = f.getString(MediaFormat.KEY_MIME);
+                if (m != null && m.startsWith("audio/")) {
+                    audioTrackIndex = i;
+                    trackFormat = f;
+                    mime = m;
+                    break;
+                }
+            }
+            if (audioTrackIndex < 0 || trackFormat == null) {
+                throw new IllegalStateException("No audio track found");
+            }
+            extractor.selectTrack(audioTrackIndex);
+
+            int[] headerSpecs = probeFastStreamHeader(uri, ext);
+            int sampleRateHz = headerSpecs[0] > 0 ? headerSpecs[0]
+                : (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100);
+            int channels = headerSpecs[2] > 0 ? headerSpecs[2]
+                : (trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2);
+            int bitDepth = headerSpecs[1] > 0 ? headerSpecs[1] : 16;
+            int bitrateKbps = 0;
+            if (trackFormat.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                bitrateKbps = Math.round(trackFormat.getInteger(MediaFormat.KEY_BIT_RATE) / 1000f);
+            }
+            long durationUs = trackFormat.containsKey(MediaFormat.KEY_DURATION) ? trackFormat.getLong(MediaFormat.KEY_DURATION) : 0L;
+            if (bitrateKbps <= 0 && durationUs > 0) {
+                try (android.os.ParcelFileDescriptor pfd = getContext().getContentResolver().openFileDescriptor(uri, "r")) {
+                    if (pfd != null && pfd.getStatSize() > 0) {
+                        bitrateKbps = Math.max(64, Math.round((pfd.getStatSize() * 8f) / (durationUs / 1_000_000f) / 1000f));
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (isHandOver) {
+                out.pendingDurationUs = Math.max(0L, durationUs);
+            } else {
+                directPcmDurationUs = Math.max(0L, durationUs);
+                if (startSec > 0.2) {
+                    long seekUs = (long) (startSec * 1_000_000.0);
+                    extractor.seekTo(seekUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                    directPcmPosUs = seekUs;
+                } else {
+                    directPcmPosUs = 0L;
+                }
+            }
+
+            // Hi-res FLAC: bypass the extractor's 16-bit output and decode every bit ourselves.
+            if ("flac".equals(ext) && bitDepth > 16) {
+                boolean[] wroteAny = new boolean[] { false };
+                try {
+                    return decodeHiResFlac(out, uri, ext, startSec, sessionId, preferredOut, isHandOver, bitrateKbps, wroteAny);
+                } catch (Exception hiResErr) {
+                    if (wroteAny[0]) throw hiResErr;
+                    android.util.Log.w("SounderPCM", "hi-res FLAC path unavailable, using extractor: " + hiResErr);
+                }
+            }
+
+            boolean isRawMime = "audio/raw".equalsIgnoreCase(mime);
+            long[] lastNotifyMs = new long[] { 0L };
+
+            // PATH A: the extractor already yields PCM ("audio/raw": AOSP FLAC & WAV extractors)
+            if (isRawMime) {
+                int sourceEncoding;
+                if (trackFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    sourceEncoding = trackFormat.getInteger(MediaFormat.KEY_PCM_ENCODING);
+                } else if ("wav".equals(ext) && bitDepth == 24) {
+                    sourceEncoding = ENC_PCM_24BIT_PACKED;
+                } else if ("wav".equals(ext) && bitDepth == 32) {
+                    sourceEncoding = ENC_PCM_32BIT;
+                } else {
+                    sourceEncoding = ENC_PCM_16BIT;
+                }
+                int activeRate = trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
+                    ? trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : sampleRateHz;
+                int activeChannels = trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
+                    ? trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
+
+                ensureOutputTrack(out, activeRate, activeChannels, sourceEncoding, bitDepth, preferredOut, sessionId);
+                android.util.Log.i("SounderPCM", "raw src=" + sourceEncoding + " target=" + out.targetEncoding + " rate=" + out.sampleRate);
+                String decoderLabel = "flac".equals(ext) ? "FLAC Direct Extractor" : ("wav".equals(ext) ? "WAV PCM Direct" : "Raw PCM Extractor");
+                JSObject pipeline = describeDirectPipeline(ext, bitDepth, sampleRateHz, channels, bitrateKbps, decoderLabel, preferredOut, out.sampleRate, out.usbBitPerfect);
+                if (isHandOver && out.pendingItem != null) out.pendingPipeline = pipeline;
+                else emitPipelineUpdate(pipeline);
+
+                int maxInSize = trackFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)
+                    ? trackFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+                    : 262144;
+                int cap = Math.max(262144, Math.min(2097152, maxInSize * 2));
+                ByteBuffer rawBuf = ByteBuffer.allocateDirect(cap).order(ByteOrder.LITTLE_ENDIAN);
+                byte[] rawCopy = new byte[cap];
+
+                while (directPcmActive && sessionId == nativePlaySessionId) {
+                    if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
+                    applyPendingSeek(out, extractor, null, sessionId);
+
+                    rawBuf.clear();
+                    int sampleSize = extractor.readSampleData(rawBuf, 0);
+                    if (sampleSize < 0) return FILE_RESULT_EOF;
+                    if (sampleSize > 0) {
+                        if (rawCopy.length < sampleSize) rawCopy = new byte[sampleSize];
+                        rawBuf.position(0);
+                        rawBuf.get(rawCopy, 0, sampleSize);
+                        if (!writeOutput(out, rawCopy, sampleSize, sourceEncoding, sessionId)) {
+                            throw new IllegalStateException("Corrupt float PCM from raw extractor");
+                        }
+                        long ptsUs = extractor.getSampleTime();
+                        if (ptsUs >= 0L && out.pendingItem == null) directPcmPosUs = ptsUs;
+                    }
+                    extractor.advance();
+                    notifyProgress(out, sessionId, lastNotifyMs);
+                }
+                return FILE_RESULT_ABORTED;
+            }
+
+            // PATH B: encoded stream -> MediaCodec; the output track is (re)configured from the real output format
+            decoder = MediaCodec.createDecoderByType(mime);
+            String decoderName = "";
+            try { decoderName = decoder.getName(); } catch (Exception ignored) {}
+
+            boolean requestedFloat = bitDepth >= 24;
+            if (requestedFloat) {
+                try {
+                    trackFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, ENC_PCM_FLOAT);
+                    decoder.configure(trackFormat, null, null, 0);
+                } catch (Exception floatErr) {
+                    try { decoder.release(); } catch (Exception ignored) {}
+                    decoder = MediaCodec.createDecoderByType(mime);
+                    decoder.configure(extractor.getTrackFormat(audioTrackIndex), null, null, 0);
+                }
+            } else {
+                decoder.configure(trackFormat, null, null, 0);
+            }
+            decoder.start();
+
+            int sourceEncoding = -1;
+            boolean formatReady = false;
+            byte[] pcmTmp = new byte[65536];
+            MediaCodec.BufferInfo bufInfo = new MediaCodec.BufferInfo();
+            boolean inputEOS = false;
+            int emptyAfterInputEos = 0;
+
+            while (directPcmActive && sessionId == nativePlaySessionId) {
+                if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
+                if (applyPendingSeek(out, extractor, decoder, sessionId)) {
+                    inputEOS = false;
+                    emptyAfterInputEos = 0;
+                }
+
+                if (!inputEOS) {
+                    int inIdx = decoder.dequeueInputBuffer(10000);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
+                        if (inBuf != null) {
+                            int sampleSize = extractor.readSampleData(inBuf, 0);
+                            if (sampleSize < 0) {
+                                decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                                inputEOS = true;
+                            } else {
+                                decoder.queueInputBuffer(inIdx, 0, sampleSize, extractor.getSampleTime(), 0);
+                                extractor.advance();
+                            }
+                        }
+                    }
+                }
+
+                int outIdx = decoder.dequeueOutputBuffer(bufInfo, 10000);
+                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || (outIdx >= 0 && !formatReady)) {
+                    MediaFormat newFmt = decoder.getOutputFormat();
+                    int newRate = newFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? newFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : sampleRateHz;
+                    int newCh = newFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? newFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
+                    // Per MediaCodec spec: without KEY_PCM_ENCODING the output is 16-bit PCM.
+                    sourceEncoding = newFmt.containsKey(MediaFormat.KEY_PCM_ENCODING) ? newFmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : ENC_PCM_16BIT;
+                    ensureOutputTrack(out, newRate, newCh, sourceEncoding, bitDepth, preferredOut, sessionId);
+                    android.util.Log.i("SounderPCM", "codec=" + decoderName + " src=" + sourceEncoding + " target=" + out.targetEncoding + " rate=" + out.sampleRate);
+                    JSObject pipeline = describeDirectPipeline(ext, bitDepth, sampleRateHz, channels, bitrateKbps, decoderName, preferredOut, out.sampleRate, out.usbBitPerfect);
+                    if (isHandOver && out.pendingItem != null) out.pendingPipeline = pipeline;
+                    else emitPipelineUpdate(pipeline);
+                    formatReady = true;
+                }
+                if (outIdx >= 0) {
+                    emptyAfterInputEos = 0;
+                    if (bufInfo.size > 0 && directPcmActive && sessionId == nativePlaySessionId) {
+                        ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
+                        if (outBuf != null) {
+                            if (pcmTmp.length < bufInfo.size) pcmTmp = new byte[bufInfo.size];
+                            outBuf.position(bufInfo.offset);
+                            outBuf.limit(bufInfo.offset + bufInfo.size);
+                            outBuf.get(pcmTmp, 0, bufInfo.size);
+                            if (!writeOutput(out, pcmTmp, bufInfo.size, sourceEncoding, sessionId)) {
+                                decoder.releaseOutputBuffer(outIdx, false);
+                                throw new IllegalStateException("Corrupt float PCM from decoder");
+                            }
+                        }
+                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null) {
+                            directPcmPosUs = bufInfo.presentationTimeUs;
+                        }
+                    }
+                    decoder.releaseOutputBuffer(outIdx, false);
+                    if ((bufInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return FILE_RESULT_EOF;
+                } else if (inputEOS && outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    // Some OEM decoders never flag output EOS at the end of the file
+                    if (++emptyAfterInputEos >= 25) return FILE_RESULT_EOF;
+                }
+                notifyProgress(out, sessionId, lastNotifyMs);
+            }
+            return FILE_RESULT_ABORTED;
+        } finally {
+            if (decoder != null) {
+                try { decoder.stop(); } catch (Exception ignored) {}
+                try { decoder.release(); } catch (Exception ignored) {}
+            }
+            try { extractor.release(); } catch (Exception ignored) {}
+        }
+    }
+
     private void startHiResDirectPcmPlayer(final Uri uri, final String ext, final double startSec, final long sessionId) {
         directPcmActive = true;
         directPcmPaused = false;
-        directPcmSeekUs = startSec > 0.2 ? (long) (startSec * 1_000_000.0) : -1L;
+        directPcmSeekUs = -1L;
         activeNativeUri = uri;
         activeFormatLabel = ext;
 
         Thread t = new Thread(() -> {
-            MediaExtractor extractor = null;
-            MediaCodec decoder = null;
-            AudioTrack track = null;
-            AudioDeviceInfo preferredOut = null;
+            PcmOutput out = new PcmOutput();
+            AudioDeviceInfo preferredOut = findPreferredOutputDevice();
+            Uri curUri = uri;
+            String curExt = ext;
+            double curStart = startSec;
+            boolean handOver = false;
             try {
-                extractor = new MediaExtractor();
-                extractor.setDataSource(getContext(), uri, null);
-                int audioTrackIndex = -1;
-                MediaFormat trackFormat = null;
-                String mime = "";
-                for (int i = 0; i < extractor.getTrackCount(); i++) {
-                    MediaFormat f = extractor.getTrackFormat(i);
-                    String m = f.getString(MediaFormat.KEY_MIME);
-                    if (m != null && m.startsWith("audio/")) {
-                        audioTrackIndex = i;
-                        trackFormat = f;
-                        mime = m;
-                        break;
-                    }
-                }
-                if (audioTrackIndex < 0 || trackFormat == null) {
-                    throw new IllegalStateException("No audio track found");
-                }
-                extractor.selectTrack(audioTrackIndex);
+                while (directPcmActive && sessionId == nativePlaySessionId) {
+                    int result = decodeFileInto(out, curUri, curExt, curStart, sessionId, preferredOut, handOver);
+                    if (result != FILE_RESULT_EOF || !directPcmActive || sessionId != nativePlaySessionId) break;
 
-                int[] headerSpecs = probeFastStreamHeader(uri, ext);
-                int sampleRateHz = headerSpecs[0] > 0 ? headerSpecs[0]
-                    : (trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100);
-                int channels = headerSpecs[2] > 0 ? headerSpecs[2]
-                    : (trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 2);
-                int bitDepth = headerSpecs[1] > 0 ? headerSpecs[1] : 16;
-                int bitrateKbps = 0;
-                if (trackFormat.containsKey(MediaFormat.KEY_BIT_RATE)) {
-                    bitrateKbps = Math.round(trackFormat.getInteger(MediaFormat.KEY_BIT_RATE) / 1000f);
-                }
-                long durationUs = trackFormat.containsKey(MediaFormat.KEY_DURATION) ? trackFormat.getLong(MediaFormat.KEY_DURATION) : 0L;
-                directPcmDurationUs = Math.max(0L, durationUs);
-
-                if (bitrateKbps <= 0 && durationUs > 0) {
-                    try (android.os.ParcelFileDescriptor pfd = getContext().getContentResolver().openFileDescriptor(uri, "r")) {
-                        if (pfd != null && pfd.getStatSize() > 0) {
-                            bitrateKbps = Math.max(64, Math.round((pfd.getStatSize() * 8f) / (durationUs / 1_000_000f) / 1000f));
-                        }
-                    } catch (Exception ignored) {}
-                }
-
-                preferredOut = findPreferredOutputDevice();
-                String outputRoute = describeOutputRoute(preferredOut);
-                String deviceName = (preferredOut != null && preferredOut.getProductName() != null)
-                    ? preferredOut.getProductName().toString()
-                    : outputRoute;
-                boolean isLossless = "flac".equals(ext) || "wav".equals(ext) || "alac".equals(ext) || "aiff".equals(ext);
-                boolean isRawMime = "audio/raw".equalsIgnoreCase(mime);
-
-                if (directPcmSeekUs > 0) {
-                    extractor.seekTo(directPcmSeekUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
-                    directPcmPosUs = directPcmSeekUs;
-                    directPcmSeekUs = -1L;
-                } else {
-                    directPcmPosUs = 0L;
-                }
-
-                // PATH A: MediaExtractor already outputs uncompressed PCM ("audio/raw", used by AOSP FLACExtractor & WAVExtractor)
-                if (isRawMime) {
-                    int sourceEncoding;
-                    if (trackFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                        sourceEncoding = trackFormat.getInteger(MediaFormat.KEY_PCM_ENCODING);
-                    } else if ("wav".equals(ext) && bitDepth == 24) {
-                        sourceEncoding = ENC_PCM_24BIT_PACKED;
-                    } else if ("wav".equals(ext) && bitDepth == 32) {
-                        sourceEncoding = ENC_PCM_32BIT;
-                    } else {
-                        sourceEncoding = ENC_PCM_16BIT;
-                    }
-
-                    int activeSampleRate = trackFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)
-                        ? trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) : sampleRateHz;
-                    int activeChannels = trackFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)
-                        ? trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
-
-                    int targetEncoding = chooseTargetAudioTrackEncoding(preferredOut, activeSampleRate, activeChannels, sourceEncoding, bitDepth);
-                    boolean usbBitPerfect = tryEnableBitPerfectUsbMixer(preferredOut, activeSampleRate, activeChannels, targetEncoding);
-
-                    try {
-                        track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                    } catch (Exception buildErr) {
-                        clearPreferredUsbMixer(preferredOut);
-                        usbBitPerfect = false;
-                        targetEncoding = ENC_PCM_16BIT;
-                        track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                    }
-                    directPcmTrack = track;
-                    track.play();
-
-                    boolean untouchedRate = track.getSampleRate() == sampleRateHz;
-                    boolean isBitPerfect = usbBitPerfect || (isLossless && untouchedRate && "Direct USB".equals(outputRoute));
-                    int score = usbBitPerfect ? 100 : (isLossless && untouchedRate ? ("Direct USB".equals(outputRoute) ? 100 : 96) : (untouchedRate ? 92 : 84));
-                    String decoderLabel = "flac".equals(ext) ? "FLAC Direct Extractor" : ("wav".equals(ext) ? "WAV PCM Direct" : "Raw PCM Extractor");
-
-                    emitPipelineUpdate(buildPipelinePayload(
-                        "Lossless Bridge",
-                        isBitPerfect ? "Bit-Perfect" : (isLossless ? "Hi-Res Direct PCM" : "Direct PCM"),
-                        score,
-                        outputRoute,
-                        deviceName,
-                        ext,
-                        bitDepth,
-                        sampleRateHz,
-                        track.getSampleRate(),
-                        bitrateKbps,
-                        channels,
-                        decoderLabel,
-                        isBitPerfect
-                    ));
-
-                    int maxInSize = trackFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)
-                        ? trackFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                        : 262144;
-                    int cap = Math.max(262144, Math.min(2097152, maxInSize * 2));
-                    ByteBuffer rawBuf = ByteBuffer.allocateDirect(cap).order(ByteOrder.LITTLE_ENDIAN);
-                    byte[] rawCopy = new byte[cap];
-                    long lastProgressNotifyMs = 0L;
-                    boolean corruptFloatDetected = false;
-
-                    while (directPcmActive && sessionId == nativePlaySessionId) {
-                        if (directPcmPaused) {
-                            if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                                try { track.pause(); } catch (Exception ignored) {}
+                    // Gapless: queue the next item into the same AudioTrack while this tail is still playing.
+                    NativeQueueItem next = null;
+                    int nextIdx = -1;
+                    String completedId = out.pendingItem != null ? out.pendingItem.id : activeNativeTrackId;
+                    // Native crossfade isn't implemented: with crossfade on, a seamless join still beats a gap.
+                    if (nativeGaplessEnabled || nativeCrossfadeSec > 0) {
+                        synchronized (queueLock) {
+                            if (out.pendingItem != null) {
+                                // A very short file finished before the previous hand-over became audible
+                                nativeQueueIndex = out.pendingIndex;
                             }
-                            try { Thread.sleep(30); } catch (InterruptedException ie) { break; }
-                            continue;
-                        } else if (track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
-                            try { track.play(); } catch (Exception ignored) {}
-                        }
-
-                        long pendingSeek = directPcmSeekUs;
-                        if (pendingSeek >= 0L) {
-                            directPcmSeekUs = -1L;
-                            extractor.seekTo(pendingSeek, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
-                            try { track.pause(); track.flush(); track.play(); } catch (Exception ignored) {}
-                            directPcmPosUs = pendingSeek;
-                        }
-
-                        rawBuf.clear();
-                        int sampleSize = extractor.readSampleData(rawBuf, 0);
-                        if (sampleSize < 0) {
-                            break;
-                        }
-                        if (sampleSize > 0 && directPcmActive && sessionId == nativePlaySessionId) {
-                            if (rawCopy.length < sampleSize) {
-                                rawCopy = new byte[sampleSize];
-                            }
-                            rawBuf.position(0);
-                            rawBuf.get(rawCopy, 0, sampleSize);
-                            int written = writeNormalizedPcm(track, rawCopy, sampleSize, sourceEncoding, targetEncoding);
-                            if (written == CORRUPT_FLOAT_SENTINEL) {
-                                corruptFloatDetected = true;
-                                break;
-                            }
-                            long ptsUs = extractor.getSampleTime();
-                            if (ptsUs >= 0L) {
-                                directPcmPosUs = ptsUs;
-                            }
-                        }
-                        extractor.advance();
-
-                        long nowMs = android.os.SystemClock.elapsedRealtime();
-                        if (nowMs - lastProgressNotifyMs >= 250L && sessionId == nativePlaySessionId) {
-                            lastProgressNotifyMs = nowMs;
-                            JSObject evt = new JSObject();
-                            evt.put("currentTime", Math.max(0.0, directPcmPosUs / 1_000_000.0));
-                            evt.put("duration", Math.max(0.0, directPcmDurationUs / 1_000_000.0));
-                            evt.put("isPlaying", !directPcmPaused);
-                            notifyListeners("nativeAudioTime", evt);
+                            nextIdx = pickNextQueueIndexLocked();
+                            if (nextIdx >= 0) next = nativeQueue.get(nextIdx);
                         }
                     }
+                    if (next == null || next.uri == null || next.uri.isEmpty()) break;
+                    commitPendingAdvance(out, sessionId);
 
-                    if (corruptFloatDetected && directPcmActive && sessionId == nativePlaySessionId) {
-                        throw new IllegalStateException("Corrupt float PCM from raw extractor, falling back safely");
-                    }
+                    out.pendingItem = next;
+                    out.pendingIndex = nextIdx;
+                    out.pendingCompletedId = completedId != null ? completedId : "";
+                    out.pendingBoundaryFrames = out.framesWritten;
+                    out.pendingDurationUs = (long) (next.durationSec * 1_000_000.0);
+                    curUri = Uri.parse(next.uri);
+                    curExt = resolveAudioExtension(next.formatLabel, curUri);
+                    curStart = 0.0;
+                    handOver = true;
+                    activeNativeUri = curUri;
+                    activeFormatLabel = curExt;
+                }
+
+                if (directPcmActive && sessionId == nativePlaySessionId) {
+                    // Natural end without a gapless successor: let the buffered tail play out completely.
+                    drainTrack(out, sessionId);
+                    commitPendingAdvance(out, sessionId);
                     if (directPcmActive && sessionId == nativePlaySessionId) {
                         directPcmActive = false;
-                        if (track != null) {
-                            try { track.stop(); } catch (Exception ignored) {}
-                            try { Thread.sleep(120); } catch (InterruptedException ignored) {}
-                        }
                         handleNativeTrackCompleted(sessionId);
                     }
-                    return;
-                }
-
-                // PATH B: Encoded audio stream -> MediaCodec decode -> lazy AudioTrack creation strictly AFTER INFO_OUTPUT_FORMAT_CHANGED
-                decoder = MediaCodec.createDecoderByType(mime);
-                String decoderName = "";
-                try { decoderName = decoder.getName(); } catch (Exception ignored) {}
-
-                boolean requestedFloat = bitDepth >= 24 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N;
-                if (requestedFloat) {
-                    try {
-                        trackFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, ENC_PCM_FLOAT);
-                        decoder.configure(trackFormat, null, null, 0);
-                    } catch (Exception floatErr) {
-                        requestedFloat = false;
-                        try { decoder.release(); } catch (Exception ignored) {}
-                        decoder = MediaCodec.createDecoderByType(mime);
-                        decoder.configure(extractor.getTrackFormat(audioTrackIndex), null, null, 0);
-                    }
-                } else {
-                    decoder.configure(trackFormat, null, null, 0);
-                }
-                decoder.start();
-
-                int activeSampleRate = sampleRateHz;
-                int activeChannels = channels;
-                int sourceEncoding = -1;
-                int targetEncoding = ENC_PCM_16BIT;
-                byte[] pcmTmp = new byte[65536];
-
-                MediaCodec.BufferInfo bufInfo = new MediaCodec.BufferInfo();
-                boolean inputEOS = false;
-                boolean outputEOS = false;
-                boolean corruptFloatDetected = false;
-                int emptyAfterInputEos = 0;
-                long lastProgressNotifyMs = 0L;
-
-                while (!outputEOS && directPcmActive && sessionId == nativePlaySessionId) {
-                    if (directPcmPaused) {
-                        if (track != null && track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                            try { track.pause(); } catch (Exception ignored) {}
-                        }
-                        try { Thread.sleep(30); } catch (InterruptedException ie) { break; }
-                        continue;
-                    } else if (track != null && track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
-                        try { track.play(); } catch (Exception ignored) {}
-                    }
-
-                    long pendingSeek = directPcmSeekUs;
-                    if (pendingSeek >= 0L) {
-                        directPcmSeekUs = -1L;
-                        extractor.seekTo(pendingSeek, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
-                        decoder.flush();
-                        if (track != null) {
-                            try { track.pause(); track.flush(); track.play(); } catch (Exception ignored) {}
-                        }
-                        inputEOS = false;
-                        outputEOS = false;
-                        emptyAfterInputEos = 0;
-                        directPcmPosUs = pendingSeek;
-                    }
-
-                    if (!inputEOS) {
-                        int inIdx = decoder.dequeueInputBuffer(10000);
-                        if (inIdx >= 0) {
-                            ByteBuffer inBuf = decoder.getInputBuffer(inIdx);
-                            if (inBuf != null) {
-                                int sampleSize = extractor.readSampleData(inBuf, 0);
-                                if (sampleSize < 0) {
-                                    decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                                    inputEOS = true;
-                                } else {
-                                    long ptsUs = extractor.getSampleTime();
-                                    decoder.queueInputBuffer(inIdx, 0, sampleSize, ptsUs, 0);
-                                    extractor.advance();
-                                }
-                            }
-                        }
-                    }
-
-                    int outIdx = decoder.dequeueOutputBuffer(bufInfo, 10000);
-                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        MediaFormat newFmt = decoder.getOutputFormat();
-                        int newSr = newFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? newFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : sampleRateHz;
-                        int newCh = newFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? newFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
-                        // Per Android MediaCodec spec: if KEY_PCM_ENCODING is absent, output is ALWAYS ENCODING_PCM_16BIT!
-                        int newSrcEnc = newFmt.containsKey(MediaFormat.KEY_PCM_ENCODING) ? newFmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : ENC_PCM_16BIT;
-
-                        if (track == null || newSr != activeSampleRate || newCh != activeChannels || newSrcEnc != sourceEncoding) {
-                            activeSampleRate = newSr;
-                            activeChannels = newCh;
-                            sourceEncoding = newSrcEnc;
-                            targetEncoding = chooseTargetAudioTrackEncoding(preferredOut, activeSampleRate, activeChannels, sourceEncoding, bitDepth);
-                            if (track != null) {
-                                try { track.pause(); track.flush(); track.release(); } catch (Exception ignored) {}
-                                clearPreferredUsbMixer(preferredOut);
-                            }
-                            boolean usbBp = tryEnableBitPerfectUsbMixer(preferredOut, activeSampleRate, activeChannels, targetEncoding);
-                            try {
-                                track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                            } catch (Exception buildErr) {
-                                clearPreferredUsbMixer(preferredOut);
-                                usbBp = false;
-                                targetEncoding = ENC_PCM_16BIT;
-                                track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                            }
-                            directPcmTrack = track;
-                            track.play();
-                            boolean rateMatch = track.getSampleRate() == sampleRateHz;
-                            boolean bpNow = usbBp || (isLossless && rateMatch && "Direct USB".equals(outputRoute));
-                            int scoreNow = usbBp ? 100 : (isLossless && rateMatch ? ("Direct USB".equals(outputRoute) ? 100 : 96) : (rateMatch ? 92 : 84));
-                            emitPipelineUpdate(buildPipelinePayload(
-                                "Lossless Bridge",
-                                bpNow ? "Bit-Perfect" : (isLossless ? "Hi-Res Direct PCM" : "Direct PCM"),
-                                scoreNow,
-                                outputRoute,
-                                deviceName,
-                                ext,
-                                bitDepth,
-                                sampleRateHz,
-                                track.getSampleRate(),
-                                bitrateKbps,
-                                channels,
-                                decoderName,
-                                bpNow
-                            ));
-                        }
-                    } else if (outIdx >= 0) {
-                        emptyAfterInputEos = 0;
-                        if (track == null) {
-                            MediaFormat curFmt = decoder.getOutputFormat();
-                            activeSampleRate = curFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? curFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : sampleRateHz;
-                            activeChannels = curFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? curFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : channels;
-                            sourceEncoding = curFmt.containsKey(MediaFormat.KEY_PCM_ENCODING) ? curFmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : ENC_PCM_16BIT;
-                            targetEncoding = chooseTargetAudioTrackEncoding(preferredOut, activeSampleRate, activeChannels, sourceEncoding, bitDepth);
-                            boolean usbBp = tryEnableBitPerfectUsbMixer(preferredOut, activeSampleRate, activeChannels, targetEncoding);
-                            try {
-                                track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                            } catch (Exception buildErr) {
-                                clearPreferredUsbMixer(preferredOut);
-                                usbBp = false;
-                                targetEncoding = ENC_PCM_16BIT;
-                                track = buildHiResAudioTrack(activeSampleRate, activeChannels, targetEncoding, preferredOut);
-                            }
-                            directPcmTrack = track;
-                            track.play();
-                            boolean rateMatch = track.getSampleRate() == sampleRateHz;
-                            boolean bpNow = usbBp || (isLossless && rateMatch && "Direct USB".equals(outputRoute));
-                            int scoreNow = usbBp ? 100 : (isLossless && rateMatch ? ("Direct USB".equals(outputRoute) ? 100 : 96) : (rateMatch ? 92 : 84));
-                            emitPipelineUpdate(buildPipelinePayload(
-                                "Lossless Bridge",
-                                bpNow ? "Bit-Perfect" : (isLossless ? "Hi-Res Direct PCM" : "Direct PCM"),
-                                scoreNow,
-                                outputRoute,
-                                deviceName,
-                                ext,
-                                bitDepth,
-                                sampleRateHz,
-                                track.getSampleRate(),
-                                bitrateKbps,
-                                channels,
-                                decoderName,
-                                bpNow
-                            ));
-                        }
-
-                        if (bufInfo.size > 0 && directPcmActive && sessionId == nativePlaySessionId) {
-                            ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
-                            if (outBuf != null) {
-                                if (pcmTmp.length < bufInfo.size) {
-                                    pcmTmp = new byte[bufInfo.size];
-                                }
-                                outBuf.position(bufInfo.offset);
-                                outBuf.limit(bufInfo.offset + bufInfo.size);
-                                outBuf.get(pcmTmp, 0, bufInfo.size);
-                                int written = writeNormalizedPcm(track, pcmTmp, bufInfo.size, sourceEncoding, targetEncoding);
-                                if (written == CORRUPT_FLOAT_SENTINEL) {
-                                    corruptFloatDetected = true;
-                                }
-                            }
-                            if (bufInfo.presentationTimeUs > 0) {
-                                directPcmPosUs = bufInfo.presentationTimeUs;
-                            }
-                        }
-                        decoder.releaseOutputBuffer(outIdx, false);
-                        if (corruptFloatDetected) {
-                            break;
-                        }
-                        if ((bufInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            outputEOS = true;
-                        }
-                    } else if (inputEOS && outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                        // Guard against OEM MediaCodec decoders that stop yielding buffers at EOF without setting OUTPUT EOS flag
-                        emptyAfterInputEos++;
-                        if (emptyAfterInputEos >= 25) {
-                            outputEOS = true;
-                        }
-                    }
-
-                    long nowMs = android.os.SystemClock.elapsedRealtime();
-                    if (nowMs - lastProgressNotifyMs >= 250L && sessionId == nativePlaySessionId) {
-                        lastProgressNotifyMs = nowMs;
-                        JSObject evt = new JSObject();
-                        evt.put("currentTime", Math.max(0.0, directPcmPosUs / 1_000_000.0));
-                        evt.put("duration", Math.max(0.0, directPcmDurationUs / 1_000_000.0));
-                        evt.put("isPlaying", !directPcmPaused);
-                        notifyListeners("nativeAudioTime", evt);
-                    }
-                }
-
-                if (corruptFloatDetected && directPcmActive && sessionId == nativePlaySessionId) {
-                    throw new IllegalStateException("Corrupt float PCM detected from decoder, falling back safely");
-                }
-                if ((outputEOS || inputEOS) && directPcmActive && sessionId == nativePlaySessionId) {
-                    directPcmActive = false;
-                    if (track != null) {
-                        try { track.stop(); } catch (Exception ignored) {}
-                        try { Thread.sleep(120); } catch (InterruptedException ignored) {}
-                    }
-                    handleNativeTrackCompleted(sessionId);
                 }
             } catch (Exception pcmErr) {
                 if (sessionId == nativePlaySessionId && directPcmActive) {
+                    commitPendingAdvance(out, sessionId);
                     boolean nearEof = directPcmDurationUs > 2_000_000L
                         && directPcmPosUs >= directPcmDurationUs - 1_500_000L;
                     directPcmActive = false;
                     if (nearEof) {
                         handleNativeTrackCompleted(sessionId);
                     } else {
-                        final double resumeSec = Math.max(startSec, directPcmPosUs / 1_000_000.0);
+                        final Uri failedUri = curUri;
+                        final String failedExt = curExt;
+                        final double resumeSec = handOver ? 0.0 : Math.max(startSec, directPcmPosUs / 1_000_000.0);
                         mainHandler.post(() -> {
                             if (sessionId == nativePlaySessionId) {
-                                startMediaPlayerFallback(uri, ext, resumeSec, sessionId);
+                                startMediaPlayerFallback(failedUri, failedExt, resumeSec, sessionId);
                             }
                         });
                     }
                 }
             } finally {
-                if (track != null) {
-                    try {
-                        if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-                            track.pause();
-                            track.flush();
-                        }
-                    } catch (Exception ignored) {}
-                    try { track.release(); } catch (Exception ignored) {}
-                    if (directPcmTrack == track) directPcmTrack = null;
-                }
-                clearPreferredUsbMixer(preferredOut);
+                releaseOutputTrack(out, preferredOut);
                 if (activeUsbMixerDevice == preferredOut) activeUsbMixerDevice = null;
-                if (decoder != null) {
-                    try { decoder.stop(); } catch (Exception ignored) {}
-                    try { decoder.release(); } catch (Exception ignored) {}
-                }
-                if (extractor != null) {
-                    try { extractor.release(); } catch (Exception ignored) {}
-                }
             }
         }, "sounder-hires-pcm");
         t.setPriority(Thread.MAX_PRIORITY - 1);
         directPcmThread = t;
         t.start();
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Native equalizer: the same curve as the WebAudio EQ, applied with DynamicsProcessing on the
+    // AudioTrack / MediaPlayer session. Detached entirely when off, so the path stays untouched.
+    // ---------------------------------------------------------------------------------------------
+
+    private volatile boolean nativeEqEnabled = false;
+    private volatile float nativeEqPreampDb = 0f;
+    private volatile float[] nativeEqFreqs = new float[0];
+    private volatile float[] nativeEqGainsDb = new float[0];
+    private final Object eqLock = new Object();
+    private android.media.audiofx.DynamicsProcessing activeEq;
+    private int activeEqSession = -1;
+    private int activeEqChannels = 2;
+
+    private void detachNativeEqualizer() {
+        synchronized (eqLock) {
+            if (activeEq != null) {
+                try { activeEq.setEnabled(false); } catch (Exception ignored) {}
+                try { activeEq.release(); } catch (Exception ignored) {}
+            }
+            activeEq = null;
+            activeEqSession = -1;
+        }
+    }
+
+    private void attachNativeEqualizer(int audioSessionId, int channels) {
+        synchronized (eqLock) {
+            if (activeEq != null) {
+                try { activeEq.release(); } catch (Exception ignored) {}
+                activeEq = null;
+            }
+            activeEqSession = audioSessionId;
+            activeEqChannels = Math.max(1, channels);
+            float[] freqs = nativeEqFreqs;
+            float[] gains = nativeEqGainsDb;
+            if (Build.VERSION.SDK_INT < 28) return;
+            if (!nativeEqEnabled || audioSessionId <= 0 || freqs.length == 0 || freqs.length != gains.length) return;
+            try {
+                int n = freqs.length;
+                android.media.audiofx.DynamicsProcessing.Config config =
+                    new android.media.audiofx.DynamicsProcessing.Config.Builder(
+                        android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        activeEqChannels,
+                        false, 0,
+                        false, 0,
+                        true, n,
+                        true
+                    ).build();
+                android.media.audiofx.DynamicsProcessing.Eq eq = new android.media.audiofx.DynamicsProcessing.Eq(true, true, n);
+                for (int i = 0; i < n; i++) {
+                    // Each band spans up to the geometric midpoint with the next centre frequency.
+                    float cutoff = i < n - 1 ? (float) Math.sqrt(freqs[i] * freqs[i + 1]) : 20000f;
+                    eq.setBand(i, new android.media.audiofx.DynamicsProcessing.EqBand(true, cutoff, gains[i]));
+                }
+                config.setPostEqAllChannelsTo(eq);
+                // Transparent safety limiter: only catches overs caused by EQ boosts.
+                config.setLimiterAllChannelsTo(new android.media.audiofx.DynamicsProcessing.Limiter(
+                    true, true, 0, 1f, 60f, 10f, -0.3f, 0f
+                ));
+                config.setInputGainAllChannelsTo(nativeEqPreampDb);
+                android.media.audiofx.DynamicsProcessing dp =
+                    new android.media.audiofx.DynamicsProcessing(0, audioSessionId, config);
+                dp.setEnabled(true);
+                activeEq = dp;
+            } catch (Throwable eqErr) {
+                activeEq = null;
+            }
+        }
+    }
+
+    @PluginMethod
+    public void setNativeEqualizer(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        float preamp = (float) (double) call.getDouble("preampDb", 0.0);
+        JSArray freqsArr = call.getArray("freqs");
+        JSArray gainsArr = call.getArray("gainsDb");
+        float[] freqs = new float[0];
+        float[] gains = new float[0];
+        try {
+            if (freqsArr != null && gainsArr != null && freqsArr.length() == gainsArr.length()) {
+                freqs = new float[freqsArr.length()];
+                gains = new float[gainsArr.length()];
+                for (int i = 0; i < freqs.length; i++) {
+                    freqs[i] = (float) freqsArr.getDouble(i);
+                    gains[i] = (float) Math.max(-24.0, Math.min(24.0, gainsArr.getDouble(i)));
+                }
+            }
+        } catch (Exception ignored) {
+            freqs = new float[0];
+            gains = new float[0];
+        }
+        nativeEqEnabled = enabled;
+        nativeEqPreampDb = Math.max(-24f, Math.min(24f, preamp));
+        nativeEqFreqs = freqs;
+        nativeEqGainsDb = gains;
+
+        int session;
+        int channels;
+        synchronized (eqLock) {
+            session = activeEqSession;
+            channels = activeEqChannels;
+        }
+        if (session > 0) attachNativeEqualizer(session, channels);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setNativePlaybackOptions(PluginCall call) {
+        nativeGaplessEnabled = !Boolean.FALSE.equals(call.getBoolean("gapless", true));
+        nativeCrossfadeSec = Math.max(0, call.getInt("crossfadeSec", 0));
+        call.resolve();
+    }
+
 
     private void startMediaPlayerFallback(Uri uri, String ext, double startSec, final long sessionId) {
         try {
@@ -3350,6 +4065,7 @@ public class SounderNativePlugin extends Plugin {
                     } catch (Exception ignored) {}
                 }
                 acquirePlaybackWakeLock();
+                attachNativeEqualizer(player.getAudioSessionId(), 2);
                 player.start();
                 startNativeProgressLoop(sessionId);
 
@@ -3365,7 +4081,7 @@ public class SounderNativePlugin extends Plugin {
                     ext,
                     headerSpecs[1] > 0 ? headerSpecs[1] : 16,
                     headerSpecs[0] > 0 ? headerSpecs[0] : 48000,
-                    48000,
+                    mixerSampleRate(dev, 48000, false),
                     0,
                     headerSpecs[2] > 0 ? headerSpecs[2] : 2,
                     "android.media.MediaPlayer",
@@ -3411,7 +4127,7 @@ public class SounderNativePlugin extends Plugin {
     public void nativeAudioPlay(PluginCall call) {
         String uriStr = call.getString("uri");
         double startSec = call.getDouble("startSec", 0.0);
-        double volume = call.getDouble("volume", 0.8);
+        double volume = call.getDouble("volume", 1.0);
         boolean preferDirectPcm = Boolean.TRUE.equals(call.getBoolean("preferDirectPcm", false));
         String formatLabel = call.getString("formatLabel", "");
         String trackIdArg = call.getString("trackId", "");
@@ -3505,6 +4221,8 @@ public class SounderNativePlugin extends Plugin {
                             }
                             if (!hiResDirectMode && !directPcmActive) {
                                 decoderName = "Chromium WebAudio";
+                            } else if ("flac".equals(ext) && bitDepth > 16) {
+                                decoderName = "c2.android.flac.decoder";
                             } else if ("audio/raw".equalsIgnoreCase(m)) {
                                 decoderName = "flac".equals(ext)
                                     ? "FLAC Direct Extractor"
@@ -3526,16 +4244,21 @@ public class SounderNativePlugin extends Plugin {
             }
 
             AudioTrack curTrack = directPcmTrack;
-            int outSr = curTrack != null ? curTrack.getSampleRate() : (hiResDirectMode ? sampleRateHz : 48000);
-            boolean isLossless = "flac".equals(ext) || "wav".equals(ext);
             boolean isDirect = directPcmActive || (hiResDirectMode && uri != null);
-            boolean usbBp = isDirect && findSupportedBitPerfectUsbEncoding(
-                dev, sampleRateHz, channels, bitDepth >= 24 ? ENC_PCM_24BIT_PACKED : ENC_PCM_16BIT
-            ) > 0;
-            boolean bitPerfect = usbBp || (isDirect && isLossless && outSr == sampleRateHz && "Direct USB".equals(route));
-            int score = bitPerfect ? 100 : (isDirect && isLossless ? 96 : (isDirect ? 90 : 76));
-            String mode = bitPerfect ? "Bit-Perfect" : (isDirect ? (isLossless ? "Hi-Res Direct PCM" : "Direct PCM") : "WebAudio Mixer");
-            String source = isDirect ? "Lossless Bridge" : "WebView AudioContext";
+            if (isDirect) {
+                // Report what really happens: the bit-perfect state of the live track and the mixer rate.
+                int trackRate = curTrack != null ? curTrack.getSampleRate() : sampleRateHz;
+                call.resolve(describeDirectPipeline(
+                    ext, bitDepth, sampleRateHz, channels, bitrateKbps, decoderName,
+                    dev, trackRate, directPcmActive && directPcmBitPerfect
+                ));
+                return;
+            }
+            int outSr = mixerSampleRate(dev, sampleRateHz, false);
+            boolean bitPerfect = false;
+            int score = 76;
+            String mode = "WebAudio Mixer";
+            String source = "WebView AudioContext";
 
             call.resolve(buildPipelinePayload(
                 source,
@@ -3641,11 +4364,11 @@ public class SounderNativePlugin extends Plugin {
 
     @PluginMethod
     public void nativeAudioSetVolume(PluginCall call) {
-        double volume = call.getDouble("volume", 0.8);
+        double volume = call.getDouble("volume", 1.0);
         nativeVolume = (float) Math.max(0.0, Math.min(1.0, volume));
         if (directPcmTrack != null) {
             try {
-                directPcmTrack.setVolume(nativeVolume);
+                directPcmTrack.setVolume(effectiveTrackVolume(nativeVolume));
             } catch (Exception ignored) {}
         }
         mainHandler.post(() -> {
