@@ -208,4 +208,16 @@ export interface AppSettings {
   ignoredFolders?: string[];
   /** Optional minimum audio duration in seconds to show in library (0 = disabled, e.g. 15, 30, 60) */
   minTrackDurationSec?: number;
+  /** File formats hidden from the library (e.g. ['opus']); see audio/trackFormat.ts */
+  excludedFormats?: string[];
+  /** Watch the imported folders and add new songs automatically (default: true) */
+  autoRescanFolders?: boolean;
+  /** Save edited tags into the audio files too (FLAC / MP3; default: true) */
+  writeTagsToFiles?: boolean;
+  /** Now Playing artwork corners: 'square' | 'soft' (default) | 'round' */
+  playerCoverShape?: 'square' | 'soft' | 'round';
+  /** Now Playing background: blurred 'artwork' (default), color 'gradient', or 'solid' color */
+  playerBackground?: 'artwork' | 'gradient' | 'solid';
+  /** Progress bar: 'thin', 'regular' (default), 'thick' or animated 'wave' */
+  playerTimeline?: 'thin' | 'regular' | 'thick' | 'wave';
 }

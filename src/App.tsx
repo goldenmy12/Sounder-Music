@@ -1,4 +1,8 @@
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { trackLibraryFormat } from './audio/trackFormat';
+import { applyPlayerAppearance, playerAppearanceFromSettings } from './utils/playerAppearance';
+import { configureTagFileWriter, flushTagFileWrites, queueTagFileWrite } from './audio/tagFileWriter';
+import { findTagFix, tagFixCandidates } from './audio/tagAutoFix';
 import {
   memo,
   startTransition,
@@ -9,7 +13,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AnimatePresence, MotionConfig, motion, type PanInfo } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useIsPresent, type PanInfo } from 'motion/react';
 import {
   createStatsBackupPayload,
   normalizeTrackMatchKey,
@@ -53,6 +57,7 @@ import {
   prepareNativeAudioUrl,
   requestAudioFocusNative,
   rescanSavedFolderNative,
+  scanForNewFilesNative,
   syncNativePlaybackQueue,
   updateNativeMediaNotification,
   type NativeScannedTrack,
@@ -157,6 +162,16 @@ import { isHapticsEnabled, setHapticsEnabled, triggerHaptic } from './utils/hapt
 import { springSheet, springSnappy } from './utils/motion';
 
 type RootTabKey = 'home' | 'library' | 'stats-overview' | 'search';
+
+/**
+ * Hides its content as soon as the parent starts its exit animation. The mini-player cover sits
+ * on its own GPU layer, and the Android WebView did not clip it while the row collapsed, so it
+ * stayed floating above the dock (e.g. when opening Settings).
+ */
+function HideWhileExiting({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return <div style={present ? undefined : { visibility: 'hidden' }}>{children}</div>;
+}
 
 function isRootTabType(type: AppScreen['type']): type is RootTabKey {
   return (
@@ -613,6 +628,8 @@ function AppShell() {
       toastTimerRef.current = null;
     }, durationMs);
   }, []);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   useEffect(() => {
     return () => {
@@ -644,6 +661,8 @@ function AppShell() {
 
   const activeTheme = settings.theme ?? 'dark';
   const activeLanguage = settings.language ?? 'en';
+  const languageRef = useRef(activeLanguage);
+  languageRef.current = activeLanguage;
   const i18nValue = useMemo(() => createI18nValue(activeLanguage), [activeLanguage]);
 
   useEffect(() => {
@@ -666,6 +685,8 @@ function AppShell() {
     total: number;
     label: string;
   } | null>(null);
+  const importingProgressRef = useRef(importingProgress);
+  importingProgressRef.current = importingProgress;
   const [fetchingLyricsTrackId, setFetchingLyricsTrackId] = useState<string | null>(null);
   const [queueToast, setQueueToast] = useState<string | null>(null);
   const queueToastTimerRef = useRef<number | null>(null);
@@ -891,9 +912,13 @@ function AppShell() {
   const visibleTracks = useMemo(() => {
     const ignored = settings.ignoredFolders ?? [];
     const minDur = settings.minTrackDurationSec ?? 0;
-    if (ignored.length === 0 && minDur <= 0) return tracks;
+    const excludedFormats = new Set(settings.excludedFormats ?? []);
+    if (ignored.length === 0 && minDur <= 0 && excludedFormats.size === 0) return tracks;
     return tracks.filter((t) => {
       if (ignored.length > 0 && isTrackFolderBlacklisted(t.folderName, ignored)) {
+        return false;
+      }
+      if (excludedFormats.size > 0 && excludedFormats.has(trackLibraryFormat(t))) {
         return false;
       }
       if (minDur > 0 && t.durationSec > 0 && t.durationSec < minDur) {
@@ -901,7 +926,7 @@ function AppShell() {
       }
       return true;
     });
-  }, [tracks, settings.ignoredFolders, settings.minTrackDurationSec]);
+  }, [tracks, settings.ignoredFolders, settings.minTrackDurationSec, settings.excludedFormats]);
 
   const hiddenByFilterCount = Math.max(0, tracks.length - visibleTracks.length);
 
@@ -2371,8 +2396,11 @@ function AppShell() {
         });
       });
     };
+    // Quiet scans (continuous folder watch) add new songs without the progress banner
+    let quietNewCount = 0;
     const unsubStart = addNativePluginListener('folderScanStart', (data) => {
       const total = Number(data.total ?? 0);
+      if (data.quiet) return;
       if (data.listing) {
         // Streaming scan: songs are read while folders are still being searched
         setImportingProgress({ done: 0, total: 0, label: 'Procurando músicas...' });
@@ -2473,11 +2501,13 @@ function AppShell() {
 
         scannedTracksForEnrich.push(...mapped);
         pendingScanned.push(...mapped);
+        if (data.quiet) quietNewCount += mapped.length;
         if (!scanFlushTimer) scanFlushTimer = window.setTimeout(flushScanned, scanFlushedOnce ? 1200 : 0);
         if (!currentTrackRef.current && mapped[0]) {
           setCurrentTrackId(mapped[0].id);
         }
       }
+      if (data.quiet) return;
       setImportingProgress({
         done,
         total,
@@ -2487,12 +2517,25 @@ function AppShell() {
       });
     });
 
-    const unsubComplete = addNativePluginListener('folderScanComplete', () => {
+    const unsubComplete = addNativePluginListener('folderScanComplete', (data) => {
       flushScanned();
       scanFlushedOnce = false;
-      setImportingProgress(null);
+      if (data.quiet) {
+        if (quietNewCount > 0) {
+          const n = quietNewCount;
+          showToastRef.current?.({
+            message:
+              n === 1
+                ? (languageRef.current === 'en' ? '1 new song added to your library' : '1 música nova adicionada à biblioteca')
+                : languageRef.current === 'en' ? `${n} new songs added to your library` : `${n} músicas novas adicionadas à biblioteca`,
+          });
+        }
+        quietNewCount = 0;
+      } else {
+        setImportingProgress(null);
+      }
       if (scannedArtists.length > 0) {
-        setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
+        if (!data.quiet) setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
         void prefetchArtistsMetadata(scannedArtists.splice(0, scannedArtists.length));
       }
       if (scannedTracksForEnrich.length > 0) {
@@ -3031,6 +3074,8 @@ function AppShell() {
         coverUrl?: string;
         applyCoverToAlbum?: boolean;
         applyMetadataToAlbum?: boolean;
+        /** Automatic fix: write the file without permission/success toasts */
+        quietFileWrite?: boolean;
       }
     ) => {
       const normalizedGenre = normalizeGenreLabel(patch.genre) || patch.genre;
@@ -3131,6 +3176,37 @@ function AppShell() {
         });
       });
 
+      if (writeTagsToFilesRef.current) {
+        const coverData =
+          patch.coverUrl && patch.coverUrl.startsWith('data:image/') ? patch.coverUrl : undefined;
+        for (const t of tracksRef.current) {
+          if (t.id === trackId) {
+            queueTagFileWrite(
+              {
+                ...t,
+                title: patch.title,
+                artist: patch.artist,
+                album: patch.album,
+                genre: normalizedGenre,
+                releaseYear: patch.releaseYear,
+              },
+              { coverDataUrl: coverData, quiet: patch.quietFileWrite }
+            );
+          } else if (affectedSiblingIds.has(t.id)) {
+            queueTagFileWrite(
+              {
+                ...t,
+                artist: patch.artist,
+                album: patch.album,
+                genre: normalizedGenre,
+                releaseYear: patch.releaseYear,
+              },
+              { coverDataUrl: patch.applyCoverToAlbum ? coverData : undefined }
+            );
+          }
+        }
+      }
+
       setEvents((prev) =>
         prev.map((ev) => {
           if (ev.trackId === trackId) {
@@ -3161,6 +3237,11 @@ function AppShell() {
 
   const handleUpdateAlbumCover = useCallback((albumId: string, coverUrl: string) => {
     const nowIso = new Date().toISOString();
+    if (writeTagsToFilesRef.current && coverUrl.startsWith('data:image/')) {
+      for (const t of tracksRef.current) {
+        if (t.albumId === albumId) queueTagFileWrite(t, { coverDataUrl: coverUrl });
+      }
+    }
     setTracks((prev) =>
       prev.map((t) => {
         if (t.albumId !== albumId) return t;
@@ -3587,6 +3668,153 @@ function AppShell() {
     folderInputRef.current?.click();
   }, [handleImportFiles]);
 
+  // Edited tags are also saved into the audio files (FLAC / MP3), unless turned off in Settings
+  const writeTagsToFilesRef = useRef(settings.writeTagsToFiles !== false);
+  writeTagsToFilesRef.current = settings.writeTagsToFiles !== false && isNativeAndroidApp();
+  useEffect(() => {
+    let writtenCount = 0;
+    let writtenTimer = 0;
+    let askedAccess = false;
+    let toldUnsupported = false;
+    const waitingForAccess: string[] = [];
+    configureTagFileWriter({
+      getPlayingTrackId: () => currentTrackRef.current?.id ?? null,
+      onResult: (trackId, res, quiet) => {
+        if (quiet) return; // automatic tag fixes: the fix itself is announced
+        if (res?.written) {
+          writtenCount += 1;
+          window.clearTimeout(writtenTimer);
+          writtenTimer = window.setTimeout(() => {
+            const n = writtenCount;
+            writtenCount = 0;
+            showToastRef.current?.({
+              message:
+                languageRef.current === 'en'
+                  ? n === 1 ? 'Tags saved to the file' : `Tags saved to ${n} files`
+                  : n === 1 ? 'Tags gravadas no arquivo' : `Tags gravadas em ${n} arquivos`,
+            });
+          }, 900);
+          return;
+        }
+        if (res?.needsWriteAccess) {
+          waitingForAccess.push(trackId);
+          if (askedAccess) return;
+          askedAccess = true;
+          showToastRef.current?.(
+            {
+              message:
+                languageRef.current === 'en'
+                  ? 'Saved in the app. To also save into the file, allow editing the folder.'
+                  : 'Salvo no app. Para gravar no arquivo, permita editar a pasta.',
+              actionLabel: languageRef.current === 'en' ? 'Allow' : 'Permitir',
+              onAction: () => {
+                void pickAndScanFolderNative().then((r) => {
+                  if (!r?.started) return;
+                  askedAccess = false;
+                  const ids = waitingForAccess.splice(0, waitingForAccess.length);
+                  for (const id of ids) {
+                    const t = tracksRef.current.find((x) => x.id === id);
+                    if (t) queueTagFileWrite(t);
+                  }
+                });
+              },
+            },
+            7000
+          );
+          return;
+        }
+        if (res?.unsupported && !toldUnsupported) {
+          toldUnsupported = true;
+          showToastRef.current?.({
+            message:
+              languageRef.current === 'en'
+                ? 'This format only keeps the edit in the app (files: FLAC and MP3).'
+                : 'Esse formato guarda a edição só no app (arquivos: FLAC e MP3).',
+          });
+        }
+      },
+    });
+    return () => window.clearTimeout(writtenTimer);
+  }, []);
+  useEffect(() => {
+    flushTagFileWrites();
+  }, [currentTrackId]);
+
+  // Songs without artist/title tags: look the file name up online once and fix confident matches
+  const handleUpdateTrackMetaRef = useRef<typeof handleUpdateTrackMeta | null>(null);
+  handleUpdateTrackMetaRef.current = handleUpdateTrackMeta;
+  const hasTracks = tracks.length > 0;
+  useEffect(() => {
+    if (!hasTracks) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const candidates = tagFixCandidates(tracksRef.current, 20);
+      let fixed = 0;
+      for (const t of candidates) {
+        if (cancelled) return;
+        const fix = await findTagFix(t);
+        if (cancelled) return;
+        if (fix) {
+          fixed += 1;
+          handleUpdateTrackMetaRef.current?.(t.id, {
+            ...fix,
+            applyCoverToAlbum: false,
+            applyMetadataToAlbum: false,
+            quietFileWrite: true,
+          });
+        }
+        await new Promise((r) => window.setTimeout(r, 700));
+      }
+      if (fixed > 0 && !cancelled) {
+        showToastRef.current?.({
+          message:
+            languageRef.current === 'en'
+              ? `Fixed missing tags on ${fixed} ${fixed === 1 ? 'song' : 'songs'}`
+              : `Tags corrigidas em ${fixed} ${fixed === 1 ? 'mÃºsica' : 'mÃºsicas'}`,
+        });
+      }
+    }, 20000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hasTracks]);
+
+  // Now Playing look (Settings > Player): attributes on <html> + the scrubber's store
+  useLayoutEffect(() => {
+    applyPlayerAppearance(playerAppearanceFromSettings(settings));
+  }, [settings.playerCoverShape, settings.playerBackground, settings.playerTimeline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Continuous folder watch: new files in the imported folders join the library on their own.
+  // Runs a while after launch, when the app comes back to the foreground, and every 15 min,
+  // never more than once every 2 min. Only files missing from the library are read.
+  const autoRescanFolders = settings.autoRescanFolders !== false;
+  useEffect(() => {
+    if (!isNativeAndroidApp() || !autoRescanFolders) return;
+    let lastRun = 0;
+    const run = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (importingProgressRef.current) return; // a visible scan is already running
+      const now = Date.now();
+      if (now - lastRun < 2 * 60 * 1000) return;
+      lastRun = now;
+      const known = tracksRef.current.map((t) => t.nativeUri).filter((u): u is string => Boolean(u));
+      if (known.length === 0) return; // nothing imported yet: the first import is the user's
+      void scanForNewFilesNative(known);
+    };
+    const first = window.setTimeout(run, 12000);
+    const interval = window.setInterval(run, 15 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') window.setTimeout(run, 1500);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [autoRescanFolders]);
   // Pull-to-refresh handler for LibraryScreen (native folder rescan or IndexedDB/metadata refresh)
   const handleRefreshLibrary = useCallback(async () => {
     if (isNativeAndroidApp()) {
@@ -4119,6 +4347,7 @@ function AppShell() {
                     settings={settings}
                     songCount={visibleTracks.length}
                     availableFolders={availableFolders}
+                    tracks={tracks}
                     hiddenByFilterCount={hiddenByFilterCount}
                     playsCount={stats.totalPlays}
                     diaryCount={diaryEntries.length}
@@ -4408,6 +4637,7 @@ function AppShell() {
                   }}
                   className="overflow-hidden land:w-[min(540px,calc(100vw-24rem))] land:shrink-0"
                 >
+                  <HideWhileExiting>
                   <MiniPlayerMorphCollapse>
                   <motion.div
                     drag="y"
@@ -4523,6 +4753,7 @@ function AppShell() {
                     </div>
                   </motion.div>
                   </MiniPlayerMorphCollapse>
+                  </HideWhileExiting>
                 </motion.div>
               )}
             </AnimatePresence>

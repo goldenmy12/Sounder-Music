@@ -3,6 +3,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { formatDuration } from '../data/musicData';
 import { isLowEndDevice } from '../utils/devicePerformance';
 import { triggerHaptic } from '../utils/haptics';
+import { getPlayerAppearance, subscribePlayerAppearance } from '../utils/playerAppearance';
 
 interface WavyPlayerScrubberProps {
   trackId: string;
@@ -46,6 +47,9 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
   const lastHapticStepRef = useRef(-1);
 
   const thumbMorphRef = useRef(0); // 0 (circle) .. 1 (vertical pill)
+  // Wave style: amplitude eases in while playing and flattens when paused or dragging
+  const waveAmpRef = useRef(0);
+  const wavePhaseRef = useRef(0);
   const lastFrameMsRef = useRef(0);
 
   const ratioFromClientX = (clientX: number): number => {
@@ -134,32 +138,54 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       const padX = 6;
       const usableW = Math.max(1, cssW - padX * 2);
       const thumbX = padX + usableW * ratio;
-      const lineW = 4.6 + thumbMorphRef.current * 0.8;
+      const style = getPlayerAppearance().timeline;
+      const baseLineW = style === 'thin' ? 3 : style === 'thick' ? 7.5 : style === 'wave' ? 4 : 4.6;
+      const lineW = baseLineW + thumbMorphRef.current * 0.8;
 
-      // 1. Full background track
+      const waveTarget = style === 'wave' && isPlaying && !isDraggingRef.current ? 1 : 0;
+      waveAmpRef.current += (waveTarget - waveAmpRef.current) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(waveTarget - waveAmpRef.current) < 0.003) waveAmpRef.current = waveTarget;
+      if (style === 'wave' && isPlaying) wavePhaseRef.current = (wavePhaseRef.current + dt * 5.2) % (Math.PI * 2);
+      const amp = 3.1 * waveAmpRef.current;
+
+      // 1. Remaining track (straight line from the thumb to the end)
       ctx.beginPath();
       ctx.strokeStyle = track;
       ctx.lineWidth = lineW;
       ctx.lineCap = 'round';
-      ctx.moveTo(padX, midY);
+      ctx.moveTo(amp > 0.05 ? thumbX : padX, midY);
       ctx.lineTo(cssW - padX, midY);
       ctx.stroke();
 
-      // 2. Active filled track up to thumb
+      // 2. Played part up to the thumb: straight, or a travelling wave
       if (thumbX > padX + 0.5) {
         ctx.beginPath();
         ctx.strokeStyle = fill;
         ctx.lineWidth = lineW;
         ctx.lineCap = 'round';
-        ctx.moveTo(padX, midY);
-        ctx.lineTo(thumbX, midY);
+        ctx.lineJoin = 'round';
+        if (amp > 0.05) {
+          const k = (Math.PI * 2) / 22; // one wave every 22px
+          const phase = wavePhaseRef.current;
+          ctx.moveTo(padX, midY + Math.sin(padX * k - phase) * amp);
+          for (let x = padX + 2; x < thumbX; x += 2) {
+            // Ease the wave to flat right before the thumb so it meets the dot cleanly
+            const edge = Math.min(1, (thumbX - x) / 10);
+            ctx.lineTo(x, midY + Math.sin(x * k - phase) * amp * edge);
+          }
+          ctx.lineTo(thumbX, midY);
+        } else {
+          ctx.moveTo(padX, midY);
+          ctx.lineTo(thumbX, midY);
+        }
         ctx.stroke();
       }
 
       // 3. Crisp circular thumb (morphs gently while dragging)
       const m = thumbMorphRef.current;
-      const thumbW = 11.5 - m * 4.5;
-      const thumbH = 11.5 + m * 7.5;
+      const thumbBase = style === 'thin' ? 10 : style === 'thick' ? 15 : style === 'wave' ? 12.5 : 11.5;
+      const thumbW = thumbBase - m * 4.5;
+      const thumbH = thumbBase + m * 7.5;
       const radius = thumbW / 2;
       const tx = thumbX - thumbW / 2;
       const ty = midY - thumbH / 2;
@@ -174,7 +200,9 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       ctx.fill();
       ctx.restore();
 
-      const stillSettling = Math.abs(targetMorph - thumbMorphRef.current) > 0.004;
+      const stillSettling =
+        Math.abs(targetMorph - thumbMorphRef.current) > 0.004 ||
+        (waveAmpRef.current > 0 && waveAmpRef.current < 1);
       return (isPlaying && !isOccluded) || isDraggingRef.current || stillSettling;
     };
 
@@ -202,9 +230,14 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       drawFrame(performance.now(), true);
     };
     window.addEventListener('resize', onResize, { passive: true });
+    const unsubAppearance = subscribePlayerAppearance(() => {
+      drawFrame(performance.now(), true);
+      scheduleLoop();
+    });
 
     return () => {
       unsubTime();
+      unsubAppearance();
       window.removeEventListener('resize', onResize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };

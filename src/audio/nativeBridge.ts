@@ -49,6 +49,8 @@ interface SounderNativePluginApi {
     treeUri?: string;
     directPath?: string;
   }>;
+  scanForNewFiles?: (opts: { knownUris: string[] }) => Promise<{ started?: boolean; folders?: number }>;
+  writeAudioTags?: (opts: WriteAudioTagsOptions) => Promise<WriteAudioTagsResult>;
   hasAllFilesAccess?: () => Promise<{ granted?: boolean; sdkInt?: number }>;
   requestAllFilesAccess?: () => Promise<{ granted?: boolean }>;
   scanDirectPath?: (opts: { path: string }) => Promise<{
@@ -240,6 +242,46 @@ export async function rescanSavedFolderNative(): Promise<{
   if (!plugin?.rescanSavedFolder) return null;
   try {
     return await plugin.rescanSavedFolder();
+  } catch {
+    return null;
+  }
+}
+
+export interface WriteAudioTagsOptions {
+  uri: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  genre?: string;
+  year?: number;
+  /** data:image/jpeg|png;base64,... (only then is the cover written) */
+  coverDataUrl?: string;
+}
+
+export interface WriteAudioTagsResult {
+  written?: boolean;
+  format?: string;
+  inPlace?: boolean;
+  /** The folder was granted read-only: pick it again to allow writing */
+  needsWriteAccess?: boolean;
+  /** Not FLAC/MP3 (e.g. M4A, OGG, OPUS): the edit stays in the app only */
+  unsupported?: boolean;
+  error?: string;
+}
+
+/** Saves tags into the audio file (FLAC / MP3). Null when not running natively. */
+export async function writeAudioTagsNative(opts: WriteAudioTagsOptions): Promise<WriteAudioTagsResult | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.writeAudioTags) return null;
+  return await plugin.writeAudioTags(opts);
+}
+
+/** Background scan of every granted folder for files not in knownUris (results come as quiet folderScan events). */
+export async function scanForNewFilesNative(knownUris: string[]): Promise<{ started?: boolean; folders?: number } | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.scanForNewFiles) return null;
+  try {
+    return await plugin.scanForNewFiles({ knownUris });
   } catch {
     return null;
   }

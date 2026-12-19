@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { animate, motionValue, type AnimationPlaybackControls, type MotionValue } from 'motion/react';
 import type { CoverAmbientPalette } from '../audio/coverPalette';
+import { playerCoverRadiusPx } from '../utils/playerAppearance';
 import { prefersReducedMotion } from '../utils/motion';
 import { AmbientCoverBackdrop } from './AmbientCoverBackdrop';
 import { CoverArt } from './CoverArt';
@@ -107,7 +108,8 @@ const SPRING_CLOSE = { type: 'spring' as const, stiffness: 320, damping: 35, mas
 const REST = { restDelta: 0.001, restSpeed: 0.02 };
 
 const MINI_RADIUS = 12;
-const HERO_RADIUS = 24;
+/** Now Playing artwork radius: follows Settings > Player (square / soft / round) */
+const heroRadius = () => playerCoverRadiusPx();
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -331,7 +333,7 @@ export function PlayerMorphLayer({
         const miniLayer = cloneMiniLayerRef.current;
         if (geo.cropX > 0 || geo.cropY > 0) {
           // Opening from another cover (rare): crop + radius per frame on the clone itself
-          const radius = (lerp(MINI_RADIUS, HERO_RADIUS, t) / Math.max(0.05, s)).toFixed(2);
+          const radius = (lerp(MINI_RADIUS, heroRadius(), t) / Math.max(0.05, s)).toFixed(2);
           const cx = (lerp(geo.cropX, 0, t) * 100).toFixed(3);
           const cy = (lerp(geo.cropY, 0, t) * 100).toFixed(3);
           clone.style.clipPath = `inset(${cy}% ${cx}% ${cy}% ${cx}% round ${radius}px)`;
@@ -424,10 +426,10 @@ export function PlayerMorphLayer({
       clone.style.height = `${hero.h}px`;
     }
     // Corner radii in the clone's own (hero-sized) space, set once per morph: the mini layer
-    // looks like MINI_RADIUS once scaled down to the thumbnail, the hero layer like HERO_RADIUS
+    // looks like MINI_RADIUS once scaled down to the thumbnail, the hero layer like heroRadius()
     const sMini = Math.max(0.05, mini.w / Math.max(1, hero.w));
     const cropped = cropX > 0 || cropY > 0;
-    if (cloneHeroLayerRef.current) cloneHeroLayerRef.current.style.borderRadius = cropped ? '0px' : `${HERO_RADIUS}px`;
+    if (cloneHeroLayerRef.current) cloneHeroLayerRef.current.style.borderRadius = cropped ? '0px' : `${heroRadius()}px`;
     if (cloneMiniLayerRef.current) cloneMiniLayerRef.current.style.borderRadius = `${(MINI_RADIUS / sMini).toFixed(2)}px`;
   }, []);
 
@@ -648,7 +650,7 @@ export function PlayerMorphLayer({
         <div
           ref={cloneHeroLayerRef}
           className="absolute inset-0 overflow-hidden"
-          style={{ willChange: 'opacity', borderRadius: HERO_RADIUS }}
+          style={{ willChange: 'opacity', borderRadius: 'var(--player-cover-radius, 24px)' }}
         >
           <CoverArt
             src={coverUrl}

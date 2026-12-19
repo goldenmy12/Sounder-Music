@@ -265,16 +265,40 @@ function ChartExplainTitle({
   );
 }
 
+/**
+ * Haptics for the stats animations: one soft tap when a chart finishes drawing. Shared throttle,
+ * so scrolling through several charts never turns into a continuous buzz.
+ */
+let lastStatHapticAt = 0;
+export function statRevealHaptic(kind: 'light' | 'selection' = 'light') {
+  const now = performance.now();
+  if (now - lastStatHapticAt < 420) return;
+  lastStatHapticAt = now;
+  triggerHaptic(kind);
+}
+
+/** Soft tap once a chart's entrance animation has played (after it scrolls into view). */
+function useRevealHaptic(inView: boolean, delayMs = 780) {
+  useEffect(() => {
+    if (!inView) return;
+    const id = window.setTimeout(() => statRevealHaptic('light'), delayMs);
+    return () => window.clearTimeout(id);
+  }, [inView, delayMs]);
+}
+
 export function AnimatedNumber({
   value,
   decimals = 0,
   duration = 0.72,
   padZero = 0,
+  haptic = false,
 }: {
   value: number;
   decimals?: number;
   duration?: number;
   padZero?: number;
+  /** Tick while counting (a few light pulses) and tap when it lands: for hero numbers */
+  haptic?: boolean;
 }) {
   const spanRef = useRef<HTMLSpanElement | null>(null);
   const inView = useInView(spanRef, { once: true, amount: 0.3 });
@@ -292,16 +316,27 @@ export function AnimatedNumber({
     const el = spanRef.current;
     if (!el) return;
     const from = prevValueRef.current;
+    const span = Math.abs(value - from);
+    // Up to 7 ticks spread over the count, only when the number really moves
+    const tickEvery = haptic && span >= 3 ? span / Math.min(7, span) : 0;
+    let lastTick = from;
     const controls = animate(from, value, {
       duration,
       ease: STAT_EASE,
       onUpdate: (latest) => {
         el.textContent = formatNum(latest);
+        if (tickEvery > 0 && Math.abs(latest - lastTick) >= tickEvery) {
+          lastTick = latest;
+          triggerHaptic('selection');
+        }
+      },
+      onComplete: () => {
+        if (haptic && span > 0) statRevealHaptic('light');
       },
     });
     prevValueRef.current = value;
     return () => controls.stop();
-  }, [inView, value, duration, decimals, padZero]);
+  }, [inView, value, duration, decimals, padZero, haptic]);
 
   return <span ref={spanRef}>{formatNum(0)}</span>;
 }
@@ -596,6 +631,7 @@ export function TimelineBarChart({
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.22 });
+  useRevealHaptic(inView);
   const todayKey = toLocalDateKey(new Date());
 
   return (
@@ -893,6 +929,9 @@ export function MusicalCoefficientChart({
                         delay: 0.04 + idx * 0.08,
                         ease: STAT_EASE,
                       }}
+                      onAnimationComplete={() => {
+                        if (inView && idx === ringDefs.length - 1) statRevealHaptic('light');
+                      }}
                       transform={`rotate(-90 ${cx} ${cy})`}
                     />
                   )}
@@ -932,7 +971,7 @@ export function MusicalCoefficientChart({
             transition={{ duration: 0.55, delay: 0.12, ease: STAT_EASE }}
             className="absolute font-mono text-5xl font-medium text-white tabular-nums"
           >
-            <AnimatedNumber value={score} duration={0.9} />
+            <AnimatedNumber value={score} duration={0.9} haptic />
           </motion.span>
         </div>
       </div>
@@ -1851,6 +1890,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
   const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.08 });
+  useRevealHaptic(inView);
 
   return (
     <motion.section
@@ -2346,6 +2386,7 @@ export function MusicalImpressionChart({
   const [explainOpen, setExplainOpen] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.08 });
+  useRevealHaptic(inView);
 
   const axisList = [
     { label: tr('Consistência', 'Consistency'), value: axes.consistencia },
@@ -2621,6 +2662,8 @@ export function AlbumDonutChart({
     };
   });
 
+  const RING_RADII = [96, 74, 52];
+  const ringArcs = arcs.slice(0, RING_RADII.length).map((arc, i) => ({ ...arc, r: RING_RADII[i] }));
   const activeArc = selectedIdx !== null && selectedIdx < arcs.length ? arcs[selectedIdx] : null;
   const topArc = arcs[0] ?? null;
   const toggle = (idx: number) => {
@@ -2680,102 +2723,144 @@ export function AlbumDonutChart({
         onClose={() => setExplainOpen(false)}
       />
 
+      {/* Same language as the musical coefficient: thick concentric rings with round caps,
+          one per leading share (up to 3), the big number in the middle */}
       <div className="flex justify-center">
-        <div className="relative w-full max-w-[250px] aspect-square">
+        <div className="relative w-full aspect-square flex items-center justify-center">
           <svg
-            viewBox={`0 0 ${SIZE} ${SIZE}`}
-            className="w-full h-full overflow-visible select-none"
+            viewBox="12 12 216 216"
+            className="w-full h-full select-none"
             role="img"
             aria-label={title}
           >
-            <circle cx={C} cy={C} r={R} fill="none" stroke="var(--chart-track)" strokeWidth={STROKE} />
-            {total > 0 &&
-              arcs.map((arc) => {
-                const isSelected = selectedIdx === arc.idx;
-                const isDimmed = selectedIdx !== null && !isSelected;
-                return (
-                  <motion.path
-                    key={`${arc.label}-${arc.idx}`}
-                    d={arc.d}
-                    fill="none"
-                    stroke={arc.resolvedColor}
-                    strokeWidth={STROKE}
-                    strokeLinecap="butt"
-                    initial={{ pathLength: 0, opacity: 0, x: 0, y: 0 }}
-                    animate={{
-                      pathLength: inView ? 1 : 0,
-                      opacity: inView ? (isDimmed ? 0.25 : 1) : 0,
-                      x: isSelected ? arc.popX : 0,
-                      y: isSelected ? arc.popY : 0,
-                    }}
-                    transition={{
-                      pathLength: { duration: 0.8, delay: 0.08 + arc.idx * 0.1, ease: STAT_EASE },
-                      opacity: { duration: 0.22 },
-                      x: { type: 'spring', stiffness: 420, damping: 26 },
-                      y: { type: 'spring', stiffness: 420, damping: 26 },
-                    }}
-                    className="cursor-pointer"
-                    onClick={() => toggle(arc.idx)}
-                  />
-                );
-              })}
+            {ringArcs.map((ring) => {
+              const circ = 2 * Math.PI * ring.r;
+              const visiblePct = ring.pct > 0 ? Math.max(8, ring.pct) : 0;
+              const dashOffset = circ * (1 - visiblePct / 100);
+              const isSelected = selectedIdx === ring.idx;
+              const isDimmed = selectedIdx !== null && !isSelected;
+              return (
+                <g
+                  key={`ring-${ring.label}-${ring.idx}`}
+                  className="cursor-pointer"
+                  onClick={() => toggle(ring.idx)}
+                >
+                  <circle cx={120} cy={120} r={ring.r} fill="none" stroke="var(--chart-track)" strokeWidth="17" />
+                  {visiblePct > 0 && total > 0 && (
+                    <motion.circle
+                      cx={120}
+                      cy={120}
+                      r={ring.r}
+                      fill="none"
+                      stroke={ring.resolvedColor}
+                      strokeWidth="17"
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      initial={{ strokeDashoffset: circ, opacity: 1 }}
+                      animate={{
+                        strokeDashoffset: inView ? dashOffset : circ,
+                        opacity: isDimmed ? 0.28 : 1,
+                      }}
+                      transition={{
+                        strokeDashoffset: { duration: 0.72, delay: 0.04 + ring.idx * 0.08, ease: STAT_EASE },
+                        opacity: { duration: 0.22 },
+                      }}
+                      onAnimationComplete={() => {
+                        if (inView && ring.idx === ringArcs.length - 1) statRevealHaptic('light');
+                      }}
+                      transform="rotate(-90 120 120)"
+                    />
+                  )}
+                  {/* Rank at the 12 o'clock cap, like the coefficient's cap icons */}
+                  <text
+                    x={120}
+                    y={120 - ring.r + 3.2}
+                    textAnchor="middle"
+                    fontSize="8.5"
+                    fontWeight="700"
+                    fill="var(--chart-cap-icon)"
+                    opacity={ring.pct > 0 ? 0.85 : 0.35}
+                    className="font-mono pointer-events-none"
+                  >
+                    {ring.idx + 1}
+                  </text>
+                </g>
+              );
+            })}
           </svg>
 
-          {/* Center readout: total, or the tapped slice */}
+          {/* Center readout: total, or the tapped share */}
           <button
             type="button"
             onClick={() => activeArc && setSelectedIdx(null)}
-            className="absolute inset-0 m-auto w-[150px] h-[150px] rounded-full flex flex-col items-center justify-center text-center px-3 focus:outline-none"
+            className="absolute inset-0 m-auto w-[120px] h-[120px] rounded-full flex flex-col items-center justify-center text-center focus:outline-none"
             aria-label={activeArc ? tr('Voltar ao total', 'Back to total') : `Total: ${total}`}
           >
             <AnimatePresence mode="wait" initial={false}>
               {activeArc ? (
                 <motion.div
                   key={`sel-${activeArc.idx}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: STAT_EASE }}
+                  initial={{ opacity: 0, scale: 0.88 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.88 }}
+                  transition={{ duration: 0.2, ease: STAT_EASE }}
                   className="flex flex-col items-center min-w-0"
                 >
-                  <span className="font-mono text-[40px] font-semibold leading-none tabular-nums text-white">
+                  <span className="font-mono text-5xl font-medium leading-none tabular-nums text-white">
                     {activeArc.pct}
                     <span className="text-lg ui-muted">%</span>
                   </span>
-                  <span className="mt-2 inline-flex items-center gap-1.5 max-w-[130px]">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeArc.resolvedColor }} />
-                    <span className="text-[11.5px] font-medium text-white truncate">{activeArc.label}</span>
-                  </span>
-                  <span className="font-mono text-[10.5px] ui-muted mt-0.5 tabular-nums">
-                    {activeArc.estPlays} {activeArc.estPlays === 1 ? 'play' : 'plays'}
+                  <span className="mt-1.5 text-[11px] font-medium text-white truncate max-w-[110px]">
+                    {activeArc.label}
                   </span>
                 </motion.div>
               ) : (
-                <motion.div
+                <motion.span
                   key="total"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: STAT_EASE }}
-                  className="flex flex-col items-center"
+                  initial={{ opacity: 0, scale: 0.84 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.88 }}
+                  transition={{ duration: 0.4, ease: STAT_EASE }}
+                  className="font-mono text-5xl font-medium text-white tabular-nums"
                 >
-                  <span className="font-mono text-[44px] leading-none font-semibold text-white tabular-nums">
-                    <AnimatedNumber value={total} duration={0.8} />
-                  </span>
-                  <span className="text-[11px] ui-muted mt-1.5">
-                    {total === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
-                  </span>
-                  {topArc && total > 0 && arcs.length > 1 && (
-                    <span className="mt-1 text-[10.5px] ui-muted tabular-nums">
-                      {tr('líder', 'top')} <span className="text-white font-medium">{topArc.pct}%</span>
-                    </span>
-                  )}
-                </motion.div>
+                  <AnimatedNumber value={total} duration={0.9} haptic />
+                </motion.span>
               )}
             </AnimatePresence>
           </button>
         </div>
       </div>
+
+      {/* Leading shares as columns, like the coefficient's songs / artists / albums */}
+      {ringArcs.length > 0 && total > 0 && (
+        <div
+          className="grid gap-3 text-center"
+          style={{ gridTemplateColumns: `repeat(${ringArcs.length}, minmax(0, 1fr))` }}
+        >
+          {ringArcs.map((ring) => (
+            <motion.button
+              key={`col-${ring.label}-${ring.idx}`}
+              type="button"
+              initial={{ opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={STAT_VIEWPORT}
+              whileTap={{ scale: 0.95 }}
+              transition={{ duration: 0.42, delay: 0.14 + ring.idx * 0.06, ease: STAT_EASE }}
+              onClick={() => toggle(ring.idx)}
+              className="min-w-0 focus:outline-none"
+            >
+              <p className="font-mono text-2xl font-medium text-white tabular-nums">
+                <AnimatedNumber value={ring.pct} duration={0.75} />
+                <span className="text-sm ui-muted">%</span>
+              </p>
+              <p className="mt-0.5 flex items-center justify-center gap-1.5 min-w-0">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ring.resolvedColor }} />
+                <span className="text-xs text-[#7E7F96] truncate">{ring.label}</span>
+              </p>
+            </motion.button>
+          ))}
+        </div>
+      )}
 
       {/* Breakdown: same row style as the rankings (dot, name, plays, %, thin share bar) */}
       {arcs.length > 0 && (

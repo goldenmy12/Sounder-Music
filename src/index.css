@@ -1330,6 +1330,16 @@ html[data-theme="light"] .mono-cta:hover {
   box-shadow: none !important;
 }
 
+/* Small controls drawn over artwork (bookmark, badges): frosted, so the cover blurs behind them */
+.cover-glass-chip {
+  background-color: rgba(12, 12, 18, 0.34) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+html[data-perf="lite"] .cover-glass-chip {
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+}
 html[data-theme="light"] .liquid-glass-surface {
   background-color: var(--glass-bg-light, rgba(255, 255, 255, 0.72)) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
@@ -1532,4 +1542,28 @@ html[data-perf="lite"] .liquid-glass-modal {
 @keyframes rewind-pill { to { background-position: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .rewind-blob, .rewind-spin, .rewind-spin-rev, .rewind-spin-slow, .rewind-drift, .rewind-drift-rev, .rewind-float, .rewind-pill { animation: none; }
+}
+
+/* ===== Now Playing appearance (Settings > Player; utils/playerAppearance.ts) ===== */
+:root {
+  --player-cover-radius: 24px;
+}
+/* Color gradient only: the cover's colors without the blurred artwork */
+html[data-player-bg="gradient"] .ambient-mode-player .ambient-cover-art-layer {
+  display: none;
+}
+html[data-player-bg="gradient"] .ambient-mode-player .ambient-gradient-layer {
+  opacity: 1 !important;
+}
+/* One flat color taken from the cover */
+html[data-player-bg="solid"] .ambient-mode-player .ambient-cover-art-layer,
+html[data-player-bg="solid"] .ambient-mode-player .ambient-text-scrim {
+  display: none;
+}
+html[data-player-bg="solid"] .ambient-mode-player .ambient-gradient-layer {
+  background: var(--ambient-solid) !important;
+  opacity: 1 !important;
+}
+html[data-player-bg="solid"] .ambient-mode-player .ambient-cover-scrim {
+  opacity: 0.35;
 }
