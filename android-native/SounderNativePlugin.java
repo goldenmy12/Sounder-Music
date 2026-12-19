@@ -3177,11 +3177,11 @@ public class SounderNativePlugin extends Plugin {
             int emptyAfterInputEos = 0;
             long[] lastNotifyMs = new long[] { 0L };
 
-            while (directPcmActive && sessionId == nativePlaySessionId) {
+            while (alive(out, sessionId)) {
                 if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
 
                 long pendingSeek = directPcmSeekUs;
-                if (pendingSeek >= 0L) {
+                if (pendingSeek >= 0L && !out.fadingOut) {
                     directPcmSeekUs = -1L;
                     commitPendingAdvance(out, sessionId);
                     long target = (long) (pendingSeek / 1_000_000.0 * rate);
@@ -3236,7 +3236,7 @@ public class SounderNativePlugin extends Plugin {
                 }
                 if (outIdx >= 0) {
                     emptyAfterInputEos = 0;
-                    if (bufInfo.size > 0 && directPcmActive && sessionId == nativePlaySessionId) {
+                    if (bufInfo.size > 0 && alive(out, sessionId)) {
                         ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
                         if (outBuf != null) {
                             int frameBytes = bytesPerSampleForEncoding(sourceEncoding) * Math.max(1, out.channels);
@@ -3261,7 +3261,7 @@ public class SounderNativePlugin extends Plugin {
                                 wroteAny[0] = true;
                             }
                         }
-                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null && skipFrames == 0) {
+                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null && !out.fadingOut && skipFrames == 0) {
                             directPcmPosUs = bufInfo.presentationTimeUs;
                         }
                     }
@@ -3301,6 +3301,113 @@ public class SounderNativePlugin extends Plugin {
         long pendingBoundaryFrames = -1L;
         long pendingDurationUs;
         JSObject pendingPipeline;
+        // Crossfade: this output fades out while the follower session fades in on its own track.
+        volatile boolean fadingOut;
+        volatile boolean fadeDone;
+        volatile boolean crossfadeRequested;
+        volatile long followerSession = -1L;
+        long fadeMs;
+        long fadeInMs;
+        long fadeElapsedMs;
+        long fadeLastTick;
+    }
+
+    /** Whether this output may keep producing audio. A fading-out output outlives its session. */
+    private boolean alive(PcmOutput out, long sessionId) {
+        if (out.fadingOut) {
+            long cur = nativePlaySessionId;
+            return !out.fadeDone && (cur == out.followerSession || cur == sessionId);
+        }
+        return sessionId == nativePlaySessionId && directPcmActive;
+    }
+
+    /** Equal-power volume ramps for crossfades, measured in unpaused wall-clock time. */
+    private void updateFade(PcmOutput out) {
+        AudioTrack track = out.track;
+        if (track == null || (!out.fadingOut && out.fadeInMs <= 0)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!directPcmPaused && out.fadeLastTick > 0) out.fadeElapsedMs += now - out.fadeLastTick;
+        out.fadeLastTick = now;
+        try {
+            if (out.fadingOut) {
+                double x = Math.min(1.0, out.fadeElapsedMs / (double) Math.max(1L, out.fadeMs));
+                track.setVolume((float) (Math.cos(x * Math.PI / 2.0) * nativeVolume));
+                if (x >= 1.0) out.fadeDone = true;
+            } else {
+                double x = Math.min(1.0, out.fadeElapsedMs / (double) Math.max(1L, out.fadeInMs));
+                if (x >= 1.0) {
+                    out.fadeInMs = 0L;
+                    track.setVolume(effectiveTrackVolume(nativeVolume));
+                } else {
+                    track.setVolume((float) (Math.sin(x * Math.PI / 2.0) * nativeVolume));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Near the end of a file, starts the next queue item in a new session on its own AudioTrack
+     * (fading in) while this output keeps playing its tail and fades out.
+     */
+    private void maybeStartCrossfade(PcmOutput out, long sessionId) {
+        int fadeSec = nativeCrossfadeSec;
+        if (fadeSec <= 0 || out.fadingOut || out.crossfadeRequested || out.usbBitPerfect || out.pendingItem != null) return;
+        if (directPcmPaused || nativeRepeatOne || out.track == null) return;
+        long durUs = directPcmDurationUs;
+        long fadeUs = fadeSec * 1_000_000L;
+        if (durUs < fadeUs * 2 + 1_000_000L) return;
+        if (directPcmPosUs < durUs - fadeUs) return;
+        out.crossfadeRequested = true;
+        mainHandler.post(() -> {
+            if (sessionId != nativePlaySessionId || !directPcmActive) return;
+            NativeQueueItem item;
+            int idx;
+            String completedId = activeNativeTrackId != null ? activeNativeTrackId : "";
+            synchronized (queueLock) {
+                idx = pickNextQueueIndexLocked();
+                if (idx < 0) return;
+                item = nativeQueue.get(idx);
+                if (item == null || item.uri == null || item.uri.isEmpty()) return;
+                nativeQueueIndex = idx;
+                if (!completedId.isEmpty()) {
+                    if (pendingCompletedTrackIds.size() >= 50) pendingCompletedTrackIds.remove(0);
+                    pendingCompletedTrackIds.add(completedId);
+                }
+            }
+            long fadeMs = fadeSec * 1000L;
+            out.fadeMs = fadeMs;
+            out.fadeElapsedMs = 0L;
+            out.fadeLastTick = SystemClock.elapsedRealtime();
+            out.followerSession = sessionId + 1;
+            out.fadingOut = true;
+            final long newSession = ++nativePlaySessionId;
+            out.followerSession = newSession;
+            android.util.Log.i("SounderPCM", "crossfade " + fadeSec + "s -> " + item.title);
+
+            activeNativeTrackId = item.id;
+            lastEndedAdvanceAtMs = SystemClock.elapsedRealtime();
+            try {
+                getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt(KEY_SAVED_QUEUE_INDEX, idx)
+                    .apply();
+            } catch (Exception ignored) {}
+            Uri uri = Uri.parse(item.uri);
+            String ext = resolveAudioExtension(item.formatLabel, uri);
+            directPcmPosUs = 0L;
+            directPcmDurationUs = (long) Math.max(0.0, item.durationSec * 1_000_000.0);
+            updateNotificationForNativeItemAsync(item, true, 0.0);
+            startHiResDirectPcmPlayer(uri, ext, 0.0, newSession, fadeMs);
+
+            JSObject evt = new JSObject();
+            evt.put("trackId", item.id);
+            evt.put("index", idx);
+            evt.put("completedTrackId", completedId);
+            evt.put("durationSec", item.durationSec);
+            evt.put("isPlaying", true);
+            evt.put("crossfade", true);
+            notifyListeners("nativeTrackAutoAdvanced", evt);
+        });
     }
 
     private long playbackHeadFrames(AudioTrack track) {
@@ -3415,9 +3522,15 @@ public class SounderNativePlugin extends Plugin {
         long played = playbackHeadFrames(track) - out.baseHead;
         long pendingFrames = Math.max(0L, out.framesWritten - played);
         long deadline = startMs + (pendingFrames * 1000L) / rate + 400L;
-        while (sessionId == nativePlaySessionId && SystemClock.elapsedRealtime() < deadline) {
+        while (alive(out, sessionId) && SystemClock.elapsedRealtime() < deadline) {
+            updateFade(out);
             if (directPcmPaused) {
+                try {
+                    if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) track.pause();
+                } catch (Exception ignored) {}
                 deadline += 30L;
+            } else if (track.getPlayState() == AudioTrack.PLAYSTATE_PAUSED) {
+                try { track.play(); } catch (Exception ignored) {}
             } else if (playbackHeadFrames(track) - out.baseHead >= out.framesWritten) {
                 break;
             }
@@ -3484,14 +3597,16 @@ public class SounderNativePlugin extends Plugin {
 
     private void releaseOutputTrack(PcmOutput out, AudioDeviceInfo preferredOut) {
         if (out.track == null) return;
-        detachNativeEqualizer();
+        try { detachNativeEqualizer(out.track.getAudioSessionId()); } catch (Exception ignored) {}
         try { out.track.pause(); out.track.flush(); } catch (Exception ignored) {}
         try { out.track.release(); } catch (Exception ignored) {}
         if (directPcmTrack == out.track) directPcmTrack = null;
         out.track = null;
-        if (out.usbBitPerfect) clearPreferredUsbMixer(preferredOut);
+        if (out.usbBitPerfect) {
+            clearPreferredUsbMixer(preferredOut);
+            directPcmBitPerfect = false;
+        }
         out.usbBitPerfect = false;
-        directPcmBitPerfect = false;
     }
 
     /**
@@ -3537,6 +3652,11 @@ public class SounderNativePlugin extends Plugin {
         out.framesWritten = 0L;
         directPcmTrack = track;
         attachNativeEqualizer(track.getAudioSessionId(), channels);
+        if (out.fadeInMs > 0) {
+            try { track.setVolume(0f); } catch (Exception ignored) {}
+            out.fadeElapsedMs = 0L;
+            out.fadeLastTick = SystemClock.elapsedRealtime();
+        }
         track.play();
         out.baseHead = playbackHeadFrames(track);
     }
@@ -3548,6 +3668,8 @@ public class SounderNativePlugin extends Plugin {
         int frameBytes = Math.max(1, bytesPerSampleForEncoding(out.targetEncoding) * out.channels);
         if (written > 0) out.framesWritten += written / frameBytes;
         checkPendingAdvance(out, sessionId);
+        updateFade(out);
+        maybeStartCrossfade(out, sessionId);
         return true;
     }
 
@@ -3562,17 +3684,20 @@ public class SounderNativePlugin extends Plugin {
         if (out.track != null && out.track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
             try { out.track.pause(); } catch (Exception ignored) {}
         }
-        while (directPcmPaused && directPcmActive && sessionId == nativePlaySessionId) {
+        while (directPcmPaused && alive(out, sessionId)) {
             try { Thread.sleep(30); } catch (InterruptedException ie) { return false; }
         }
-        if (out.track != null && directPcmActive && sessionId == nativePlaySessionId) {
+        // Paused time must not advance a running crossfade ramp.
+        out.fadeLastTick = SystemClock.elapsedRealtime();
+        if (out.track != null && alive(out, sessionId)) {
             try { out.track.play(); } catch (Exception ignored) {}
         }
-        return directPcmActive && sessionId == nativePlaySessionId;
+        return alive(out, sessionId);
     }
 
     /** Applies a pending seek: discards buffered audio and restarts frame accounting. */
     private boolean applyPendingSeek(PcmOutput out, MediaExtractor extractor, MediaCodec decoder, long sessionId) {
+        if (out.fadingOut) return false;
         long pendingSeek = directPcmSeekUs;
         if (pendingSeek < 0L) return false;
         directPcmSeekUs = -1L;
@@ -3593,7 +3718,7 @@ public class SounderNativePlugin extends Plugin {
 
     private void notifyProgress(PcmOutput out, long sessionId, long[] lastNotifyMs) {
         long nowMs = SystemClock.elapsedRealtime();
-        if (nowMs - lastNotifyMs[0] < 250L || sessionId != nativePlaySessionId) return;
+        if (nowMs - lastNotifyMs[0] < 250L || out.fadingOut || sessionId != nativePlaySessionId) return;
         lastNotifyMs[0] = nowMs;
         JSObject evt = new JSObject();
         // While the previous file's tail is still playing, keep reporting its end position.
@@ -3715,7 +3840,7 @@ public class SounderNativePlugin extends Plugin {
                 ByteBuffer rawBuf = ByteBuffer.allocateDirect(cap).order(ByteOrder.LITTLE_ENDIAN);
                 byte[] rawCopy = new byte[cap];
 
-                while (directPcmActive && sessionId == nativePlaySessionId) {
+                while (alive(out, sessionId)) {
                     if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
                     applyPendingSeek(out, extractor, null, sessionId);
 
@@ -3730,7 +3855,7 @@ public class SounderNativePlugin extends Plugin {
                             throw new IllegalStateException("Corrupt float PCM from raw extractor");
                         }
                         long ptsUs = extractor.getSampleTime();
-                        if (ptsUs >= 0L && out.pendingItem == null) directPcmPosUs = ptsUs;
+                        if (ptsUs >= 0L && out.pendingItem == null && !out.fadingOut) directPcmPosUs = ptsUs;
                     }
                     extractor.advance();
                     notifyProgress(out, sessionId, lastNotifyMs);
@@ -3765,7 +3890,7 @@ public class SounderNativePlugin extends Plugin {
             boolean inputEOS = false;
             int emptyAfterInputEos = 0;
 
-            while (directPcmActive && sessionId == nativePlaySessionId) {
+            while (alive(out, sessionId)) {
                 if (!waitWhilePaused(out, sessionId)) return FILE_RESULT_ABORTED;
                 if (applyPendingSeek(out, extractor, decoder, sessionId)) {
                     inputEOS = false;
@@ -3805,7 +3930,7 @@ public class SounderNativePlugin extends Plugin {
                 }
                 if (outIdx >= 0) {
                     emptyAfterInputEos = 0;
-                    if (bufInfo.size > 0 && directPcmActive && sessionId == nativePlaySessionId) {
+                    if (bufInfo.size > 0 && alive(out, sessionId)) {
                         ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
                         if (outBuf != null) {
                             if (pcmTmp.length < bufInfo.size) pcmTmp = new byte[bufInfo.size];
@@ -3817,7 +3942,7 @@ public class SounderNativePlugin extends Plugin {
                                 throw new IllegalStateException("Corrupt float PCM from decoder");
                             }
                         }
-                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null) {
+                        if (bufInfo.presentationTimeUs > 0 && out.pendingItem == null && !out.fadingOut) {
                             directPcmPosUs = bufInfo.presentationTimeUs;
                         }
                     }
@@ -3840,6 +3965,10 @@ public class SounderNativePlugin extends Plugin {
     }
 
     private void startHiResDirectPcmPlayer(final Uri uri, final String ext, final double startSec, final long sessionId) {
+        startHiResDirectPcmPlayer(uri, ext, startSec, sessionId, 0L);
+    }
+
+    private void startHiResDirectPcmPlayer(final Uri uri, final String ext, final double startSec, final long sessionId, final long fadeInMs) {
         directPcmActive = true;
         directPcmPaused = false;
         directPcmSeekUs = -1L;
@@ -3848,15 +3977,16 @@ public class SounderNativePlugin extends Plugin {
 
         Thread t = new Thread(() -> {
             PcmOutput out = new PcmOutput();
+            out.fadeInMs = fadeInMs;
             AudioDeviceInfo preferredOut = findPreferredOutputDevice();
             Uri curUri = uri;
             String curExt = ext;
             double curStart = startSec;
             boolean handOver = false;
             try {
-                while (directPcmActive && sessionId == nativePlaySessionId) {
+                while (alive(out, sessionId)) {
                     int result = decodeFileInto(out, curUri, curExt, curStart, sessionId, preferredOut, handOver);
-                    if (result != FILE_RESULT_EOF || !directPcmActive || sessionId != nativePlaySessionId) break;
+                    if (result != FILE_RESULT_EOF || out.fadingOut || !alive(out, sessionId)) break;
 
                     // Gapless: queue the next item into the same AudioTrack while this tail is still playing.
                     NativeQueueItem next = null;
@@ -3889,17 +4019,20 @@ public class SounderNativePlugin extends Plugin {
                     activeFormatLabel = curExt;
                 }
 
-                if (directPcmActive && sessionId == nativePlaySessionId) {
+                if (out.fadingOut) {
+                    // Crossfade tail: play out (still ramping down) and leave; the follower owns playback now.
+                    drainTrack(out, sessionId);
+                } else if (alive(out, sessionId)) {
                     // Natural end without a gapless successor: let the buffered tail play out completely.
                     drainTrack(out, sessionId);
                     commitPendingAdvance(out, sessionId);
-                    if (directPcmActive && sessionId == nativePlaySessionId) {
+                    if (alive(out, sessionId)) {
                         directPcmActive = false;
                         handleNativeTrackCompleted(sessionId);
                     }
                 }
             } catch (Exception pcmErr) {
-                if (sessionId == nativePlaySessionId && directPcmActive) {
+                if (!out.fadingOut && sessionId == nativePlaySessionId && directPcmActive) {
                     commitPendingAdvance(out, sessionId);
                     boolean nearEof = directPcmDurationUs > 2_000_000L
                         && directPcmPosUs >= directPcmDurationUs - 1_500_000L;
@@ -3937,33 +4070,43 @@ public class SounderNativePlugin extends Plugin {
     private volatile float[] nativeEqFreqs = new float[0];
     private volatile float[] nativeEqGainsDb = new float[0];
     private final Object eqLock = new Object();
-    private android.media.audiofx.DynamicsProcessing activeEq;
-    private int activeEqSession = -1;
-    private int activeEqChannels = 2;
+    // One effect per live audio session (two during a crossfade); channels kept to re-attach on change.
+    private final Map<Integer, android.media.audiofx.DynamicsProcessing> eqEffects = new HashMap<>();
+    private final Map<Integer, Integer> eqSessions = new HashMap<>();
 
+    private void releaseEqEffectLocked(int audioSessionId) {
+        android.media.audiofx.DynamicsProcessing old = eqEffects.remove(audioSessionId);
+        if (old != null) {
+            try { old.setEnabled(false); } catch (Exception ignored) {}
+            try { old.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Detaches the EQ from every session (playback fully stopped). */
     private void detachNativeEqualizer() {
         synchronized (eqLock) {
-            if (activeEq != null) {
-                try { activeEq.setEnabled(false); } catch (Exception ignored) {}
-                try { activeEq.release(); } catch (Exception ignored) {}
-            }
-            activeEq = null;
-            activeEqSession = -1;
+            for (Integer s : new ArrayList<>(eqEffects.keySet())) releaseEqEffectLocked(s);
+            eqSessions.clear();
+        }
+    }
+
+    private void detachNativeEqualizer(int audioSessionId) {
+        synchronized (eqLock) {
+            releaseEqEffectLocked(audioSessionId);
+            eqSessions.remove(audioSessionId);
         }
     }
 
     private void attachNativeEqualizer(int audioSessionId, int channels) {
         synchronized (eqLock) {
-            if (activeEq != null) {
-                try { activeEq.release(); } catch (Exception ignored) {}
-                activeEq = null;
-            }
-            activeEqSession = audioSessionId;
-            activeEqChannels = Math.max(1, channels);
+            if (audioSessionId <= 0) return;
+            releaseEqEffectLocked(audioSessionId);
+            int activeEqChannels = Math.max(1, channels);
+            eqSessions.put(audioSessionId, activeEqChannels);
             float[] freqs = nativeEqFreqs;
             float[] gains = nativeEqGainsDb;
             if (Build.VERSION.SDK_INT < 28) return;
-            if (!nativeEqEnabled || audioSessionId <= 0 || freqs.length == 0 || freqs.length != gains.length) return;
+            if (!nativeEqEnabled || freqs.length == 0 || freqs.length != gains.length) return;
             try {
                 int n = freqs.length;
                 android.media.audiofx.DynamicsProcessing.Config config =
@@ -3990,9 +4133,9 @@ public class SounderNativePlugin extends Plugin {
                 android.media.audiofx.DynamicsProcessing dp =
                     new android.media.audiofx.DynamicsProcessing(0, audioSessionId, config);
                 dp.setEnabled(true);
-                activeEq = dp;
+                eqEffects.put(audioSessionId, dp);
             } catch (Throwable eqErr) {
-                activeEq = null;
+                eqEffects.remove(audioSessionId);
             }
         }
     }
@@ -4023,13 +4166,11 @@ public class SounderNativePlugin extends Plugin {
         nativeEqFreqs = freqs;
         nativeEqGainsDb = gains;
 
-        int session;
-        int channels;
+        Map<Integer, Integer> live;
         synchronized (eqLock) {
-            session = activeEqSession;
-            channels = activeEqChannels;
+            live = new HashMap<>(eqSessions);
         }
-        if (session > 0) attachNativeEqualizer(session, channels);
+        for (Map.Entry<Integer, Integer> e : live.entrySet()) attachNativeEqualizer(e.getKey(), e.getValue());
         call.resolve();
     }
 
