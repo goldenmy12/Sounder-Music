@@ -115,6 +115,13 @@ interface SounderNativePluginApi {
     formatLabel?: string;
     hiResDirectMode?: boolean;
   }) => Promise<NativeAudioPipelineInfo>;
+  setNativeEqualizer?: (opts: {
+    enabled: boolean;
+    preampDb: number;
+    freqs: number[];
+    gainsDb: number[];
+  }) => Promise<void>;
+  setNativePlaybackOptions?: (opts: { gapless: boolean; crossfadeSec: number }) => Promise<void>;
   nativeAudioPause?: () => Promise<void>;
   nativeAudioResume?: () => Promise<void>;
   nativeAudioSeek?: (opts: { sec: number }) => Promise<void>;
@@ -304,7 +311,7 @@ export async function prepareNativeAudioUrl(
 export async function nativeAudioPlay(
   uri: string,
   startSec = 0,
-  volume = 0.8,
+  volume = 1,
   opts?: { preferDirectPcm?: boolean; formatLabel?: string; trackId?: string }
 ): Promise<boolean> {
   const plugin = getSounderNativePlugin();
@@ -415,6 +422,23 @@ export function nativeAudioStop(): void {
   const plugin = getSounderNativePlugin();
   if (!plugin?.nativeAudioStop) return;
   void plugin.nativeAudioStop().catch(() => undefined);
+}
+
+export function setNativeEqualizer(opts: {
+  enabled: boolean;
+  preampDb: number;
+  freqs: number[];
+  gainsDb: number[];
+}): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.setNativeEqualizer) return;
+  void plugin.setNativeEqualizer(opts).catch(() => undefined);
+}
+
+export function setNativePlaybackOptions(opts: { gapless: boolean; crossfadeSec: number }): void {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.setNativePlaybackOptions) return;
+  void plugin.setNativePlaybackOptions(opts).catch(() => undefined);
 }
 
 export function nativeAudioSetVolume(volume: number): void {

@@ -2548,7 +2548,7 @@ function AppShell() {
 
   // Subscribe to real audio playback events (without setCurrentTime on App root!)
   useEffect(() => {
-    soundEngine.setVolume(0.8);
+    soundEngine.setVolume(1);
     let lastSavedPosMs = 0;
 
     const unsubTime = soundEngine.subscribe('timeupdate', () => {
@@ -2703,7 +2703,7 @@ function AppShell() {
               soundEngine.pause();
             }
           } else if (state === 'gain') {
-            soundEngine.setVolume(0.8);
+            soundEngine.setVolume(1);
             if (pausedByAudioFocusRef.current && currentTrackRef.current && !soundEngine.isPlaying()) {
               pausedByAudioFocusRef.current = false;
               soundEngine.play();

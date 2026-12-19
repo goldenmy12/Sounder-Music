@@ -9,10 +9,54 @@ import {
   nativeAudioSeek,
   nativeAudioSetVolume,
   nativeAudioStop,
+  setNativeEqualizer,
+  setNativePlaybackOptions,
   type NativeAudioPipelineInfo,
 } from './nativeBridge';
 
 const EQ_BAND_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
+
+/** Log-spaced points where the WebAudio EQ curve is sampled for the native (DynamicsProcessing) EQ. */
+const NATIVE_EQ_POINTS: number[] = Array.from({ length: 24 }, (_, i) =>
+  Math.round(25 * Math.pow(16000 / 25, i / 23))
+);
+
+/**
+ * Magnitude response (dB) of the exact WebAudio EQ chain (same filter types, Q and gains), so
+ * lossless tracks played by the native engine sound the same as the WebView path.
+ */
+function computeEqCurveDb(state: EqualizerState): number[] {
+  const freqs = new Float32Array(NATIVE_EQ_POINTS);
+  const total = new Float64Array(freqs.length);
+  try {
+    const OfflineCtx =
+      window.OfflineAudioContext ||
+      (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    const ctx = new OfflineCtx(1, 1, 48000);
+    const mag = new Float32Array(freqs.length);
+    const phase = new Float32Array(freqs.length);
+    const addFilter = (type: BiquadFilterType, freq: number, gainDb: number, q?: number) => {
+      if (Math.abs(gainDb) < 0.01) return;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.gain.value = gainDb;
+      if (q !== undefined) filter.Q.value = q;
+      filter.getFrequencyResponse(freqs, mag, phase);
+      for (let i = 0; i < freqs.length; i++) total[i] += 20 * Math.log10(Math.max(1e-6, mag[i]));
+    };
+    EQ_BAND_FREQUENCIES.forEach((freq, idx) => {
+      const type: BiquadFilterType =
+        idx === 0 ? 'lowshelf' : idx === EQ_BAND_FREQUENCIES.length - 1 ? 'highshelf' : 'peaking';
+      addFilter(type, freq, state.bands[idx] ?? 0, 1.15);
+    });
+    addFilter('lowshelf', 85, (state.bassBoost / 100) * 10);
+    addFilter('highshelf', 10000, (state.trebleBoost / 100) * 8);
+  } catch {
+    // Without OfflineAudioContext the curve stays flat
+  }
+  return Array.from(total, (v) => Math.round(v * 100) / 100);
+}
 
 export const DEFAULT_EQUALIZER_STATE: EqualizerState = {
   enabled: false,
@@ -80,7 +124,7 @@ class SounderAudioEngine {
 
   private currentTrack: Track | null = null;
   private playing = false;
-  private volume = 0.72;
+  private volume = 1;
   private currentTime = 0;
   private duration = 200;
 
@@ -112,10 +156,28 @@ class SounderAudioEngine {
 
   public setCrossfadeSeconds(seconds: number): void {
     this.crossfadeSeconds = Math.max(0, Math.min(12, Math.round(seconds)));
+    this.pushNativePlaybackOptions();
   }
 
   public setGaplessEnabled(enabled: boolean): void {
     this.gaplessEnabled = enabled;
+    this.pushNativePlaybackOptions();
+  }
+
+  private pushNativePlaybackOptions(): void {
+    if (!isNativeAndroidApp()) return;
+    setNativePlaybackOptions({ gapless: this.gaplessEnabled, crossfadeSec: this.crossfadeSeconds });
+  }
+
+  private pushNativeEqualizer(): void {
+    if (!isNativeAndroidApp()) return;
+    const enabled = this.eqState.enabled;
+    setNativeEqualizer({
+      enabled,
+      preampDb: enabled ? this.eqState.preampDb : 0,
+      freqs: NATIVE_EQ_POINTS,
+      gainsDb: enabled ? computeEqCurveDb(this.eqState) : NATIVE_EQ_POINTS.map(() => 0),
+    });
   }
 
   public getLastAdvancedTransition(): SeamlessTransitionInfo | null {
@@ -910,7 +972,9 @@ class SounderAudioEngine {
       bands: [...state.bands] as [number, number, number, number, number],
     };
     this.applyEqualizerNodes();
+    this.pushNativeEqualizer();
     this.emit('pipeline');
+    if (this.nativeFallbackActive) void this.refreshNativePipelineStatus();
   }
 
   public setHiResDirectMode(enabled: boolean): void {
@@ -977,7 +1041,7 @@ class SounderAudioEngine {
       return {
         source: 'Local File',
         mode: this.hiResDirectMode ? 'Direct PCM' : 'Native MediaPlayer',
-        fidelityScore: this.hiResDirectMode ? 100 : 88,
+        fidelityScore: this.hiResDirectMode ? 90 : 86,
         outputRoute: 'Direct AudioTrack',
         deviceName: 'Android Native Audio DAC',
         format: fmt,
@@ -989,7 +1053,8 @@ class SounderAudioEngine {
         channels,
         channelCount,
         decoderName: fmt === 'FLAC' ? 'c2.android.flac.decoder' : `android.media.MediaCodec (${fmt})`,
-        isBitPerfect: this.hiResDirectMode,
+        // Only the native engine knows whether the route is really bit-perfect (USB, Android 14+)
+        isBitPerfect: false,
       };
     }
 
