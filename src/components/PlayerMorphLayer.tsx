@@ -288,6 +288,17 @@ export function PlayerMorphLayer({
   const getBase = () => getShell()?.querySelector<HTMLElement>('[data-morph-base]') ?? null;
   const getHero = () => sheetRef.current?.querySelector<HTMLElement>('[data-morph-hero]') ?? null;
 
+  /**
+   * Closed: the clone rests exactly over the mini-player thumbnail, so it looked fine on Home, but
+   * stayed floating where the thumbnail was once the mini-player left (e.g. opening Settings).
+   */
+  const hideClone = () => {
+    const clone = cloneRef.current;
+    if (clone && clone.style.visibility !== 'hidden') clone.style.visibility = 'hidden';
+    const hero = getHero();
+    if (hero && hero.style.visibility) hero.style.visibility = '';
+  };
+
   /** Writes every visual derived from `progress` straight to the DOM. */
   const render = useCallback((raw: number) => {
     const geo = geometryRef.current;
@@ -466,6 +477,8 @@ export function PlayerMorphLayer({
         if (target === 1) {
           settledOpenRef.current = true;
           render(progress.get());
+        } else {
+          hideClone();
         }
         onDone?.();
       };
@@ -530,6 +543,8 @@ export function PlayerMorphLayer({
     }
     geometryRef.current = null;
     progress.jump(0);
+    hideClone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, parked, progress]);
 
   useEffect(() => () => animRef.current?.stop(), []);
