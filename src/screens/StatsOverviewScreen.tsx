@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Calendar,
   CalendarPlus,
   ChevronDown,
   ChevronLeft,
@@ -14,8 +13,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { computeFullStats, type FullListeningStats } from '../analytics/statsEngine';
-import { toLocalDateKey } from '../data/musicData';
+import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
@@ -108,7 +106,7 @@ export function StatsOverviewScreen({
   stats,
   tracks,
   events,
-  diaryEntries = [],
+  diaryEntries: _diaryEntries = [],
   currentTrackId,
   isPlaying,
   initialTab = 'Início',
@@ -207,131 +205,7 @@ export function StatsOverviewScreen({
     return () => observer.disconnect();
   }, [hasFullAccess, sectionRefs]);
 
-  type SectionFilterValue =
-    | { mode: 'today' }
-    | { mode: 'yesterday' }
-    | { mode: 'all' }
-    | { mode: 'date'; dateKey: string };
-
-  type FilterableSection = 'coef' | 'peak';
-
-  const [sectionFilters, setSectionFilters] = useState<
-    Record<FilterableSection, SectionFilterValue>
-  >({
-    coef: { mode: 'today' },
-    peak: { mode: 'today' },
-  });
-
-  const setFilterFor = (sec: FilterableSection, val: SectionFilterValue) => {
-    setSectionFilters((prev) => ({ ...prev, [sec]: val }));
-  };
-
-  const todayKey = toLocalDateKey(new Date());
-  const yesterdayKey = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return toLocalDateKey(d);
-  }, []);
-
-  const computeForFilter = useMemo(() => {
-    const cache = new Map<string, { sectionStats: FullListeningStats; sectionEvents: ListeningEvent[] }>();
-    return (filter: SectionFilterValue) => {
-      const key = filter.mode === 'date' ? `date:${filter.dateKey}` : filter.mode;
-      const hit = cache.get(key);
-      if (hit) return hit;
-
-      if (filter.mode === 'all') {
-        const res = { sectionStats: stats, sectionEvents: events };
-        cache.set(key, res);
-        return res;
-      }
-
-      const targetKey =
-        filter.mode === 'today'
-          ? todayKey
-          : filter.mode === 'yesterday'
-            ? yesterdayKey
-            : filter.dateKey;
-
-      const filteredEvents = events.filter((ev) => {
-        const dt = new Date(ev.playedAtIso);
-        return !Number.isNaN(dt.getTime()) && toLocalDateKey(dt) === targetKey;
-      });
-
-      const countByTrack = new Map<string, number>();
-      for (const ev of filteredEvents) {
-        countByTrack.set(ev.trackId, (countByTrack.get(ev.trackId) ?? 0) + 1);
-      }
-      const filteredTracks = tracks.map((t) => ({
-        ...t,
-        plays: countByTrack.get(t.id) ?? 0,
-      }));
-      const computed = computeFullStats(filteredTracks, filteredEvents, diaryEntries, lang);
-      const res = { sectionStats: computed, sectionEvents: filteredEvents };
-      cache.set(key, res);
-      return res;
-    };
-  }, [stats, events, tracks, diaryEntries, lang, todayKey, yesterdayKey]);
-
-  const coefData = computeForFilter(sectionFilters.coef);
-
-  const renderSectionFilter = (sec: FilterableSection) => {
-    const current = sectionFilters[sec];
-    const dateActive = current.mode === 'date';
-    return (
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        <SegmentedPills
-          id={`stats-filter-${sec}`}
-          size="sm"
-          className="flex-nowrap"
-          value={dateActive ? null : current.mode}
-          onChange={(mode) => setFilterFor(sec, { mode })}
-          options={[
-            { value: 'today', label: tr('Hoje', 'Today') },
-            { value: 'yesterday', label: tr('Ontem', 'Yesterday') },
-            { value: 'all', label: tr('Desde o início', 'All time') },
-          ]}
-        />
-
-        <label
-          className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer isolate ${
-            dateActive ? 'ui-seg-on' : 'ui-seg-off'
-          }`}
-        >
-          <AnimatePresence initial={false}>
-            {dateActive && (
-              <motion.span
-                key="date-on"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={SEGMENT_SPRING}
-                className="ui-seg-indicator absolute inset-0 rounded-full -z-10"
-              />
-            )}
-          </AnimatePresence>
-          <Calendar className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            {dateActive
-              ? current.dateKey.slice(5).split('-').reverse().join('/')
-              : tr('Datas', 'Dates')}
-          </span>
-          <input
-            type="date"
-            value={dateActive ? current.dateKey : ''}
-            max={todayKey}
-            onChange={(e) => {
-              if (e.target.value) {
-                setFilterFor(sec, { mode: 'date', dateKey: e.target.value });
-              }
-            }}
-            aria-label={tr('Selecionar data', 'Select date')}
-            className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-          />
-        </label>
-      </div>
-    );
-  };
+  const coefData = { sectionStats: stats };
 
   const playsLabel = (n: number) =>
     `${n} ${n === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}`;
@@ -983,7 +857,6 @@ export function StatsOverviewScreen({
                 albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
                 rings={coefData.sectionStats.coefficientRings}
                 insight={coefData.sectionStats.coefficientInsight}
-                filterControls={renderSectionFilter('coef')}
               />
             </Reveal>
           </div>

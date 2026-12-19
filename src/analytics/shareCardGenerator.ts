@@ -21,7 +21,7 @@ const FONT_SANS =
 const FONT_MONO =
   '"SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace';
 
-function drawRoundedRect(
+export function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -39,7 +39,7 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+export function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let out = text;
   while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
@@ -80,7 +80,7 @@ function wrapTextLines(
   return lines;
 }
 
-function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+export function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -748,7 +748,21 @@ export async function shareStatsCard(
     stats,
     rankingTab
   );
+  return shareImageDataUrl({ dataUrl, filename, title, text });
+}
 
+/** Shares a PNG data URL: Android share sheet, then Web Share, then a plain download. */
+export async function shareImageDataUrl({
+  dataUrl,
+  filename,
+  title,
+  text,
+}: {
+  dataUrl: string;
+  filename: string;
+  title: string;
+  text: string;
+}): Promise<{ shared: boolean; method: 'native' | 'webshare' | 'download'; filename: string }> {
   // 1. Native Android Share Sheet (via FileProvider in SounderNativePlugin)
   if (isNativeAndroidApp()) {
     const ok = await shareImageNative({ dataUrl, filename, title, text });

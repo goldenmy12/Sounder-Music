@@ -120,6 +120,7 @@ interface PlayerMorphIslandProps {
   onDeleteTrack: (trackId: string) => void;
   onQueueTrackNext?: (track: Track) => void;
   onAddToQueueEnd?: (track: Track) => void;
+  onMoveQueueTrack?: (trackId: string, toIndex: number) => void;
   onSwitchMode?: (mode: Exclude<PlayerIslandMode, null>) => void;
   onNavigate: (screen: AppScreen) => void;
   onClose: () => void;
@@ -2002,6 +2003,131 @@ function LyricsIslandPanel({
   );
 }
 
+/**
+ * Queue rows that can be picked up with a long press and dropped at a new position.
+ * `baseIndex` is the position of items[0] inside the full queue, so a drop maps to an
+ * absolute queue index. Scrolling still works: moving before the hold fires cancels it.
+ */
+function ReorderableQueueList({
+  items,
+  baseIndex,
+  renderRow,
+  onMove,
+  className = 'space-y-1',
+}: {
+  items: Track[];
+  baseIndex: number;
+  renderRow: (item: Track) => ReactNode;
+  onMove?: (trackId: string, toIndex: number) => void;
+  className?: string;
+}) {
+  const [drag, setDrag] = useState<{ from: number; target: number; dy: number; rowH: number } | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const pressRef = useRef<{ timer: number; x: number; y: number; idx: number; el: HTMLElement; pointerId: number } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    if (!drag) return;
+    // Once a row is lifted, the finger moves the row, not the list.
+    const block = (e: TouchEvent) => e.preventDefault();
+    window.addEventListener('touchmove', block, { passive: false });
+    return () => window.removeEventListener('touchmove', block);
+  }, [drag !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clearPress = () => {
+    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+  };
+
+  const finish = (commit: boolean) => {
+    const d = dragRef.current;
+    clearPress();
+    setDrag(null);
+    if (!d) return;
+    suppressClickRef.current = true;
+    window.setTimeout(() => { suppressClickRef.current = false; }, 80);
+    if (commit && d.target !== d.from && onMove) {
+      triggerHaptic('light');
+      onMove(items[d.from].id, baseIndex + d.target);
+    }
+  };
+
+  if (!onMove) {
+    return <div className={className}>{items.map((item) => <div key={item.id}>{renderRow(item)}</div>)}</div>;
+  }
+
+  return (
+    <div className={className}>
+      {items.map((item, i) => {
+        let shift = 0;
+        let lifted = false;
+        if (drag) {
+          if (i === drag.from) lifted = true;
+          else if (drag.from < drag.target && i > drag.from && i <= drag.target) shift = -drag.rowH;
+          else if (drag.target < drag.from && i >= drag.target && i < drag.from) shift = drag.rowH;
+        }
+        return (
+          <div
+            key={item.id}
+            className={`relative select-none [-webkit-touch-callout:none] ${lifted ? 'z-10' : ''}`}
+            style={{
+              transform: lifted
+                ? `translate3d(0, ${drag!.dy}px, 0) scale(1.03)`
+                : shift ? `translate3d(0, ${shift}px, 0)` : undefined,
+              transition: lifted ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+              filter: lifted ? 'drop-shadow(0 10px 22px rgba(0,0,0,0.45))' : undefined,
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onClickCapture={(e) => {
+              if (suppressClickRef.current) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || dragRef.current) return;
+              const el = e.currentTarget;
+              const startY = e.clientY;
+              const timer = window.setTimeout(() => {
+                const p = pressRef.current;
+                if (!p) return;
+                const next = el.nextElementSibling as HTMLElement | null;
+                const rowH = next
+                  ? next.getBoundingClientRect().top - el.getBoundingClientRect().top
+                  : el.offsetHeight + 4;
+                try { el.setPointerCapture(p.pointerId); } catch { /* pointer already gone */ }
+                triggerHaptic('medium');
+                setDrag({ from: p.idx, target: p.idx, dy: 0, rowH: rowH || el.offsetHeight });
+                pressRef.current = { ...p, y: startY };
+              }, 380);
+              pressRef.current = { timer, x: e.clientX, y: e.clientY, idx: i, el, pointerId: e.pointerId };
+            }}
+            onPointerMove={(e) => {
+              const d = dragRef.current;
+              const p = pressRef.current;
+              if (!d) {
+                if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) clearPress();
+                return;
+              }
+              if (!p) return;
+              e.stopPropagation();
+              const dy = e.clientY - p.y;
+              const target = Math.max(0, Math.min(items.length - 1, d.from + Math.round(dy / d.rowH)));
+              if (target !== d.target) triggerHaptic('light');
+              setDrag({ ...d, dy, target });
+            }}
+            onPointerUp={() => finish(true)}
+            onPointerCancel={() => finish(false)}
+          >
+            {renderRow(item)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function MorphIslandSheetShell({
   mode,
   trackId,
@@ -2098,6 +2224,7 @@ function PlayerMorphIslandContent({
   onDeleteTrack,
   onQueueTrackNext,
   onAddToQueueEnd,
+  onMoveQueueTrack,
   onSwitchMode,
   onNavigate,
   onClose,
@@ -2365,17 +2492,12 @@ function PlayerMorphIslandContent({
                   <p className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45 px-2 pb-1.5">
                     A seguir ({upNextAll.length})
                   </p>
-                  <div className="relative">
-                    <div className="space-y-1">
-                      {previewUpNext.map((item) => renderQueueRow(item, false))}
-                    </div>
-                    {hasMoreUpNext && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#111114] via-[#111114]/75 to-transparent rounded-b-2xl"
-                      />
-                    )}
-                  </div>
+                  <ReorderableQueueList
+                    items={previewUpNext}
+                    baseIndex={activeIdx + 1}
+                    renderRow={(item) => renderQueueRow(item, false)}
+                    onMove={onMoveQueueTrack}
+                  />
                 </div>
               )}
 
@@ -2407,7 +2529,13 @@ function PlayerMorphIslandContent({
                 </button>
               )}
 
-              {expandedQueueSlice.map((item) => renderQueueRow(item, item.id === track.id))}
+              <ReorderableQueueList
+                items={expandedQueueSlice}
+                baseIndex={safeStart}
+                className="space-y-1.5"
+                renderRow={(item) => renderQueueRow(item, item.id === track.id)}
+                onMove={onMoveQueueTrack}
+              />
 
               {safeEnd < queue.length && (
                 <button

@@ -4,6 +4,7 @@ import {
   Heart,
   ListMusic,
   Play,
+  Rewind,
   RotateCw,
   Settings,
   Shuffle,
@@ -14,6 +15,7 @@ import {
   resolveDailyMix,
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
+import { currentRewindYear } from '../analytics/rewindEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
@@ -48,6 +50,7 @@ interface HomeScreenProps {
   onCreatePlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
+  onOpenRewind?: () => void;
 }
 
 const GENRE_GRADIENTS = [
@@ -72,6 +75,7 @@ export function HomeScreen({
   onOpenTrackMenu,
   onTriggerImportFiles,
   onTriggerImportFolder,
+  onOpenRewind,
 }: HomeScreenProps) {
   const { tr } = useI18n();
 
@@ -114,6 +118,7 @@ export function HomeScreen({
     { value: stats.uniqueGenresCount, label: tr('Gêneros', 'Genres'), tab: 'Gêneros' as const },
   ];
 
+  const rewindYear = currentRewindYear();
   const greeting = useMemo(() => {
     const h = new Date().getHours();
     if (h >= 5 && h < 12) return tr('Bom dia', 'Good morning');
@@ -265,7 +270,25 @@ export function HomeScreen({
       >
         <div className="min-w-0">
           <p className="text-xs ui-muted leading-none mb-1">{greeting}</p>
-          <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">Home</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">Home</h1>
+            {onOpenRewind && (
+              <motion.button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onOpenRewind();
+                }}
+                whileTap={{ scale: 0.92 }}
+                className="rewind-pill inline-flex items-center gap-1 rounded-full pl-2.5 pr-2 py-1 text-[13px] leading-none text-white shadow-[0_4px_14px_rgba(193,58,216,0.35)]"
+                aria-label={`Rewind ${String(rewindYear).slice(-2)}`}
+              >
+                <b className="font-extrabold">Rewind</b>
+                <span className="font-normal">{String(rewindYear).slice(-2)}</span>
+                <Rewind className="w-3.5 h-3.5 fill-current" />
+              </motion.button>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <PWAInstallButton variant="compact" />
