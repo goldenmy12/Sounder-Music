@@ -40,6 +40,11 @@ export interface CoverAmbientPalette {
   playerNavInactive: string;
   playerModalBg: string;
   playerModalGlow: string;
+  /**
+   * Extra darkening (0..0.6) behind the player's text and controls, so bright artwork still
+   * leaves the title, artist and buttons readable (dark theme, blurred-artwork background).
+   */
+  playerTextScrim: number;
 }
 
 const coverPaletteCache = new Map<string, CoverAmbientPalette>();
@@ -183,6 +188,7 @@ function buildNeutralMonochromePalette(): CoverAmbientPalette {
     playerNavInactive: 'rgba(186, 186, 198, 0.52)',
     playerModalBg: 'rgba(42, 42, 50, 0.60)',
     playerModalGlow: 'rgba(255, 255, 255, 0.06)',
+    playerTextScrim: 0,
   };
 }
 
@@ -197,6 +203,8 @@ function buildAdaptivePalette(
     bottomLeft: Rgb;
     bottomRight: Rgb;
     sampledFromPixels: boolean;
+    /** Average luminance (0..1, sRGB) of the cover's lower half: what sits behind the text */
+    lowerAvgLum?: number;
   }
 ): CoverAmbientPalette {
   const [domH, domS] = rgbToHsl(dominantRgb);
@@ -225,6 +233,24 @@ function buildAdaptivePalette(
     accentL = clamp01(accentL + 0.035);
     accentRgb = hslToRgb([domH, accentS, accentL]);
   }
+
+  // What actually sits behind the text: the blurred artwork (lower half) under the backdrop's
+  // own scrim (~36% black there). Bright covers make that far lighter than deepBg, so lift the
+  // text color first and then darken the text area just enough for 4.5:1 (WCAG AA).
+  const lowerLum = clamp01(zones?.lowerAvgLum ?? 0);
+  const baseScrim = 0.36;
+  const bgLinear = (alpha: number) => Math.pow(lowerLum * (1 - alpha), 2.2);
+  const textContrast = (rgb: Rgb, alpha: number) => (wcagLuminance(rgb) + 0.05) / (bgLinear(alpha) + 0.05);
+  while (textContrast(accentRgb, baseScrim) < 4.5 && accentL < 0.93) {
+    accentL = clamp01(accentL + 0.03);
+    accentRgb = hslToRgb([domH, accentS * 0.92, accentL]);
+  }
+  let textScrimAlpha = baseScrim;
+  // Subtitle is drawn at 70% opacity: aim the background a bit darker than the title needs
+  while (textContrast(accentRgb, textScrimAlpha) < 5.2 && textScrimAlpha < 0.92) {
+    textScrimAlpha += 0.02;
+  }
+  const playerTextScrim = Math.min(0.6, Math.max(0, (textScrimAlpha - baseScrim) / (1 - baseScrim)));
 
   // Bright highlight variant for active scrubber, bright icon highlights, and lyrics
   const brightRgb: Rgb = isNeutralCover
@@ -356,6 +382,7 @@ function buildAdaptivePalette(
     playerNavInactive: `rgba(${ar}, ${ag}, ${ab}, 0.56)`,
     playerModalBg: `rgba(${mdr}, ${mdg}, ${mdb}, 0.58)`,
     playerModalGlow: `rgba(${ar}, ${ag}, ${ab}, 0.14)`,
+    playerTextScrim,
   };
 }
 
@@ -483,6 +510,7 @@ export function useCoverAmbientPalette(
         const trSample = sampleCoverZoneRgb(data, size, 0, 7, false, half, size);
         const blSample = sampleCoverZoneRgb(data, size, 8, size, true, 0, half);
         const brSample = sampleCoverZoneRgb(data, size, 8, size, true, half, size);
+        const lowerSample = sampleCoverZoneRgb(data, size, Math.floor(size / 2), size, false);
 
         const topRgb = topSample?.rgb ?? fallbackRgb;
         const midRgb = midSample?.rgb ?? topRgb;
@@ -495,6 +523,7 @@ export function useCoverAmbientPalette(
           bottomLeft: blSample?.rgb ?? midRgb,
           bottomRight: brSample?.rgb ?? domRgb,
           sampledFromPixels: true,
+          lowerAvgLum: lowerSample?.avgLum,
         });
         if (coverPaletteCache.size >= 200) {
           const oldest = coverPaletteCache.keys().next().value;

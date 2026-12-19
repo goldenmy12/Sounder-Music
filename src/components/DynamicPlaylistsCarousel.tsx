@@ -190,9 +190,9 @@ const DynamicEditorialCard = memo(function DynamicEditorialCard({
               triggerHaptic('light');
               onBookmark(coverUrl);
             }}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-white transition-colors"
+            className={`w-9 h-9 rounded-full flex items-center justify-center text-white transition-colors ${isSaved ? '' : 'cover-glass-chip'}`}
             style={{
-              backgroundColor: isSaved ? 'rgba(255,255,255,0.92)' : 'rgba(12,12,18,0.52)',
+              backgroundColor: isSaved ? 'rgba(255,255,255,0.92)' : undefined,
               color: isSaved ? '#101118' : '#FFFFFF',
             }}
             aria-label={
@@ -206,8 +206,7 @@ const DynamicEditorialCard = memo(function DynamicEditorialCard({
           </motion.button>
 
           <div
-            className="editorial-card-badge inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[11.5px] font-medium text-white tracking-tight"
-            style={{ backgroundColor: 'rgba(12,12,18,0.52)' }}
+            className="editorial-card-badge cover-glass-chip inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[11.5px] font-medium text-white tracking-tight"
           >
             <span>{tr('Sugestão da casa', 'House suggestion')}</span>
             <HouseMixGlyph />

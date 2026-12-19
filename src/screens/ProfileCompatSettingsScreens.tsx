@@ -24,6 +24,8 @@ import {
   Lock,
   MessageSquarePlus,
   Moon,
+  Disc3,
+  Tag,
   Play,
   Plus,
   RefreshCw,
@@ -41,6 +43,12 @@ import type { BillingState } from '../audio/billingService';
 import { BottomSheet } from '../components/AnimatedOverlays';
 import { UnlimitedBadge } from '../components/UnlimitedPaywallModal';
 import { setHapticsEnabled, triggerHaptic } from '../utils/haptics';
+import {
+  LIBRARY_FORMATS,
+  libraryFormatLabel,
+  trackLibraryFormat,
+  type LibraryFormat,
+} from '../audio/trackFormat';
 import { springSnappy } from '../utils/motion';
 import { ActiveIndicator, Reveal, SegmentedPills } from '../components/ui/SounderUi';
 import {
@@ -58,7 +66,6 @@ import {
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { ProfileIllustration } from '../components/ProfileIllustration';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 import { InsightCallout } from '../components/SounderCharts';
 import {
   formatDuration,
@@ -355,7 +362,7 @@ export function ProfileScreen({
         <button
           type="button"
           onClick={() => bannerInputRef.current?.click()}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/65 border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-colors"
+          className="cover-glass-chip absolute top-3 right-3 w-8 h-8 rounded-full border border-white/15 flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition-colors"
           aria-label="Alterar imagem de capa do perfil"
           title="Alterar imagem do perfil"
         >
@@ -672,6 +679,8 @@ interface SettingsScreenProps {
   settings: AppSettings;
   songCount: number;
   availableFolders: Array<{ name: string; count: number }>;
+  /** Whole library, before filters (for the per-format counts) */
+  tracks: Track[];
   hiddenByFilterCount: number;
   playsCount: number;
   diaryCount: number;
@@ -701,6 +710,7 @@ export function SettingsScreen({
   settings,
   songCount,
   availableFolders,
+  tracks: libraryTracks,
   hiddenByFilterCount,
   playsCount,
   diaryCount,
@@ -757,8 +767,8 @@ export function SettingsScreen({
             tone: 'warn',
             text:
               settings.language === 'en'
-                ? 'Enable "All files access" for Sounder Music in Android settings and try again.'
-                : 'Ative "Acesso a todos os arquivos" para o Sounder Music nas configurações do Android e tente novamente.',
+                ? 'Allow Sounder Music to access music and audio, then try again.'
+                : 'Permita que o Sounder Music acesse músicas e áudio e tente novamente.',
           });
           return;
         }
@@ -830,6 +840,24 @@ export function SettingsScreen({
   const ignoredFolders = settings.ignoredFolders ?? [];
   const minTrackDurationSec = settings.minTrackDurationSec ?? 0;
 
+  const excludedFormats = settings.excludedFormats ?? [];
+  const formatCounts = useMemo(() => {
+    const counts = new Map<LibraryFormat, number>();
+    for (const t of libraryTracks) {
+      const f = trackLibraryFormat(t);
+      counts.set(f, (counts.get(f) ?? 0) + 1);
+    }
+    return LIBRARY_FORMATS.filter((f) => (counts.get(f) ?? 0) > 0 || excludedFormats.includes(f)).map(
+      (f) => ({ format: f, count: counts.get(f) ?? 0 })
+    );
+  }, [libraryTracks, excludedFormats]);
+  const toggleExcludedFormat = (format: LibraryFormat) => {
+    triggerHaptic('selection');
+    const next = excludedFormats.includes(format)
+      ? excludedFormats.filter((f) => f !== format)
+      : [...excludedFormats, format];
+    onUpdateSettings({ excludedFormats: next });
+  };
   const isFolderIgnored = (name: string) => {
     const norm = name.trim().toLowerCase();
     return ignoredFolders.some((f) => f.trim().toLowerCase() === norm);
@@ -1098,6 +1126,87 @@ export function SettingsScreen({
           </div>
         </div>
 
+        {/* Player: artwork corners, background and progress bar */}
+        <div className="liquid-glass-surface rounded-2xl p-4 space-y-4">
+          <div className="flex items-center gap-3.5">
+            <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+              <Disc3 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-white">{tr('Player', 'Player')}</p>
+              <p className="text-xs text-[#6F7085] mt-0.5">
+                {tr('Capa, fundo e barra de progresso', 'Artwork, background and progress bar')}
+              </p>
+            </div>
+          </div>
+          {(
+            [
+              {
+                key: 'playerCoverShape',
+                title: tr('Bordas da capa', 'Artwork corners'),
+                value: settings.playerCoverShape ?? 'soft',
+                options: [
+                  { id: 'square', label: tr('Retas', 'Square') },
+                  { id: 'soft', label: tr('Suaves', 'Soft') },
+                  { id: 'round', label: tr('Redondas', 'Round') },
+                ],
+              },
+              {
+                key: 'playerBackground',
+                title: tr('Fundo', 'Background'),
+                value: settings.playerBackground ?? 'artwork',
+                options: [
+                  { id: 'artwork', label: tr('Capa', 'Artwork') },
+                  { id: 'gradient', label: tr('Gradiente', 'Gradient') },
+                  { id: 'solid', label: tr('Sólido', 'Solid') },
+                ],
+              },
+              {
+                key: 'playerTimeline',
+                title: tr('Barra de progresso', 'Progress bar'),
+                value: settings.playerTimeline ?? 'regular',
+                options: [
+                  { id: 'thin', label: tr('Fina', 'Thin') },
+                  { id: 'regular', label: tr('Padrão', 'Regular') },
+                  { id: 'thick', label: tr('Grossa', 'Thick') },
+                  { id: 'wave', label: tr('Ondas', 'Wave') },
+                ],
+              },
+            ] as const
+          ).map((row) => (
+            <div key={row.key} className="space-y-2">
+              <p className="text-[11px] font-medium text-[#9A9BB2]">{row.title}</p>
+              <div
+                className="liquid-glass-surface grid gap-1 p-1 rounded-full"
+                style={{ gridTemplateColumns: `repeat(${row.options.length}, minmax(0, 1fr))` }}
+              >
+                {row.options.map((opt) => {
+                  const active = row.value === opt.id;
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      transition={springSnappy}
+                      aria-pressed={active}
+                      onClick={() => {
+                        triggerHaptic('selection');
+                        onUpdateSettings({ [row.key]: opt.id } as Partial<AppSettings>);
+                      }}
+                      className={`relative isolate py-2 px-2 rounded-full text-[11.5px] font-semibold flex items-center justify-center transition-colors ${
+                        active ? 'ui-seg-on' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {active && <ActiveIndicator layoutId={`settings-${row.key}`} />}
+                      <span className="truncate">{opt.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
         {/* Idioma / Language Selector */}
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">
@@ -1248,6 +1357,90 @@ export function SettingsScreen({
             <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
           </button>
 
+          {isNative && (() => {
+            const writeOn = settings.writeTagsToFiles !== false;
+            return (
+              <div className="w-full flex items-center justify-between gap-3 py-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                    <Tag className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">
+                      {tr('Gravar tags nos arquivos', 'Save tags into files')}
+                    </p>
+                    <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                      {tr(
+                        'Edições do editor de tags ficam no arquivo (FLAC e MP3) e aparecem em outros players',
+                        'Tag editor changes go into the file (FLAC and MP3) and show in other players'
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={writeOn}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onUpdateSettings({ writeTagsToFiles: !writeOn });
+                  }}
+                  className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                    writeOn ? 'bg-white' : 'bg-white/15'
+                  }`}
+                  aria-label={tr('Alternar gravação de tags nos arquivos', 'Toggle saving tags into files')}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full transition-transform duration-200 ${
+                      writeOn ? 'translate-x-5 bg-black' : 'translate-x-0 bg-white/75'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })()}
+          {isNative && (() => {
+            const watchOn = settings.autoRescanFolders !== false;
+            return (
+              <div className="w-full flex items-center justify-between gap-3 py-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-white/[0.1] text-white flex items-center justify-center shrink-0">
+                    <RefreshCw className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">
+                      {tr('Escanear pastas automaticamente', 'Watch folders automatically')}
+                    </p>
+                    <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                      {tr(
+                        'Músicas novas nas suas pastas entram na biblioteca sozinhas',
+                        'New songs in your folders join the library on their own'
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={watchOn}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onUpdateSettings({ autoRescanFolders: !watchOn });
+                  }}
+                  className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                    watchOn ? 'bg-white' : 'bg-white/15'
+                  }`}
+                  aria-label={tr('Alternar escaneamento automático', 'Toggle automatic folder scan')}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full transition-transform duration-200 ${
+                      watchOn ? 'translate-x-5 bg-black' : 'translate-x-0 bg-white/75'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })()}
           {isNative && (
             <div className="py-1">
               <button
@@ -1267,8 +1460,8 @@ export function SettingsScreen({
                     </p>
                     <p className="text-xs text-[#6F7085] mt-0.5 truncate">
                       {settings.language === 'en'
-                        ? 'Direct scan (All files access) or folder shortcut'
-                        : 'Acesso direto (Todos os arquivos) ou atalho do seletor'}
+                        ? 'Direct folder scan or folder shortcut'
+                        : 'Escaneamento direto da pasta ou atalho do seletor'}
                     </p>
                   </div>
                 </div>
@@ -1426,13 +1619,13 @@ export function SettingsScreen({
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white">
-                    {tr('Lista negra de pastas e áudios curtos', 'Folder blacklist & short audio filter')}
+                    {tr('Filtros da biblioteca', 'Library filters')}
                   </p>
                   <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
-                    {ignoredFolders.length === 0 && minTrackDurationSec === 0
+                    {ignoredFolders.length === 0 && minTrackDurationSec === 0 && excludedFormats.length === 0
                       ? tr(
-                          'Oculte WhatsApp Audio, gravações ou faixas muito curtas',
-                          'Hide WhatsApp Audio, voice recordings, or very short clips'
+                          'Formatos, pastas como WhatsApp Audio e áudios curtos',
+                          'Formats, folders like WhatsApp Audio, and short clips'
                         )
                       : [
                           ignoredFolders.length > 0
@@ -1443,6 +1636,9 @@ export function SettingsScreen({
                               }`
                             : null,
                           minTrackDurationSec > 0 ? `${tr('ignorar', 'ignore')} < ${minTrackDurationSec}s` : null,
+                          excludedFormats.length > 0
+                            ? `${tr('sem', 'no')} ${excludedFormats.map((f) => libraryFormatLabel(f as LibraryFormat)).join(', ')}`
+                            : null,
                           hiddenByFilterCount > 0
                             ? `${hiddenByFilterCount} ${
                                 hiddenByFilterCount === 1
@@ -1501,6 +1697,49 @@ export function SettingsScreen({
                   </div>
                 </div>
 
+                {/* Formatos de arquivo incluídos na biblioteca */}
+                {formatCounts.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-white/[0.05]">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-white">
+                        {tr('Formatos de arquivo', 'File formats')}
+                      </p>
+                      <span className="text-[11px] text-[#7E7F96]">
+                        {excludedFormats.length > 0
+                          ? tr(`${excludedFormats.length} oculto(s)`, `${excludedFormats.length} hidden`)
+                          : tr('Todos incluídos', 'All included')}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#7E7F96] leading-snug">
+                      {tr(
+                        'Toque para tirar um formato da biblioteca. Os arquivos não são apagados.',
+                        'Tap to leave a format out of the library. Files are not deleted.'
+                      )}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {formatCounts.map(({ format, count }) => {
+                        const off = excludedFormats.includes(format);
+                        return (
+                          <button
+                            key={format}
+                            type="button"
+                            onClick={() => toggleExcludedFormat(format)}
+                            aria-pressed={!off}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium border transition-colors ${
+                              off
+                                ? 'bg-[#1A1A20] border-white/[0.08] text-zinc-500 line-through'
+                                : 'bg-white/[0.14] border-white/35 text-white'
+                            }`}
+                          >
+                            {off ? <EyeOff className="w-3 h-3 shrink-0" /> : null}
+                            <span>{libraryFormatLabel(format, settings.language === 'en' ? 'en' : 'pt')}</span>
+                            <span className="text-[10px] opacity-60 tabular-nums">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {/* 2. Presets comuns de lista negra */}
                 <div className="space-y-2 pt-2 border-t border-white/[0.05]">
                   <p className="text-xs font-medium text-white">
@@ -1996,7 +2235,6 @@ export function SettingsScreen({
             <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
           </button>
 
-          <PWAInstallButton variant="settings" />
         </div>
       </Reveal>
 

@@ -57,6 +57,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -82,7 +85,13 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "SounderNative")
+@CapacitorPlugin(
+    name = "SounderNative",
+    permissions = {
+        @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+    }
+)
 public class SounderNativePlugin extends Plugin {
     private static final String PREFS_NAME = "sounder_native_prefs";
     private static final String KEY_LAST_TREE_URI = "last_tree_uri";
@@ -1136,6 +1145,155 @@ public class SounderNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /** URIs already in the library while an incremental scan runs (null = full scan). */
+    private volatile java.util.Set<String> scanKnownUris = null;
+    /** Background scan: events are tagged quiet so the UI shows no progress. */
+    private volatile boolean scanQuiet = false;
+
+    private void notifyScan(String event, JSObject data) {
+        if (scanQuiet) data.put("quiet", true);
+        notifyListeners(event, data);
+    }
+
+    private boolean isKnownScanUri(ScannedDoc doc) {
+        java.util.Set<String> known = scanKnownUris;
+        return known != null && doc != null && doc.uri != null && known.contains(doc.uri.toString());
+    }
+
+    /**
+     * Continuous library scan: lists every folder the user gave access to (all persisted folder
+     * grants plus the saved direct path) and reads metadata only for files whose URI is not in
+     * knownUris. New songs arrive through the usual folderScan* events, tagged quiet.
+     */
+    @PluginMethod
+    public void scanForNewFiles(PluginCall call) {
+        java.util.HashSet<String> known = new java.util.HashSet<>();
+        JSArray arr = call.getArray("knownUris", new JSArray());
+        for (int i = 0; i < arr.length(); i++) {
+            String u = arr.optString(i, "");
+            if (!u.isEmpty()) known.add(u);
+        }
+        List<Uri> trees = new ArrayList<>();
+        for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            Uri u = p.getUri();
+            if (p.isReadPermission() && u != null && DocumentsContract.isTreeUri(u)) trees.add(u);
+        }
+        String savedDirectPath = getContext()
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_DIRECT_PATH, null);
+        File directDir = null;
+        if (savedDirectPath != null && !savedDirectPath.isEmpty() && isAllFilesAccessGranted()) {
+            File d = resolveStorageDir(savedDirectPath);
+            if (d.isDirectory() && d.listFiles() != null) directDir = d;
+        }
+        JSObject res = new JSObject();
+        res.put("folders", trees.size() + (directDir != null ? 1 : 0));
+        res.put("started", !trees.isEmpty() || directDir != null);
+        call.resolve(res);
+        if (trees.isEmpty() && directDir == null) return;
+
+        final File dir = directDir;
+        scanExecutor.execute(() -> {
+            scanKnownUris = known;
+            scanQuiet = true;
+            try {
+                for (Uri tree : trees) {
+                    try {
+                        scanTreeInBackground(tree);
+                    } catch (Exception e) {
+                        android.util.Log.w("SounderNative", "incremental scan failed for " + tree, e);
+                    }
+                }
+                if (dir != null) scanFileDirectoryInBackground(dir);
+            } finally {
+                scanKnownUris = null;
+                scanQuiet = false;
+            }
+        });
+    }
+
+    private final ExecutorService tagExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread th = new Thread(r, "sounder-tag-writer");
+        th.setPriority(Thread.NORM_PRIORITY - 1);
+        return th;
+    });
+
+    /**
+     * Saves edited tags into the audio file itself (FLAC Vorbis comments / MP3 ID3v2), so they
+     * survive reinstalls and show in other players. Result: {written, format, inPlace} or
+     * {needsWriteAccess} (the folder was granted read-only: pick it again) or {unsupported}.
+     */
+    @PluginMethod
+    public void writeAudioTags(PluginCall call) {
+        String uriStr = call.getString("uri", "");
+        if (uriStr == null || uriStr.isEmpty()) {
+            call.reject("Missing uri");
+            return;
+        }
+        AudioTagWriter.Tags tags = new AudioTagWriter.Tags();
+        tags.title = call.getString("title");
+        tags.artist = call.getString("artist");
+        tags.album = call.getString("album");
+        tags.genre = call.getString("genre");
+        tags.year = call.getInt("year", 0);
+        String cover = call.getString("coverDataUrl", "");
+        if (cover != null && cover.startsWith("data:image/")) {
+            int comma = cover.indexOf(',');
+            int semi = cover.indexOf(';');
+            if (comma > 0 && semi > 0 && semi < comma && cover.substring(semi, comma).contains("base64")) {
+                try {
+                    tags.cover = Base64.decode(cover.substring(comma + 1), Base64.DEFAULT);
+                    tags.coverMime = cover.substring(5, semi);
+                    if (!"image/jpeg".equals(tags.coverMime) && !"image/png".equals(tags.coverMime)) {
+                        tags.cover = null;
+                    }
+                } catch (Exception ignored) {
+                    tags.cover = null;
+                }
+            }
+        }
+        tagExecutor.execute(() -> {
+            JSObject res = new JSObject();
+            Uri uri = Uri.parse(uriStr);
+            File tempDir = getContext().getCacheDir();
+            try {
+                AudioTagWriter.Result r;
+                if ("file".equals(uri.getScheme())) {
+                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(new File(uri.getPath()), "rw");
+                         java.nio.channels.FileChannel ch = raf.getChannel()) {
+                        r = AudioTagWriter.write(ch, tags, tempDir);
+                    }
+                } else {
+                    try (android.os.ParcelFileDescriptor pfd = getContext().getContentResolver().openFileDescriptor(uri, "rw")) {
+                        if (pfd == null) throw new java.io.FileNotFoundException(uriStr);
+                        try (java.io.FileInputStream fi = new java.io.FileInputStream(pfd.getFileDescriptor());
+                             java.io.FileOutputStream fo = new java.io.FileOutputStream(pfd.getFileDescriptor())) {
+                            r = AudioTagWriter.write(fi.getChannel(), fo.getChannel(), tags, tempDir);
+                        }
+                    }
+                }
+                res.put("written", true);
+                res.put("format", r.format);
+                res.put("inPlace", r.inPlace);
+                android.util.Log.i("SounderTags", "wrote " + r.format + " inPlace=" + r.inPlace + " " + uriStr);
+            } catch (AudioTagWriter.UnsupportedFormatException e) {
+                res.put("unsupported", true);
+                res.put("message", e.getMessage());
+            } catch (SecurityException e) {
+                res.put("needsWriteAccess", true);
+            } catch (java.io.FileNotFoundException e) {
+                // EACCES from the provider shows up as FileNotFoundException ("Permission denied")
+                String m = e.getMessage() != null ? e.getMessage() : "";
+                if (m.contains("ermission") || m.contains("EACCES") || m.contains("Read-only")) res.put("needsWriteAccess", true);
+                else res.put("error", m);
+            } catch (Exception e) {
+                res.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                android.util.Log.w("SounderTags", "write failed " + uriStr, e);
+            }
+            call.resolve(res);
+        });
+    }
+
     @PluginMethod
     public void rescanSavedFolder(PluginCall call) {
         scanThreadsOverride = call.getInt("threads", 0);
@@ -1263,6 +1421,16 @@ public class SounderNativePlugin extends Plugin {
         call.resolve(res);
     }
 
+    /**
+     * Folder-path scanning only needs permission to read audio (READ_MEDIA_AUDIO on Android 13+,
+     * READ_EXTERNAL_STORAGE before): audio files stay listable and readable through the file API
+     * under scoped storage. MANAGE_EXTERNAL_STORAGE ("all files access") is not used, since
+     * Google Play does not allow it for music players.
+     */
+    private String audioPermissionAlias() {
+        return Build.VERSION.SDK_INT >= 33 ? "audio" : "storage";
+    }
+
     @PluginMethod
     public void requestAllFilesAccess(PluginCall call) {
         if (isAllFilesAccessGranted()) {
@@ -1271,45 +1439,21 @@ public class SounderNativePlugin extends Plugin {
             call.resolve(res);
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                Intent intent = new Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + getContext().getPackageName())
-                );
-                startActivityForResult(call, intent, "onAllFilesPermissionReturned");
-                return;
-            } catch (Exception e) {
-                try {
-                    Intent fallback = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                    startActivityForResult(call, fallback, "onAllFilesPermissionReturned");
-                    return;
-                } catch (Exception ignored) {}
-            }
-        }
-        JSObject res = new JSObject();
-        res.put("granted", isAllFilesAccessGranted());
-        call.resolve(res);
+        requestPermissionForAlias(audioPermissionAlias(), call, "onAudioPermissionReturned");
     }
 
-    @ActivityCallback
-    private void onAllFilesPermissionReturned(PluginCall call, ActivityResult result) {
+    @PermissionCallback
+    private void onAudioPermissionReturned(PluginCall call) {
         if (call == null) return;
         JSObject res = new JSObject();
         res.put("granted", isAllFilesAccessGranted());
         call.resolve(res);
     }
 
+    /** Name kept for the JS bridge: true when the app may read the user's audio files. */
     private boolean isAllFilesAccessGranted() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return Environment.isExternalStorageManager();
-        }
-        return ContextCompat.checkSelfPermission(
-            getContext(),
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED;
+        return getPermissionState(audioPermissionAlias()) == PermissionState.GRANTED;
     }
-
     private File resolveStorageDir(String rawPath) {
         String trimmed = rawPath == null ? "" : rawPath.trim();
         while (trimmed.startsWith("/")) {
@@ -1376,6 +1520,11 @@ public class SounderNativePlugin extends Plugin {
         Map<String, String> lrcByBase = new HashMap<>();
 
         collectFilesRecursive(rootDir, rootDir.getName(), audioDocs, lrcByBase);
+        if (scanKnownUris != null) {
+            List<ScannedDoc> fresh = new ArrayList<>();
+            for (ScannedDoc d : audioDocs) if (!isKnownScanUri(d)) fresh.add(d);
+            audioDocs = fresh;
+        }
 
         emitScannedDocs(audioDocs, lrcByBase);
     }
@@ -1396,12 +1545,12 @@ public class SounderNativePlugin extends Plugin {
         int total = audioDocs.size();
         JSObject startEvt = new JSObject();
         startEvt.put("total", total);
-        notifyListeners("folderScanStart", startEvt);
+        notifyScan("folderScanStart", startEvt);
 
         if (total == 0) {
             JSObject endEvt = new JSObject();
             endEvt.put("total", 0);
-            notifyListeners("folderScanComplete", endEvt);
+            notifyScan("folderScanComplete", endEvt);
             return;
         }
 
@@ -1446,7 +1595,7 @@ public class SounderNativePlugin extends Plugin {
                     batchEvt.put("done", done);
                     batchEvt.put("total", total);
                     batchEvt.put("tracks", batch);
-                    notifyListeners("folderScanBatch", batchEvt);
+                    notifyScan("folderScanBatch", batchEvt);
                     batch = new JSArray();
                     firstSent = true;
                     lastEmit = now;
@@ -1460,7 +1609,7 @@ public class SounderNativePlugin extends Plugin {
         endEvt.put("total", total);
         endEvt.put("elapsedMs", SystemClock.uptimeMillis() - t0);
         endEvt.put("threads", threads);
-        notifyListeners("folderScanComplete", endEvt);
+        notifyScan("folderScanComplete", endEvt);
     }
 
     /** Stable file name for a cover key. */
@@ -1623,6 +1772,7 @@ public class SounderNativePlugin extends Plugin {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION |
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         );
         String initialPath = call.getString("initialPath", "");
@@ -1662,9 +1812,16 @@ public class SounderNativePlugin extends Plugin {
         try {
             getContext().getContentResolver().takePersistableUriPermission(
                 treeUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             );
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            try {
+                getContext().getContentResolver().takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                );
+            } catch (Exception ignored) {}
+        }
 
         getContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1699,7 +1856,7 @@ public class SounderNativePlugin extends Plugin {
         JSObject startEvt = new JSObject();
         startEvt.put("total", 0);
         startEvt.put("listing", true);
-        notifyListeners("folderScanStart", startEvt);
+        notifyScan("folderScanStart", startEvt);
 
         File coverDir = new File(getContext().getFilesDir(), "covers");
         //noinspection ResultOfMethodCallIgnored
@@ -1745,6 +1902,7 @@ public class SounderNativePlugin extends Plugin {
                             // A folder's lyrics are known before its songs are queued
                             lrcByBase.putAll(r.lrc);
                             for (ScannedDoc doc : r.docs) {
+                                if (isKnownScanUri(doc)) continue;
                                 submitted.incrementAndGet();
                                 ecs.submit(() -> extractAudioMeta(doc, lrcByBase, coverDir));
                             }
@@ -1794,7 +1952,7 @@ public class SounderNativePlugin extends Plugin {
                     batchEvt.put("total", total);
                     batchEvt.put("listing", listing);
                     batchEvt.put("tracks", batch);
-                    notifyListeners("folderScanBatch", batchEvt);
+                    notifyScan("folderScanBatch", batchEvt);
                     if (batch.length() > 0) firstSent = true;
                     batch = new JSArray();
                     lastEmit = now;
@@ -1808,7 +1966,7 @@ public class SounderNativePlugin extends Plugin {
         endEvt.put("total", done);
         endEvt.put("elapsedMs", SystemClock.uptimeMillis() - t0);
         endEvt.put("threads", threads);
-        notifyListeners("folderScanComplete", endEvt);
+        notifyScan("folderScanComplete", endEvt);
     }
 
     /** Marks a lyrics map value that is a document URI still to be read, not the lyrics text. */

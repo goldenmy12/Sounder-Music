@@ -23,7 +23,6 @@ import { DynamicPlaylistsCarousel } from '../components/DynamicPlaylistsCarousel
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
@@ -291,7 +290,6 @@ export function HomeScreen({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <PWAInstallButton variant="compact" />
           <button
             type="button"
             onClick={() => onNavigate({ type: 'profile', initialTab: 'Diário' })}

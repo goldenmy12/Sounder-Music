@@ -58,7 +58,6 @@ jobs:
               "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
               "    <uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
               "    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
-              "    <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" tools:ignore=\"ScopedStorage\" />",
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
               "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
               "    <uses-permission android:name=\"android.permission.VIBRATE\" />",
@@ -129,6 +128,7 @@ jobs:
           cp android-native/SounderNativePlugin.java android/app/src/main/java/com/sounder/music/SounderNativePlugin.java
           cp android-native/SounderPlaybackService.java android/app/src/main/java/com/sounder/music/SounderPlaybackService.java
           cp android-native/SounderWidgetProvider.java android/app/src/main/java/com/sounder/music/SounderWidgetProvider.java
+          cp android-native/AudioTagWriter.java android/app/src/main/java/com/sounder/music/AudioTagWriter.java
           cp android-native/proguard-rules.pro android/app/proguard-rules.pro
           cp -r android-native/res/. android/app/src/main/res/
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do

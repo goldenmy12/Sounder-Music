@@ -111,6 +111,10 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
       }`}
       style={{
         backgroundColor: isLight ? '#f4f4f7' : palette.deepBg,
+        // Settings > Player > Solid background: the cover's color, dark enough for white text
+        ['--ambient-solid' as string]: isLight
+          ? `color-mix(in srgb, ${palette.mid} 22%, #f4f4f7)`
+          : `color-mix(in srgb, ${palette.mid} 42%, #050507)`,
       }}
       aria-hidden="true"
     >
@@ -144,6 +148,16 @@ export const AmbientCoverBackdrop = memo(function AmbientCoverBackdrop({
         );
       })}
 
+      {/* Extra darkening behind the player's text on bright artwork (computed per cover for
+          4.5:1 contrast), fading in below the artwork so the cover itself is untouched */}
+      {isPlayer && !isLight && palette.playerTextScrim > 0.01 && (
+        <div
+          className="ambient-text-scrim absolute inset-0"
+          style={{
+            background: `linear-gradient(180deg, rgba(0,0,0,0) 34%, rgba(0,0,0,${(palette.playerTextScrim * 0.75).toFixed(3)}) 52%, rgba(0,0,0,${palette.playerTextScrim.toFixed(3)}) 66%, rgba(0,0,0,${palette.playerTextScrim.toFixed(3)}) 100%)`,
+          }}
+        />
+      )}
       {/* Soft dark/light contrast scrim so foreground typography & controls remain effortlessly legible */}
       <div
         className="ambient-cover-scrim absolute inset-0"

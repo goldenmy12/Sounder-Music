@@ -963,19 +963,19 @@ export function PlayerScreen({
                     : undefined,
                 transition: 'transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1)',
               }}
-              className="w-full h-full block text-left focus:outline-none select-none rounded-[24px]"
+              className="w-full h-full block text-left focus:outline-none select-none rounded-[var(--player-cover-radius,24px)]"
               aria-label="Deslize na capa para trocar de música ou segure para abrir opções"
             >
               <div
                 data-morph-hero="true"
-                className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[24px] overflow-hidden relative"
+                className="drag-heavy-shadow player-cover-elevation w-full h-full rounded-[var(--player-cover-radius,24px)] overflow-hidden relative"
               >
                 <CoverArt
                   src={track.coverUrl}
                   alt={track.title}
                   accentColor={track.accentColor}
                   sizeClass="w-full h-full"
-                  roundedClass="rounded-[24px]"
+                  roundedClass="rounded-[var(--player-cover-radius,24px)]"
                   eager
                   transitionMs={200}
                 />
