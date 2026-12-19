@@ -2,7 +2,7 @@
  * Rewind — the yearly recap told as full-screen stories: tap right/left to move,
  * hold to pause, share a summary card at any point.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Play, Rewind, Share2, X } from 'lucide-react';
 import { computeRewind, type RewindData, type RewindPersonality } from '../analytics/rewindEngine';
@@ -175,7 +175,7 @@ function IntroSlide({ data, theme, tr }: SlideCtx) {
 function MinutesSlide({ data, theme, tr, locale }: SlideCtx) {
   const minutes = Math.round(data.totalMinutes);
   const hours = Math.floor(minutes / 60);
-  const days = (minutes / 1440).toFixed(minutes >= 1440 ? 1 : 2);
+  const days = (minutes / 1440).toLocaleString(locale, { maximumFractionDigits: minutes >= 1440 ? 1 : 2 });
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[28px] font-black leading-[1.05] tracking-[-0.03em]" style={{ color: theme.ink }}>
@@ -728,6 +728,27 @@ function RewindStoriesInner({ tracks, events, onClose, onPlayTrack }: RewindStor
   const [paused, setPaused] = useState(false);
   const [sharing, setSharing] = useState(false);
   const holdRef = useRef<{ timer: number; held: boolean } | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  // On short screens (landscape phones) the story keeps its portrait design and is scaled to fit.
+  const [fit, setFit] = useState<{ w: number; h: number; scale: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (height >= 600 || width < height) {
+        setFit(null);
+        return;
+      }
+      const baseW = 400;
+      const baseH = 760;
+      setFit({ w: baseW, h: baseH, scale: Math.min(height / baseH, width / baseW) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useBackHandler(true, onClose);
 
@@ -832,14 +853,16 @@ function RewindStoriesInner({ tracks, events, onClose, onPlayTrack }: RewindStor
 
   return (
     <motion.div
-      className="absolute inset-0 z-[80] bg-black flex items-center justify-center"
+      ref={stageRef}
+      className="absolute inset-0 z-[80] bg-black flex items-center justify-center overflow-hidden"
       initial={{ opacity: 0, scale: 1.04 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 260, damping: 30 }}
     >
       <div
-        className="relative h-full w-full max-w-[calc(100dvh*9/16)] overflow-hidden select-none [-webkit-touch-callout:none]"
+        className={`relative overflow-hidden select-none [-webkit-touch-callout:none] shrink-0 ${fit ? 'rounded-[18px]' : 'h-full w-full max-w-[calc(100dvh*9/16)]'}`}
+        style={fit ? { width: fit.w, height: fit.h, transform: `scale(${fit.scale})`, transformOrigin: 'center' } : undefined}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return;
