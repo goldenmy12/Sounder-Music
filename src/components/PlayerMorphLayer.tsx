@@ -579,9 +579,16 @@ export function PlayerMorphLayer({
         <div ref={scrimRef} className="absolute inset-0 bg-black" style={{ opacity: 0, willChange: 'opacity' }} />
         <div
           ref={sheetRef}
-          className={`player-morph-sheet absolute inset-0 overflow-hidden ${
-            open ? 'pointer-events-auto' : 'pointer-events-none'
-          }`}
+          // Always pointer-events-auto: toggling it (an inherited property) restyled the whole
+          // player on every open/close. Closed, the sheet is off screen; while it animates
+          // closed, clicks are swallowed here instead.
+          className="player-morph-sheet absolute inset-0 overflow-hidden pointer-events-auto"
+          onClickCapture={(e) => {
+            if (!open) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
           style={{ transform: 'translate3d(0px, 100%, 0px)' }}
         >
           <AmbientCoverBackdrop coverUrl={coverUrl} palette={palette} intensity="player" />

@@ -56,6 +56,10 @@ import {
   syncNativePlaybackQueue,
   updateNativeMediaNotification,
   type NativeScannedTrack,
+  nativeCoverFileUrl,
+  isInlineCover,
+  storeCoverFileNative,
+  canStoreCoverFiles,
 } from './audio/nativeBridge';
 import {
   fetchAndCacheLyrics,
@@ -742,11 +746,33 @@ function AppShell() {
 
   // 100% GPU directional slide state when switching between keep-alive root tabs
   const lastActiveRootTabRef = useRef<RootTabKey>('home');
-  const [tabTransition, setTabTransition] = useState<{
+  // Which tab slides in/out, derived in the same render that switches tabs. It used to be set
+  // from a layout effect, which forced a second synchronous render of the whole App (~40ms on
+  // slow phones) on every switch, plus a third one 230ms later to clear it. The finished
+  // animation classes can simply stay until the next switch (fill-mode both = final state).
+  const tabTransitionRef = useRef<{
     entering: RootTabKey | null;
     exiting: RootTabKey | null;
     dir: 1 | -1;
-  }>({ entering: null, exiting: null, dir: 1 });
+    forScreen: AppScreen | null;
+  }>({ entering: null, exiting: null, dir: 1, forScreen: null });
+  if (isRootTabType(baseScreen.type) && tabTransitionRef.current.forScreen !== baseScreen) {
+    const key = baseScreen.type;
+    const prevTab = lastActiveRootTabRef.current;
+    if (prevTab !== key) {
+      const order: Record<RootTabKey, number> = { home: 0, library: 1, 'stats-overview': 2, search: 3 };
+      tabTransitionRef.current = {
+        entering: key,
+        exiting: prevTab,
+        dir: order[key] > order[prevTab] ? 1 : -1,
+        forScreen: baseScreen,
+      };
+      lastActiveRootTabRef.current = key;
+    } else {
+      tabTransitionRef.current = { ...tabTransitionRef.current, forScreen: baseScreen };
+    }
+  }
+  const tabTransition = tabTransitionRef.current;
 
   // Mark root tab as visited once activated so it stays mounted in keep-alive
   useEffect(() => {
@@ -760,27 +786,12 @@ function AppShell() {
   useLayoutEffect(() => {
     if (isRootTabType(baseScreen.type)) {
       const key = baseScreen.type;
+      // Parked tabs keep their layout and scroll offset (see .root-tab-parked), so this is
+      // normally a no-op; only write when it differs, a write would force a layout.
       const el = tabScrollRefs.current[key];
-      if (el) {
-        el.scrollTop = tabScrollPositions.current[key];
-      }
-      const prevTab = lastActiveRootTabRef.current;
-      if (prevTab !== key) {
-        const order: Record<RootTabKey, number> = {
-          home: 0,
-          library: 1,
-          'stats-overview': 2,
-          search: 3,
-        };
-        const dir: 1 | -1 = order[key] > order[prevTab] ? 1 : -1;
-        lastActiveRootTabRef.current = key;
-        setTabTransition({ entering: key, exiting: prevTab, dir });
-        const timer = window.setTimeout(() => {
-          setTabTransition((cur) =>
-            cur.entering === key ? { entering: null, exiting: null, dir: cur.dir } : cur
-          );
-        }, 230);
-        return () => window.clearTimeout(timer);
+      const savedTop = tabScrollPositions.current[key];
+      if (el && savedTop > 0 && Math.abs(el.scrollTop - savedTop) > 1) {
+        el.scrollTop = savedTop;
       }
     } else if (detailScrollRef.current) {
       if (restoringSearchDetailRef.current) {
@@ -792,6 +803,17 @@ function AppShell() {
     }
   }, [baseScreen]);
 
+  // When a tab's exit slide ends, move it off screen right away (no React render needed): an
+  // invisible exited tab still counts as on screen, so its looping animations would keep running.
+  // React rewrites the className on the next switch anyway.
+  const parkExitedRootTab = useCallback((e: React.AnimationEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (e.target !== el) return;
+    if (el.classList.contains('tab-exit-to-left') || el.classList.contains('tab-exit-to-right')) {
+      el.classList.remove('tab-exit-to-left', 'tab-exit-to-right', 'block');
+      el.classList.add('root-tab-parked');
+    }
+  }, []);
   const getRootTabClass = (key: RootTabKey): string => {
     const base = 'absolute inset-0 overflow-y-auto no-scrollbar pt-[env(safe-area-inset-top,0px)]';
     if (baseScreen.type === key) {
@@ -807,7 +829,10 @@ function AppShell() {
         tabTransition.dir === 1 ? 'tab-exit-to-left' : 'tab-exit-to-right'
       }`;
     }
-    return `${base} hidden`;
+    // Not display:none: that threw away the tab's styles and layout, so every switch rebuilt
+    // the whole tab (~150ms on slow phones). Parked tabs stay rendered, moved out of the
+    // viewport: nothing is painted and no touch can reach them.
+    return `${base} root-tab-parked`;
   };
 
   // Hidden file & folder import inputs
@@ -1022,6 +1047,51 @@ function AppShell() {
 
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
+
+  // One-time move of covers stored inline as base64 (older imports) into files: the saved
+  // library carried ~100KB of base64 per song, copied on the main thread on every save.
+  // Runs in the background while the UI is quiet, one file per album.
+  const hasAnyTracks = tracks.length > 0;
+  const coverMigrationDoneRef = useRef(false);
+  useEffect(() => {
+    if (!hasAnyTracks || coverMigrationDoneRef.current || !canStoreCoverFiles()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const inline = tracksRef.current.filter((t) => isInlineCover(t.coverUrl));
+      if (inline.length === 0) {
+        coverMigrationDoneRef.current = true;
+        return;
+      }
+      // Same album + same size = same picture; send each distinct cover once
+      const groupKey = (t: Track) => `${t.albumId}|${t.coverUrl.length}`;
+      const representative = new Map<string, string>();
+      for (const t of inline) if (!representative.has(groupKey(t))) representative.set(groupKey(t), t.coverUrl);
+      const fileByGroup = new Map<string, string>();
+      for (const [key, dataUrl] of representative) {
+        if (cancelled) return;
+        await waitForUiQuiet(800, 20000);
+        const fileUrl = await storeCoverFileNative(dataUrl);
+        if (fileUrl) fileByGroup.set(key, fileUrl);
+      }
+      if (cancelled) return;
+      coverMigrationDoneRef.current = true;
+      if (fileByGroup.size === 0) return;
+      await waitForUiQuiet(800, 20000);
+      startTransition(() => {
+        setTracks((prev) =>
+          prev.map((t) => {
+            if (!isInlineCover(t.coverUrl)) return t;
+            const fileUrl = fileByGroup.get(groupKey(t));
+            return fileUrl ? { ...t, coverUrl: fileUrl } : t;
+          })
+        );
+      });
+    }, 6000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hasAnyTracks]);
   const visibleTracksRef = useRef(visibleTracks);
   visibleTracksRef.current = visibleTracks;
   const activeQueueRef = useRef(activeQueue);
@@ -2259,9 +2329,41 @@ function AppShell() {
 
     const scannedArtists: string[] = [];
     const scannedTracksForEnrich: Track[] = [];
+    // Scanned tracks reach the library in a few large updates (the first one right away, then
+    // at most every ~1.2s): each update recomputes the whole library, home and stats.
+    let pendingScanned: Track[] = [];
+    let scanFlushTimer = 0;
+    let scanFlushedOnce = false;
+    const flushScanned = () => {
+      window.clearTimeout(scanFlushTimer);
+      scanFlushTimer = 0;
+      if (pendingScanned.length === 0) return;
+      const mapped = pendingScanned;
+      pendingScanned = [];
+      scanFlushedOnce = true;
+      startTransition(() => {
+        setTracks((prev) => {
+          const existingUris = new Set(prev.map((t) => t.nativeUri).filter(Boolean));
+          const existingKeys = new Set(
+            prev.map((t) => `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`)
+          );
+          const fresh = mapped.filter((t) => {
+            if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
+            const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
+            if (existingKeys.has(key)) return false;
+            existingKeys.add(key);
+            return true;
+          });
+          return fresh.length > 0 ? [...fresh, ...prev] : prev;
+        });
+      });
+    };
     const unsubStart = addNativePluginListener('folderScanStart', (data) => {
       const total = Number(data.total ?? 0);
-      if (total > 0) {
+      if (data.listing) {
+        // Streaming scan: songs are read while folders are still being searched
+        setImportingProgress({ done: 0, total: 0, label: 'Procurando músicas...' });
+      } else if (total > 0) {
         setImportingProgress({
           done: 0,
           total,
@@ -2344,7 +2446,7 @@ function AppShell() {
             bitrateKbps: estKbps,
             releaseYear: year,
             trackNumber: item.trackNumber ?? fallbackTrackNum,
-            coverUrl: item.coverDataUrl ?? '',
+            coverUrl: item.coverPath ? nativeCoverFileUrl(item.coverPath) : (item.coverDataUrl ?? ''),
             accentColor: pickAccentForString(`${artist}-${album}`),
             plays: 0,
             addedAtIso: nowIso,
@@ -2357,20 +2459,8 @@ function AppShell() {
         });
 
         scannedTracksForEnrich.push(...mapped);
-        startTransition(() => {
-          setTracks((prev) => {
-            const existingUris = new Set(prev.map((t) => t.nativeUri).filter(Boolean));
-            const existingKeys = new Set(
-              prev.map((t) => `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`)
-            );
-            const fresh = mapped.filter((t) => {
-              if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
-              const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
-              return !existingKeys.has(key);
-            });
-            return fresh.length > 0 ? [...fresh, ...prev] : prev;
-          });
-        });
+        pendingScanned.push(...mapped);
+        if (!scanFlushTimer) scanFlushTimer = window.setTimeout(flushScanned, scanFlushedOnce ? 1200 : 0);
         if (!currentTrackRef.current && mapped[0]) {
           setCurrentTrackId(mapped[0].id);
         }
@@ -2378,11 +2468,15 @@ function AppShell() {
       setImportingProgress({
         done,
         total,
-        label: `Escaneando pasta: ${done}/${total} músicas...`,
+        label: data.listing
+          ? `Procurando músicas: ${total} encontradas, ${done} lidas...`
+          : `Escaneando pasta: ${done}/${total} músicas...`,
       });
     });
 
     const unsubComplete = addNativePluginListener('folderScanComplete', () => {
+      flushScanned();
+      scanFlushedOnce = false;
       setImportingProgress(null);
       if (scannedArtists.length > 0) {
         setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
@@ -2397,6 +2491,7 @@ function AppShell() {
     });
 
     return () => {
+      flushScanned();
       unsubMedia();
       unsubStart();
       unsubBatch();
@@ -3547,43 +3642,44 @@ function AppShell() {
   const isPlayerBackdropScreen =
     currentScreen.type === 'player' || currentScreen.type === 'lyrics';
   const monoPrimary = isLightTheme ? '#09090B' : '#FFFFFF';
-  const resolvedNavInactive =
-    isPlayerBackdropScreen && !isLightTheme && playerAmbientPalette.hasCover
-      ? playerAmbientPalette.playerNavInactive
-      : isLightTheme
-        ? '#9CA3AF'
-        : 'rgba(255, 255, 255, 0.42)';
-  const resolvedCoverAccent = isPlayerBackdropScreen
-    ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.titleColor)
-    : monoPrimary;
-  const resolvedCoverFill =
-    isPlayerBackdropScreen && playerAmbientPalette.hasCover
-      ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
-      : monoPrimary;
-  const resolvedCoverInk =
-    isPlayerBackdropScreen && playerAmbientPalette.hasCover
-      ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
-      : (isLightTheme ? '#FFFFFF' : '#09090B');
-  const resolvedCoverSoft = isPlayerBackdropScreen
-    ? (isLightTheme ? playerAmbientPalette.accentLightSoftBg : playerAmbientPalette.glassBtnBg)
-    : (isLightTheme ? 'rgba(9, 9, 11, 0.08)' : 'rgba(255, 255, 255, 0.12)');
-  const resolvedCoverBorder = isPlayerBackdropScreen
-    ? (isLightTheme ? playerAmbientPalette.accentLightBorder : playerAmbientPalette.glassBtnBorder)
-    : (isLightTheme ? 'rgba(9, 9, 11, 0.16)' : 'rgba(255, 255, 255, 0.18)');
-
+  // Accent CSS variables. CSS variables are inherited, so changing them on the app root when the
+  // player opened restyled every element of the app (6,000+ with the kept-alive tabs: ~250ms on
+  // slow phones). The root only carries the theme values; the player subtree always carries the
+  // cover values; only the small bottom dock switches between them.
+  const buildAccentVars = (forPlayer: boolean): React.CSSProperties =>
+    ({
+      ['--nav-active' as string]: monoPrimary,
+      ['--nav-inactive' as string]:
+        forPlayer && !isLightTheme && playerAmbientPalette.hasCover
+          ? playerAmbientPalette.playerNavInactive
+          : isLightTheme
+            ? '#9CA3AF'
+            : 'rgba(255, 255, 255, 0.42)',
+      ['--cover-accent' as string]: forPlayer
+        ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.titleColor)
+        : monoPrimary,
+      ['--cover-accent-fill' as string]:
+        forPlayer && playerAmbientPalette.hasCover
+          ? (isLightTheme ? playerAmbientPalette.accentDark : playerAmbientPalette.accent)
+          : monoPrimary,
+      ['--cover-accent-ink' as string]:
+        forPlayer && playerAmbientPalette.hasCover
+          ? (isLightTheme ? '#FFFFFF' : playerAmbientPalette.accentInk)
+          : (isLightTheme ? '#FFFFFF' : '#09090B'),
+      ['--cover-accent-soft' as string]: forPlayer
+        ? (isLightTheme ? playerAmbientPalette.accentLightSoftBg : playerAmbientPalette.glassBtnBg)
+        : (isLightTheme ? 'rgba(9, 9, 11, 0.08)' : 'rgba(255, 255, 255, 0.12)'),
+      ['--cover-accent-border' as string]: forPlayer
+        ? (isLightTheme ? playerAmbientPalette.accentLightBorder : playerAmbientPalette.glassBtnBorder)
+        : (isLightTheme ? 'rgba(9, 9, 11, 0.16)' : 'rgba(255, 255, 255, 0.18)'),
+    }) as React.CSSProperties;
+  const rootAccentVars = buildAccentVars(false);
+  const playerAccentVars = buildAccentVars(true);
   return (
     <I18nContext.Provider value={i18nValue}>
     <MotionConfig reducedMotion="user">
     <div
-      style={{
-        ['--nav-active' as string]: monoPrimary,
-        ['--nav-inactive' as string]: resolvedNavInactive,
-        ['--cover-accent' as string]: resolvedCoverAccent,
-        ['--cover-accent-fill' as string]: resolvedCoverFill,
-        ['--cover-accent-ink' as string]: resolvedCoverInk,
-        ['--cover-accent-soft' as string]: resolvedCoverSoft,
-        ['--cover-accent-border' as string]: resolvedCoverBorder,
-      }}
+      style={rootAccentVars}
       className="min-h-dvh w-full bg-[#040407] flex items-center justify-center sm:py-4 sm:px-4"
     >
       {/* Hidden Real Audio File & Folder Pickers */}
@@ -3685,7 +3781,8 @@ function AppShell() {
             if (nextIdx < 0 || nextIdx >= rootOrder.length) return;
             const targetTab = rootOrder[nextIdx];
             triggerHaptic('selection');
-            navigateRootTab({ type: targetTab });
+            // A transition: the App re-render is time-sliced instead of freezing the gesture
+            startTransition(() => navigateRootTab({ type: targetTab }));
           }}
           className="relative flex-1 overflow-hidden"
         >
@@ -3701,6 +3798,7 @@ function AppShell() {
                 }
               }}
               className={getRootTabClass('home')}
+              onAnimationEnd={parkExitedRootTab}
             >
               <MemoHomeScreen
                 tracks={visibleTracks}
@@ -3737,6 +3835,7 @@ function AppShell() {
                   }
                 }}
                 className={getRootTabClass('library')}
+              onAnimationEnd={parkExitedRootTab}
               >
                 <MemoLibraryScreen
                   tracks={visibleTracks}
@@ -3783,6 +3882,7 @@ function AppShell() {
                 }
               }}
               className={getRootTabClass('stats-overview')}
+              onAnimationEnd={parkExitedRootTab}
             >
               <MemoStatsOverviewScreen
                 stats={stats}
@@ -3817,6 +3917,7 @@ function AppShell() {
                 }
               }}
               className={getRootTabClass('search')}
+              onAnimationEnd={parkExitedRootTab}
             >
               <MemoSearchScreen
                 tracks={visibleTracks}
@@ -4043,6 +4144,7 @@ function AppShell() {
             palette={playerAmbientPalette}
             onDismiss={goBack}
           >
+            <div className="contents" style={playerAccentVars}>
             <PlayerScreen
               track={currentTrack}
               queue={activeQueue}
@@ -4065,6 +4167,7 @@ function AppShell() {
               onBack={goBack}
               onNavigate={navigate}
             />
+            </div>
           </PlayerMorphLayer>
         )}
 
@@ -4154,6 +4257,8 @@ function AppShell() {
         {showBottomChrome && (
         <div
           className="bottom-chrome-fade absolute bottom-0 inset-x-0 z-30 px-2.5 pb-[calc(0.55rem+env(safe-area-inset-bottom,0px))] pt-1 pointer-events-none"
+          // Only the dock switches to the player's accent colors (small subtree)
+          style={isPlayerBackdropScreen ? playerAccentVars : undefined}
         >
           {(() => {
             const isMorphedOnPlayer =
@@ -4408,28 +4513,28 @@ function AppShell() {
                     id: 'home',
                     label: i18nValue.tr('Início', 'Home'),
                     active: isHomeTab,
-                    onClick: () => navigateRootTab({ type: 'home' }),
+                    onClick: () => startTransition(() => navigateRootTab({ type: 'home' })),
                     icon: <HomeNavIcon active={isHomeTab} />,
                   },
                   {
                     id: 'library',
                     label: i18nValue.tr('Biblioteca', 'Library'),
                     active: isLibraryTab,
-                    onClick: () => navigateRootTab({ type: 'library' }),
+                    onClick: () => startTransition(() => navigateRootTab({ type: 'library' })),
                     icon: <LibraryHeartGridIcon active={isLibraryTab} />,
                   },
                   {
                     id: 'stats',
                     label: 'Stats',
                     active: isStatsTab,
-                    onClick: () => navigateRootTab({ type: 'stats-overview' }),
+                    onClick: () => startTransition(() => navigateRootTab({ type: 'stats-overview' })),
                     icon: <StatsCardNavIcon active={isStatsTab} />,
                   },
                   {
                     id: 'search',
                     label: i18nValue.tr('Pesquisa', 'Search'),
                     active: isSearchTab,
-                    onClick: () => navigateRootTab({ type: 'search' }),
+                    onClick: () => startTransition(() => navigateRootTab({ type: 'search' })),
                     icon: <SearchNavIcon active={isSearchTab} />,
                   },
                 ] as const

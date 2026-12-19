@@ -3,6 +3,7 @@
   "appName": "Sounder Music",
   "webDir": "dist",
   "bundledWebRuntime": false,
+  "loggingBehavior": "none",
   "server": {
     "androidScheme": "https",
     "cleartext": false

@@ -16,6 +16,8 @@ export interface NativeScannedTrack {
   channels?: number;
   bitrateKbps?: number;
   coverDataUrl?: string;
+  /** Absolute path of the cover file the scanner wrote (one per album). */
+  coverPath?: string;
   lrcText?: string;
 }
 
@@ -132,6 +134,7 @@ interface SounderNativePluginApi {
   getFirstInstallTime?: () => Promise<{ firstInstallTime?: number }>;
   getDeviceId?: () => Promise<{ deviceId?: string }>;
   extractHighResCover?: (opts: { uri: string }) => Promise<{ coverDataUrl?: string }>;
+  storeCoverFile?: (opts: { dataUrl: string }) => Promise<{ path?: string }>;
   addListener: (
     eventName: string,
     cb: (data: Record<string, unknown>) => void
@@ -570,4 +573,31 @@ export async function extractNativeHighResCover(uri: string): Promise<string | n
   } catch {
     return null;
   }
+}
+
+/** WebView URL for a cover file written by the native scanner. */
+export function nativeCoverFileUrl(path: string): string {
+  const cap = (window as unknown as { Capacitor?: { convertFileSrc?: (p: string) => string } }).Capacitor;
+  return cap?.convertFileSrc ? cap.convertFileSrc(path) : `file://${path}`;
+}
+
+/** True for covers still stored inline as base64 (libraries imported before covers became files). */
+export function isInlineCover(url: string | undefined): boolean {
+  return Boolean(url && url.startsWith('data:image'));
+}
+
+/** Writes an inline base64 cover to a file in app storage; returns its WebView URL. */
+export async function storeCoverFileNative(dataUrl: string): Promise<string | null> {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.storeCoverFile) return null;
+  try {
+    const res = await plugin.storeCoverFile({ dataUrl });
+    return res?.path ? nativeCoverFileUrl(res.path) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function canStoreCoverFiles(): boolean {
+  return Boolean(getSounderNativePlugin()?.storeCoverFile);
 }

@@ -37,6 +37,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.util.Base64;
@@ -73,6 +74,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -1132,7 +1135,25 @@ public class SounderNativePlugin extends Plugin {
 
     @PluginMethod
     public void rescanSavedFolder(PluginCall call) {
+        scanThreadsOverride = call.getInt("threads", 0);
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String requestedTree = call.getString("treeUri", "");
+        if (requestedTree != null && !requestedTree.isEmpty()) {
+            boolean granted = false;
+            for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+                if (p.isReadPermission() && requestedTree.equals(p.getUri().toString())) granted = true;
+            }
+            if (granted) {
+                Uri treeUri = Uri.parse(requestedTree);
+                JSObject started = new JSObject();
+                started.put("hasSavedFolder", true);
+                started.put("started", true);
+                started.put("treeUri", requestedTree);
+                call.resolve(started);
+                scanExecutor.execute(() -> scanTreeInBackground(treeUri));
+                return;
+            }
+        }
         String savedDirectPath = prefs.getString(KEY_LAST_DIRECT_PATH, null);
         if (savedDirectPath != null && !savedDirectPath.isEmpty()) {
             File targetDir = resolveStorageDir(savedDirectPath);
@@ -1353,6 +1374,22 @@ public class SounderNativePlugin extends Plugin {
 
         collectFilesRecursive(rootDir, rootDir.getName(), audioDocs, lrcByBase);
 
+        emitScannedDocs(audioDocs, lrcByBase);
+    }
+
+
+    /** Worker threads for metadata extraction; 0 = automatic. Settable per scan for testing. */
+    private volatile int scanThreadsOverride = 0;
+    /** Album key -> cover file written during this app session (one extraction per album). */
+    private final ConcurrentHashMap<String, String> scanCoverByAlbum = new ConcurrentHashMap<>();
+
+    /**
+     * Extracts metadata for every file on a small worker pool and streams results to JS in a few
+     * large batches (first one fast, then about every 700ms): each JS batch re-renders the
+     * library, so 12-track batches meant ~100 re-renders for 1,000 songs.
+     */
+    private void emitScannedDocs(List<ScannedDoc> audioDocs, Map<String, String> lrcByBase) {
+        long t0 = SystemClock.uptimeMillis();
         int total = audioDocs.size();
         JSObject startEvt = new JSObject();
         startEvt.put("total", total);
@@ -1365,27 +1402,173 @@ public class SounderNativePlugin extends Plugin {
             return;
         }
 
+        File coverDir = new File(getContext().getFilesDir(), "covers");
+        //noinspection ResultOfMethodCallIgnored
+        coverDir.mkdirs();
+
+        int cores = Runtime.getRuntime().availableProcessors();
+        int override = scanThreadsOverride;
+        scanThreadsOverride = 0; // a test override applies to one scan only
+        int threads = override > 0 ? override : Math.max(2, Math.min(6, cores - 2));
+        threads = Math.max(1, Math.min(threads, total));
+        ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
+            Thread th = new Thread(r, "sounder-scan-worker");
+            th.setPriority(Thread.MIN_PRIORITY + 1);
+            return th;
+        });
+        ExecutorCompletionService<JSObject> ecs = new ExecutorCompletionService<>(pool);
+        for (ScannedDoc doc : audioDocs) {
+            ecs.submit(() -> extractAudioMeta(doc, lrcByBase, coverDir));
+        }
+
         JSArray batch = new JSArray();
         int done = 0;
-
-        for (ScannedDoc doc : audioDocs) {
-            JSObject item = extractAudioMeta(doc, lrcByBase);
-            batch.put(item);
-            done++;
-
-            if ((done == 5 && batch.length() >= 5) || batch.length() >= 12 || done == total) {
-                JSObject batchEvt = new JSObject();
-                batchEvt.put("done", done);
-                batchEvt.put("total", total);
-                batchEvt.put("tracks", batch);
-                notifyListeners("folderScanBatch", batchEvt);
-                batch = new JSArray();
+        boolean firstSent = false;
+        long lastEmit = SystemClock.uptimeMillis();
+        try {
+            for (int i = 0; i < total; i++) {
+                JSObject item = null;
+                try {
+                    item = ecs.take().get();
+                } catch (Exception ignored) {}
+                done++;
+                if (item != null) batch.put(item);
+                long now = SystemClock.uptimeMillis();
+                boolean flush = done == total
+                    || (!firstSent && batch.length() >= 8)
+                    || batch.length() >= 150
+                    || (batch.length() > 0 && now - lastEmit >= 700);
+                if (flush) {
+                    JSObject batchEvt = new JSObject();
+                    batchEvt.put("done", done);
+                    batchEvt.put("total", total);
+                    batchEvt.put("tracks", batch);
+                    notifyListeners("folderScanBatch", batchEvt);
+                    batch = new JSArray();
+                    firstSent = true;
+                    lastEmit = now;
+                }
             }
+        } finally {
+            pool.shutdown();
         }
 
         JSObject endEvt = new JSObject();
         endEvt.put("total", total);
+        endEvt.put("elapsedMs", SystemClock.uptimeMillis() - t0);
+        endEvt.put("threads", threads);
         notifyListeners("folderScanComplete", endEvt);
+    }
+
+    /** Stable file name for a cover key. */
+    private static String coverFileBase(String key) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] d = md.digest(key.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 12; i++) sb.append(String.format(Locale.ROOT, "%02x", d[i]));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(key.hashCode()) + "_" + key.length();
+        }
+    }
+
+    private static File findExistingCover(File dir, String base) {
+        for (String ext : new String[]{"jpg", "png", "webp"}) {
+            File f = new File(dir, base + "." + ext);
+            if (f.isFile() && f.length() > 0) return f;
+        }
+        return null;
+    }
+
+    /**
+     * Writes embedded artwork to a file (original bytes when already a reasonable size, else a
+     * high-quality JPEG) and returns its path. Covers travel to JS as short file paths instead
+     * of base64 strings, which made the saved library ~100MB for 1,000 songs.
+     */
+    private String writeCoverFile(File dir, String base, byte[] rawBytes) {
+        try {
+            if (rawBytes == null || rawBytes.length == 0) return null;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
+            int maxDim = 1400;
+            int largest = Math.max(bounds.outWidth, bounds.outHeight);
+            if (largest <= 0) return null;
+
+            byte[] outBytes = null;
+            String ext = "jpg";
+            String mime = bounds.outMimeType;
+            if (largest <= maxDim && rawBytes.length <= 1_200_000) {
+                if ("image/jpeg".equals(mime)) { outBytes = rawBytes; ext = "jpg"; }
+                else if ("image/png".equals(mime)) { outBytes = rawBytes; ext = "png"; }
+                else if ("image/webp".equals(mime)) { outBytes = rawBytes; ext = "webp"; }
+            }
+            if (outBytes == null) {
+                int sample = 1;
+                while (largest / sample > maxDim * 2) sample *= 2;
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                Bitmap bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
+                if (bmp == null) return null;
+                float scale = Math.min(1f, (float) maxDim / Math.max(bmp.getWidth(), bmp.getHeight()));
+                if (scale < 1f) {
+                    int w = Math.max(1, Math.round(bmp.getWidth() * scale));
+                    int h = Math.max(1, Math.round(bmp.getHeight() * scale));
+                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, w, h, true);
+                    bmp.recycle();
+                    bmp = scaled;
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.JPEG, 95, out);
+                bmp.recycle();
+                outBytes = out.toByteArray();
+                ext = "jpg";
+            }
+            File target = new File(dir, base + "." + ext);
+            File tmp = new File(dir, base + "." + ext + ".tmp" + Thread.currentThread().getId());
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(outBytes);
+            }
+            if (!tmp.renameTo(target)) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            return target.isFile() ? target.getAbsolutePath() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Saves a data: URL cover (libraries imported before covers became files) and returns its path. */
+    @PluginMethod
+    public void storeCoverFile(PluginCall call) {
+        String dataUrl = call.getString("dataUrl", "");
+        scanExecutor.execute(() -> {
+            JSObject res = new JSObject();
+            try {
+                int comma = dataUrl == null ? -1 : dataUrl.indexOf(',');
+                if (comma < 0) { call.resolve(res); return; }
+                byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                File dir = new File(getContext().getFilesDir(), "covers");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                String base;
+                try {
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+                    byte[] d = md.digest(bytes);
+                    StringBuilder sb = new StringBuilder("m");
+                    for (int i = 0; i < 12; i++) sb.append(String.format(Locale.ROOT, "%02x", d[i]));
+                    base = sb.toString();
+                } catch (Exception e) {
+                    base = "m" + Integer.toHexString(java.util.Arrays.hashCode(bytes));
+                }
+                File existing = findExistingCover(dir, base);
+                String path = existing != null ? existing.getAbsolutePath() : writeCoverFile(dir, base, bytes);
+                if (path != null) res.put("path", path);
+            } catch (Exception ignored) {}
+            call.resolve(res);
+        });
     }
 
     private void collectFilesRecursive(
@@ -1400,6 +1583,7 @@ public class SounderNativePlugin extends Plugin {
         for (File child : children) {
             if (child == null) continue;
             if (child.isDirectory()) {
+                if (child.getName().startsWith(".")) continue;
                 collectFilesRecursive(child, child.getName(), audioDocs, lrcByBase);
                 continue;
             }
@@ -1498,44 +1682,139 @@ public class SounderNativePlugin extends Plugin {
         ContentResolver resolver = getContext().getContentResolver();
         String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
 
-        List<ScannedDoc> audioDocs = new ArrayList<>();
-        Map<String, String> lrcByBase = new HashMap<>();
+        scanTreeStreaming(resolver, treeUri, rootDocId);
+    }
 
-        collectDocsRecursive(resolver, treeUri, rootDocId, rootDocId, audioDocs, lrcByBase);
-
-        int total = audioDocs.size();
+    /**
+     * Folder-picker scan, streamed: every listed folder's songs go straight to the extraction
+     * workers while the remaining folders are still being listed. Listing through the
+     * DocumentsProvider costs ~25ms per file on mid-range phones (~30s for 1,000+ songs), so
+     * listing first and extracting after doubled the wait. Progress is reported from the start.
+     */
+    private void scanTreeStreaming(ContentResolver resolver, Uri treeUri, String rootDocId) {
+        long t0 = SystemClock.uptimeMillis();
         JSObject startEvt = new JSObject();
-        startEvt.put("total", total);
+        startEvt.put("total", 0);
+        startEvt.put("listing", true);
         notifyListeners("folderScanStart", startEvt);
 
-        if (total == 0) {
-            JSObject endEvt = new JSObject();
-            endEvt.put("total", 0);
-            notifyListeners("folderScanComplete", endEvt);
-            return;
-        }
+        File coverDir = new File(getContext().getFilesDir(), "covers");
+        //noinspection ResultOfMethodCallIgnored
+        coverDir.mkdirs();
+        int cores = Runtime.getRuntime().availableProcessors();
+        int override = scanThreadsOverride;
+        scanThreadsOverride = 0;
+        int threads = override > 0 ? override : Math.max(2, Math.min(6, cores - 2));
+
+        ExecutorService extractPool = Executors.newFixedThreadPool(threads, r -> {
+            Thread th = new Thread(r, "sounder-scan-worker");
+            th.setPriority(Thread.MIN_PRIORITY + 1);
+            return th;
+        });
+        ExecutorCompletionService<JSObject> ecs = new ExecutorCompletionService<>(extractPool);
+        ConcurrentHashMap<String, String> lrcByBase = new ConcurrentHashMap<>();
+        java.util.concurrent.atomic.AtomicInteger submitted = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean listingDone = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        Thread lister = new Thread(() -> {
+            ExecutorService listPool = Executors.newFixedThreadPool(4, r -> {
+                Thread th = new Thread(r, "sounder-scan-list");
+                th.setPriority(Thread.MIN_PRIORITY + 1);
+                return th;
+            });
+            try {
+                List<String[]> level = new ArrayList<>();
+                level.add(new String[]{rootDocId, rootDocId});
+                while (!level.isEmpty()) {
+                    java.util.concurrent.ExecutorCompletionService<DirListing> lcs =
+                        new java.util.concurrent.ExecutorCompletionService<>(listPool);
+                    for (String[] dir : level) {
+                        lcs.submit(() -> {
+                            DirListing out = new DirListing();
+                            collectDocsRecursive(resolver, treeUri, dir[0], dir[1], out.docs, out.lrc, out.subdirs);
+                            return out;
+                        });
+                    }
+                    List<String[]> next = new ArrayList<>();
+                    for (int i = 0; i < level.size(); i++) {
+                        try {
+                            DirListing r = lcs.take().get();
+                            // A folder's lyrics are known before its songs are queued
+                            lrcByBase.putAll(r.lrc);
+                            for (ScannedDoc doc : r.docs) {
+                                submitted.incrementAndGet();
+                                ecs.submit(() -> extractAudioMeta(doc, lrcByBase, coverDir));
+                            }
+                            next.addAll(r.subdirs);
+                        } catch (Exception ignored) {}
+                    }
+                    level = next;
+                }
+            } finally {
+                listPool.shutdown();
+                listingDone.set(true);
+            }
+        }, "sounder-scan-lister");
+        lister.setPriority(Thread.MIN_PRIORITY + 1);
+        lister.start();
 
         JSArray batch = new JSArray();
         int done = 0;
-
-        for (ScannedDoc doc : audioDocs) {
-            JSObject item = extractAudioMeta(doc, lrcByBase);
-            batch.put(item);
-            done++;
-
-            if ((done == 5 && batch.length() >= 5) || batch.length() >= 12 || done == total) {
-                JSObject batchEvt = new JSObject();
-                batchEvt.put("done", done);
-                batchEvt.put("total", total);
-                batchEvt.put("tracks", batch);
-                notifyListeners("folderScanBatch", batchEvt);
-                batch = new JSArray();
+        boolean firstSent = false;
+        long lastEmit = SystemClock.uptimeMillis();
+        try {
+            while (true) {
+                boolean finished = listingDone.get() && done >= submitted.get();
+                if (finished) break;
+                java.util.concurrent.Future<JSObject> fu = null;
+                try {
+                    fu = ecs.poll(150, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ignored) {}
+                if (fu != null) {
+                    done++;
+                    try {
+                        JSObject item = fu.get();
+                        if (item != null) batch.put(item);
+                    } catch (Exception ignored) {}
+                }
+                long now = SystemClock.uptimeMillis();
+                boolean listing = !listingDone.get();
+                int total = submitted.get();
+                boolean last = !listing && done >= total;
+                boolean flush = last
+                    || (!firstSent && batch.length() >= 8)
+                    || batch.length() >= 150
+                    || now - lastEmit >= 700;
+                if (flush && (batch.length() > 0 || last || now - lastEmit >= 700)) {
+                    JSObject batchEvt = new JSObject();
+                    batchEvt.put("done", done);
+                    batchEvt.put("total", total);
+                    batchEvt.put("listing", listing);
+                    batchEvt.put("tracks", batch);
+                    notifyListeners("folderScanBatch", batchEvt);
+                    if (batch.length() > 0) firstSent = true;
+                    batch = new JSArray();
+                    lastEmit = now;
+                }
             }
+        } finally {
+            extractPool.shutdown();
         }
 
         JSObject endEvt = new JSObject();
-        endEvt.put("total", total);
+        endEvt.put("total", done);
+        endEvt.put("elapsedMs", SystemClock.uptimeMillis() - t0);
+        endEvt.put("threads", threads);
         notifyListeners("folderScanComplete", endEvt);
+    }
+
+    /** Marks a lyrics map value that is a document URI still to be read, not the lyrics text. */
+    private static final String LRC_URI_PREFIX = "\u0000lrc-uri:";
+
+    private static class DirListing {
+        final List<ScannedDoc> docs = new ArrayList<>();
+        final Map<String, String> lrc = new HashMap<>();
+        final List<String[]> subdirs = new ArrayList<>();
     }
 
     private void collectDocsRecursive(
@@ -1545,6 +1824,31 @@ public class SounderNativePlugin extends Plugin {
         String folderLabel,
         List<ScannedDoc> audioDocs,
         Map<String, String> lrcByBase
+    ) {
+        collectDocsRecursive(resolver, treeUri, parentDocId, folderLabel, audioDocs, lrcByBase, null);
+    }
+
+    /** Lists one folder; subfolders go to subdirsOut when given (no recursion), else recursed into. */
+    private void collectDocsRecursive(
+        ContentResolver resolver,
+        Uri treeUri,
+        String parentDocId,
+        String folderLabel,
+        List<ScannedDoc> audioDocs,
+        Map<String, String> lrcByBase,
+        List<String[]> subdirsOut
+    ) {
+        collectDocsRecursiveImpl(resolver, treeUri, parentDocId, folderLabel, audioDocs, lrcByBase, subdirsOut);
+    }
+
+    private void collectDocsRecursiveImpl(
+        ContentResolver resolver,
+        Uri treeUri,
+        String parentDocId,
+        String folderLabel,
+        List<ScannedDoc> audioDocs,
+        Map<String, String> lrcByBase,
+        List<String[]> subdirsOut
     ) {
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
         String[] projection = new String[]{
@@ -1564,16 +1868,19 @@ public class SounderNativePlugin extends Plugin {
                 if (name == null) continue;
 
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    collectDocsRecursive(resolver, treeUri, docId, name, audioDocs, lrcByBase);
+                    // Hidden folders (.thumbnails, .trash...) never hold the user's music
+                    if (name.startsWith(".")) continue;
+                    if (subdirsOut != null) subdirsOut.add(new String[]{docId, name});
+                    else collectDocsRecursive(resolver, treeUri, docId, name, audioDocs, lrcByBase, null);
                 } else {
                     String lower = name.toLowerCase(Locale.ROOT);
                     if (lower.endsWith(".lrc")) {
+                        // Only remember where the lyrics are: opening each .lrc here (~40ms
+                        // through the provider) made listing 750 lyric files take ~30s. The
+                        // scan workers read it in parallel with the matching song.
                         Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
-                        String lrcText = readTextUri(resolver, docUri);
-                        if (lrcText != null && !lrcText.isEmpty()) {
-                            String base = lower.replaceFirst("\\.lrc$", "").trim();
-                            lrcByBase.put(base, lrcText);
-                        }
+                        String base = lower.replaceFirst("\\.lrc$", "").trim();
+                        lrcByBase.put(base, LRC_URI_PREFIX + docUri);
                     } else if (isAudioFile(lower, mime)) {
                         ScannedDoc d = new ScannedDoc();
                         d.uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
@@ -1617,7 +1924,7 @@ public class SounderNativePlugin extends Plugin {
         }
     }
 
-    private JSObject extractAudioMeta(ScannedDoc doc, Map<String, String> lrcByBase) {
+    private JSObject extractAudioMeta(ScannedDoc doc, Map<String, String> lrcByBase, File coverDir) {
         JSObject obj = new JSObject();
         obj.put("uri", doc.uri.toString());
         obj.put("fileName", doc.name);
@@ -1625,8 +1932,12 @@ public class SounderNativePlugin extends Plugin {
         obj.put("folderName", doc.folderName);
 
         String baseKey = doc.name.replaceFirst("\\.[^.]+$", "").toLowerCase(Locale.ROOT).trim();
-        if (lrcByBase.containsKey(baseKey)) {
-            obj.put("lrcText", lrcByBase.get(baseKey));
+        String lrcEntry = lrcByBase.get(baseKey);
+        if (lrcEntry != null && lrcEntry.startsWith(LRC_URI_PREFIX)) {
+            lrcEntry = readTextUri(getContext().getContentResolver(), Uri.parse(lrcEntry.substring(LRC_URI_PREFIX.length())));
+        }
+        if (lrcEntry != null && !lrcEntry.isEmpty()) {
+            obj.put("lrcText", lrcEntry);
         }
 
         String ext = "mp3";
@@ -1727,12 +2038,28 @@ public class SounderNativePlugin extends Plugin {
             obj.put("channels", channels);
             if (bitrateKbps > 0) obj.put("bitrateKbps", bitrateKbps);
 
-            byte[] pic = mmr.getEmbeddedPicture();
-            if (pic != null && pic.length > 0) {
-                String coverDataUrl = compressCoverToDataUrl(pic);
-                if (coverDataUrl != null) {
-                    obj.put("coverDataUrl", coverDataUrl);
-                }
+            // One cover per album: tracks of an already-seen album (this session or a previous
+            // scan) reuse its file and skip reading/decoding the embedded picture entirely.
+            // Tracks without an album tag get their own key (a folder may mix unrelated songs).
+            String albumTag = album != null ? album.trim().toLowerCase(Locale.ROOT) : "";
+            String artistTag = albumArtist != null && !albumArtist.trim().isEmpty()
+                ? albumArtist.trim().toLowerCase(Locale.ROOT)
+                : (resolvedArtist != null ? resolvedArtist.toLowerCase(Locale.ROOT) : "");
+            String coverKey = albumTag.isEmpty() ? "file:" + doc.uri : "album:" + artistTag + "|" + albumTag;
+            String coverPath = scanCoverByAlbum.get(coverKey);
+            if (coverPath != null && !new File(coverPath).isFile()) coverPath = null;
+            String base = coverFileBase(coverKey);
+            if (coverPath == null && coverDir != null) {
+                File existing = findExistingCover(coverDir, base);
+                if (existing != null) coverPath = existing.getAbsolutePath();
+            }
+            if (coverPath == null && coverDir != null) {
+                byte[] pic = mmr.getEmbeddedPicture();
+                if (pic != null && pic.length > 0) coverPath = writeCoverFile(coverDir, base, pic);
+            }
+            if (coverPath != null) {
+                scanCoverByAlbum.put(coverKey, coverPath);
+                obj.put("coverPath", coverPath);
             }
         } catch (Exception ignored) {
             obj.put("durationSec", 180);
@@ -3550,6 +3877,19 @@ public class SounderNativePlugin extends Plugin {
                     byte[] decoded = Base64.decode(coverDataUrl.substring(comma + 1), Base64.DEFAULT);
                     coverBitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
                 }
+            } catch (Exception ignored) {}
+        } else if (coverDataUrl != null && coverDataUrl.contains("/_capacitor_file_/")) {
+            // Covers saved as files by the scanner (served to the WebView via _capacitor_file_)
+            try {
+                String path = Uri.decode(coverDataUrl.substring(coverDataUrl.indexOf("/_capacitor_file_/") + "/_capacitor_file_".length()));
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(path, bounds);
+                int sample = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 512) sample *= 2;
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                coverBitmap = BitmapFactory.decodeFile(path, opts);
             } catch (Exception ignored) {}
         }
 
