@@ -1492,3 +1492,44 @@ html[data-perf="lite"] .liquid-glass-modal {
     margin-right: auto;
   }
 }
+/* ---------------------------------------------------------------- Rewind */
+.rewind-blob {
+  position: absolute;
+  width: 95%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  opacity: 0.85;
+  will-change: transform;
+}
+.rewind-blob-a { left: -35%; top: -12%; animation: rewind-blob-a 14s ease-in-out infinite alternate; }
+.rewind-blob-b { right: -40%; top: 28%; animation: rewind-blob-b 17s ease-in-out infinite alternate; }
+.rewind-blob-c { left: -20%; bottom: -30%; animation: rewind-blob-c 19s ease-in-out infinite alternate; }
+@keyframes rewind-blob-a { to { transform: translate3d(22%, 14%, 0) scale(1.18); } }
+@keyframes rewind-blob-b { to { transform: translate3d(-24%, -10%, 0) scale(0.86); } }
+@keyframes rewind-blob-c { to { transform: translate3d(18%, -16%, 0) scale(1.12); } }
+.rewind-ribbon path { stroke-dasharray: 900; stroke-dashoffset: 900; animation: rewind-draw 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s forwards; }
+@keyframes rewind-draw { to { stroke-dashoffset: 0; } }
+.rewind-spin { animation: rewind-spin 28s linear infinite; }
+.rewind-spin-rev { animation: rewind-spin 18s linear infinite reverse; }
+.rewind-spin-slow { animation: rewind-spin 9s linear infinite; }
+@keyframes rewind-spin { to { transform: rotate(360deg); } }
+.rewind-drift { animation: rewind-drift 26s linear infinite; }
+.rewind-drift-rev { animation: rewind-drift 30s linear infinite reverse; }
+@keyframes rewind-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.rewind-row-in { opacity: 0; animation: rewind-row-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes rewind-row-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.rewind-pulse { animation: rewind-pulse 1.2s ease-in-out 1s infinite; box-shadow: 0 0 10px #fff; }
+@keyframes rewind-pulse { 50% { transform: scale(1.8); } }
+.rewind-float { animation: rewind-float 5s ease-in-out infinite alternate; }
+@keyframes rewind-float { to { translate: 0 -10px; } }
+.rewind-seg-fill { width: 0; animation-name: rewind-seg; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes rewind-seg { to { width: 100%; } }
+.rewind-pill {
+  background: linear-gradient(100deg, #e0283a 0%, #c13ad8 52%, #5b4fd1 100%);
+  background-size: 160% 100%;
+  animation: rewind-pill 5s ease-in-out infinite alternate;
+}
+@keyframes rewind-pill { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rewind-blob, .rewind-spin, .rewind-spin-rev, .rewind-spin-slow, .rewind-drift, .rewind-drift-rev, .rewind-float, .rewind-pill { animation: none; }
+}

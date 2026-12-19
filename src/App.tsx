@@ -130,6 +130,7 @@ import {
   TrackStatsScreen,
 } from './screens/DetailStatsScreens';
 import { HomeScreen } from './screens/HomeScreen';
+import { RewindStories } from './components/RewindStories';
 import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
 import { PlayerScreen } from './screens/PlayerAndLyricsScreens';
 import {
@@ -868,6 +869,8 @@ function AppShell() {
   );
   const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
   const [contextMenuTrackId, setContextMenuTrackId] = useState<string | null>(null);
+  const [rewindOpen, setRewindOpen] = useState(false);
+  const openRewind = useCallback(() => setRewindOpen(true), []);
 
   const playerIslandModeRef = useRef<PlayerIslandMode>(playerIslandMode);
   playerIslandModeRef.current = playerIslandMode;
@@ -1994,6 +1997,16 @@ function AppShell() {
     },
     [playTrackWithLazyBlob]
   );
+
+  // Long-press drag in the queue panel: move one track to an absolute queue position.
+  const handleMoveQueueTrack = useCallback((trackId: string, toIndex: number) => {
+    const ids = (activeQueueRef.current.length > 0 ? activeQueueRef.current : tracksRef.current).map((t) => t.id);
+    const from = ids.indexOf(trackId);
+    if (from < 0) return;
+    ids.splice(from, 1);
+    ids.splice(Math.max(0, Math.min(ids.length, toIndex)), 0, trackId);
+    setPlaybackQueueIds(ids);
+  }, []);
 
   // Swipe-right-to-queue ("A seguir") inspired by PixelPlayerOSS SwipeToQueueBox
   const handleQueueTrackNext = useCallback((track: Track) => {
@@ -3817,6 +3830,7 @@ function AppShell() {
                 onCreatePlaylist={handleCreatePlaylist}
                 onTriggerImportFiles={triggerImportFiles}
                 onTriggerImportFolder={triggerImportFolder}
+                onOpenRewind={openRewind}
               />
             </div>
           )}
@@ -4233,6 +4247,15 @@ function AppShell() {
           )}
         </AnimatePresence>
 
+        {/* Rewind: yearly recap as full-screen stories */}
+        <RewindStories
+          open={rewindOpen}
+          tracks={visibleTracks}
+          events={events}
+          onClose={() => setRewindOpen(false)}
+          onPlayTrack={(t) => handlePlayTrack(t)}
+        />
+
         {/* Compact Queue Toast Pill (Swipe-right-to-queue confirmation) */}
         <AnimatePresence>
           {queueToast && (
@@ -4325,6 +4348,7 @@ function AppShell() {
                     onSwitchMode={setPlayerIslandMode}
                     onNavigate={navigate}
                     onClose={() => setPlayerIslandMode(null)}
+                    onMoveQueueTrack={handleMoveQueueTrack}
                     onDragStateChange={setIsDraggingIsland}
                   />
                 </motion.div>
