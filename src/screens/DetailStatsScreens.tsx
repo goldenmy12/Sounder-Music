@@ -990,6 +990,207 @@ function sortAlbumTracksInOrder(tracks: Track[]): Track[] {
   });
 }
 
+// Cohesive similar album suggestions from OTHER artists in the user's library
+// (powered by offline-cached Deezer related-artists + MusicBrainz tags + acoustic radar match).
+// Returns empty array when no genuine match exists so nothing is rendered.
+function computeSimilarAlbums({
+  artistName,
+  profile,
+  sourceTracks,
+  excludedAlbumIds,
+  albums,
+  allTracks,
+}: {
+  artistName: string;
+  profile?: { similarArtists?: string[]; onlineTags?: string[] } | null;
+  sourceTracks: Track[];
+  excludedAlbumIds: Set<string>;
+  albums: DerivedAlbum[];
+  allTracks: Track[];
+}): DerivedAlbum[] {
+  if (albums.length <= 1) return [];
+
+  const norm = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const GENERIC_TAGS = new Set([
+    '',
+    'alternativo',
+    'alternative',
+    'other',
+    'outros',
+    'unknown',
+    'desconhecido',
+    'music',
+    'musica',
+    'seen live',
+    'american',
+    'british',
+    'english',
+    'brazilian',
+    'female vocalists',
+    'male vocalists',
+    'singer',
+    'band',
+  ]);
+
+  const extractSpecificTags = (rawList: string[]): Set<string> => {
+    const out = new Set<string>();
+    for (const raw of rawList) {
+      if (!raw) continue;
+      for (const piece of raw.split(/[,;/|&]+/)) {
+        const clean = norm(piece);
+        if (clean.length >= 3 && !GENERIC_TAGS.has(clean)) {
+          out.add(clean);
+        }
+      }
+    }
+    return out;
+  };
+
+  const currentArtistNorm = norm(artistName);
+
+  const relatedRankMap = new Map<string, number>();
+  (profile?.similarArtists ?? []).forEach((name, idx) => {
+    const k = norm(name);
+    if (k && k !== currentArtistNorm && !relatedRankMap.has(k)) {
+      relatedRankMap.set(k, idx);
+    }
+  });
+
+  const sourceTags = extractSpecificTags([
+    ...(profile?.onlineTags ?? []),
+    ...sourceTracks.map((t) => t.genre || ''),
+  ]);
+
+  // Group library tracks by albumId once for O(1) album profiling
+  const tracksByAlbum = new Map<string, Track[]>();
+  for (const t of allTracks) {
+    let arr = tracksByAlbum.get(t.albumId);
+    if (!arr) {
+      arr = [];
+      tracksByAlbum.set(t.albumId, arr);
+    }
+    arr.push(t);
+  }
+
+  const srcRadar = summarizeTracksAudioProfile(sourceTracks).radarProfile;
+  const hasSrcRadar = sourceTracks.length > 0;
+
+  const scored: Array<{ album: DerivedAlbum; score: number; primaryArtistKey: string }> = [];
+
+  for (const alb of albums) {
+    if (excludedAlbumIds.has(alb.id)) continue;
+    const albArtists = extractTrackArtists(alb.artist);
+    const albArtistKeys = albArtists.map(norm).filter(Boolean);
+    if (albArtistKeys.length === 0) continue;
+    if (albArtistKeys.some((k) => k === currentArtistNorm)) continue;
+
+    let score = 0;
+
+    // 1. Direct online-cached Deezer related artist match (highest musical cohesion)
+    let bestRank = Infinity;
+    for (const k of albArtistKeys) {
+      const r = relatedRankMap.get(k);
+      if (r !== undefined && r < bestRank) bestRank = r;
+    }
+    if (bestRank < Infinity) {
+      score += 100 - Math.min(36, bestRank * 0.85);
+    }
+
+    // 2. Symmetric offline-cached check: does the candidate artist's cached profile list this artist?
+    const primaryCandName = albArtists[0] || alb.artist;
+    const candCached = getCachedArtistProfileSync(primaryCandName);
+    if (score === 0 && candCached?.similarArtists?.length) {
+      const revIdx = candCached.similarArtists.findIndex((n) => norm(n) === currentArtistNorm);
+      if (revIdx >= 0) {
+        score += 88 - Math.min(30, revIdx * 0.85);
+      }
+    }
+
+    // 3. Sub-genre / MusicBrainz onlineTags + acoustic Radar coherence
+    const albTracks = tracksByAlbum.get(alb.id) ?? [];
+    const candTags = extractSpecificTags([
+      ...(candCached?.onlineTags ?? []),
+      ...albTracks.map((t) => t.genre || ''),
+    ]);
+
+    let sharedTagCount = 0;
+    if (sourceTags.size > 0 && candTags.size > 0) {
+      for (const tag of candTags) {
+        if (sourceTags.has(tag)) sharedTagCount += 1;
+      }
+    }
+
+    let radarSim = 0;
+    if (hasSrcRadar && albTracks.length > 0) {
+      const candRadar = summarizeTracksAudioProfile(albTracks).radarProfile;
+      const dist =
+        Math.sqrt(
+          (Math.pow(srcRadar.energia - candRadar.energia, 2) +
+            Math.pow(srcRadar.alegria - candRadar.alegria, 2) +
+            Math.pow(srcRadar.melancolia - candRadar.melancolia, 2) +
+            Math.pow(srcRadar.dancabilidade - candRadar.dancabilidade, 2) +
+            Math.pow(srcRadar.atmosfera - candRadar.atmosfera, 2)) /
+            5
+        ) / 100;
+      radarSim = Math.max(0, 1 - dist);
+    }
+
+    if (score > 0) {
+      // Refine ordering among verified similar artists using sonic fit & album fullness
+      score += sharedTagCount * 4 + radarSim * 10 + (alb.trackIds.length >= 4 ? 5 : 0);
+    } else if (sharedTagCount >= 2 && radarSim >= 0.72) {
+      score += 56 + sharedTagCount * 7 + radarSim * 14 + (alb.trackIds.length >= 4 ? 4 : 0);
+    } else if (sharedTagCount === 1 && radarSim >= 0.84) {
+      // Require a non-broad sub-genre when only 1 tag overlaps (avoid generic "pop" or "rock" alone)
+      const BROAD_ONLY = new Set(['pop', 'rock', 'hip hop', 'hip-hop', 'rap', 'eletronica', 'electronic']);
+      let hasSpecificShared = false;
+      for (const tag of candTags) {
+        if (sourceTags.has(tag) && !BROAD_ONLY.has(tag)) {
+          hasSpecificShared = true;
+          break;
+        }
+      }
+      if (hasSpecificShared) {
+        score += 48 + radarSim * 12 + (alb.trackIds.length >= 4 ? 4 : 0);
+      }
+    }
+
+    if (score >= 52) {
+      scored.push({
+        album: alb,
+        score,
+        primaryArtistKey: albArtistKeys[0],
+      });
+    }
+  }
+
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.album.totalPlays - a.album.totalPlays ||
+      b.album.trackIds.length - a.album.trackIds.length
+  );
+
+  // Keep variety: max 2 albums per similar artist, up to 8 total
+  const perArtistCount = new Map<string, number>();
+  const picked: DerivedAlbum[] = [];
+  for (const entry of scored) {
+    const cnt = perArtistCount.get(entry.primaryArtistKey) ?? 0;
+    if (cnt >= 2) continue;
+    perArtistCount.set(entry.primaryArtistKey, cnt + 1);
+    picked.push(entry.album);
+    if (picked.length >= 8) break;
+  }
+
+  return picked;
+}
+
 export function AlbumDetailScreen({
   albumId,
   albums,
@@ -1022,6 +1223,9 @@ export function AlbumDetailScreen({
     album ? (getCachedArtistProfileSync(album.artist)?.photoDataUrl ?? null) : null
   );
   const [artistAvatarFailed, setArtistAvatarFailed] = useState(false);
+  const [albumArtistProfile, setAlbumArtistProfile] = useState(() =>
+    album ? (getCachedArtistProfileSync(album.artist) ?? null) : null
+  );
   const [cachedAlbumTracklist, setCachedAlbumTracklist] = useState<CachedAlbumTracklist | null>(
     () => (album ? (getCachedAlbumTracklistSync(album.artist, album.title) ?? null) : null)
   );
@@ -1096,13 +1300,14 @@ export function AlbumDetailScreen({
     const syncTracklist = getCachedAlbumTracklistSync(album.artist, album.title);
     setArtistAvatarUrl(syncArtist?.photoDataUrl ?? null);
     setArtistAvatarFailed(false);
+    setAlbumArtistProfile(syncArtist ?? null);
     setCachedAlbumTracklist(syncTracklist ?? null);
 
-    if (!syncArtist?.photoDataUrl) {
+    if (!syncArtist?.photoDataUrl || !Array.isArray(syncArtist?.similarArtists)) {
       resolveArtistProfileOfflineFirst(album.artist, [album.title], false).then((profile) => {
-        if (!cancelled && profile?.photoDataUrl) {
-          setArtistAvatarUrl(profile.photoDataUrl);
-        }
+        if (cancelled || !profile) return;
+        setAlbumArtistProfile(profile);
+        if (profile.photoDataUrl) setArtistAvatarUrl(profile.photoDataUrl);
       });
     }
 
@@ -1210,6 +1415,22 @@ export function AlbumDetailScreen({
       return extractTrackArtists(a.artist).some((n) => idSet.has(slugifyId('art', n)));
     });
   }, [albums, album.id, albumArtists]);
+
+  // Albums by OTHER artists that sound like this one (related artists + tags + this album's radar)
+  const similarAlbums = useMemo(
+    () =>
+      album
+        ? computeSimilarAlbums({
+            artistName: albumArtists[0]?.name ?? album.artist,
+            profile: albumArtistProfile,
+            sourceTracks: displayTracks,
+            excludedAlbumIds: new Set([album.id, ...relatedAlbums.map((a) => a.id)]),
+            albums,
+            allTracks,
+          })
+        : [],
+    [album, albumArtists, albumArtistProfile, displayTracks, relatedAlbums, albums, allTracks]
+  );
 
   const albumDonutColors = ['#E87564', '#5EE0B5', '#E4E4E7', '#5B8DEF'];
   const donutSegments = [...displayTracks]
@@ -1821,6 +2042,56 @@ export function AlbumDetailScreen({
               </section>
             )}
 
+            {/* ÁLBUNS SIMILARES (Other artists' albums in the user's library matched online & cached offline; hidden when empty) */}
+            {similarAlbums.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="ui-section-title">
+                    {tr('ÁLBUNS SIMILARES', 'SIMILAR ALBUMS')}
+                  </h3>
+                  <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
+                    {similarAlbums.length}
+                  </span>
+                </div>
+                <div className="carousel-scroll flex gap-3.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+                  {similarAlbums.map((alb) => {
+                    const albPlaying =
+                      isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
+                    return (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('light');
+                          onNavigate({ type: 'album-detail', albumId: alb.id });
+                        }}
+                        className="press-spring-card w-[140px] shrink-0 snap-start text-left group min-w-0"
+                      >
+                        <CoverArt
+                          src={alb.coverUrl}
+                          alt={alb.title}
+                          sizeClass="w-[140px] h-[140px]"
+                          roundedClass="rounded-2xl"
+                          isPlaying={albPlaying}
+                          showEqualizer={albPlaying}
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.title}
+                          className="text-sm font-medium text-white mt-2 group-hover:text-zinc-300"
+                        />
+                        <MarqueeText
+                          as="p"
+                          text={alb.artist}
+                          className="text-xs text-[#7E7F96]"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {/* Album Stats below in exact screenshot order: Linha do Tempo -> Radar Musical -> Donut */}
             {statsBlock}
           </motion.div>
@@ -2086,197 +2357,6 @@ export function ArtistDetailScreen({
     () => summarizeTracksAudioProfile(displayTracks),
     [displayTracks]
   );
-
-  // Cohesive similar album suggestions from OTHER artists in the user's library
-  // (powered by offline-cached Deezer related-artists + MusicBrainz tags + acoustic radar match).
-  // Returns empty array when no genuine match exists so nothing is rendered.
-  const similarAlbums = useMemo(() => {
-    if (!artist || albums.length <= 1) return [];
-
-    const norm = (s: string) =>
-      s
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-
-    const GENERIC_TAGS = new Set([
-      '',
-      'alternativo',
-      'alternative',
-      'other',
-      'outros',
-      'unknown',
-      'desconhecido',
-      'music',
-      'musica',
-      'seen live',
-      'american',
-      'british',
-      'english',
-      'brazilian',
-      'female vocalists',
-      'male vocalists',
-      'singer',
-      'band',
-    ]);
-
-    const extractSpecificTags = (rawList: string[]): Set<string> => {
-      const out = new Set<string>();
-      for (const raw of rawList) {
-        if (!raw) continue;
-        for (const piece of raw.split(/[,;/|&]+/)) {
-          const clean = norm(piece);
-          if (clean.length >= 3 && !GENERIC_TAGS.has(clean)) {
-            out.add(clean);
-          }
-        }
-      }
-      return out;
-    };
-
-    const currentArtistNorm = norm(artist.name);
-    const excludedAlbumIds = new Set<string>([
-      ...artistAlbums.map((a) => a.id),
-      ...localAppearanceAlbums.map((a) => a.id),
-    ]);
-
-    const relatedRankMap = new Map<string, number>();
-    (artistProfile?.similarArtists ?? []).forEach((name, idx) => {
-      const k = norm(name);
-      if (k && k !== currentArtistNorm && !relatedRankMap.has(k)) {
-        relatedRankMap.set(k, idx);
-      }
-    });
-
-    const sourceTags = extractSpecificTags([
-      ...(artistProfile?.onlineTags ?? []),
-      ...displayTracks.map((t) => t.genre || ''),
-    ]);
-
-    // Group library tracks by albumId once for O(1) album profiling
-    const tracksByAlbum = new Map<string, Track[]>();
-    for (const t of allTracks) {
-      let arr = tracksByAlbum.get(t.albumId);
-      if (!arr) {
-        arr = [];
-        tracksByAlbum.set(t.albumId, arr);
-      }
-      arr.push(t);
-    }
-
-    const srcRadar = artistSummary.radarProfile;
-    const hasSrcRadar = displayTracks.length > 0;
-
-    const scored: Array<{ album: DerivedAlbum; score: number; primaryArtistKey: string }> = [];
-
-    for (const alb of albums) {
-      if (excludedAlbumIds.has(alb.id)) continue;
-      const albArtists = extractTrackArtists(alb.artist);
-      const albArtistKeys = albArtists.map(norm).filter(Boolean);
-      if (albArtistKeys.length === 0) continue;
-      if (albArtistKeys.some((k) => k === currentArtistNorm)) continue;
-
-      let score = 0;
-
-      // 1. Direct online-cached Deezer related artist match (highest musical cohesion)
-      let bestRank = Infinity;
-      for (const k of albArtistKeys) {
-        const r = relatedRankMap.get(k);
-        if (r !== undefined && r < bestRank) bestRank = r;
-      }
-      if (bestRank < Infinity) {
-        score += 100 - Math.min(36, bestRank * 0.85);
-      }
-
-      // 2. Symmetric offline-cached check: does the candidate artist's cached profile list this artist?
-      const primaryCandName = albArtists[0] || alb.artist;
-      const candCached = getCachedArtistProfileSync(primaryCandName);
-      if (score === 0 && candCached?.similarArtists?.length) {
-        const revIdx = candCached.similarArtists.findIndex((n) => norm(n) === currentArtistNorm);
-        if (revIdx >= 0) {
-          score += 88 - Math.min(30, revIdx * 0.85);
-        }
-      }
-
-      // 3. Sub-genre / MusicBrainz onlineTags + acoustic Radar coherence
-      const albTracks = tracksByAlbum.get(alb.id) ?? [];
-      const candTags = extractSpecificTags([
-        ...(candCached?.onlineTags ?? []),
-        ...albTracks.map((t) => t.genre || ''),
-      ]);
-
-      let sharedTagCount = 0;
-      if (sourceTags.size > 0 && candTags.size > 0) {
-        for (const tag of candTags) {
-          if (sourceTags.has(tag)) sharedTagCount += 1;
-        }
-      }
-
-      let radarSim = 0;
-      if (hasSrcRadar && albTracks.length > 0) {
-        const candRadar = summarizeTracksAudioProfile(albTracks).radarProfile;
-        const dist =
-          Math.sqrt(
-            (Math.pow(srcRadar.energia - candRadar.energia, 2) +
-              Math.pow(srcRadar.alegria - candRadar.alegria, 2) +
-              Math.pow(srcRadar.melancolia - candRadar.melancolia, 2) +
-              Math.pow(srcRadar.dancabilidade - candRadar.dancabilidade, 2) +
-              Math.pow(srcRadar.atmosfera - candRadar.atmosfera, 2)) /
-              5
-          ) / 100;
-        radarSim = Math.max(0, 1 - dist);
-      }
-
-      if (score > 0) {
-        // Refine ordering among verified similar artists using sonic fit & album fullness
-        score += sharedTagCount * 4 + radarSim * 10 + (alb.trackIds.length >= 4 ? 5 : 0);
-      } else if (sharedTagCount >= 2 && radarSim >= 0.72) {
-        score += 56 + sharedTagCount * 7 + radarSim * 14 + (alb.trackIds.length >= 4 ? 4 : 0);
-      } else if (sharedTagCount === 1 && radarSim >= 0.84) {
-        // Require a non-broad sub-genre when only 1 tag overlaps (avoid generic "pop" or "rock" alone)
-        const BROAD_ONLY = new Set(['pop', 'rock', 'hip hop', 'hip-hop', 'rap', 'eletronica', 'electronic']);
-        let hasSpecificShared = false;
-        for (const tag of candTags) {
-          if (sourceTags.has(tag) && !BROAD_ONLY.has(tag)) {
-            hasSpecificShared = true;
-            break;
-          }
-        }
-        if (hasSpecificShared) {
-          score += 48 + radarSim * 12 + (alb.trackIds.length >= 4 ? 4 : 0);
-        }
-      }
-
-      if (score >= 52) {
-        scored.push({
-          album: alb,
-          score,
-          primaryArtistKey: albArtistKeys[0],
-        });
-      }
-    }
-
-    scored.sort(
-      (a, b) =>
-        b.score - a.score ||
-        b.album.totalPlays - a.album.totalPlays ||
-        b.album.trackIds.length - a.album.trackIds.length
-    );
-
-    // Keep variety: max 2 albums per similar artist, up to 8 total
-    const perArtistCount = new Map<string, number>();
-    const picked: DerivedAlbum[] = [];
-    for (const entry of scored) {
-      const cnt = perArtistCount.get(entry.primaryArtistKey) ?? 0;
-      if (cnt >= 2) continue;
-      perArtistCount.set(entry.primaryArtistKey, cnt + 1);
-      picked.push(entry.album);
-      if (picked.length >= 8) break;
-    }
-
-    return picked;
-  }, [artist, albums, artistAlbums, localAppearanceAlbums, artistProfile, displayTracks, allTracks, artistSummary]);
 
   // Strictly use verified person/group portrait photo (NEVER fall back to an album cover for the portrait box)
   const heroPhotoSrc = !heroImgFailed ? artistProfile?.photoDataUrl ?? null : null;
@@ -3274,56 +3354,6 @@ export function ArtistDetailScreen({
                             src={alb.coverUrl}
                             alt={alb.title}
                             sizeClass="w-full aspect-square"
-                            roundedClass="rounded-2xl"
-                            isPlaying={albPlaying}
-                            showEqualizer={albPlaying}
-                          />
-                          <MarqueeText
-                            as="p"
-                            text={alb.title}
-                            className="text-sm font-medium text-white mt-2 group-hover:text-zinc-300"
-                          />
-                          <MarqueeText
-                            as="p"
-                            text={alb.artist}
-                            className="text-xs text-[#7E7F96]"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              {/* ÁLBUNS SIMILARES (Other artists' albums in the user's library matched online & cached offline; hidden when empty) */}
-              {similarAlbums.length > 0 && (
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="ui-section-title">
-                      {tr('ÁLBUNS SIMILARES', 'SIMILAR ALBUMS')}
-                    </h3>
-                    <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
-                      {similarAlbums.length}
-                    </span>
-                  </div>
-                  <div className="carousel-scroll flex gap-3.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
-                    {similarAlbums.map((alb) => {
-                      const albPlaying =
-                        isPlaying && Boolean(currentTrackId) && alb.trackIds.includes(currentTrackId!);
-                      return (
-                        <button
-                          key={alb.id}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            onNavigate({ type: 'album-detail', albumId: alb.id });
-                          }}
-                          className="press-spring-card w-[140px] shrink-0 snap-start text-left group min-w-0"
-                        >
-                          <CoverArt
-                            src={alb.coverUrl}
-                            alt={alb.title}
-                            sizeClass="w-[140px] h-[140px]"
                             roundedClass="rounded-2xl"
                             isPlaying={albPlaying}
                             showEqualizer={albPlaying}
