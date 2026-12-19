@@ -163,7 +163,8 @@ export function computeRewind(
 
   const byMinutes = <T extends { minutes: number; plays: number }>(a: T, b: T) =>
     b.minutes - a.minutes || b.plays - a.plays;
-  const topTracksAll = [...trackAgg.values()].sort(byMinutes);
+  // Songs rank by how often they were played (a long track should not win on length alone).
+  const topTracksAll = [...trackAgg.values()].sort((a, b) => b.plays - a.plays || b.minutes - a.minutes);
   const topArtists = [...artistAgg.values()]
     .sort(byMinutes)
     .slice(0, 5)
