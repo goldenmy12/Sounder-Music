@@ -1155,9 +1155,25 @@ public class SounderNativePlugin extends Plugin {
         notifyListeners(event, data);
     }
 
+    /**
+     * Key of a file for the incremental scan: the document id for folder-picker URIs (the same file
+     * has a different URI under each folder grant, e.g. Music picked twice), else the URI.
+     */
+    private static String scanKey(Uri uri) {
+        if (uri == null) return "";
+        try {
+            if ("content".equals(uri.getScheme()) && uri.getPath() != null && uri.getPath().contains("/document/")) {
+                return uri.getAuthority() + "#" + DocumentsContract.getDocumentId(uri);
+            }
+        } catch (Exception ignored) {}
+        return uri.toString();
+    }
+
+    /** True when the file is already in the library, or was already read in this same scan. */
     private boolean isKnownScanUri(ScannedDoc doc) {
         java.util.Set<String> known = scanKnownUris;
-        return known != null && doc != null && doc.uri != null && known.contains(doc.uri.toString());
+        if (known == null || doc == null || doc.uri == null) return false;
+        return !known.add(scanKey(doc.uri));
     }
 
     /**
@@ -1167,11 +1183,11 @@ public class SounderNativePlugin extends Plugin {
      */
     @PluginMethod
     public void scanForNewFiles(PluginCall call) {
-        java.util.HashSet<String> known = new java.util.HashSet<>();
+        java.util.Set<String> known = java.util.concurrent.ConcurrentHashMap.newKeySet();
         JSArray arr = call.getArray("knownUris", new JSArray());
         for (int i = 0; i < arr.length(); i++) {
             String u = arr.optString(i, "");
-            if (!u.isEmpty()) known.add(u);
+            if (!u.isEmpty()) known.add(scanKey(Uri.parse(u)));
         }
         List<Uri> trees = new ArrayList<>();
         for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
