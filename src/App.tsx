@@ -1211,11 +1211,19 @@ function AppShell() {
     }
   }, [currentScreen.type, playerIslandMode]);
 
-  // Defer IndexedDB library hydration & manual tag overrides until after first paint frame
+  /** True once the saved library was read from IndexedDB (saving waits for it). */
+  const libraryHydratedRef = useRef(false);
+
+  // Defer IndexedDB library hydration & manual tag overrides until after first paint frame.
+  // A hidden page (background tab, app started without a visible screen) gets no animation
+  // frames, so a timer starts the load too.
   useEffect(() => {
     let cancelled = false;
     let cancelIdle: (() => void) | null = null;
-    const raf = window.requestAnimationFrame(() => {
+    let started = false;
+    const start = () => {
+      if (started || cancelled) return;
+      started = true;
       cancelIdle = scheduleIdleWork(() => {
         if (cancelled) return;
         void Promise.all([
@@ -1223,6 +1231,7 @@ function AppShell() {
           loadAllManualTagOverrides(),
         ]).then(([dbState, overrides]) => {
           if (cancelled) return;
+          libraryHydratedRef.current = true;
           if (dbState?.tracks?.length && tracksRef.current.length === 0) {
         const hydrated =
           overrides.size > 0
@@ -1301,12 +1310,18 @@ function AppShell() {
             })(),
         }));
       }
+        }).catch(() => {
+          // Could not read the saved library: keep saving off for this session rather than
+          // replace it with what is in memory
         });
       }, 240);
-    });
+    };
+    const raf = window.requestAnimationFrame(start);
+    const fallback = window.setTimeout(start, 700);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
+      window.clearTimeout(fallback);
       cancelIdle?.();
     };
   }, []);
@@ -2869,6 +2884,8 @@ function AppShell() {
       didMountPersistRef.current = true;
       return;
     }
+    // Never save before the saved library was read: that wrote an empty library over it
+    if (!libraryHydratedRef.current) return;
     let cancelIdle: (() => void) | null = null;
     const timer = window.setTimeout(() => {
       cancelIdle = scheduleIdleWork(() => {
