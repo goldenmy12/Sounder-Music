@@ -524,7 +524,7 @@ function splitInsightLead(text: string): {
   return { lead: null, rest: text, tone: null };
 }
 
-export function InsightCallout({ text }: { text: string }) {
+export function InsightCallout({ text, title }: { text: string; title?: string }) {
   const { lead, rest, tone } = splitInsightLead(text);
 
   return (
@@ -555,7 +555,12 @@ export function InsightCallout({ text }: { text: string }) {
             />
           </motion.span>
           <p className="text-xs leading-relaxed text-[#A6A7BD]">
-            {lead && tone ? (
+            {title ? (
+              <>
+                <strong className="block text-[13px] font-semibold text-white mb-0.5">{title}</strong>
+                {formatInsightBody(text, 'full')}
+              </>
+            ) : lead && tone ? (
               <>
                 <strong className={`font-bold insight-tone-${tone}`}>{lead}</strong>
                 {formatInsightBody(rest, 'body')}
@@ -899,6 +904,8 @@ interface MusicalCoefficientChartProps {
     artistsPct: number;
   };
   insight: string;
+  /** How this person listens (from analytics/personality): heads the insight */
+  listenerProfile?: { name: string; line: string } | null;
   filterControls?: React.ReactNode;
 }
 
@@ -909,6 +916,7 @@ export function MusicalCoefficientChart({
   albumsCount,
   rings,
   insight,
+  listenerProfile,
   filterControls,
 }: MusicalCoefficientChartProps) {
   const { tr } = useI18n();
@@ -1059,7 +1067,10 @@ export function MusicalCoefficientChart({
         ))}
       </div>
 
-      <InsightCallout text={insight} />
+      <InsightCallout
+        title={listenerProfile?.name}
+        text={listenerProfile ? `${listenerProfile.line} ${insight}` : insight}
+      />
     </motion.section>
   );
 }

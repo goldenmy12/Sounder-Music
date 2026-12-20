@@ -28,7 +28,6 @@ import {
   TagCloudChart,
   TimelineBarChart,
 } from '../components/SounderCharts';
-import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { ListeningCalendarCard } from '../components/stats/InsightSections';
 import { setPendingPlayerMorphOrigin } from '../components/PlayerMorphLayer';
 import {
@@ -636,61 +635,10 @@ export function StatsOverviewScreen({
 
           {/* OVERVIEW */}
           <div ref={inicioRef} className="scroll-mt-[68px] space-y-6">
-            {/* Hero: streak + lifetime totals */}
-            <Reveal as="section" className="ui-hero rounded-[28px] p-5 space-y-4">
-              <div className="space-y-1.5">
-                <StreakDaysDisplay
-                  days={stats.streakDays}
-                  trend={stats.streakTrend}
-                  todayPlays={stats.todayPlaysCount}
-                  previousPlays={stats.previousDayPlaysCount}
-                  animatedCount
-                  monochrome
-                />
-                <p className="text-sm ui-muted">
-                  {tr('Dias ouvindo música sem parar', 'Days listening to music nonstop')}
-                </p>
-              </div>
-              <div className="ui-hero-divider h-px w-full" />
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { label: tr('Reproduções', 'Plays'), value: stats.totalPlays, decimals: 0 },
-                  {
-                    label: showHours ? tr('Horas', 'Hours') : tr('Minutos', 'Minutes'),
-                    value: showHours ? listenedHours : stats.totalListenedMinutes,
-                    decimals: showHours ? 1 : 0,
-                  },
-                  { label: tr('Artistas', 'Artists'), value: stats.uniqueArtistsPlayed, decimals: 0 },
-                ].map((item) => (
-                  <div key={item.label} className="min-w-0">
-                    <p className="font-mono text-xl font-medium text-white tabular-nums leading-tight">
-                      <AnimatedNumber value={item.value} decimals={item.decimals} duration={0.9} />
-                    </p>
-                    <p className="text-[11px] ui-muted truncate mt-0.5">{item.label}</p>
-                  </div>
-                ))}
-              </div>
-            </Reveal>
-
             {/* Quick insights */}
             <section className="space-y-3">
               <SectionTitle>{tr('Informações rápidas', 'Quick insights')}</SectionTitle>
 
-              {listenerProfile && (
-                <motion.div
-                  initial={{ opacity: 0, y: 18, scale: 0.96 }}
-                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.3 }}
-                  transition={REVEAL_SPRING}
-                  className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#2A2A33] via-[#1B1B20] to-[#121215] rounded-[22px] px-4 py-4"
-                >
-                  <p className="relative text-[11.5px] text-zinc-400">{tr('Seu jeito de ouvir', 'How you listen')}</p>
-                  <p className="relative mt-1 text-[22px] font-semibold leading-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent animate-gradient-text">
-                    {listenerProfile.name}
-                  </p>
-                  <p className="relative mt-1 text-[13px] text-zinc-300 leading-snug">{listenerProfile.line}</p>
-                </motion.div>
-              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <InsightCard index={0} icon={<ListMusic />} label={tr('Músicas por dia', 'Songs per day')}>
                   <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
@@ -951,6 +899,7 @@ export function StatsOverviewScreen({
                 albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
                 rings={coefData.sectionStats.coefficientRings}
                 insight={coefData.sectionStats.coefficientInsight}
+                listenerProfile={listenerProfile}
               />
             </Reveal>
           </div>
