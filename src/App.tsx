@@ -108,6 +108,7 @@ import { CoverArt } from './components/CoverArt';
 import { FastScrollbar } from './components/FastScrollbar';
 import { MarqueeText } from './components/MarqueeText';
 import { MiniPlayerSwipeCard } from './components/MiniPlayerSwipeCard';
+import { startsInHorizontalScroller } from './utils/gestures';
 import {
   DockPlayerTint,
   MiniPlayerMorphCollapse,
@@ -119,7 +120,9 @@ import {
   type PlayerIslandMode,
 } from './components/PlayerMorphIsland';
 import {
+  dismissWhatsNewForCurrentRelease,
   shouldShowWhatsNewOnLaunch,
+  WHATS_NEW_DISMISSED_KEY,
   WhatsNewModal,
 } from './components/WhatsNewModal';
 import {
@@ -4132,7 +4135,16 @@ function AppShell() {
                   shouldShowWhatsNewOnLaunch() &&
                   currentScreenRef.current.type !== 'onboarding'
                 ) {
-                  setShowWhatsNew(true);
+                  // A changelog only means something to someone who used the app before:
+                  // a brand-new user (empty library) goes straight to the welcome instead
+                  let usedBefore = tracksRef.current.length > 0;
+                  try {
+                    usedBefore ||= localStorage.getItem(WHATS_NEW_DISMISSED_KEY) != null;
+                  } catch {
+                    /* storage blocked */
+                  }
+                  if (usedBefore) setShowWhatsNew(true);
+                  else dismissWhatsNewForCurrentRelease();
                 }
               }}
             />
@@ -4148,7 +4160,8 @@ function AppShell() {
           data-morph-base="true"
           onTouchStart={(e) => {
             const target = e.target as HTMLElement;
-            if (target.closest('.overflow-x-auto, .carousel-scroll, input[type="range"]')) return;
+            // Anything that scrolls or drags sideways keeps the gesture: pills, carousels, sliders
+            if (startsInHorizontalScroller(target, e.currentTarget)) return;
             const touch = e.touches[0];
             if (!touch) return;
             (viewportSwipeRef.current as unknown as { __tabSwipe?: { x: number; y: number } }).__tabSwipe = {
@@ -4772,7 +4785,7 @@ function AppShell() {
                       </p>
                     </div>
                     {importingProgress.total > 1 && (
-                      <span className="font-mono text-[10px] text-zinc-300 tabular-nums shrink-0">
+                      <span className="font-mono text-[11px] text-zinc-300 tabular-nums shrink-0">
                         {Math.round((importingProgress.done / Math.max(1, importingProgress.total)) * 100)}%
                       </span>
                     )}
@@ -4951,7 +4964,7 @@ function AppShell() {
                   },
                   {
                     id: 'stats',
-                    label: 'Stats',
+                    label: i18nValue.tr('Estatísticas', 'Stats'),
                     active: isStatsTab,
                     onClick: () => startTransition(() => navigateRootTab({ type: 'stats-overview' })),
                     icon: <StatsCardNavIcon active={isStatsTab} />,
@@ -4986,7 +4999,7 @@ function AppShell() {
                     {item.icon}
                   </motion.span>
                   <span
-                    className={`text-[10.5px] leading-none transition-colors duration-150 land:hidden ${
+                    className={`text-[11px] leading-none transition-colors duration-150 land:hidden ${
                       item.active ? 'font-semibold' : 'font-medium'
                     }`}
                     style={{

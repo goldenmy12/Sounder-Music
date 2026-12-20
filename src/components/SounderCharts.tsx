@@ -796,7 +796,7 @@ export function TimelineBarChart({
 
       <div className="pt-1">
         <div className="relative h-[168px] flex">
-          <div className="flex flex-col justify-between pr-3 pb-6 text-[11px] font-mono text-[#6F7085] tabular-nums select-none">
+          <div className="flex flex-col justify-between pr-3 pb-6 text-[11px] font-mono text-[#8E8FA6] tabular-nums select-none">
             {yTicks.map((t, idx) => (
               <span key={`${t}-${idx}`}>{t}</span>
             ))}
@@ -875,8 +875,8 @@ export function TimelineBarChart({
                       selectedDay === item.day || (isToday && !selectedDay)
                         ? 'text-white font-medium'
                         : isFuture
-                          ? 'text-[#6F7085]/50'
-                          : 'text-[#6F7085]'
+                          ? 'text-[#8E8FA6]/50'
+                          : 'text-[#8E8FA6]'
                     }`}
                   >
                     {item.day}
@@ -1062,7 +1062,7 @@ export function MusicalCoefficientChart({
             <p className="font-mono text-2xl font-medium text-white tabular-nums">
               <AnimatedNumber value={item.val} duration={0.75} />
             </p>
-            <p className="text-xs text-[#7E7F96] mt-0.5">{item.label}</p>
+            <p className="text-xs text-[#9A9BB2] mt-0.5">{item.label}</p>
           </motion.div>
         ))}
       </div>
@@ -1078,9 +1078,10 @@ export function MusicalCoefficientChart({
 /* ============================================================================
  * 3. HORÁRIO DE PICO (24h Circular Polar Clock with Period Filters & Hour Inspector)
  * ============================================================================ */
-export type PeakHourPeriod = 'Hoje' | 'Ontem' | 'Desde o início';
+// Same periods as the timeline: weeks start on Monday and never add into the next
+export type PeakHourPeriod = 'Semana' | 'SemanaPassada' | 'Desde o início';
 
-const PEAK_PERIOD_TABS: PeakHourPeriod[] = ['Hoje', 'Ontem', 'Desde o início'];
+const PEAK_PERIOD_TABS: PeakHourPeriod[] = ['Semana', 'SemanaPassada', 'Desde o início'];
 
 interface PeakHourClockChartProps {
   hourlyValues: number[];
@@ -1103,7 +1104,7 @@ export function PeakHourClockChart({
 }: PeakHourClockChartProps) {
   const { tr } = useI18n();
   const pillScope = useId();
-  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Hoje');
+  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Semana');
   const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
@@ -1132,19 +1133,16 @@ export function PeakHourClockChart({
       };
     }
 
-    const now = new Date();
-    const curTodayKey = toLocalDateKey(now);
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const yesterdayKey = toLocalDateKey(yesterday);
+    const thisWeekStart = startOfWeekMonday(new Date()).getTime();
+    const lastWeekStart = thisWeekStart - 7 * 24 * 3600 * 1000;
 
     const filteredEvents = customDateKey
       ? events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === customDateKey)
       : period === 'Desde o início'
         ? events
         : events.filter((ev) => {
-            const key = toLocalDateKey(new Date(ev.playedAtIso));
-            return period === 'Hoje' ? key === curTodayKey : key === yesterdayKey;
+            const t = new Date(ev.playedAtIso).getTime();
+            return period === 'Semana' ? t >= thisWeekStart : t >= lastWeekStart && t < thisWeekStart;
           });
 
     const buckets: ListeningEvent[][] = Array.from({ length: 24 }, () => []);
@@ -1178,19 +1176,19 @@ export function PeakHourClockChart({
 
     const avgLabel = customDateKey
       ? tr(`Plays em ${formattedCustomDate}`, `Plays on ${formattedCustomDate}`)
-      : period === 'Hoje'
-        ? tr('Plays hoje', 'Plays today')
-        : period === 'Ontem'
-          ? tr('Plays ontem', 'Plays yesterday')
+      : period === 'Semana'
+        ? tr('Reproduções na semana', 'Plays this week')
+        : period === 'SemanaPassada'
+          ? tr('Reproduções na semana passada', 'Plays last week')
           : tr('Você ouve em média', 'Daily average');
 
     let periodInsight = insight;
     if (customDateKey || period !== 'Desde o início') {
       const periodWord = customDateKey
         ? tr(`em ${formattedCustomDate}`, `on ${formattedCustomDate}`)
-        : period === 'Hoje'
-          ? tr('hoje', 'today')
-          : tr('ontem', 'yesterday');
+        : period === 'Semana'
+          ? tr('nesta semana', 'this week')
+          : tr('na semana passada', 'last week');
       const target = subjectName ? ` · ${subjectName}` : '';
       if (localPeak === null) {
         periodInsight = tr(
@@ -1337,7 +1335,7 @@ export function PeakHourClockChart({
           chartKey="peakHour"
           onOpen={() => setExplainOpen(true)}
         />
-        <span className="text-[11px] text-[#6F7085]">
+        <span className="text-[11px] text-[#8E8FA6]">
           {activeHour !== null
             ? `${String(activeHour).padStart(2, '0')}h – ${String((activeHour + 1) % 24).padStart(2, '0')}h`
             : tr('Toque em uma hora', 'Tap an hour')}
@@ -1349,17 +1347,17 @@ export function PeakHourClockChart({
         onClose={() => setExplainOpen(false)}
       />
 
-      {/* Period Filters: Hoje | Ontem | Desde o início | Datas */}
+      {/* Period Filters: Esta semana | Semana passada | Desde sempre | Datas (same as the timeline) */}
       {events && (
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {PEAK_PERIOD_TABS.map((tab) => {
             const active = !customDateKey && period === tab;
             const tabLabel =
-              tab === 'Hoje'
-                ? tr('Hoje', 'Today')
-                : tab === 'Ontem'
-                  ? tr('Ontem', 'Yesterday')
-                  : tr('Desde o início', 'All time');
+              tab === 'Semana'
+                ? tr('Esta semana', 'This week')
+                : tab === 'SemanaPassada'
+                  ? tr('Semana passada', 'Last week')
+                  : tr('Desde sempre', 'All time');
             return (
               <motion.button
                 key={tab}
@@ -1550,7 +1548,7 @@ export function PeakHourClockChart({
               '--'
             )}
           </p>
-          <p className="text-xs text-[#7E7F96] mt-1">
+          <p className="text-xs text-[#9A9BB2] mt-1">
             {activeHour !== null ? tr('Hora selecionada', 'Selected hour') : tr('Pico de escuta', 'Peak listening')}
           </p>
         </div>
@@ -1558,7 +1556,7 @@ export function PeakHourClockChart({
           <p className="font-mono text-3xl font-medium text-white tabular-nums">
             <AnimatedNumber value={displayCount} duration={0.45} />
           </p>
-          <p className="text-xs text-[#7E7F96] mt-1">
+          <p className="text-xs text-[#9A9BB2] mt-1">
             {activeHour !== null ? tr('Plays nessa hora', 'Plays this hour') : computed.avgLabel}
           </p>
         </div>
@@ -1581,7 +1579,7 @@ export function PeakHourClockChart({
                   {String(selectedHourDetails.hour).padStart(2, '0')}h –{' '}
                   {String(selectedHourDetails.nextHour).padStart(2, '0')}h
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-mono text-[#5EE0B5] tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-mono text-[#5EE0B5] tabular-nums">
                   {selectedHourDetails.sharePct}% {tr('do período', 'of period')}
                 </span>
               </div>
@@ -1615,7 +1613,7 @@ export function PeakHourClockChart({
             </div>
 
             {selectedHourDetails.count === 0 ? (
-              <p className="text-xs text-[#7E7F96]">
+              <p className="text-xs text-[#9A9BB2]">
                 {tr(
                   `Nenhuma reprodução registrada entre ${String(selectedHourDetails.hour).padStart(2, '0')}h e ${String(selectedHourDetails.nextHour).padStart(2, '0')}h (${period.toLowerCase()}).`,
                   `No plays recorded between ${String(selectedHourDetails.hour).padStart(2, '0')}h and ${String(selectedHourDetails.nextHour).padStart(2, '0')}h.`
@@ -1628,7 +1626,7 @@ export function PeakHourClockChart({
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.count}
                     </p>
-                    <p className="text-[10px] text-[#7E7F96]">
+                    <p className="text-[11px] text-[#9A9BB2]">
                       {selectedHourDetails.count === 1 ? 'Play' : 'Plays'}
                     </p>
                   </div>
@@ -1636,7 +1634,7 @@ export function PeakHourClockChart({
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.totalMinutes} min
                     </p>
-                    <p className="text-[10px] text-[#7E7F96]">
+                    <p className="text-[11px] text-[#9A9BB2]">
                       {tr('Ouvidos', 'Listened')}
                     </p>
                   </div>
@@ -1644,7 +1642,7 @@ export function PeakHourClockChart({
                     <p className="font-mono text-sm font-semibold text-white tabular-nums">
                       {selectedHourDetails.uniqueTracks}
                     </p>
-                    <p className="text-[10px] text-[#7E7F96]">
+                    <p className="text-[11px] text-[#9A9BB2]">
                       {selectedHourDetails.uniqueTracks === 1
                         ? tr('Faixa', 'Song')
                         : tr('Faixas', 'Songs')}
@@ -1704,7 +1702,7 @@ export function PeakHourClockChart({
 
                 {selectedHourDetails.topTracks.length > 0 && (
                   <div className="space-y-1.5 pt-1">
-                    <p className="text-[10px] uppercase tracking-wider text-[#7E7F96]">
+                    <p className="text-[11px] uppercase tracking-wider text-[#9A9BB2]">
                       {tr('Mais ouvidas nessa hora', 'Most played at this hour')}
                     </p>
                     {selectedHourDetails.topTracks.map((item, idx) => (
@@ -1713,7 +1711,7 @@ export function PeakHourClockChart({
                         className="flex items-center justify-between gap-2 text-xs min-w-0"
                       >
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className="font-mono text-[#7E7F96] shrink-0">#{idx + 1}</span>
+                          <span className="font-mono text-[#9A9BB2] shrink-0">#{idx + 1}</span>
                           <MarqueeText
                             as="span"
                             text={`${item.title} · ${item.artist}`}
@@ -1731,7 +1729,7 @@ export function PeakHourClockChart({
             )}
           </motion.div>
         ) : (
-          <p className="text-center text-[11px] text-[#7E7F96]">
+          <p className="text-center text-[11px] text-[#9A9BB2]">
             {tr(
               'Toque em qualquer raio do relógio para ver as músicas e o mood daquela hora.',
               'Tap any spoke on the clock to view songs and mood for that hour.'
@@ -1918,7 +1916,7 @@ export function MusicalRadarChart({
                 y={adjustedY}
                 textAnchor={anchor}
                 dominantBaseline="middle"
-                className="fill-[#9A9BB2] text-[10.5px]"
+                className="fill-[#9A9BB2] text-[11px]"
               >
                 {a.label}
               </text>
@@ -2090,7 +2088,7 @@ export function DecadeBarsChart({ decades, insight, tracks = [] }: DecadeBarsCha
             <InsightCallout text={dynamicInsight} />
             {topDecadeTracks.length > 0 && activeDecade && (
               <div className="ui-card rounded-[22px] p-3.5 space-y-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9BB2]">
                   {tr(
                     `Mais ouvidas em ${activeDecade.label}`,
                     `Most played in ${activeDecade.label}`
@@ -2607,7 +2605,7 @@ export function MusicalImpressionChart({
                 x={adjustedX}
                 y={p.y}
                 textAnchor={anchor}
-                className="fill-[#7E7F96] text-[10.5px]"
+                className="fill-[#7E7F96] text-[11px]"
               >
                 {lines.map((ln, lnIdx) => (
                   <tspan key={ln} x={adjustedX} dy={lnIdx === 0 ? 0 : 12}>
@@ -2768,7 +2766,7 @@ export function AlbumDonutChart({
               whileTap={{ scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 520, damping: 40 }}
               onClick={() => setSelectedIdx(null)}
-              className="ui-seg-off px-2.5 py-1 rounded-full text-[10.5px] font-medium shrink-0"
+              className="ui-seg-off px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0"
             >
               {tr('Ver total', 'Show total')}
             </motion.button>
@@ -2779,7 +2777,7 @@ export function AlbumDonutChart({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="text-[10.5px] ui-muted shrink-0"
+                className="text-[11px] ui-muted shrink-0"
               >
                 {tr('Toque nas fatias', 'Tap slices')}
               </motion.span>
@@ -2861,7 +2859,7 @@ export function AlbumDonutChart({
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeArc.resolvedColor }} />
                     <span className="text-[11.5px] font-medium text-white truncate">{activeArc.label}</span>
                   </span>
-                  <span className="font-mono text-[10.5px] ui-muted mt-0.5 tabular-nums">
+                  <span className="font-mono text-[11px] ui-muted mt-0.5 tabular-nums">
                     {activeArc.estPlays} {activeArc.estPlays === 1 ? 'play' : 'plays'}
                   </span>
                 </motion.div>
@@ -2881,7 +2879,7 @@ export function AlbumDonutChart({
                     {total === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
                   </span>
                   {topArc && total > 0 && arcs.length > 1 && (
-                    <span className="mt-1 text-[10.5px] ui-muted tabular-nums">
+                    <span className="mt-1 text-[11px] ui-muted tabular-nums">
                       {tr('líder', 'top')} <span className="text-white font-medium">{topArc.pct}%</span>
                     </span>
                   )}

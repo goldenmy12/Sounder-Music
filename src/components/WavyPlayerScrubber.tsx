@@ -307,7 +307,7 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         <canvas ref={canvasRef} className="w-full h-[26px] block" />
       </div>
       <div
-        className="flex items-center justify-between font-mono text-[10.5px] tabular-nums transition-colors duration-300"
+        className="flex items-center justify-between font-mono text-[11px] tabular-nums transition-colors duration-300"
         style={{ color: timeColor || 'rgba(255,255,255,0.55)' }}
       >
         <span ref={elapsedRef}>0:00</span>

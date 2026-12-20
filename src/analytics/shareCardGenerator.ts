@@ -222,7 +222,7 @@ function drawGlassPanel(
 
 function drawMoodCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats) {
   drawAmbientBackdrop(ctx, 'rgba(255, 255, 255, 0.14)', 'rgba(94, 224, 255, 0.16)');
-  drawHeaderAndFooter(ctx, 'Mood Musical', '#E4E4E7');
+  drawHeaderAndFooter(ctx, 'Humor musical', '#E4E4E7');
 
   // Main Hero Panel
   drawGlassPanel(ctx, 84, 254, CARD_W - 168, 520, 'rgba(255, 255, 255, 0.14)');
@@ -648,7 +648,7 @@ function drawStreakCard(ctx: CanvasRenderingContext2D, stats: FullListeningStats
       accent: '#5EE0FF',
     },
     {
-      label: 'Mood predominante',
+      label: 'Humor predominante',
       val: stats.dominantMood || 'Descoberta',
       accent: '#E87564',
     },
@@ -712,7 +712,7 @@ export async function generateStatsShareCardDataUrl(
   const filename = `sounder-${slug}-${stamp}.png`;
 
   const titleMap: Record<ShareCardKind, string> = {
-    mood: 'Meu Mood Musical · Sounder Music',
+    mood: 'Meu humor musical · Sounder Music',
     era: 'Minha Era Favorita · Sounder Music',
     ranking: `Meu Top ${rankingTab} · Sounder Music`,
     streak: `Minha Sequência (${stats.streakDays}d) · Sounder Music`,

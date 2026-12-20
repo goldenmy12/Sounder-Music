@@ -195,7 +195,7 @@ export function HomeScreen({
         <div className="min-w-0">
           <p className="text-xs ui-muted leading-none mb-1">{greeting}</p>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">Home</h1>
+            <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">{tr('Início', 'Home')}</h1>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -263,42 +263,52 @@ export function HomeScreen({
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
       {tracks.length === 0 ? (
         <section className="liquid-glass-surface rounded-3xl p-6 space-y-5">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="text-xs font-medium uppercase tracking-wider text-zinc-300">
-              {tr('Sua biblioteca pessoal', 'Your personal library')}
+              {tr('Boas-vindas ao Sounder', 'Welcome to Sounder')}
             </p>
-            <h2 className="text-xl font-semibold text-white leading-snug">
-              {tr('Importe suas músicas para começar', 'Import your music to get started')}
+            <h2 className="text-[22px] font-semibold text-white leading-snug">
+              {tr('Traga sua música. A gente cuida do resto.', 'Bring your music. We take care of the rest.')}
             </h2>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-[13px] text-zinc-300 leading-relaxed">
               {tr(
-                'Adicione seus arquivos MP3, FLAC, WAV ou M4A. Lemos capas, artista, álbum, ano e gênero automaticamente para gerar suas estatísticas reais.',
-                'Add your MP3, FLAC, WAV, or M4A files. We automatically read covers, artist, album, year, and genre to generate your real stats.'
+                'Escolha a pasta onde suas músicas ficam. O Sounder lê capas, artistas e álbuns, toca em qualidade lossless e monta estatísticas que crescem com você.',
+                'Pick the folder where your music lives. Sounder reads covers, artists and albums, plays in lossless quality and builds stats that grow with you.'
               )}
             </p>
           </div>
 
+          <ul className="space-y-1.5 text-[12.5px] text-zinc-300">
+            <li className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-white/70 shrink-0" />
+              {tr('Tudo fica no seu aparelho, sem conta e sem internet', 'Everything stays on your device, no account, no internet')}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-white/70 shrink-0" />
+              {tr('Músicas novas na pasta aparecem sozinhas', 'New songs in the folder show up on their own')}
+            </li>
+          </ul>
+
           <div className="space-y-2.5">
             <button
               type="button"
-              onClick={onTriggerImportFiles}
+              onClick={onTriggerImportFolder}
               className="w-full py-3.5 rounded-full mono-cta text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
             >
-              <Upload className="w-4 h-4" />
-              <span>{tr('Importar arquivos de música', 'Import music files')}</span>
+              <FolderUp className="w-4 h-4" />
+              <span>{tr('Escolher minha pasta de músicas', 'Choose my music folder')}</span>
             </button>
 
             <button
               type="button"
-              onClick={onTriggerImportFolder}
+              onClick={onTriggerImportFiles}
               className="liquid-glass-surface w-full py-3 rounded-full text-zinc-200 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <FolderUp className="w-4 h-4 cover-accent-icon" />
-              <span>{tr('Importar pasta inteira', 'Import entire folder')}</span>
+              <Upload className="w-4 h-4 cover-accent-icon" />
+              <span>{tr('Ou importar arquivos soltos', 'Or import individual files')}</span>
             </button>
           </div>
-        </section>
-      ) : (
+        </section>      ) : (
         <>
           {/* ACESSO RÁPIDO: shuffle all, liked songs and the user's playlists */}
           <Reveal as="section" className="grid grid-cols-2 gap-2">

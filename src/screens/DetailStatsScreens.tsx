@@ -17,7 +17,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { buildTimelineForEvents } from '../analytics/statsEngine';
+import { buildTimelineForEvents, startOfWeekMonday } from '../analytics/statsEngine';
 import { analyzeTrackAudioQuality } from '../audio/audioQuality';
 import { useCoverAmbientPalette, useIsLightTheme } from '../audio/coverPalette';
 import { describeRadarProfile, summarizeTracksAudioProfile } from '../audio/moodAnalyzer';
@@ -276,8 +276,8 @@ function CoverPhotoPickerModal({
                         className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-                        <p className="text-[10px] font-medium text-white truncate">{item.label}</p>
-                        <p className="text-[9px] text-white/65 truncate">{item.sub}</p>
+                        <p className="text-[11px] font-medium text-white truncate">{item.label}</p>
+                        <p className="text-[10px] text-white/65 truncate">{item.sub}</p>
                       </div>
                       {busy && (
                         <div className="theme-keep-dark absolute inset-0 bg-black/65 flex items-center justify-center">
@@ -321,7 +321,7 @@ import type {
 } from '../types/music';
 
 /** Period of an artist's song ranking */
-type RankingPeriod = 'Hoje' | 'Ontem' | 'Tudo';
+type RankingPeriod = 'Semana' | 'SemanaPassada' | 'Tudo';
 
 function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -540,19 +540,19 @@ function SwipeableMetricCarousel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
-                className="px-2 py-0.5 rounded-full bg-white/[0.12] text-[10.5px] font-semibold shrink-0"
+                className="px-2 py-0.5 rounded-full bg-white/[0.12] text-[11px] font-semibold shrink-0"
                 style={accentColor ? { color: accentColor } : undefined}
               >
                 {moodLabel}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10.5px] text-zinc-200 tabular-nums shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[11px] text-zinc-200 tabular-nums shrink-0">
                 {summary.avgBpm || '—'} BPM
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10.5px] text-white/85 tabular-nums shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[11px] text-white/85 tabular-nums shrink-0">
                 {summary.avgEnergy}% {tr('Energia', 'Energy')}
               </span>
             </div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 shrink-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 shrink-0">
               Insights
             </span>
           </div>
@@ -703,7 +703,7 @@ function TopThreeStrip({
                   <MarqueeText
                     as="p"
                     text={t.artist}
-                    className="text-[10px] text-[#7E7F96]"
+                    className="text-[11px] text-[#9A9BB2]"
                   />
                 </button>
                 <span className="font-mono text-xs text-[#9A9BB2] tabular-nums shrink-0">
@@ -900,7 +900,7 @@ export function TrackStatsScreen({
             />
           </button>
 
-          <div className="font-mono text-[10.5px] text-[#7E7F96] leading-[1.45] pt-1.5 tabular-nums">
+          <div className="font-mono text-[11px] text-[#9A9BB2] leading-[1.45] pt-1.5 tabular-nums">
             <p>{formatDuration(track.durationSec)} min</p>
             <p>Ano: {track.releaseYear >= 1900 ? track.releaseYear : '—'}</p>
             <p className="uppercase line-clamp-2">{track.qualityLine}</p>
@@ -1691,7 +1691,7 @@ export function AlbumDetailScreen({
             } | ${formatDuration(totalSec)} min | ${tr('Ano', 'Year')}: ${
               album.year >= 1900 ? album.year : '—'
             }`}
-            className="text-xs text-[#7E7F96] mt-0.5"
+            className="text-xs text-[#9A9BB2] mt-0.5"
           />
         </div>
 
@@ -1857,7 +1857,7 @@ export function AlbumDetailScreen({
                       )}
                       className="track-row-opt flex items-center gap-3 py-1 cursor-pointer group select-none"
                     >
-                      <span className="font-mono text-xs text-[#7E7F96] tabular-nums w-4 text-center shrink-0">
+                      <span className="font-mono text-xs text-[#9A9BB2] tabular-nums w-4 text-center shrink-0">
                         {idx + 1}
                       </span>
                       <CoverArt
@@ -1889,19 +1889,19 @@ export function AlbumDetailScreen({
                         <MarqueeText
                           as="p"
                           text={track.artist}
-                          className="text-xs text-[#7E7F96]"
+                          className="text-xs text-[#9A9BB2]"
                         />
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <TrackQualityPill track={track} />
                         <div className="text-right font-mono tabular-nums">
                           <p className="text-xs text-white">{track.plays}</p>
-                          <p className="text-[10px] text-[#6F7085]">
+                          <p className="text-[11px] text-[#8E8FA6]">
                             {(() => {
                               const q = analyzeTrackAudioQuality(track);
                               return q.isHiRes || q.isLossless
                                 ? formatDuration(track.durationSec)
-                                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                                : formatDuration(track.durationSec);
                             })()}
                           </p>
                         </div>
@@ -1919,7 +1919,7 @@ export function AlbumDetailScreen({
                   <h3 className="ui-section-title">
                     {tr('MÚSICAS QUE FALTAM', 'MISSING TRACKS')}
                   </h3>
-                  <span className="font-mono text-[10px] text-[#6F7085] tabular-nums">
+                  <span className="font-mono text-[11px] text-[#8E8FA6] tabular-nums">
                     {missingTracks.length === 0
                       ? tr('Completo', 'Complete')
                       : `${displayTracks.length}/${cachedAlbumTracklist.officialTracks.length}`}
@@ -1933,12 +1933,12 @@ export function AlbumDetailScreen({
                         {(showAllMissing ? missingTracks : missingTracks.slice(0, 3)).map((item) => (
                           <span
                             key={`${item.trackNumber}-${item.title}`}
-                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[10px] leading-tight text-[#A2A4B8] max-w-full"
+                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[11px] leading-tight text-[#A2A4B8] max-w-full"
                           >
                             <span className="uppercase font-medium text-[#D0D2E2] truncate">
                               {item.title}
                             </span>
-                            <span className="text-[#6F7085] mx-1 shrink-0">-</span>
+                            <span className="text-[#8E8FA6] mx-1 shrink-0">-</span>
                             <span className="text-[#85879E] truncate">{item.artist}</span>
                           </span>
                         ))}
@@ -1967,7 +1967,7 @@ export function AlbumDetailScreen({
                     )}
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/20 text-[10px] text-zinc-200">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/20 text-[11px] text-zinc-200">
                     <Check className="w-3 h-3" />
                     <span>
                       {tr(
@@ -2035,7 +2035,7 @@ export function AlbumDetailScreen({
                         <MarqueeText
                           as="p"
                           text={rel.artist}
-                          className="text-xs text-[#7E7F96]"
+                          className="text-xs text-[#9A9BB2]"
                         />
                       </button>
                     );
@@ -2051,7 +2051,7 @@ export function AlbumDetailScreen({
                   <h3 className="ui-section-title">
                     {tr('ÁLBUNS SIMILARES', 'SIMILAR ALBUMS')}
                   </h3>
-                  <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
+                  <span className="text-[11px] font-mono text-[#8E8FA6] tabular-nums">
                     {similarAlbums.length}
                   </span>
                 </div>
@@ -2085,7 +2085,7 @@ export function AlbumDetailScreen({
                         <MarqueeText
                           as="p"
                           text={alb.artist}
-                          className="text-xs text-[#7E7F96]"
+                          className="text-xs text-[#9A9BB2]"
                         />
                       </button>
                     );
@@ -2329,7 +2329,7 @@ export function ArtistDetailScreen({
     [artistEvents, artist?.name, isEn]
   );
 
-  // Real time-filtered ranking for this artist (Hoje / Ontem / Tudo)
+  // Real time-filtered ranking for this artist (this week / last week / all time)
   const filteredRankingTracks = useMemo(() => {
     if (rankingFilter === 'Tudo') {
       return [...displayTracks]
@@ -2337,14 +2337,14 @@ export function ArtistDetailScreen({
         .sort((a, b) => b.periodPlays - a.periodPlays);
     }
 
-    const now = new Date();
-    const targetDate = new Date(now);
-    if (rankingFilter === 'Ontem') targetDate.setDate(now.getDate() - 1);
-    const targetKey = toLocalDateKey(targetDate);
+    const thisWeekStart = startOfWeekMonday(new Date()).getTime();
+    const from = rankingFilter === 'Semana' ? thisWeekStart : thisWeekStart - 7 * 24 * 3600 * 1000;
+    const to = rankingFilter === 'Semana' ? Infinity : thisWeekStart;
 
     const counts = new Map<string, number>();
     artistEvents.forEach((ev) => {
-      if (toLocalDateKey(new Date(ev.playedAtIso)) === targetKey) {
+      const t = new Date(ev.playedAtIso).getTime();
+      if (t >= from && t < to) {
         counts.set(ev.trackId, (counts.get(ev.trackId) ?? 0) + 1);
       }
     });
@@ -2529,14 +2529,14 @@ export function ArtistDetailScreen({
             setRankingFilter(tab);
             setShowAllRanking(false);
           }}
-          options={(['Hoje', 'Ontem', 'Tudo'] as RankingPeriod[]).map((tab) => ({
+          options={(['Semana', 'SemanaPassada', 'Tudo'] as RankingPeriod[]).map((tab) => ({
             value: tab,
             label:
               tab === 'Tudo'
-                ? tr('Desde o início', 'All time')
-                : tab === 'Hoje'
-                  ? tr('Hoje', 'Today')
-                  : tr('Ontem', 'Yesterday'),
+                ? tr('Desde sempre', 'All time')
+                : tab === 'Semana'
+                  ? tr('Esta semana', 'This week')
+                  : tr('Semana passada', 'Last week'),
           }))}
         />
 
@@ -2587,7 +2587,7 @@ export function ArtistDetailScreen({
                       onClick={() => onPlayTrack(t)}
                       className="w-full flex items-center gap-3 py-2.5 text-left group min-w-0"
                     >
-                      <span className="font-mono text-xs text-[#6F7085] w-6 shrink-0 tabular-nums">
+                      <span className="font-mono text-xs text-[#8E8FA6] w-6 shrink-0 tabular-nums">
                         #{idx + 2}
                       </span>
                       <span
@@ -3050,7 +3050,7 @@ export function ArtistDetailScreen({
                         }}
                         className="liquid-glass liquid-glass-modal absolute left-0 top-8 w-56 max-h-80 overflow-y-auto no-scrollbar rounded-2xl p-1.5 z-30 space-y-1"
                       >
-                        <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        <p className="px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                           {tr('Ordenar / Filtrar', 'Sort / Filter')}
                         </p>
                         {(
@@ -3092,7 +3092,7 @@ export function ArtistDetailScreen({
                         {artistAlbums.length > 1 && (
                           <>
                             <div className="h-px bg-white/[0.07] my-1" />
-                            <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                            <p className="px-2.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                               {tr('Por álbum', 'By album')}
                             </p>
                             <button
@@ -3234,19 +3234,19 @@ export function ArtistDetailScreen({
                           <MarqueeText
                             as="p"
                             text={track.album || track.artist}
-                            className="text-xs text-[#7E7F96]"
+                            className="text-xs text-[#9A9BB2]"
                           />
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <TrackQualityPill track={track} />
                           <div className="text-right font-mono tabular-nums">
                             <p className="text-xs text-white">{track.plays}</p>
-                            <p className="text-[10px] text-[#6F7085]">
+                            <p className="text-[11px] text-[#8E8FA6]">
                               {(() => {
                                 const q = analyzeTrackAudioQuality(track);
                                 return q.isHiRes || q.isLossless
                                   ? formatDuration(track.durationSec)
-                                  : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                                  : formatDuration(track.durationSec);
                               })()}
                             </p>
                           </div>
@@ -3279,7 +3279,7 @@ export function ArtistDetailScreen({
                     <h3 className="ui-section-title">
                       {tr('ÁLBUNS', 'ALBUMS')}
                     </h3>
-                    <span className="text-[11px] font-mono text-[#6F7085] tabular-nums">
+                    <span className="text-[11px] font-mono text-[#8E8FA6] tabular-nums">
                       {artistAlbums.length}
                     </span>
                   </div>
@@ -3312,7 +3312,7 @@ export function ArtistDetailScreen({
                             text={`${alb.year >= 1900 ? `${alb.year} · ` : ''}${alb.trackIds.length} ${
                               alb.trackIds.length === 1 ? tr('faixa', 'track') : tr('faixas', 'tracks')
                             }`}
-                            className="text-xs text-[#7E7F96]"
+                            className="text-xs text-[#9A9BB2]"
                           />
                         </button>
                       );
@@ -3368,7 +3368,7 @@ export function ArtistDetailScreen({
                           <MarqueeText
                             as="p"
                             text={alb.artist}
-                            className="text-xs text-[#7E7F96]"
+                            className="text-xs text-[#9A9BB2]"
                           />
                         </button>
                       );

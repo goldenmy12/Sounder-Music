@@ -57,7 +57,7 @@ export function ListeningCalendarCard({ events }: { events: ListeningEvent[] }) 
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16 }}
-              className="text-[11.5px] text-[#6F7085] truncate"
+              className="text-[11.5px] text-[#8E8FA6] truncate"
             >
               {selected ? (
                 <>
@@ -80,7 +80,7 @@ export function ListeningCalendarCard({ events }: { events: ListeningEvent[] }) 
         <div className="inline-flex flex-col" style={{ gap: GAP + 3 }}>
           <div className="flex" style={{ gap: GAP }}>
             {monthLabels.map((label, idx) => (
-              <span key={idx} className="text-[10px] text-[#6F7085] whitespace-nowrap" style={{ width: CELL, height: 12 }}>
+              <span key={idx} className="text-[11px] text-[#8E8FA6] whitespace-nowrap" style={{ width: CELL, height: 12 }}>
                 {label ?? ''}
               </span>
             ))}
@@ -120,7 +120,7 @@ export function ListeningCalendarCard({ events }: { events: ListeningEvent[] }) 
       </div>
 
       {/* Footer: totals on the left, intensity legend on the right */}
-      <div className="flex items-center justify-between gap-3 text-[11px] text-[#6F7085]">
+      <div className="flex items-center justify-between gap-3 text-[11px] text-[#8E8FA6]">
         <div className="flex items-center gap-3 min-w-0 tabular-nums">
           <span>
             <span className="font-mono text-white">{cal.activeDays}</span> {tr('dias com música', 'days with music')}

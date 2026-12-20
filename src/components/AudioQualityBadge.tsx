@@ -72,11 +72,13 @@ export function TrackQualityPill({
   className?: string;
 }) {
   const quality = analyzeTrackAudioQuality(track);
-  if (!quality.isHiRes && !quality.isLossless) return null;
+  // In lists only the exception earns a badge: with a mostly lossless library, "Lossless" on every
+  // row stops saying anything. The player and the track details still show the full quality.
+  if (!quality.isHiRes) return null;
 
   return (
     <span
-      className={`track-quality-pill inline-flex items-center gap-1 px-1.5 py-[2.5px] rounded-full text-[9px] font-semibold tracking-tight shrink-0 leading-none ${className}`}
+      className={`track-quality-pill inline-flex items-center gap-1 px-1.5 py-[2.5px] rounded-full text-[10px] font-semibold tracking-tight shrink-0 leading-none ${className}`}
       title={quality.technicalSummary}
     >
       <LosslessWaveIcon className="w-[12.5px] h-[7.5px] shrink-0" />

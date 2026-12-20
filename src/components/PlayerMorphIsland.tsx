@@ -211,7 +211,7 @@ function PipelineIslandPanel({
             {tr('Motor de Áudio', 'Audio Engine')}
           </h3>
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
+            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 inline-flex items-center gap-1 ${
               isBitPerfect
                 ? 'bg-white/[0.16] border-white/35 text-white'
                 : 'bg-white/[0.08] border-white/15 text-zinc-300'
@@ -238,11 +238,11 @@ function PipelineIslandPanel({
         {/* Signal Chain Flow Pill */}
         <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/50">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
               {tr('Caminho do sinal', 'Signal path')}
             </span>
             <span
-              className={`text-[10.5px] font-mono font-semibold ${
+              className={`text-[11px] font-mono font-semibold ${
                 isBitPerfect ? 'text-white' : 'text-zinc-300'
               }`}
             >
@@ -256,7 +256,7 @@ function PipelineIslandPanel({
                 <Disc3 className="w-2.5 h-2.5 shrink-0" />
                 <span>{tr('Arquivo', 'Source')}</span>
               </div>
-              <p className="font-mono text-[10.5px] font-semibold text-white truncate mt-0.5">
+              <p className="font-mono text-[11px] font-semibold text-white truncate mt-0.5">
                 {formatLabel} {bitDepth}b
               </p>
             </div>
@@ -266,7 +266,7 @@ function PipelineIslandPanel({
                 <Cpu className="w-2.5 h-2.5 shrink-0" />
                 <span>Codec</span>
               </div>
-              <p className="font-mono text-[10.5px] font-semibold text-zinc-200 truncate mt-0.5">
+              <p className="font-mono text-[11px] font-semibold text-zinc-200 truncate mt-0.5">
                 {decoderName.replace(/^c2\.android\./, '').replace(/\.decoder$/, '')}
               </p>
             </div>
@@ -277,7 +277,7 @@ function PipelineIslandPanel({
                 <span>{tr('Saída', 'Output')}</span>
               </div>
               <p
-                className={`font-mono text-[10.5px] font-semibold truncate mt-0.5 ${
+                className={`font-mono text-[11px] font-semibold truncate mt-0.5 ${
                   isBitPerfect ? 'text-white' : 'text-zinc-300'
                 }`}
               >
@@ -290,7 +290,7 @@ function PipelineIslandPanel({
         {/* Spec Breakdown Grid */}
         <div className="grid grid-cols-2 gap-1.5">
           <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-            <p className="text-[10px] text-white/45">{tr('Formato & Bits', 'Format & Depth')}</p>
+            <p className="text-[11px] text-white/45">{tr('Formato & Bits', 'Format & Depth')}</p>
             <p
               className={`font-mono text-[11.5px] font-semibold mt-0.5 truncate ${
                 isHiResOrLossless ? 'text-white' : 'text-white/90'
@@ -300,25 +300,25 @@ function PipelineIslandPanel({
             </p>
           </div>
           <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-            <p className="text-[10px] text-white/45">{tr('Taxa de Amostragem', 'Sample Rate')}</p>
+            <p className="text-[11px] text-white/45">{tr('Taxa de Amostragem', 'Sample Rate')}</p>
             <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
               {formatKhz(sampleRateHz)}
             </p>
           </div>
           <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-            <p className="text-[10px] text-white/45">{tr('Fluxo PCM', 'PCM Data Rate')}</p>
+            <p className="text-[11px] text-white/45">{tr('Fluxo PCM', 'PCM Data Rate')}</p>
             <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
               {pcmDataRateKbps.toLocaleString()} kbps
             </p>
           </div>
           <div className="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-            <p className="text-[10px] text-white/45">{tr('Canais & Bitrate', 'Channels & Bitrate')}</p>
+            <p className="text-[11px] text-white/45">{tr('Canais & Bitrate', 'Channels & Bitrate')}</p>
             <p className="font-mono text-[11.5px] font-semibold text-white/90 mt-0.5 truncate">
               {channels} · {bitrateKbps > 0 ? `${bitrateKbps}k` : 'VBR'}
             </p>
           </div>
           <div className="col-span-2 rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2 flex items-center justify-between gap-2">
-            <span className="text-[10.5px] text-white/50 shrink-0">
+            <span className="text-[11px] text-white/50 shrink-0">
               {tr('Dispositivo DAC', 'Output DAC')}
             </span>
             <span className="font-mono text-[11px] font-medium text-white/85 truncate">
@@ -335,7 +335,7 @@ function PipelineIslandPanel({
                 <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
                 <span>{tr('Hi-Res Direct PCM', 'Hi-Res Direct PCM')}</span>
               </p>
-              <p className="text-[10.5px] text-white/50 mt-0.5 leading-snug">
+              <p className="text-[11px] text-white/50 mt-0.5 leading-snug">
                 {hiResDirectMode
                   ? tr(
                       'Decodificação nativa sem compressão direto para o AudioTrack.',
@@ -549,7 +549,7 @@ function TimerIslandPanel({
                   }`}
                 />
                 <span
-                  className={`font-mono text-[10px] tabular-nums transition-opacity ${
+                  className={`font-mono text-[11px] tabular-nums transition-opacity ${
                     isSelected
                       ? 'text-white font-semibold opacity-100'
                       : idx === 0 || idx === TIMER_MINUTE_STEPS.length - 1
@@ -1687,7 +1687,7 @@ function LyricsIslandPanel({
         <div className="overflow-y-auto no-scrollbar space-y-3 pb-1 min-w-0">
           {activeLinePreview && (
             <div className="rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2">
-              <p className="text-[10px] uppercase tracking-wider text-white/45">
+              <p className="text-[11px] uppercase tracking-wider text-white/45">
                 {tr('Linha atual', 'Current line')}
               </p>
               <p className="text-xs font-bold text-white truncate mt-0.5">{activeLinePreview}</p>
@@ -1738,7 +1738,7 @@ function LyricsIslandPanel({
                     key={preset}
                     type="button"
                     onClick={() => updateSync({ speed: preset })}
-                    className={`w-full min-w-0 py-1 px-0.5 rounded-lg font-mono text-[10.5px] text-center tabular-nums transition-colors ${
+                    className={`w-full min-w-0 py-1 px-0.5 rounded-lg font-mono text-[11px] text-center tabular-nums transition-colors ${
                       active
                         ? 'mono-cta font-semibold'
                         : 'bg-white/[0.05] text-white/60 hover:text-white'
@@ -2445,7 +2445,7 @@ function PlayerMorphIslandContent({
             <TrackQualityPill track={item} />
             <div className="text-right leading-tight">
               {itemFormat && (
-                <p className="font-mono text-[9px] uppercase tracking-wider text-white/40">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-white/40">
                   {itemFormat}
                 </p>
               )}
@@ -2489,7 +2489,7 @@ function PlayerMorphIslandContent({
 
               {previewUpNext.length > 0 && (
                 <div className="pt-1.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45 px-2 pb-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-white/45 px-2 pb-1.5">
                     A seguir ({upNextAll.length})
                   </p>
                   <ReorderableQueueList
@@ -2676,7 +2676,7 @@ function PlayerMorphIslandContent({
           <p className="text-[12px] text-white/55 truncate mt-0.5">
             {track.artist} - {track.album}
           </p>
-          <p className="font-mono text-[10px] text-white/38 tabular-nums truncate mt-0.5">
+          <p className="font-mono text-[11px] text-white/38 tabular-nums truncate mt-0.5">
             {trackQuality.technicalSummary || activeQualityTag}
           </p>
         </div>
@@ -2923,7 +2923,7 @@ function PlayerMorphIslandContent({
                   <span>{tr('Pesquisar online', 'Search online')}</span>
                 </button>
               </div>
-              <label className="flex items-center gap-1.5 text-[10px] text-white/60 cursor-pointer select-none">
+              <label className="flex items-center gap-1.5 text-[11px] text-white/60 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={applyCoverToAlbum}
@@ -3000,7 +3000,7 @@ function PlayerMorphIslandContent({
                           <p className="text-xs font-semibold text-white truncate">
                             {cand.title}
                           </p>
-                          <p className="text-[10.5px] text-zinc-400 truncate">
+                          <p className="text-[11px] text-zinc-400 truncate">
                             {cand.artist} · {cand.album}
                           </p>
                           <p className="text-[9.5px] text-zinc-500 truncate">
@@ -3012,7 +3012,7 @@ function PlayerMorphIslandContent({
                           type="button"
                           disabled={applyingCandidateId !== null}
                           onClick={() => void handleApplyOnlineCandidate(cand)}
-                          className="px-2.5 py-1.5 rounded-full mono-cta text-[10.5px] font-semibold shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
+                          className="px-2.5 py-1.5 rounded-full mono-cta text-[11px] font-semibold shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
                         >
                           {isApplying ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -3066,7 +3066,7 @@ function PlayerMorphIslandContent({
               className="bg-white/[0.08] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:border-white/40 focus:outline-none"
             />
           </div>
-          <p className="font-mono text-[10.5px] text-white/55 truncate">
+          <p className="font-mono text-[11px] text-white/55 truncate">
             {track.qualityLine} · {formatDuration(track.durationSec)}
           </p>
           <div className="flex items-center justify-between gap-2 pt-1">

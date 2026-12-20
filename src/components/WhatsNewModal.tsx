@@ -143,7 +143,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
                     <h2 className="text-base font-semibold text-white truncate">
                       {tr('Novidades do Sounder', "What's New in Sounder")}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full bg-white/[0.1] border border-white/15 text-[10px] font-mono font-semibold text-zinc-200 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-white/[0.1] border border-white/15 text-[11px] font-mono font-semibold text-zinc-200 shrink-0">
                       v{CURRENT_RELEASE_VERSION}
                     </span>
                   </div>

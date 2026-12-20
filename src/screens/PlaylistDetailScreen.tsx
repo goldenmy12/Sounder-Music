@@ -764,12 +764,12 @@ export function PlaylistDetailScreen({
                         <p className="font-mono text-[11px] text-zinc-200 tabular-nums">
                           {track.plays}
                         </p>
-                        <p className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                        <p className="font-mono text-[11px] text-zinc-500 tabular-nums">
                           {(() => {
                             const q = analyzeTrackAudioQuality(track);
                             return q.isHiRes || q.isLossless
                               ? formatDuration(track.durationSec)
-                              : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                              : formatDuration(track.durationSec);
                           })()}
                         </p>
                       </div>

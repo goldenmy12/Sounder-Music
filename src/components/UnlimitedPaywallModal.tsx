@@ -20,7 +20,7 @@ export const UnlimitedBadge: React.FC<{ className?: string; compact?: boolean }>
 }) => (
   <span
     className={`unlimited-badge inline-flex items-center gap-1 rounded-full border border-white/25 bg-gradient-to-r from-white/15 via-white/10 to-white/15 text-white font-semibold tracking-wider uppercase select-none ${
-      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[10.5px]'
+      compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-[11px]'
     } ${className}`}
   >
     <Crown size={compact ? 10 : 11} className="text-zinc-200 shrink-0" />

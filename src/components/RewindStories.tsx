@@ -300,7 +300,7 @@ function PeakDaySlide({ data, theme, tr, isEn }: SlideCtx) {
           const daysInMonth = new Date(py || data.year, mi + 1, 0).getDate();
           return (
             <div key={mi} className="flex items-center gap-2 rewind-row-in" style={{ animationDelay: `${0.3 + mi * 0.05}s` }}>
-              <span className="w-3 text-[10px] font-bold opacity-60" style={{ color: theme.ink }}>{m}</span>
+              <span className="w-3 text-[11px] font-bold opacity-60" style={{ color: theme.ink }}>{m}</span>
               <div className="flex-1 grid gap-[2px]" style={{ gridTemplateColumns: 'repeat(31, minmax(0, 1fr))' }}>
                 {Array.from({ length: daysInMonth }, (_, di) => {
                   const key = `${data.year}-${String(mi + 1).padStart(2, '0')}-${String(di + 1).padStart(2, '0')}`;

@@ -201,12 +201,12 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <TrackQualityPill track={track} />
-          <span className="font-mono text-xs text-[#7E7F96] tabular-nums whitespace-nowrap">
+          <span className="font-mono text-xs text-[#9A9BB2] tabular-nums whitespace-nowrap">
             {(() => {
               const q = analyzeTrackAudioQuality(track);
               return q.isHiRes || q.isLossless
                 ? formatDuration(track.durationSec)
-                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                : formatDuration(track.durationSec);
             })()}
           </span>
         </div>
@@ -1361,7 +1361,7 @@ export function LibraryScreen({
                             )}
                             {pl.isHouseSuggestion && (
                               <span
-                                className="theme-keep-dark absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[10px] font-medium text-white tracking-tight"
+                                className="theme-keep-dark absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full text-[11px] font-medium text-white tracking-tight"
                                 style={{ backgroundColor: 'rgba(12,12,18,0.62)' }}
                               >
                                 {tr('Sugestão da casa', 'House mix')}
@@ -1387,10 +1387,10 @@ export function LibraryScreen({
                               text={pl.name}
                               className="text-[16px] font-semibold text-white group-hover:text-zinc-300 transition-colors"
                             />
-                            <p className="font-mono text-[11px] text-[#7E7F96] mt-1">
+                            <p className="font-mono text-[11px] text-[#9A9BB2] mt-1">
                               {pl.createdAtLabel}
                             </p>
-                            <p className="font-mono text-[11px] text-[#7E7F96] mt-0.5">
+                            <p className="font-mono text-[11px] text-[#9A9BB2] mt-0.5">
                               {plTracks.length}{' '}
                               {plTracks.length === 1 ? tr('Faixa', 'Track') : tr('Faixas', 'Tracks')}
                             </p>
@@ -1512,7 +1512,7 @@ export function LibraryScreen({
                           >
                             <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
                           </button>
-                          <ChevronRight className="w-4 h-4 text-[#6F7085]" />
+                          <ChevronRight className="w-4 h-4 text-[#8E8FA6]" />
                         </div>
                       </div>
                     );
@@ -1532,7 +1532,7 @@ export function LibraryScreen({
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-zinc-300 font-semibold">
+                        <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-300 font-semibold">
                           <Folder className="w-3 h-3 cover-accent-icon shrink-0" />
                           <span>{tr('Pasta', 'Folder')}</span>
                         </div>
@@ -1674,7 +1674,7 @@ export function LibraryScreen({
                         />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-white truncate">{trk.title}</p>
-                          <p className="text-[10px] text-zinc-400 truncate">{trk.artist}</p>
+                          <p className="text-[11px] text-zinc-400 truncate">{trk.artist}</p>
                         </div>
                         <span
                           className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
@@ -2008,7 +2008,7 @@ export function SearchScreen({
               const quality = analyzeTrackAudioQuality(track);
               return quality.isHiRes || quality.isLossless
                 ? formatDuration(track.durationSec)
-                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+                : formatDuration(track.durationSec);
             })()}
           </span>
           {onOpenTrackMenu && (

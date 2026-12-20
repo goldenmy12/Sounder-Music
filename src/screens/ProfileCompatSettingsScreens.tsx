@@ -298,15 +298,15 @@ export function ProfileScreen({
           <p className="text-sm font-semibold text-white group-hover:text-zinc-300 truncate">
             {ev.title}
           </p>
-          <p className="text-xs text-[#7E7F96] truncate">
+          <p className="text-xs text-[#9A9BB2] truncate">
             {ev.artist} · {ev.album}
           </p>
         </div>
         <div className="text-right shrink-0">
-          <p className="font-mono text-[11px] text-[#7E7F96] tabular-nums">
+          <p className="font-mono text-[11px] text-[#9A9BB2] tabular-nums">
             {formatDuration(ev.durationSec)}
           </p>
-          <p className="text-[10px] text-[#5F6075]">{formatRelativeTimePt(ev.playedAtIso)}</p>
+          <p className="text-[11px] text-[#5F6075]">{formatRelativeTimePt(ev.playedAtIso)}</p>
         </div>
       </button>
     );
@@ -517,7 +517,7 @@ export function ProfileScreen({
                         <span className="text-sm font-medium text-[#C8C9DA] uppercase truncate">
                           {entry.trackTitle}
                         </span>
-                        <span className="font-mono text-xs text-[#6F7085] whitespace-nowrap shrink-0">
+                        <span className="font-mono text-xs text-[#8E8FA6] whitespace-nowrap shrink-0">
                           {entry.timestampLabel}
                         </span>
                       </button>
@@ -736,7 +736,7 @@ function UserNameSetting() {
           enterKeyHint="done"
           autoComplete="given-name"
           placeholder={tr('Seu nome ou apelido', 'Your name or nickname')}
-          className="mt-0.5 w-full bg-transparent text-xs text-[#9A9BB2] placeholder:text-[#6F7085] focus:outline-none focus:text-white"
+          className="mt-0.5 w-full bg-transparent text-xs text-[#9A9BB2] placeholder:text-[#8E8FA6] focus:outline-none focus:text-white"
         />
       </div>
       {dirty && (
@@ -1293,7 +1293,7 @@ export function SettingsScreen({
               <p className="text-sm font-medium text-white">
                 {tr('Tema do aplicativo', 'App theme')}
               </p>
-              <p className="text-xs text-[#6F7085] mt-0.5">
+              <p className="text-xs text-[#8E8FA6] mt-0.5">
                 {(settings.theme ?? 'dark') === 'light'
                   ? tr('Modo claro suave ativado', 'Soft light mode enabled')
                   : tr('Modo escuro padrão ativado', 'Default dark mode enabled')}
@@ -1350,9 +1350,9 @@ export function SettingsScreen({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-white">{tr('Personalizar player', 'Customize player')}</p>
-            <p className="text-xs text-[#6F7085] mt-0.5 truncate">{playerSummary}</p>
+            <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">{playerSummary}</p>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+          <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
         </motion.button>
         {/* How the app calls the user (greetings, check-in, little notes) */}
         <UserNameSetting />
@@ -1366,7 +1366,7 @@ export function SettingsScreen({
               <p className="text-sm font-medium text-white">
                 {tr('Idioma', 'Language')}
               </p>
-              <p className="text-xs text-[#6F7085] mt-0.5">
+              <p className="text-xs text-[#8E8FA6] mt-0.5">
                 {(settings.language ?? 'pt') === 'en'
                   ? 'English selected'
                   : 'Português selecionado'}
@@ -1419,7 +1419,7 @@ export function SettingsScreen({
                   <p className="text-sm font-medium text-white">
                     {tr('Feedback tátil', 'Haptic feedback')}
                   </p>
-                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                     {tr(
                       'Vibrações curtas e sutis em botões, gestos e menus',
                       'Subtle tactile vibrations on buttons, gestures, and menus'
@@ -1473,14 +1473,14 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Importar arquivos de música', 'Import music files')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
+                <p className="text-xs text-[#8E8FA6] mt-0.5">
                   {songCount}{' '}
                   {songCount === 1 ? tr('música importada', 'song imported') : tr('músicas importadas', 'songs imported')}{' '}
                   (MP3, FLAC, WAV)
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
           </button>
 
           <button
@@ -1496,14 +1496,14 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Pastas de música', 'Music folders')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
+                <p className="text-xs text-[#8E8FA6] mt-0.5">
                   {settings.foldersCount}{' '}
                   {settings.foldersCount === 1 ? tr('importação', 'import') : tr('importações', 'imports')} ·{' '}
                   {tr('importar pasta inteira', 'import entire folder')}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
           </button>
 
           {isNative && (() => {
@@ -1518,7 +1518,7 @@ export function SettingsScreen({
                     <p className="text-sm font-medium text-white">
                       {tr('Gravar tags nos arquivos', 'Save tags into files')}
                     </p>
-                    <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                       {tr(
                         'Edições do editor de tags ficam no arquivo (FLAC e MP3) e aparecem em outros players',
                         'Tag editor changes go into the file (FLAC and MP3) and show in other players'
@@ -1560,7 +1560,7 @@ export function SettingsScreen({
                     <p className="text-sm font-medium text-white">
                       {tr('Escanear pastas automaticamente', 'Watch folders automatically')}
                     </p>
-                    <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                    <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                       {tr(
                         'Músicas novas nas suas pastas entram na biblioteca sozinhas',
                         'New songs in your folders join the library on their own'
@@ -1607,7 +1607,7 @@ export function SettingsScreen({
                         ? 'Android/data or custom path'
                         : 'Pasta Android/data ou caminho'}
                     </p>
-                    <p className="text-xs text-[#6F7085] mt-0.5 truncate">
+                    <p className="text-xs text-[#8E8FA6] mt-0.5 truncate">
                       {settings.language === 'en'
                         ? 'Direct folder scan or folder shortcut'
                         : 'Escaneamento direto da pasta ou atalho do seletor'}
@@ -1615,7 +1615,7 @@ export function SettingsScreen({
                   </div>
                 </div>
                 <ChevronRight
-                  className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform ${
+                  className={`w-4 h-4 text-[#8E8FA6] shrink-0 transition-transform ${
                     showAndroidPathPanel ? 'rotate-90' : ''
                   }`}
                 />
@@ -1716,7 +1716,7 @@ export function SettingsScreen({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
           </button>
 
           <button
@@ -1739,7 +1739,7 @@ export function SettingsScreen({
                     ? `Buscando capas e metadados (${metadataScanStatus.done}/${metadataScanStatus.total})...`
                     : 'Buscar capas e metadados online'}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {metadataScanStatus.running
                     ? `${metadataScanStatus.updated} atualizadas · salvando em cache offline`
                     : metadataScanStatus.finishedMessage
@@ -1752,7 +1752,7 @@ export function SettingsScreen({
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
           </button>
 
           {/* Filtro / Lista Negra de Pastas & Áudios Curtos */}
@@ -1770,7 +1770,7 @@ export function SettingsScreen({
                   <p className="text-sm font-medium text-white">
                     {tr('Filtros da biblioteca', 'Library filters')}
                   </p>
-                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                     {ignoredFolders.length === 0 && minTrackDurationSec === 0 && excludedFormats.length === 0
                       ? tr(
                           'Formatos, pastas como WhatsApp Audio e áudios curtos',
@@ -1802,7 +1802,7 @@ export function SettingsScreen({
                 </div>
               </div>
               <ChevronRight
-                className={`w-4 h-4 text-[#6F7085] shrink-0 transition-transform duration-200 ${
+                className={`w-4 h-4 text-[#8E8FA6] shrink-0 transition-transform duration-200 ${
                   showBlacklistManager ? 'rotate-90 text-white' : ''
                 }`}
               />
@@ -1816,7 +1816,7 @@ export function SettingsScreen({
                     <p className="text-xs font-medium text-white">
                       {tr('Ignorar áudios curtos', 'Ignore short audio clips')}
                     </p>
-                    <span className="text-[11px] text-[#7E7F96]">
+                    <span className="text-[11px] text-[#9A9BB2]">
                       {minTrackDurationSec > 0
                         ? tr(`Mínimo ${minTrackDurationSec}s`, `Min ${minTrackDurationSec}s`)
                         : tr('Desativado', 'Off')}
@@ -1853,13 +1853,13 @@ export function SettingsScreen({
                       <p className="text-xs font-medium text-white">
                         {tr('Formatos de arquivo', 'File formats')}
                       </p>
-                      <span className="text-[11px] text-[#7E7F96]">
+                      <span className="text-[11px] text-[#9A9BB2]">
                         {excludedFormats.length > 0
                           ? tr(`${excludedFormats.length} oculto(s)`, `${excludedFormats.length} hidden`)
                           : tr('Todos incluídos', 'All included')}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#7E7F96] leading-snug">
+                    <p className="text-[11px] text-[#9A9BB2] leading-snug">
                       {tr(
                         'Toque para tirar um formato da biblioteca. Os arquivos não são apagados.',
                         'Tap to leave a format out of the library. Files are not deleted.'
@@ -1882,7 +1882,7 @@ export function SettingsScreen({
                           >
                             {off ? <EyeOff className="w-3 h-3 shrink-0" /> : null}
                             <span>{libraryFormatLabel(format, settings.language === 'en' ? 'en' : 'pt')}</span>
-                            <span className="text-[10px] opacity-60 tabular-nums">{count}</span>
+                            <span className="text-[11px] opacity-60 tabular-nums">{count}</span>
                           </button>
                         );
                       })}
@@ -1921,7 +1921,7 @@ export function SettingsScreen({
                   <div className="space-y-2 pt-2 border-t border-white/[0.05]">
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-medium text-white">Pastas da sua biblioteca</p>
-                      <span className="text-[11px] text-[#7E7F96]">
+                      <span className="text-[11px] text-[#9A9BB2]">
                         {availableFolders.length}{' '}
                         {availableFolders.length === 1 ? 'pasta' : 'pastas'}
                       </span>
@@ -1948,7 +1948,7 @@ export function SettingsScreen({
                                 >
                                   {folder.name}
                                 </p>
-                                <p className="text-[10px] text-[#6F7085]">
+                                <p className="text-[11px] text-[#8E8FA6]">
                                   {folder.count} {folder.count === 1 ? 'faixa' : 'faixas'}
                                 </p>
                               </div>
@@ -2036,7 +2036,7 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Auto atualização', 'Auto update')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {tr(
                     'Atualiza estatísticas em tempo real ao reproduzir',
                     'Updates stats in real time while playing'
@@ -2081,7 +2081,7 @@ export function SettingsScreen({
                   <p className="text-sm font-medium text-white">
                     {tr('Áudio Hi-Res & Bit-Perfect (Direct PCM)', 'Hi-Res & Bit-Perfect Audio (Direct PCM)')}
                   </p>
-                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                     {(settings.hiResDirectMode ?? true)
                       ? tr(
                           'Camada nativa ativa · toca FLAC/WAV 24-bit e até 192 kHz sem reamostragem',
@@ -2139,7 +2139,7 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Reprodução sem pausas (Gapless)', 'Gapless playback')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {(settings.gaplessPlayback ?? true)
                     ? tr(
                         `Pré-carregamento ativo · ${songCount} ${songCount === 1 ? 'faixa' : 'faixas'}`,
@@ -2183,7 +2183,7 @@ export function SettingsScreen({
                   <p className="text-sm font-medium text-white">
                     {tr('Crossfade entre faixas', 'Track crossfade')}
                   </p>
-                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                     {settings.fadeSeconds === 0
                       ? tr(
                           'Desativado (usa Gapless quando ativo)',
@@ -2232,7 +2232,7 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Tocar ao conectar Bluetooth / fone', 'Play on Bluetooth / headset connect')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {tr(
                     'Retoma ao conectar fone ou Bluetooth (pausa automática ao desconectar sempre ativa)',
                     'Resumes when headset or Bluetooth connects (auto-pause on disconnect always active)'
@@ -2276,7 +2276,7 @@ export function SettingsScreen({
                   <p className="text-sm font-medium text-white">
                     {tr('Contabilizar reprodução', 'Play count threshold')}
                   </p>
-                  <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                     {tr(
                       `Conta nas estatísticas ao atingir ${settings.playCountThresholdPct ?? 90}% da música`,
                       `Counts towards stats once ${settings.playCountThresholdPct ?? 90}% of track is played`
@@ -2336,7 +2336,7 @@ export function SettingsScreen({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-white">Replay gain</p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {tr(
                     'Normaliza o volume entre faixas automaticamente',
                     'Automatically normalizes loudness across tracks'
@@ -2376,12 +2376,12 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Ver introdução e permissões', 'View intro & permissions')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5">
+                <p className="text-xs text-[#8E8FA6] mt-0.5">
                   {tr('Reabrir boas-vindas e configuração inicial', 'Reopen welcome & initial setup')}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#8E8FA6] shrink-0" />
           </button>
 
         </div>
@@ -2451,7 +2451,7 @@ export function SettingsScreen({
                 <p className="text-sm font-medium text-white">
                   {tr('Exportar backup das estatísticas', 'Export statistics backup')}
                 </p>
-                <p className="text-xs text-[#6F7085] mt-0.5 leading-snug">
+                <p className="text-xs text-[#8E8FA6] mt-0.5 leading-snug">
                   {billing && !billing.hasFullAccess
                     ? tr(
                         'Disponível no Sounder Unlimited · Toque para desbloquear',

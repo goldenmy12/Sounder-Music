@@ -174,7 +174,7 @@ export function EqualizerScreen({
             </p>
           </div>
           <span
-            className={`px-2.5 py-1 rounded-full text-[10px] font-mono border ${
+            className={`px-2.5 py-1 rounded-full text-[11px] font-mono border ${
               eqState.enabled
                 ? 'bg-white/[0.12] text-white border-white/25'
                 : 'liquid-glass-surface text-zinc-400'
