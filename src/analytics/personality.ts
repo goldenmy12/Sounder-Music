@@ -133,7 +133,7 @@ export function pickListenerProfile(s: ListenerProfileInput, tr: Tr): ListenerPr
   if (era != null && era < 1990) {
     candidates.push({ score: 2.4, profile: {
       id: 'time-traveler',
-      name: tr('Viajante do tempo', 'Time traveler'),
+      name: tr('Alma retrô', 'Retro soul'),
       line: tr(`Os anos ${String(era).slice(2)} soam melhor nos seus fones.`, `The '${String(era).slice(2)}s sound best in your headphones.`),
     } });
   }
