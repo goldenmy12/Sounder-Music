@@ -54,6 +54,16 @@ import { PlaylistCollage } from './PlaylistDetailScreen';
 import { motion } from 'motion/react';
 import { SegmentedPills, TAB_SWAP_TRANSITION } from '../components/ui/SounderUi';
 import { triggerHaptic } from '../utils/haptics';
+import {
+  entityMatchScore,
+  foldSearchText,
+  groupAffinity,
+  indexTrackForSearch,
+  rankAlbums,
+  rankTracks,
+  type ScoredAlbum,
+  type ScoredTrack,
+} from '../utils/searchRanking';
 
 interface LibraryTrackRowProps {
   track: Track;
@@ -243,16 +253,6 @@ interface LibraryScreenProps {
   onCreatePlaylist: (name: string, trackIds: string[]) => UserPlaylist;
 }
 
-const WEEKDAY_NAMES_PT = [
-  'domingo',
-  'segunda',
-  'terça',
-  'quarta',
-  'quinta',
-  'sexta',
-  'sábado',
-];
-
 export function LibraryScreen({
   tracks,
   albums,
@@ -288,7 +288,6 @@ export function LibraryScreen({
   const [activeGenre, setActiveGenre] = useState<string | null>(genreFilter ?? null);
   const [sortMode, setSortMode] = useState<'A-Z' | 'Plays'>('A-Z');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [savedPersonalizedIds, setSavedPersonalizedIds] = useState<Record<string, boolean>>({});
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([]);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
@@ -479,41 +478,6 @@ export function LibraryScreen({
     }
     return copy;
   }, [tab, playlists, sortMode]);
-
-  // Dynamic personalized playlists computed lazily only when Playlist sub-tab is active
-  const personalizedPlaylists = useMemo(() => {
-    if (tab !== 'Playlist' || tracks.length === 0) return [];
-    const weekday = WEEKDAY_NAMES_PT[new Date().getDay()] ?? 'segunda';
-    const byPlays = [...tracks].sort((a, b) => b.plays - a.plays);
-    const byRecent = [...tracks].sort((a, b) => b.addedAtIso.localeCompare(a.addedAtIso));
-    const mixOne = byPlays.slice(0, Math.min(8, tracks.length));
-    const mixTwoPool = [...byRecent].reverse();
-    const mixTwo = mixTwoPool.slice(0, Math.min(8, tracks.length));
-
-    return [
-      {
-        id: `pers-weekday-${weekday}`,
-        title: `Playlist de ${weekday}`,
-        tracks: mixOne,
-        gradient: 'from-[#4F4AE8] via-[#312EB4] to-[#1A1678]',
-      },
-      {
-        id: 'pers-vibe',
-        title: tracks.some((t) => t.plays > 0) ? 'Descobertas do dia' : 'Sessão inicial',
-        tracks: mixTwo,
-        gradient: 'from-[#DF5D6E] via-[#7A3F93] to-[#231C7A]',
-      },
-    ];
-  }, [tab, tracks]);
-
-  const handleSavePersonalized = (pers: { id: string; title: string; tracks: Track[] }) => {
-    if (savedPersonalizedIds[pers.id]) return;
-    onCreatePlaylist(
-      pers.title,
-      pers.tracks.map((t) => t.id)
-    );
-    setSavedPersonalizedIds((prev) => ({ ...prev, [pers.id]: true }));
-  };
 
   const handleShuffleAllArtists = () => {
     if (tracks.length === 0) return;
@@ -1284,67 +1248,6 @@ export function LibraryScreen({
           {/* PLAYLIST TAB */}
           {tab === 'Playlist' && (
             <div className="space-y-7">
-              {/* PLAYLISTS PERSONALIZADAS */}
-              {personalizedPlaylists.length > 0 && (
-                <section className="space-y-3.5">
-                  <h2 className="ui-section-title">
-                    PLAYLISTS PERSONALIZADAS
-                  </h2>
-
-                  <div className="grid grid-cols-2 land:grid-cols-5 gap-3.5">
-                    {personalizedPlaylists.map((pers) => {
-                      const isSaved = Boolean(savedPersonalizedIds[pers.id]);
-                      return (
-                        <div
-                          key={pers.id}
-                          className={`theme-keep-dark relative rounded-[20px] p-4 min-h-[196px] flex flex-col justify-between bg-gradient-to-br ${pers.gradient} overflow-hidden`}
-                        >
-                          <div className="flex items-start justify-between">
-                            <button
-                              type="button"
-                              onClick={() => handleSavePersonalized(pers)}
-                              className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
-                                isSaved
-                                  ? 'bg-white text-black'
-                                  : 'bg-[#0C0C10]/85 hover:bg-[#0C0C10] text-white'
-                              }`}
-                            >
-                              {isSaved ? 'Salva ✓' : 'Salvar'}
-                            </button>
-                          </div>
-
-                          <div className="space-y-1 pr-9 mt-5">
-                            <p className="text-[11px] leading-tight text-white/70">
-                              Playlist
-                              <br />
-                              Personalizada
-                            </p>
-                            <p className="text-[17px] font-semibold leading-snug text-white pt-1">
-                              {pers.title}
-                            </p>
-                            <p className="text-[11px] text-white/75 pt-0.5">
-                              {pers.tracks.length}{' '}
-                              {pers.tracks.length === 1 ? 'música' : 'músicas'}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              pers.tracks[0] && onPlayTrack(pers.tracks[0], pers.tracks)
-                            }
-                            className="absolute bottom-3.5 right-3.5 w-9 h-9 rounded-full bg-white/24 hover:bg-white/32 flex items-center justify-center text-white active:scale-95 transition-colors"
-                            aria-label={`Tocar ${pers.title}`}
-                          >
-                            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
               {/* SUAS PLAYLISTS */}
               <section className="space-y-3.5">
                 <input
@@ -1401,7 +1304,7 @@ export function LibraryScreen({
                   <div className="liquid-glass-surface rounded-2xl p-6 text-center space-y-3">
                     <p className="text-sm font-medium text-white">Nenhuma playlist criada ainda</p>
                     <p className="text-xs text-[#8E8FA6] leading-relaxed">
-                      Salve uma playlist personalizada acima, crie uma nova ou importe um arquivo .m3u.
+                      Crie uma playlist, salve uma da Playlist da casa no Início ou importe um arquivo .m3u.
                     </p>
                     <div className="flex items-center justify-center gap-2 flex-wrap">
                       <button
@@ -2007,70 +1910,51 @@ export function SearchScreen({
     }
   }, [navRequestId, initialQuery]);
 
-  // Pre-compute lowercase search keys once when library changes (not on every keystroke)
-  const indexedTracks = useMemo(
-    () =>
-      tracks.map((t) => ({
-        track: t,
-        hay: `${t.title}\0${t.artist}\0${t.album}\0${t.genre}`.toLowerCase(),
-        artistLower: t.artist.toLowerCase(),
-        genreLower: t.genre.toLowerCase(),
-      })),
-    [tracks]
-  );
+  // Pre-compute folded (lowercase, no accents) search keys once when the library changes
+  const indexedTracks = useMemo(() => tracks.map(indexTrackForSearch), [tracks]);
 
-  const indexedAlbums = useMemo(
-    () =>
-      albums.map((a) => ({
-        album: a,
-        hay: `${a.title}\0${a.artist}`.toLowerCase(),
-      })),
-    [albums]
-  );
+  const q = foldSearchText(deferredQuery.trim());
 
-  const q = deferredQuery.trim().toLowerCase();
-
-  const matchingTracks = useMemo(() => {
+  // Songs: best match first, then the ones the listener plays most ("Last" → "Last train home")
+  const scoredTracks = useMemo<ScoredTrack[]>(() => {
     if (scope !== 'Tudo' && scope !== 'Músicas') return [];
-    if (!q) return tracks;
-    const out: Track[] = [];
-    for (let i = 0; i < indexedTracks.length; i++) {
-      if (indexedTracks[i].hay.includes(q)) {
-        out.push(indexedTracks[i].track);
-      }
-    }
-    return out;
+    if (!q) return tracks.map((track) => ({ track, score: 0 }));
+    return rankTracks(indexedTracks, q, Date.now());
   }, [scope, tracks, indexedTracks, q]);
+  const matchingTracks = useMemo(() => scoredTracks.map((s) => s.track), [scoredTracks]);
 
-  const matchingAlbums = useMemo(() => {
+  const scoredAlbums = useMemo<ScoredAlbum[]>(() => {
     if (scope !== 'Tudo' && scope !== 'Álbuns') return [];
-    if (!q) return albums;
-    const out: DerivedAlbum[] = [];
-    for (let i = 0; i < indexedAlbums.length; i++) {
-      if (indexedAlbums[i].hay.includes(q)) {
-        out.push(indexedAlbums[i].album);
-      }
-    }
-    return out;
-  }, [scope, albums, indexedAlbums, q]);
+    if (!q) return albums.map((album) => ({ album, score: 0 }));
+    return rankAlbums(albums, q);
+  }, [scope, albums, q]);
+  const matchingAlbums = useMemo(() => scoredAlbums.map((s) => s.album), [scoredAlbums]);
 
   const matchingArtists = useMemo(() => {
     if (scope !== 'Tudo' && scope !== 'Artistas') return [];
-    const map = new Map<string, { id: string; name: string; count: number }>();
+    const map = new Map<string, { id: string; name: string; count: number; plays: number; score: number }>();
     for (let i = 0; i < indexedTracks.length; i++) {
       const entry = indexedTracks[i];
-      if (q && !entry.artistLower.includes(q)) continue;
+      if (q && !entry.artist.includes(q)) continue;
       const t = entry.track;
       const names = extractTrackArtists(t.artist, t.title);
       for (const name of names) {
-        if (q && !name.toLowerCase().includes(q)) continue;
+        const match = q ? entityMatchScore(foldSearchText(name), q) : 0;
+        if (q && match <= 0) continue;
         const id = slugifyId('art', name);
         const existing = map.get(id);
-        if (existing) existing.count += 1;
-        else map.set(id, { id, name, count: 1 });
+        if (existing) {
+          existing.count += 1;
+          existing.plays += t.plays || 0;
+        } else {
+          map.set(id, { id, name, count: 1, plays: t.plays || 0, score: match });
+        }
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+    const list = Array.from(map.values());
+    if (!q) return list.sort((a, b) => b.count - a.count);
+    for (const a of list) a.score += groupAffinity(a.plays);
+    return list.sort((a, b) => b.score - a.score || b.plays - a.plays);
   }, [scope, indexedTracks, q]);
 
   const matchingGenres = useMemo(() => {
@@ -2078,7 +1962,7 @@ export function SearchScreen({
     const map = new Map<string, number>();
     for (let i = 0; i < indexedTracks.length; i++) {
       const entry = indexedTracks[i];
-      if (q && !entry.genreLower.includes(q)) continue;
+      if (q && !entry.genre.includes(q)) continue;
       const g = entry.track.genre;
       map.set(g, (map.get(g) ?? 0) + 1);
     }
@@ -2087,6 +1971,86 @@ export function SearchScreen({
       .sort((a, b) => b.count - a.count);
   }, [scope, indexedTracks, q]);
 
+  // The single best answer for what was typed: a song, an artist or an album
+  const topResult = useMemo(() => {
+    if (!q || scope !== 'Tudo') return null;
+    type Top =
+      | { kind: 'track'; score: number; track: Track }
+      | { kind: 'artist'; score: number; artist: (typeof matchingArtists)[number] }
+      | { kind: 'album'; score: number; album: DerivedAlbum };
+    let best: Top | null = null;
+    if (scoredTracks[0]) best = { kind: 'track', score: scoredTracks[0].score, track: scoredTracks[0].track };
+    if (matchingArtists[0] && (!best || matchingArtists[0].score > best.score)) {
+      best = { kind: 'artist', score: matchingArtists[0].score, artist: matchingArtists[0] };
+    }
+    if (scoredAlbums[0] && (!best || scoredAlbums[0].score > best.score)) {
+      best = { kind: 'album', score: scoredAlbums[0].score, album: scoredAlbums[0].album };
+    }
+    return best;
+  }, [q, scope, scoredTracks, matchingArtists, scoredAlbums]);
+  const renderTrackRow = (track: Track) => {
+    const isCurrent = track.id === currentTrackId;
+    return (
+      <div
+        {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
+        className="track-row-opt h-full w-full flex items-center gap-3 text-left group cursor-pointer select-none min-w-0"
+      >
+        <CoverArt
+          src={track.coverUrl}
+          alt={track.title}
+          accentColor={track.accentColor}
+          sizeClass="w-11 h-11"
+          roundedClass="rounded-lg"
+          isPlaying={isCurrent && isPlaying}
+          showEqualizer={isCurrent && isPlaying}
+        />
+        <div className="min-w-0 flex-1">
+          <MarqueeText
+            as="p"
+            text={track.title}
+            className={`text-sm font-semibold ${
+              isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
+            }`}
+          />
+          <MarqueeText
+            as="p"
+            text={`${track.artist} · ${track.album}`}
+            className="text-xs text-zinc-400"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <TrackQualityPill track={track} />
+          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+            {(() => {
+              const quality = analyzeTrackAudioQuality(track);
+              return quality.isHiRes || quality.isLossless
+                ? formatDuration(track.durationSec)
+                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
+            })()}
+          </span>
+          {onOpenTrackMenu && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenTrackMenu(track);
+              }}
+              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+              aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const playsPhrase = (plays: number) =>
+    tr(
+      `Você já ouviu ${plays} ${plays === 1 ? 'vez' : 'vezes'}`,
+      `You've played it ${plays} ${plays === 1 ? 'time' : 'times'}`
+    );
   const totalCount =
     scope === 'Músicas'
       ? matchingTracks.length
@@ -2196,6 +2160,116 @@ export function SearchScreen({
         </div>
       ) : (
         <>
+          {topResult && (
+            <section className="space-y-2.5">
+              <h2 className="text-sm font-medium text-zinc-400">{tr('Melhor resultado', 'Top result')}</h2>
+              <motion.div
+                role="button"
+                tabIndex={0}
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                onClick={() => {
+                  triggerHaptic('light');
+                  if (topResult.kind === 'track') onPlayTrack(topResult.track);
+                  else if (topResult.kind === 'artist')
+                    onNavigate({ type: 'artist-detail', artistId: topResult.artist.id });
+                  else onNavigate({ type: 'album-detail', albumId: topResult.album.id });
+                }}
+                className="ui-card rounded-[22px] p-3.5 flex items-center gap-3.5 cursor-pointer select-none min-w-0"
+              >
+                {topResult.kind === 'artist' ? (
+                  <ArtistPortrait
+                    artistName={topResult.artist.name}
+                    sizeClass="w-16 h-16"
+                    roundedClass="rounded-full"
+                    isPlaying={false}
+                  />
+                ) : topResult.kind === 'track' ? (
+                  <CoverArt
+                    src={topResult.track.coverUrl}
+                    alt={topResult.track.title}
+                    accentColor={topResult.track.accentColor}
+                    sizeClass="w-16 h-16"
+                    roundedClass="rounded-xl"
+                    isPlaying={topResult.track.id === currentTrackId && isPlaying}
+                    showEqualizer={topResult.track.id === currentTrackId && isPlaying}
+                  />
+                ) : (
+                  <CoverArt
+                    src={topResult.album.coverUrl}
+                    alt={topResult.album.title}
+                    sizeClass="w-16 h-16"
+                    roundedClass="rounded-xl"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <MarqueeText
+                    as="p"
+                    text={
+                      topResult.kind === 'track'
+                        ? topResult.track.title
+                        : topResult.kind === 'artist'
+                          ? topResult.artist.name
+                          : topResult.album.title
+                    }
+                    className="text-[17px] leading-tight font-semibold text-white"
+                  />
+                  <p className="text-xs text-zinc-400 truncate mt-0.5">
+                    {topResult.kind === 'track'
+                      ? `${tr('Música', 'Song')} · ${topResult.track.artist}`
+                      : topResult.kind === 'artist'
+                        ? `${tr('Artista', 'Artist')} · ${topResult.artist.count} ${
+                            topResult.artist.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')
+                          }`
+                        : `${tr('Álbum', 'Album')} · ${topResult.album.artist}`}
+                  </p>
+                  {(() => {
+                    const plays =
+                      topResult.kind === 'track'
+                        ? topResult.track.plays || 0
+                        : topResult.kind === 'artist'
+                          ? topResult.artist.plays
+                          : topResult.album.totalPlays;
+                    return plays > 0 ? (
+                      <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">{playsPhrase(plays)}</p>
+                    ) : null;
+                  })()}
+                </div>
+                {topResult.kind === 'track' && (
+                  <span
+                    className="mono-cta w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  </span>
+                )}
+              </motion.div>
+            </section>
+          )}
+
+          {q && scope === 'Tudo' && matchingTracks.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-medium text-zinc-400">{tr('Músicas', 'Songs')}</h2>
+                {matchingTracks.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setScope('Músicas')}
+                    className="px-2.5 py-1 rounded-full bg-[#16161B] border border-white/[0.06] text-[11px] text-zinc-400 hover:text-white"
+                  >
+                    {tr(`Ver todas (${matchingTracks.length})`, `See all (${matchingTracks.length})`)}
+                  </button>
+                )}
+              </div>
+              <div className="space-y-2.5">
+                {matchingTracks.slice(0, 5).map((track) => (
+                  <div key={track.id} className="h-[58px]">
+                    {renderTrackRow(track)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           {(scope === 'Tudo' || scope === 'Artistas') && matchingArtists.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
@@ -2327,7 +2401,7 @@ export function SearchScreen({
             </section>
           )}
 
-          {(scope === 'Tudo' || scope === 'Músicas') && (
+          {(scope === 'Músicas' || (scope === 'Tudo' && !q)) && (
             <section className="space-y-3">
               <h2 className="text-sm font-medium text-zinc-400">{tr('Músicas', 'Songs')}</h2>
               {matchingTracks.length === 0 ? (
@@ -2343,67 +2417,24 @@ export function SearchScreen({
                   gap={10}
                   overscan={6}
                   getItemKey={(track) => track.id}
-                  renderItem={(track) => {
-                    const isCurrent = track.id === currentTrackId;
-                    return (
-                      <div
-                        {...trackLongPress.bindRow(track, () => onPlayTrack(track))}
-                        className="track-row-opt h-full w-full flex items-center gap-3 text-left group cursor-pointer select-none min-w-0"
-                      >
-                        <CoverArt
-                          src={track.coverUrl}
-                          alt={track.title}
-                          accentColor={track.accentColor}
-                          sizeClass="w-11 h-11"
-                          roundedClass="rounded-lg"
-                          isPlaying={isCurrent && isPlaying}
-                          showEqualizer={isCurrent && isPlaying}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <MarqueeText
-                            as="p"
-                            text={track.title}
-                            className={`text-sm font-semibold ${
-                              isCurrent ? 'text-white' : 'text-zinc-200 group-hover:text-white'
-                            }`}
-                          />
-                          <MarqueeText
-                            as="p"
-                            text={`${track.artist} · ${track.album}`}
-                            className="text-xs text-zinc-400"
-                          />
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <TrackQualityPill track={track} />
-                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                            {(() => {
-                              const q = analyzeTrackAudioQuality(track);
-                              return q.isHiRes || q.isLossless
-                                ? formatDuration(track.durationSec)
-                                : `${formatDuration(track.durationSec)} | ${track.formatLabel}`;
-                            })()}
-                          </span>
-                          {onOpenTrackMenu && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenTrackMenu(track);
-                              }}
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors"
-                              aria-label={tr(`Opções de ${track.title}`, `Options for ${track.title}`)}
-                            >
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }}
+                  renderItem={renderTrackRow}
                 />
               )}
             </section>
           )}
+
+          {q &&
+            scope === 'Tudo' &&
+            matchingTracks.length === 0 &&
+            matchingArtists.length === 0 &&
+            matchingAlbums.length === 0 &&
+            matchingGenres.length === 0 && (
+              <div className="liquid-glass-surface rounded-2xl p-6 text-center">
+                <p className="text-sm text-white font-medium">
+                  {tr('Nenhum resultado encontrado', 'No results found')}
+                </p>
+              </div>
+            )}
         </>
       )}
     </div>

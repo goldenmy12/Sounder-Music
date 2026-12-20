@@ -4,7 +4,6 @@ import {
   Heart,
   ListMusic,
   Play,
-  Rewind,
   RotateCw,
   Settings,
   Shuffle,
@@ -15,11 +14,12 @@ import {
   resolveDailyMix,
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
-import { currentRewindYear } from '../analytics/rewindEngine';
 import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { DynamicPlaylistsCarousel } from '../components/DynamicPlaylistsCarousel';
+import { HomeMomentCard } from '../components/HomeMomentCard';
+import { useUserName } from '../utils/userName';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
@@ -49,7 +49,7 @@ interface HomeScreenProps {
   onCreatePlaylist?: (name: string, trackIds: string[]) => UserPlaylist;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
-  onOpenRewind?: () => void;
+  onOpenMoodCheckIn?: () => void;
 }
 
 const GENRE_GRADIENTS = [
@@ -74,7 +74,7 @@ export function HomeScreen({
   onOpenTrackMenu,
   onTriggerImportFiles,
   onTriggerImportFolder,
-  onOpenRewind,
+  onOpenMoodCheckIn,
 }: HomeScreenProps) {
   const { tr } = useI18n();
 
@@ -117,13 +117,17 @@ export function HomeScreen({
     { value: stats.uniqueGenresCount, label: tr('Gêneros', 'Genres'), tab: 'Gêneros' as const },
   ];
 
-  const rewindYear = currentRewindYear();
+  const userName = useUserName();
   const greeting = useMemo(() => {
     const h = new Date().getHours();
-    if (h >= 5 && h < 12) return tr('Bom dia', 'Good morning');
-    if (h >= 12 && h < 18) return tr('Boa tarde', 'Good afternoon');
-    return tr('Boa noite', 'Good evening');
-  }, [tr]);
+    const base =
+      h >= 5 && h < 12
+        ? tr('Bom dia', 'Good morning')
+        : h >= 12 && h < 18
+          ? tr('Boa tarde', 'Good afternoon')
+          : tr('Boa noite', 'Good evening');
+    return userName ? `, ${userName}` : base;
+  }, [tr, userName]);
 
   const trackById = useMemo(() => {
     const map = new Map<string, Track>();
@@ -271,22 +275,6 @@ export function HomeScreen({
           <p className="text-xs ui-muted leading-none mb-1">{greeting}</p>
           <div className="flex items-center gap-2.5">
             <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">Home</h1>
-            {onOpenRewind && (
-              <motion.button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onOpenRewind();
-                }}
-                whileTap={{ scale: 0.92 }}
-                className="rewind-pill inline-flex items-center gap-1 rounded-full pl-2.5 pr-2 py-1 text-[13px] leading-none text-white shadow-[0_4px_14px_rgba(193,58,216,0.35)]"
-                aria-label={`Rewind ${String(rewindYear).slice(-2)}`}
-              >
-                <b className="font-extrabold">Rewind</b>
-                <span className="font-normal">{String(rewindYear).slice(-2)}</span>
-                <Rewind className="w-3.5 h-3.5 fill-current" />
-              </motion.button>
-            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -317,6 +305,14 @@ export function HomeScreen({
           </button>
         </div>
       </motion.header>
+
+      {/* A personal note: welcome back, milestones, a song from a month ago, your name */}
+      <HomeMomentCard
+        tracks={tracks}
+        events={events}
+        onPlayTrack={(t) => onPlayTrack(t)}
+        onOpenStats={() => onNavigate({ type: 'stats-overview' })}
+      />
 
       {/* Streak hero (same card as the stats screen) + library ribbon; tap opens the stats */}
       <Reveal as="section" className="ui-hero rounded-[28px] overflow-hidden">
@@ -578,6 +574,7 @@ export function HomeScreen({
               currentTrackId={currentTrackId}
               isPlaying={isPlaying}
               onRefresh={onRefreshDynamicPlaylists}
+              onOpenMoodCheckIn={onOpenMoodCheckIn}
               onOpenPlaylist={(pl) =>
                 onNavigate({ type: 'dynamic-playlist-detail', dynamicPlaylistId: pl.id })
               }

@@ -317,9 +317,11 @@ import type {
   DerivedAlbum,
   DerivedArtist,
   ListeningEvent,
-  TimelineFilter,
   Track,
 } from '../types/music';
+
+/** Period of an artist's song ranking */
+type RankingPeriod = 'Hoje' | 'Ontem' | 'Tudo';
 
 function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -928,7 +930,7 @@ export function TrackStatsScreen({
       />
 
       {/* LINHA DO TEMPO (Track-only events) */}
-      <TimelineBarChart timelineByFilter={timelineByFilter} />
+      <TimelineBarChart timelineByFilter={timelineByFilter} events={trackEvents} />
 
       {/* HORÁRIO DE PICO (Track-only events with thermal silver-to-red gradient) */}
       <div className="pt-2 border-t border-white/[0.06]">
@@ -1473,7 +1475,7 @@ export function AlbumDetailScreen({
       transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
       className={`space-y-7 ${viewMode === 'Músicas' ? 'pt-3 border-t border-white/[0.06]' : 'pt-1'}`}
     >
-      <TimelineBarChart timelineByFilter={timelineByFilter} />
+      <TimelineBarChart timelineByFilter={timelineByFilter} events={albumEvents} />
 
       <div className="pt-2 border-t border-white/[0.06]">
         <MusicalRadarChart
@@ -2196,7 +2198,7 @@ export function ArtistDetailScreen({
   >('all');
   const [selectedAlbumFilterId, setSelectedAlbumFilterId] = useState<string | null>(null);
   const [artistFilterMenuOpen, setArtistFilterMenuOpen] = useState(false);
-  const [rankingFilter, setRankingFilter] = useState<TimelineFilter>('Tudo');
+  const [rankingFilter, setRankingFilter] = useState<RankingPeriod>('Tudo');
   const [showAllRanking, setShowAllRanking] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -2527,7 +2529,7 @@ export function ArtistDetailScreen({
             setRankingFilter(tab);
             setShowAllRanking(false);
           }}
-          options={(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => ({
+          options={(['Hoje', 'Ontem', 'Tudo'] as RankingPeriod[]).map((tab) => ({
             value: tab,
             label:
               tab === 'Tudo'
@@ -2987,7 +2989,7 @@ export function ArtistDetailScreen({
         />
 
         {/* LINHA DO TEMPO (Artist-only events) */}
-        <TimelineBarChart timelineByFilter={timelineByFilter} />
+        <TimelineBarChart timelineByFilter={timelineByFilter} events={artistEvents} />
 
         {/* MÚSICAS / STATS Quick Filter Bar */}
         <section className="space-y-4">

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
+import { setUserName, useUserName } from '../utils/userName';
 import {
   AlertCircle,
   Bluetooth,
@@ -20,6 +21,7 @@ import {
   FolderSearch,
   FolderUp,
   Globe,
+  Smile,
   Lightbulb,
   Lock,
   MessageSquarePlus,
@@ -706,6 +708,46 @@ interface SettingsScreenProps {
   onOpenPaywall?: () => void;
 }
 
+/** "Como te chamamos?": the name used in greetings and small notes around the app */
+function UserNameSetting() {
+  const { tr } = useI18n();
+  const name = useUserName();
+  const [draft, setDraft] = useState(name);
+  const dirty = draft.trim() !== name;
+  return (
+    <form
+      className="liquid-glass-surface rounded-2xl p-4 flex items-center gap-3.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setUserName(draft);
+        triggerHaptic('success');
+        (document.activeElement as HTMLElement | null)?.blur();
+      }}
+    >
+      <div className="liquid-glass-surface cover-accent-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+        <Smile className="w-4 h-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-white">{tr('Como te chamamos', 'What we call you')}</p>
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={24}
+          enterKeyHint="done"
+          autoComplete="given-name"
+          placeholder={tr('Seu nome ou apelido', 'Your name or nickname')}
+          className="mt-0.5 w-full bg-transparent text-xs text-[#9A9BB2] placeholder:text-[#6F7085] focus:outline-none focus:text-white"
+        />
+      </div>
+      {dirty && (
+        <button type="submit" className="mono-cta h-8 px-3.5 rounded-full text-[12.5px] font-semibold shrink-0">
+          {tr('Salvar', 'Save')}
+        </button>
+      )}
+    </form>
+  );
+}
+
 export function SettingsScreen({
   settings,
   songCount,
@@ -1312,6 +1354,8 @@ export function SettingsScreen({
           </div>
           <ChevronRight className="w-4 h-4 text-[#6F7085] shrink-0" />
         </motion.button>
+        {/* How the app calls the user (greetings, check-in, little notes) */}
+        <UserNameSetting />
         {/* Idioma / Language Selector */}
         <div className="liquid-glass-surface rounded-2xl p-4 space-y-3.5">
           <div className="flex items-center gap-3.5">

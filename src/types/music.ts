@@ -1,6 +1,7 @@
 export type SynthStyle = 'lofi' | 'synthwave' | 'house' | 'nujazz' | 'mpb' | 'ambient';
 
-export type TimelineFilter = 'Hoje' | 'Ontem' | 'Tudo';
+/** Timeline: this week and last week (Mon–Sun, starting over every Monday) or every week combined */
+export type TimelineFilter = 'Semana' | 'SemanaPassada' | 'Tudo';
 
 export type DiaryMood = 'Nostálgico' | 'Calmo' | 'Melancólico' | 'Energético';
 

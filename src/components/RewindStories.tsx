@@ -1,15 +1,22 @@
 /**
- * Rewind — the yearly recap told as full-screen stories: tap right/left to move,
+ * Rewind — the monthly and yearly recap told as full-screen stories: tap right/left to move,
  * hold to pause, share a summary card at any point.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Play, Rewind, Share2, X } from 'lucide-react';
-import { computeRewind, type RewindData, type RewindPersonality } from '../analytics/rewindEngine';
+import {
+  computeRewind,
+  rewindPeriodId,
+  type RewindData,
+  type RewindPeriod,
+  type RewindPersonality,
+} from '../analytics/rewindEngine';
+import { useRewindArchiveVersion } from '../analytics/rewindArchive';
 import { shareRewindCard } from '../analytics/rewindShareCard';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
-import type { ListeningEvent, Track } from '../types/music';
+import type { Track } from '../types/music';
 import { triggerHaptic } from '../utils/haptics';
 import { ArtistPortrait } from './ArtistPortrait';
 
@@ -34,12 +41,37 @@ const THEMES: Record<string, RewindTheme> = {
   discover: { bg: '#ff3d8b', blobs: ['#ffb23d', '#7a2cff', '#ff5b45'], ink: '#1a0510', accent: '#ffffff' },
   persona: { bg: '#14092b', blobs: ['#c6ff4a', '#ff3d6e', '#7b2cff'], ink: '#ffffff', accent: '#c6ff4a' },
   summary: { bg: '#241040', blobs: ['#ff3d6e', '#7b2cff', '#ff9a3d'], ink: '#ffffff', accent: '#c6ff4a' },
+  months: { bg: '#0d2a22', blobs: ['#2affc0', '#c6ff4a', '#3a7bff'], ink: '#ffffff', accent: '#c6ff4a' },
 };
 
 const SLIDE_MS = 6500;
 const MONTHS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const MONTHS_ABBR_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const MONTHS_ABBR_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEK_INITIALS_PT = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+const WEEK_INITIALS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** Words for the period on screen: "novembro" / "2026", "em novembro" / "este ano"... */
+function periodWords(data: RewindData, isEn: boolean) {
+  const isMonth = data.month !== null;
+  const monthName = isMonth ? (isEn ? MONTHS_EN : MONTHS_PT)[data.month!] : '';
+  const prevName = isMonth
+    ? (isEn ? MONTHS_EN : MONTHS_PT)[(data.month! + 11) % 12]
+    : String(data.year - 1);
+  return {
+    isMonth,
+    monthName,
+    /** "novembro" or "2026" */
+    name: isMonth ? monthName : String(data.year),
+    /** "em novembro" / "in November", or "este ano" / "this year" */
+    inPeriod: isMonth ? (isEn ? `in ${monthName}` : `em ${monthName}`) : isEn ? 'this year' : 'este ano',
+    /** "o seu novembro" / "your November", or "o seu ano" / "your year" */
+    yourPeriod: isMonth ? (isEn ? `your ${monthName}` : `seu ${monthName}`) : isEn ? 'your year' : 'seu ano',
+    prevName,
+  };
+}
 
 const rise = (delay = 0) => ({
   initial: { opacity: 0, y: 26 },
@@ -132,7 +164,9 @@ interface SlideCtx {
   onPlayTrack?: (track: Track) => void;
 }
 
-function IntroSlide({ data, theme, tr }: SlideCtx) {
+function IntroSlide({ data, theme, tr, isEn }: SlideCtx) {
+  const words = periodWords(data, isEn);
+  const bigText = words.isMonth ? (isEn ? MONTHS_ABBR_EN : MONTHS_ABBR_PT)[data.month!] : String(data.year);
   const covers = data.covers.length > 0 ? data.covers : [''];
   const row = (offset: number) => Array.from({ length: 6 }, (_, i) => covers[(i + offset) % covers.length]);
   return (
@@ -147,7 +181,11 @@ function IntroSlide({ data, theme, tr }: SlideCtx) {
         ))}
       </div>
       <motion.p {...rise(0.1)} className="relative text-[26px] font-bold leading-tight" style={{ color: theme.ink }}>
-        {tr(`Seu ${data.year} em música`, `Your ${data.year} in music`)}
+        {words.isMonth
+          ? tr(`Seu ${words.monthName} em música`, `Your ${words.monthName} in music`)
+          : data.inProgress
+            ? tr(`Seu ${data.year} até agora`, `Your ${data.year} so far`)
+            : tr(`Seu ${data.year} em música`, `Your ${data.year} in music`)}
       </motion.p>
       <div className="relative mt-auto mb-[16%] flex flex-col items-center text-center">
         <motion.div
@@ -158,8 +196,13 @@ function IntroSlide({ data, theme, tr }: SlideCtx) {
         >
           <Burst color={theme.blobs[0]} className="absolute -inset-10 w-[calc(100%+5rem)] h-[calc(100%+5rem)] opacity-90" />
           <span className="relative block text-[96px] font-black tracking-[-0.06em] leading-none" style={{ color: theme.ink }}>
-            {data.year}
+            {bigText}
           </span>
+          {words.isMonth && (
+            <span className="relative block mt-1 text-[22px] font-black tracking-[-0.03em] opacity-80" style={{ color: theme.ink }}>
+              {data.year}
+            </span>
+          )}
         </motion.div>
         <motion.div {...rise(0.6)} className="mt-6 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[15px] font-bold" style={{ background: theme.accent, color: '#120a1c' }}>
           <Rewind className="w-4 h-4 fill-current" /> Rewind
@@ -172,14 +215,21 @@ function IntroSlide({ data, theme, tr }: SlideCtx) {
   );
 }
 
-function MinutesSlide({ data, theme, tr, locale }: SlideCtx) {
+function MinutesSlide({ data, theme, tr, locale, isEn }: SlideCtx) {
+  const words = periodWords(data, isEn);
+  const prevMin = data.previousMinutes;
+  const deltaPct = prevMin && prevMin > 0 ? Math.round(((data.totalMinutes - prevMin) / prevMin) * 100) : null;
   const minutes = Math.round(data.totalMinutes);
   const hours = Math.floor(minutes / 60);
   const days = (minutes / 1440).toLocaleString(locale, { maximumFractionDigits: minutes >= 1440 ? 1 : 2 });
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[28px] font-black leading-[1.05] tracking-[-0.03em]" style={{ color: theme.ink }}>
-        {tr('Este ano você ouviu por', 'This year you listened for')}
+        {words.isMonth
+          ? tr(`Em ${words.monthName} você ouviu por`, `In ${words.monthName} you listened for`)
+          : data.inProgress
+            ? tr('Este ano, até agora, você ouviu por', 'This year so far you listened for')
+            : tr('Este ano você ouviu por', 'This year you listened for')}
       </motion.p>
       <div className="relative flex-1 flex flex-col justify-center">
         <svg viewBox="0 0 200 200" className="absolute right-[-18%] top-1/2 -translate-y-1/2 w-[95%] opacity-70" aria-hidden="true">
@@ -215,6 +265,15 @@ function MinutesSlide({ data, theme, tr, locale }: SlideCtx) {
       </motion.p>
       <motion.p {...rise(1.05)} className="mt-2 mb-14 text-[14px] font-medium opacity-75" style={{ color: theme.ink }}>
         {tr(`Música em ${data.activeDays} dias diferentes.`, `Music on ${data.activeDays} different days.`)}
+        {deltaPct !== null && (
+          <span className="block mt-1">
+            {deltaPct >= 5
+              ? tr(`+${deltaPct}% que em ${words.prevName}.`, `+${deltaPct}% vs ${words.prevName}.`)
+              : deltaPct <= -5
+                ? tr(`${Math.abs(deltaPct)}% a menos que em ${words.prevName}.`, `${Math.abs(deltaPct)}% less than ${words.prevName}.`)
+                : tr(`Quase o mesmo que em ${words.prevName}.`, `About the same as ${words.prevName}.`)}
+          </span>
+        )}
       </motion.p>
     </div>
   );
@@ -233,6 +292,9 @@ function PeakDaySlide({ data, theme, tr, isEn }: SlideCtx) {
       <motion.p {...rise(0.25)} className="text-[50px] font-black leading-[0.95] tracking-[-0.05em]" style={{ color: theme.accent }}>
         {label}
       </motion.p>
+      {data.month !== null ? (
+        <MonthCalendar data={data} theme={theme} isEn={isEn} />
+      ) : (
       <div className="mt-5 flex-1 min-h-0 flex flex-col justify-center gap-[5px]">
         {MONTH_INITIALS.map((m, mi) => {
           const daysInMonth = new Date(py || data.year, mi + 1, 0).getDate();
@@ -260,6 +322,7 @@ function PeakDaySlide({ data, theme, tr, isEn }: SlideCtx) {
           );
         })}
       </div>
+      )}
       <motion.p {...rise(1)} className="mt-5 text-[19px] font-bold" style={{ color: theme.ink }}>
         {tr(`${Math.round(peak?.minutes ?? 0)} minutos de música em um dia`, `${Math.round(peak?.minutes ?? 0)} minutes of music in one day`)}
       </motion.p>
@@ -272,6 +335,95 @@ function PeakDaySlide({ data, theme, tr, isEn }: SlideCtx) {
           </p>
         </motion.div>
       )}
+    </div>
+  );
+}
+
+/** Monthly Rewind: the month as a calendar, brighter on the days with more music */
+function MonthCalendar({ data, theme, isEn }: { data: RewindData; theme: RewindTheme; isEn: boolean }) {
+  const month = data.month ?? 0;
+  const daysInMonth = new Date(data.year, month + 1, 0).getDate();
+  const firstDay = new Date(data.year, month, 1).getDay();
+  const lead = firstDay === 0 ? 6 : firstDay - 1;
+  const max = data.peakDay?.minutes || 1;
+  const cells: Array<number | null> = [
+    ...Array.from({ length: lead }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+  const heads = isEn ? WEEK_INITIALS_EN : WEEK_INITIALS_PT;
+  return (
+    <div className="mt-5 flex-1 min-h-0 flex flex-col justify-center">
+      <div className="grid grid-cols-7 gap-1.5">
+        {heads.map((h, i) => (
+          <span key={`h${i}`} className="text-center text-[11px] font-bold opacity-60 pb-0.5" style={{ color: theme.ink }}>
+            {h}
+          </span>
+        ))}
+        {cells.map((day, i) => {
+          if (day === null) return <span key={`e${i}`} />;
+          const key = `${data.year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const v = data.dayMinutes[key] ?? 0;
+          const isPeak = key === data.peakDay?.dateKey;
+          return (
+            <span
+              key={key}
+              className="aspect-square rounded-[10px] flex items-center justify-center text-[11px] font-bold tabular-nums rewind-row-in"
+              style={{
+                animationDelay: `${0.3 + i * 0.014}s`,
+                background: isPeak ? '#ffffff' : v > 0 ? theme.accent : `${theme.ink}1a`,
+                opacity: isPeak ? 1 : v > 0 ? 0.4 + 0.6 * Math.min(1, v / max) : 1,
+                color: isPeak || v > 0 ? '#120a1c' : theme.ink,
+                boxShadow: isPeak ? '0 0 0 2px #ffffff, 0 0 18px rgba(255,255,255,0.75)' : undefined,
+              }}
+            >
+              {day}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Yearly Rewind: the most played song of every month */
+function MonthsSlide({ data, theme, tr, isEn }: SlideCtx) {
+  const abbr = isEn ? MONTHS_ABBR_EN : MONTHS_ABBR_PT;
+  return (
+    <div className="relative h-full flex flex-col">
+      <motion.p {...rise(0.1)} className="text-[26px] font-black tracking-[-0.03em]" style={{ color: theme.ink }}>
+        {tr('A trilha de cada mês', 'A song for every month')}
+      </motion.p>
+      <motion.p {...rise(0.2)} className="mt-1 text-[15px] font-semibold opacity-75" style={{ color: theme.ink }}>
+        {tr('A música que mais tocou em cada um', 'The song you played most in each one')}
+      </motion.p>
+      <div className="flex-1 grid grid-cols-4 content-center gap-x-2.5 gap-y-4 mt-4 mb-14">
+        {data.monthTopTracks.map((m, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.3 + i * 0.06 }}
+            className="min-w-0"
+          >
+            <div className="relative">
+              {m ? (
+                <Cover src={m.entry.coverUrl} className="w-full aspect-square rounded-xl shadow-[0_8px_20px_rgba(0,0,0,0.35)]" />
+              ) : (
+                <div className="w-full aspect-square rounded-xl" style={{ background: `${theme.ink}14` }} />
+              )}
+              <span
+                className="absolute left-1 top-1 rounded-full px-1.5 py-[1px] text-[9.5px] font-black"
+                style={{ background: theme.accent, color: '#120a1c' }}
+              >
+                {abbr[i]}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] font-bold leading-tight truncate" style={{ color: theme.ink }}>
+              {m ? m.entry.title : '—'}
+            </p>
+          </motion.div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -330,12 +482,13 @@ function PeakHourSlide({ data, theme, tr }: SlideCtx) {
   );
 }
 
-function GenreSlide({ data, theme, tr }: SlideCtx) {
+function GenreSlide({ data, theme, tr, isEn }: SlideCtx) {
+  const words = periodWords(data, isEn);
   const top = data.topGenres[0];
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[26px] font-black tracking-[-0.03em]" style={{ color: theme.ink }}>
-        {tr('O som do seu ano', 'The sound of your year')}
+        {tr(`O som do ${words.yourPeriod}`, `The sound of ${words.yourPeriod}`)}
       </motion.p>
       <motion.p
         initial={{ opacity: 0, scale: 0.7 }}
@@ -445,13 +598,16 @@ function RankList({
   );
 }
 
-function TopSongSlide({ data, theme, tr, locale, onPlayTrack }: SlideCtx) {
+function TopSongSlide({ data, theme, tr, locale, isEn, onPlayTrack }: SlideCtx) {
+  const words = periodWords(data, isEn);
   const s = data.topTracks[0];
   if (!s) return null;
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[26px] font-black tracking-[-0.03em]" style={{ color: theme.ink }}>
-        {tr('A música do seu ano', 'Your song of the year')}
+        {words.isMonth
+          ? tr(`A música do ${words.yourPeriod}`, `Your song of ${words.monthName}`)
+          : tr('A música do seu ano', 'Your song of the year')}
       </motion.p>
       <div className="relative flex-1 flex items-center justify-center">
         <motion.div
@@ -532,7 +688,8 @@ function TopAlbumSlide({ data, theme, tr, locale }: SlideCtx) {
   );
 }
 
-function DiscoverSlide({ data, theme, tr, locale }: SlideCtx) {
+function DiscoverSlide({ data, theme, tr, locale, isEn }: SlideCtx) {
+  const words = periodWords(data, isEn);
   const cells = [
     { v: data.uniqueTracks, l: tr('músicas', 'songs') },
     { v: data.uniqueArtists, l: tr('artistas', 'artists') },
@@ -542,7 +699,7 @@ function DiscoverSlide({ data, theme, tr, locale }: SlideCtx) {
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[30px] font-black leading-[1.02] tracking-[-0.035em]" style={{ color: theme.ink }}>
-        {tr('Você foi longe este ano', 'You went far this year')}
+        {tr(`Você foi longe ${words.inPeriod}`, `You went far ${words.inPeriod}`)}
       </motion.p>
       <div className="flex-1 grid grid-cols-2 content-center gap-3">
         {cells.map((c, i) => (
@@ -566,12 +723,13 @@ function DiscoverSlide({ data, theme, tr, locale }: SlideCtx) {
   );
 }
 
-function personaCopy(p: RewindPersonality, d: RewindData, tr: SlideCtx['tr']): { title: string; body: string } {
+function personaCopy(p: RewindPersonality, d: RewindData, tr: SlideCtx['tr'], isEn: boolean): { title: string; body: string } {
+  const words = periodWords(d, isEn);
   switch (p) {
     case 'devoted':
       return {
         title: tr('Fiel até o fim', 'Ride or die'),
-        body: tr(`Quando você gosta, você fica. ${d.topArtists[0]?.name ?? ''} foi sua casa este ano.`, `When you like something, you stay. ${d.topArtists[0]?.name ?? ''} was home this year.`),
+        body: tr(`Quando você gosta, você fica. ${d.topArtists[0]?.name ?? ''} foi sua casa ${words.inPeriod}.`, `When you like something, you stay. ${d.topArtists[0]?.name ?? ''} was home ${words.inPeriod}.`),
       };
     case 'explorer':
       return {
@@ -596,8 +754,8 @@ function personaCopy(p: RewindPersonality, d: RewindData, tr: SlideCtx['tr']): {
   }
 }
 
-function PersonaSlide({ data, theme, tr }: SlideCtx) {
-  const copy = personaCopy(data.personality, data, tr);
+function PersonaSlide({ data, theme, tr, isEn }: SlideCtx) {
+  const copy = personaCopy(data.personality, data, tr, isEn);
   return (
     <div className="relative h-full flex flex-col">
       <motion.p {...rise(0.1)} className="text-[22px] font-bold" style={{ color: theme.ink }}>
@@ -690,10 +848,11 @@ function SummarySlide({ data, theme, tr, locale, onShare, sharing }: SlideCtx & 
   );
 }
 
-function EmptySlide({ theme, tr, data }: SlideCtx) {
+function EmptySlide({ theme, tr, data, isEn }: SlideCtx) {
+  const big = data.month !== null ? (isEn ? MONTHS_ABBR_EN : MONTHS_ABBR_PT)[data.month] : String(data.year);
   return (
     <div className="h-full flex flex-col justify-center" style={{ color: theme.ink }}>
-      <p className="text-[64px] font-black tracking-[-0.05em] leading-none">{data.year}</p>
+      <p className="text-[64px] font-black tracking-[-0.05em] leading-none">{big}</p>
       <p className="mt-4 text-[22px] font-bold leading-snug">
         {tr('Ainda não há música suficiente para rebobinar.', 'Not enough music to rewind yet.')}
       </p>
@@ -709,21 +868,33 @@ function EmptySlide({ theme, tr, data }: SlideCtx) {
 /* ------------------------------------------------------------------------- */
 
 interface RewindStoriesProps {
-  open: boolean;
+  /** The month or year to tell; null = closed */
+  period: RewindPeriod | null;
   tracks: Track[];
-  events: ListeningEvent[];
   onClose: () => void;
   onPlayTrack?: (track: Track) => void;
 }
 
 export function RewindStories(props: RewindStoriesProps) {
-  return <AnimatePresence>{props.open && <RewindStoriesInner {...props} />}</AnimatePresence>;
+  return (
+    <AnimatePresence>
+      {props.period && <RewindStoriesInner key={rewindPeriodId(props.period)} {...props} period={props.period} />}
+    </AnimatePresence>
+  );
 }
 
-function RewindStoriesInner({ tracks, events, onClose, onPlayTrack }: RewindStoriesProps) {
+function RewindStoriesInner({
+  period,
+  tracks,
+  onClose,
+  onPlayTrack,
+}: RewindStoriesProps & { period: RewindPeriod }) {
   const { tr, isEn } = useI18n();
   const locale = isEn ? 'en-US' : 'pt-BR';
-  const data = useMemo(() => computeRewind(tracks, events), [tracks, events]);
+  // Computed once when the story opens: new plays don't reshuffle the slides mid-story.
+  // The archive version only matters for the first read (it is loaded lazily).
+  useRewindArchiveVersion();
+  const [data] = useState(() => computeRewind(tracks, period));
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -816,6 +987,9 @@ function RewindStoriesInner({ tracks, events, onClose, onPlayTrack }: RewindStor
           ),
         });
     }
+    if (data.month === null && data.monthTopTracks.filter(Boolean).length >= 2) {
+      list.push({ id: 'months', theme: 'months', render: (c) => <MonthsSlide {...c} /> });
+    }
     if (data.topAlbums.length > 0) list.push({ id: 'album', theme: 'album', render: (c) => <TopAlbumSlide {...c} /> });
     list.push({ id: 'discover', theme: 'discover', render: (c) => <DiscoverSlide {...c} /> });
     list.push({ id: 'persona', theme: 'persona', render: (c) => <PersonaSlide {...c} /> });
@@ -849,7 +1023,10 @@ function RewindStoriesInner({ tracks, events, onClose, onPlayTrack }: RewindStor
   }, []);
 
   const ctx: SlideCtx = { data, theme, tr, isEn, locale, onPlayTrack };
-  const yy = String(data.year).slice(-2);
+  const yy =
+    data.month !== null
+      ? `${(isEn ? MONTHS_ABBR_EN : MONTHS_ABBR_PT)[data.month].toLowerCase()} ${String(data.year).slice(-2)}`
+      : String(data.year).slice(-2);
 
   return (
     <motion.div

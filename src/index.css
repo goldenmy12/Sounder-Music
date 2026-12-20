@@ -1540,8 +1540,100 @@ html[data-perf="lite"] .liquid-glass-modal {
   animation: rewind-pill 5s ease-in-out infinite alternate;
 }
 @keyframes rewind-pill { to { background-position: 100% 0; } }
+/* Stats: the "your Rewind is here" pill (fully rounded, gradient rim) */
+.rewind-cta-pill {
+  background:
+    linear-gradient(var(--rewind-cta-bg), var(--rewind-cta-bg)) padding-box,
+    linear-gradient(100deg, #e0283a 0%, #c13ad8 52%, #5b4fd1 100%) border-box;
+  border: 1.5px solid transparent;
+  box-shadow: 0 10px 28px rgba(193, 58, 216, 0.2);
+  --rewind-cta-bg: rgba(20, 16, 30, 0.94);
+}
+html[data-theme="light"] .rewind-cta-pill { --rewind-cta-bg: rgba(255, 255, 255, 0.96); }
+.rewind-cta-dot { animation: rewind-cta-dot 1.6s ease-in-out infinite; }
+@keyframes rewind-cta-dot { 50% { transform: scale(1.3); } }
+
+/* Mood check-in: card in the Playlist da casa + the question sheet */
+.mood-checkin-card {
+  background: linear-gradient(160deg, #2a1f4f 0%, #1a2c4a 48%, #10302c 100%);
+  isolation: isolate;
+}
+.mood-checkin-blob {
+  position: absolute;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  filter: blur(34px);
+  opacity: 0.75;
+  z-index: -1;
+  animation: mood-blob 14s ease-in-out infinite alternate;
+}
+.mood-checkin-blob-a { left: -18%; top: -10%; background: #ff8fb1; }
+.mood-checkin-blob-b { right: -22%; top: 22%; background: #7c6bff; animation-delay: -5s; }
+.mood-checkin-blob-c { left: 10%; bottom: -16%; background: #3fd6b0; animation-delay: -9s; }
+@keyframes mood-blob {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(12%, 8%, 0) scale(1.12); }
+  100% { transform: translate3d(-8%, 14%, 0) scale(0.94); }
+}
+.mood-sheet-glow {
+  background:
+    radial-gradient(60% 90% at 18% 0%, rgba(255, 143, 177, 0.22), transparent 70%),
+    radial-gradient(60% 90% at 85% 0%, rgba(124, 107, 255, 0.24), transparent 70%);
+}
+.mood-option {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.mood-option-icon {
+  background: color-mix(in srgb, var(--mood-color, #ffffff) 16%, transparent);
+}
+.mood-option-active {
+  background: color-mix(in srgb, var(--mood-color, #ffffff) 20%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--mood-color, #ffffff);
+}
+.mood-building-orb {
+  background: conic-gradient(from 0deg, #ff8fb1, #7c6bff, #3fd6b0, #ffd84a, #ff8fb1);
+  filter: blur(2px);
+  animation: mood-orb 1.6s linear infinite, mood-orb-pulse 1.6s ease-in-out infinite;
+}
+@keyframes mood-orb { to { rotate: 360deg; } }
+@keyframes mood-orb-pulse { 50% { scale: 0.86; } }
+html[data-theme="light"] .mood-option { background: rgba(0, 0, 0, 0.04); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07); }
+html[data-theme="light"] .mood-sheet .text-white\/65,
+html[data-theme="light"] .mood-sheet .text-white\/60,
+html[data-theme="light"] .mood-sheet .text-white\/55 { color: rgba(20, 20, 28, 0.62); }
+html[data-theme="light"] .mood-sheet .text-white\/85 { color: rgba(20, 20, 28, 0.86); }
 @media (prefers-reduced-motion: reduce) {
-  .rewind-blob, .rewind-spin, .rewind-spin-rev, .rewind-spin-slow, .rewind-drift, .rewind-drift-rev, .rewind-float, .rewind-pill { animation: none; }
+  .mood-checkin-blob, .mood-building-orb { animation: none; }
+}
+/* Search fields bring their own clear button: hide the browser's second one */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+
+/* Home: one personal moment at a time (welcome back, milestone, memory, your name) */
+.home-moment {
+  background:
+    linear-gradient(135deg, rgba(255, 143, 177, 0.13), rgba(124, 107, 255, 0.11) 55%, rgba(63, 214, 176, 0.08)),
+    rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.home-moment-icon-pink { background: linear-gradient(140deg, #ff8fb1, #c13ad8); }
+.home-moment-icon-gold { background: linear-gradient(140deg, #ffd84a, #ff8a3d); }
+.home-moment-icon-violet { background: linear-gradient(140deg, #9d8bff, #5b4fd1); }
+.home-moment-icon-green { background: linear-gradient(140deg, #5fe3b8, #2a9d8f); }
+.home-moment-input { background: rgba(255, 255, 255, 0.1); }
+html[data-theme="light"] .home-moment {
+  background:
+    linear-gradient(135deg, rgba(255, 143, 177, 0.16), rgba(124, 107, 255, 0.12) 55%, rgba(63, 214, 176, 0.1)),
+    rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+html[data-theme="light"] .home-moment-input { background: rgba(0, 0, 0, 0.06); color: #111; }
+html[data-theme="light"] .home-moment .text-white\/55 { color: rgba(20, 20, 28, 0.5); }
+@media (prefers-reduced-motion: reduce) {
+  .rewind-blob, .rewind-spin, .rewind-spin-rev, .rewind-spin-slow, .rewind-drift, .rewind-drift-rev, .rewind-float, .rewind-pill, .rewind-cta-dot { animation: none; }
 }
 
 /* ===== Now Playing appearance (Settings > Player; utils/playerAppearance.ts) ===== */

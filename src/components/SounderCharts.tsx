@@ -12,6 +12,7 @@ import { MarqueeText } from './MarqueeText';
 import { ActiveIndicator } from './ui/SounderUi';
 import { triggerHaptic } from '../utils/haptics';
 import { toLocalDateKey } from '../data/musicData';
+import { startOfWeekMonday, weekdayCountsForWeek } from '../analytics/statsEngine';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
 import type { AudioProfile, ListeningEvent, TimelineFilter, Track } from '../types/music';
@@ -47,9 +48,9 @@ const CHART_EXPLANATIONS: Record<ChartExplainKey, ChartExplainCopy> = {
     meaningEn:
       'Shows your playback volume across the days of the week so you can spot your most musical days.',
     howPt:
-      'Cada barra soma as reproduções reais registradas em cada dia (Dom a Sáb). Alterne entre Hoje, Ontem, Semana, Mês e Tudo ou toque em uma barra para ver o total exato.',
+      'Cada barra soma as reproduções de um dia (Seg a Dom). Esta semana e Semana passada recomeçam toda segunda-feira, então uma semana nunca soma na seguinte; Desde sempre junta todas as semanas. Em Datas você vê a semana de qualquer dia, e tocar numa barra mostra o total exato.',
     howEn:
-      'Each bar counts real plays logged per weekday (Sun–Sat). Switch between Today, Yesterday, Week, Month, and All Time, or tap any bar for exact counts.',
+      'Each bar counts the plays of one day (Mon–Sun). This week and Last week start over every Monday, so a week never adds into the next; All time combines every week. Dates shows the week of any day, and tapping a bar shows the exact count.',
   },
   coefficient: {
     titlePt: 'Coeficiente Musical',
@@ -570,7 +571,8 @@ export function InsightCallout({ text }: { text: string }) {
 }
 
 /* ============================================================================
- * 1. TIMELINE BAR CHART (Seg..Dom with Hoje / Ontem / Desde o início)
+ * 1. TIMELINE BAR CHART (Seg..Dom: esta semana, semana passada, a semana de uma data ou
+ *    desde sempre). The weekly views start over every Monday, so a week never adds into the next.
  * ============================================================================ */
 interface TimelineBarChartProps {
   timelineByFilter: Record<TimelineFilter, Array<{ day: string; value: number }>>;
@@ -578,14 +580,34 @@ interface TimelineBarChartProps {
   events?: ListeningEvent[];
 }
 
+const TIMELINE_TABS: TimelineFilter[] = ['Semana', 'SemanaPassada', 'Tudo'];
+const TIMELINE_MONTHS_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const TIMELINE_MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function mondayIndex(d: Date): number {
+  const jsDay = d.getDay();
+  return jsDay === 0 ? 6 : jsDay - 1;
+}
+
+/** Smallest round step (1, 2, 2.5, 4, 5 × 10ⁿ, whole numbers only) that is at least `raw` */
+function niceTickStep(raw: number): number {
+  const target = Math.max(1, raw);
+  const pow = Math.pow(10, Math.floor(Math.log10(target)));
+  for (const m of [1, 2, 2.5, 4, 5, 10]) {
+    const step = m * pow;
+    if (step >= target && Number.isInteger(step)) return step;
+  }
+  return 10 * pow;
+}
+
 export function TimelineBarChart({
   timelineByFilter,
   externalFilter,
   events = [],
 }: TimelineBarChartProps) {
-  const { tr } = useI18n();
+  const { tr, isEn } = useI18n();
   const pillScope = useId();
-  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Hoje');
+  const [filter, setFilter] = useState<TimelineFilter>(externalFilter ?? 'Semana');
   const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
@@ -598,41 +620,61 @@ export function TimelineBarChart({
     }
   }, [externalFilter]);
 
-  const data = useMemo(() => {
-    if (!customDateKey) return timelineByFilter[filter];
-    const baseLabels = timelineByFilter.Hoje.map((d) => d.day);
-    const pickedDt = new Date(`${customDateKey}T12:00:00`);
-    if (Number.isNaN(pickedDt.getTime())) return timelineByFilter[filter];
-    const jsDay = pickedDt.getDay(); // 0=Sun..6=Sat
-    const pickedMonIdx = jsDay === 0 ? 6 : jsDay - 1;
-    let dayCount = 0;
-    for (const ev of events) {
-      const dt = new Date(ev.playedAtIso);
-      if (Number.isNaN(dt.getTime())) continue;
-      if (toLocalDateKey(dt) === customDateKey) {
-        dayCount += 1;
-      }
+  const todayKey = toLocalDateKey(new Date());
+  const baseLabels = useMemo(() => timelineByFilter.Semana.map((d) => d.day), [timelineByFilter]);
+
+  // Week on screen: this one, the previous one or the week of the picked date (null = all weeks)
+  const weekStart = useMemo(() => {
+    if (customDateKey) {
+      const picked = new Date(`${customDateKey}T12:00:00`);
+      if (!Number.isNaN(picked.getTime())) return startOfWeekMonday(picked);
     }
-    return baseLabels.map((day, idx) => ({
-      day,
-      value: idx === pickedMonIdx ? dayCount : 0,
-    }));
-  }, [customDateKey, timelineByFilter, filter, events]);
+    if (filter === 'Tudo') return null;
+    const start = startOfWeekMonday(new Date());
+    if (filter === 'SemanaPassada') start.setDate(start.getDate() - 7);
+    return start;
+    // todayKey: a new week starts on Monday without the component remounting
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customDateKey, filter, todayKey]);
+
+  const data = useMemo(() => {
+    if (customDateKey && weekStart) {
+      return weekdayCountsForWeek(events, weekStart).map((d, idx) => ({
+        day: baseLabels[idx] ?? d.day,
+        value: d.value,
+      }));
+    }
+    return timelineByFilter[filter] ?? timelineByFilter.Tudo;
+  }, [customDateKey, weekStart, events, baseLabels, timelineByFilter, filter]);
+
+  // Today (and the days still to come) when the current week is on screen
+  const currentWeekStartMs = startOfWeekMonday(new Date()).getTime();
+  const showsCurrentWeek = weekStart !== null && weekStart.getTime() === currentWeekStartMs;
+  const todayIdx = mondayIndex(new Date());
+
+  const rangeLabel = useMemo(() => {
+    if (!weekStart) return tr('Todas as semanas somadas', 'Every week combined');
+    const end = new Date(weekStart);
+    end.setDate(end.getDate() + 6);
+    const months = isEn ? TIMELINE_MONTHS_EN : TIMELINE_MONTHS_PT;
+    const startText =
+      weekStart.getMonth() === end.getMonth()
+        ? `${weekStart.getDate()}`
+        : `${weekStart.getDate()} ${months[weekStart.getMonth()]}`;
+    return `${startText} – ${end.getDate()} ${months[end.getMonth()]}`;
+  }, [weekStart, isEn, tr]);
+
+  const totalPlays = data.reduce((sum, d) => sum + d.value, 0);
 
   const rawMax = Math.max(...data.map((d) => d.value), 0);
-  const scaleMax = Math.max(10, Math.ceil(rawMax / 5) * 5);
-  const yTicks = [
-    scaleMax,
-    Math.round(scaleMax * 0.7),
-    Math.round(scaleMax * 0.5),
-    Math.round(scaleMax * 0.3),
-    0,
-  ];
+  // Five evenly spaced lines, so each label sits on its own line: 0, s, 2s, 3s, 4s with a round step
+  const tickStep = niceTickStep(Math.max(rawMax, 8) / 4);
+  const scaleMax = tickStep * 4;
+  const yTicks = [4, 3, 2, 1, 0].map((i) => i * tickStep);
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const inView = useInView(sectionRef, { once: true, amount: 0.22 });
   useRevealHaptic(inView);
-  const todayKey = toLocalDateKey(new Date());
 
   return (
     <motion.section
@@ -672,14 +714,14 @@ export function TimelineBarChart({
       </div>
 
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['Hoje', 'Ontem', 'Tudo'] as TimelineFilter[]).map((tab) => {
+        {TIMELINE_TABS.map((tab) => {
           const active = !customDateKey && filter === tab;
           const label =
-            tab === 'Hoje'
-              ? tr('Hoje', 'Today')
-              : tab === 'Ontem'
-                ? tr('Ontem', 'Yesterday')
-                : tr('Desde o início', 'All time');
+            tab === 'Semana'
+              ? tr('Esta semana', 'This week')
+              : tab === 'SemanaPassada'
+                ? tr('Semana passada', 'Last week')
+                : tr('Desde sempre', 'All time');
           return (
             <motion.button
               key={tab}
@@ -718,25 +760,36 @@ export function TimelineBarChart({
             max={todayKey}
             onChange={(e) => {
               const val = e.target.value;
-              if (val) {
-                setCustomDateKey(val);
-                const dt = new Date(`${val}T12:00:00`);
-                const baseLabels = timelineByFilter.Hoje.map((d) => d.day);
-                if (!Number.isNaN(dt.getTime()) && baseLabels.length === 7) {
-                  const monIdx = dt.getDay() === 0 ? 6 : dt.getDay() - 1;
-                  setSelectedDay(baseLabels[monIdx] ?? null);
-                } else {
-                  setSelectedDay(null);
-                }
-              }
+              if (!val) return;
+              setCustomDateKey(val);
+              const dt = new Date(`${val}T12:00:00`);
+              setSelectedDay(Number.isNaN(dt.getTime()) ? null : baseLabels[mondayIndex(dt)] ?? null);
             }}
-            aria-label={tr('Selecionar data', 'Select date')}
+            aria-label={tr('Ver a semana de uma data', 'Show the week of a date')}
             className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
           />
         </label>
       </div>
 
-      <div className="pt-2">
+      <div className="flex items-baseline justify-between gap-3 -mt-1">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={rangeLabel}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: STAT_EASE }}
+            className="text-[11px] ui-muted"
+          >
+            {rangeLabel}
+          </motion.span>
+        </AnimatePresence>
+        <span className="text-[11px] ui-muted tabular-nums">
+          {totalPlays} {totalPlays === 1 ? tr('reprodução', 'play') : tr('reproduções', 'plays')}
+        </span>
+      </div>
+
+      <div className="pt-1">
         <div className="relative h-[168px] flex">
           <div className="flex flex-col justify-between pr-3 pb-6 text-[11px] font-mono text-[#6F7085] tabular-nums select-none">
             {yTicks.map((t, idx) => (
@@ -760,6 +813,7 @@ export function TimelineBarChart({
                   item.value === 0 ? 4 : Math.max(12, Math.min(100, (item.value / scaleMax) * 100));
                 const isZero = item.value === 0;
                 const isSelected = selectedDay === item.day;
+                const isFuture = showsCurrentWeek && idx > todayIdx;
                 const intensity =
                   item.value <= 1
                     ? 0
@@ -777,13 +831,13 @@ export function TimelineBarChart({
                     whileTap={{ scaleY: 0.94, scaleX: 1.04 }}
                     onClick={() => setSelectedDay(isSelected ? null : item.day)}
                     className="relative z-10 flex-1 h-full flex items-end justify-center group"
-                    aria-label={`${item.day}: ${item.value} reproduções`}
+                    aria-label={`${item.day}: ${item.value} ${tr('reproduções', 'plays')}`}
                   >
                     <motion.div
                       initial={{ scaleY: 0, opacity: 0.35 }}
                       animate={{
                         scaleY: inView ? 1 : 0,
-                        opacity: inView ? 1 : 0.35,
+                        opacity: inView ? (isFuture ? 0.4 : 1) : 0.35,
                       }}
                       transition={{
                         duration: 0.52,
@@ -806,16 +860,24 @@ export function TimelineBarChart({
             </div>
 
             <div className="flex items-center justify-between gap-2.5 px-1 pt-2.5">
-              {data.map((item) => (
-                <span
-                  key={item.day}
-                  className={`flex-1 text-center text-[11px] transition-colors ${
-                    selectedDay === item.day ? 'text-white font-medium' : 'text-[#6F7085]'
-                  }`}
-                >
-                  {item.day}
-                </span>
-              ))}
+              {data.map((item, idx) => {
+                const isToday = showsCurrentWeek && idx === todayIdx;
+                const isFuture = showsCurrentWeek && idx > todayIdx;
+                return (
+                  <span
+                    key={item.day}
+                    className={`flex-1 text-center text-[11px] transition-colors ${
+                      selectedDay === item.day || (isToday && !selectedDay)
+                        ? 'text-white font-medium'
+                        : isFuture
+                          ? 'text-[#6F7085]/50'
+                          : 'text-[#6F7085]'
+                    }`}
+                  >
+                    {item.day}
+                  </span>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -823,7 +885,6 @@ export function TimelineBarChart({
     </motion.section>
   );
 }
-
 /* ============================================================================
  * 2. COEFICIENTE MUSICAL (3 Concentric Thick Rings with Cap Icons)
  * ============================================================================ */

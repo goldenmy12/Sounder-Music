@@ -26,10 +26,45 @@ import { usePlayerMorphDrag, usePlayerMorphParked } from '../components/PlayerMo
 import { WavyPlayerScrubber } from '../components/WavyPlayerScrubber';
 import { triggerHaptic } from '../utils/haptics';
 import { iconPopKeyframes, springSnappy } from '../utils/motion';
+import { startOfWeekMonday } from '../analytics/statsEngine';
+import {
+  classifyTrackMoodAndProfile,
+  getCachedAudioAnalysis,
+  type TrackMoodTag,
+} from '../audio/moodAnalyzer';
 
+const EMPTY_TRACKS: Track[] = [];
+const MONTHS_LONG_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MONTHS_LONG_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MONTHS_SHORT_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MOOD_EN: Record<TrackMoodTag, string> = {
+  Melancólico: 'melancholic',
+  Energético: 'energetic',
+  Calmo: 'calm',
+  Nostálgico: 'nostalgic',
+  Focado: 'focused',
+};
+
+/** "45 dias", "3 meses", "1 ano" */
+function spanPt(days: number): string {
+  if (days < 60) return `${days} dias`;
+  if (days < 365) return `${Math.round(days / 30.4)} meses`;
+  const years = Math.floor(days / 365);
+  return years === 1 ? '1 ano' : `${years} anos`;
+}
+
+function spanEn(days: number): string {
+  if (days < 60) return `${days} days`;
+  if (days < 365) return `${Math.round(days / 30.4)} months`;
+  const years = Math.floor(days / 365);
+  return years === 1 ? '1 year' : `${years} years`;
+}
 interface PlayerScreenProps {
   track: Track;
   queue: Track[];
+  /** The whole library (for the most played rank) */
+  libraryTracks?: Track[];
   events: ListeningEvent[];
   isPlaying: boolean;
   duration: number;
@@ -295,6 +330,7 @@ const RemainingSlideText = memo(function RemainingSlideText({
 export function PlayerScreen({
   track,
   queue,
+  libraryTracks = EMPTY_TRACKS,
   events,
   isPlaying,
   duration,
@@ -314,7 +350,7 @@ export function PlayerScreen({
   onBack,
   onNavigate,
 }: PlayerScreenProps) {
-  const { tr } = useI18n();
+  const { tr, isEn } = useI18n();
   const [infoModeIdx, setInfoModeIdx] = useState(0);
 
   // Zero-re-render swipe-down to Músicas page gesture (direct DOM translate3d + opacity, inspired by PixelPlayerOSS FullPlayerVisualState)
@@ -347,75 +383,134 @@ export function PlayerScreen({
   );
   const nextTrack = queue.length > 1 ? queue[(currentIdx + 1) % queue.length] : null;
 
-  // Build interactive cycling info pill slides (NEVER depends on currentTime / remainingSec!)
+  // Cycling insights pill (never depends on currentTime): every slide says something different.
+  // Calendar wording matches the rest of the app: "esta semana" is Mon–Sun like the timeline,
+  // "o seu mês" is the month the monthly Rewind sums up.
   const infoSlides = useMemo(() => {
-    const nowMs = Date.now();
-    const todayKey = toLocalDateKey(new Date(nowMs));
-    const ms7d = 7 * 24 * 60 * 60 * 1000;
-    const ms14d = 14 * 24 * 60 * 60 * 1000;
+    const now = new Date();
+    const nowMs = now.getTime();
+    const DAY = 86_400_000;
+    const todayKey = toLocalDateKey(now);
+    const weekStartMs = startOfWeekMonday(now).getTime();
+    const monthStartMs = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const artistKey = track.artist.toLowerCase();
+    const monthsLong = isEn ? MONTHS_LONG_EN : MONTHS_LONG_PT;
+    const monthsShort = isEn ? MONTHS_SHORT_EN : MONTHS_SHORT_PT;
 
-    let totalPlaysToday = 0;
-    let trackPlaysToday = 0;
-    let artistThisWeek = 0;
-    let artistPrevWeek = 0;
+    let trackToday = 0;
+    let trackWeek = 0;
+    let trackEventCount = 0;
+    let artistLast7 = 0;
+    let artistPrev7 = 0;
     let artistTotalSec = 0;
+    const monthPlays = new Map<string, number>();
 
-    events.forEach((ev) => {
-      const evDate = new Date(ev.playedAtIso);
-      const ageMs = nowMs - evDate.getTime();
-      if (toLocalDateKey(evDate) === todayKey) {
-        totalPlaysToday += 1;
-        if (ev.trackId === track.id) trackPlaysToday += 1;
+    for (const ev of events) {
+      const t = Date.parse(ev.playedAtIso);
+      if (!Number.isFinite(t)) continue;
+      if (ev.trackId === track.id) {
+        trackEventCount += 1;
+        if (t >= weekStartMs) trackWeek += 1;
+        if (toLocalDateKey(new Date(t)) === todayKey) trackToday += 1;
       }
-      if (ev.artist.toLowerCase() === track.artist.toLowerCase()) {
+      if (t >= monthStartMs) monthPlays.set(ev.trackId, (monthPlays.get(ev.trackId) ?? 0) + 1);
+      if (ev.artist.toLowerCase() === artistKey) {
         artistTotalSec += ev.listenedSec;
-        if (ageMs <= ms7d) artistThisWeek += 1;
-        else if (ageMs <= ms14d) artistPrevWeek += 1;
+        const age = nowMs - t;
+        if (age <= 7 * DAY) artistLast7 += 1;
+        else if (age <= 14 * DAY) artistPrev7 += 1;
       }
-    });
-
-    let artistWeeklyInsight: string;
-    if (artistThisWeek > artistPrevWeek && artistPrevWeek > 0) {
-      const pctMore = Math.round(((artistThisWeek - artistPrevWeek) / artistPrevWeek) * 100);
-      artistWeeklyInsight = tr(
-        `Você ouviu +${pctMore}% mais ${track.artist} que na semana passada`,
-        `You listened +${pctMore}% more ${track.artist} than last week`
-      );
-    } else if (artistThisWeek > 0 && artistPrevWeek === 0) {
-      artistWeeklyInsight = tr(
-        `Você ouviu mais ${track.artist} esta semana (${artistThisWeek}x)`,
-        `You listened to ${track.artist} ${artistThisWeek}x this week`
-      );
-    } else if (artistPrevWeek > artistThisWeek) {
-      artistWeeklyInsight = tr(
-        `${track.artist}: ${artistThisWeek}x esta semana vs ${artistPrevWeek}x na anterior`,
-        `${track.artist}: ${artistThisWeek}x this week vs ${artistPrevWeek}x last week`
-      );
-    } else {
-      const mins = Math.round(artistTotalSec / 60);
-      artistWeeklyInsight =
-        mins > 0
-          ? tr(
-              `${mins} min ouvindo ${track.artist} na sua biblioteca`,
-              `${mins} min listening to ${track.artist} in your library`
-            )
-          : tr(
-              `Primeiras audições de ${track.artist} no dispositivo`,
-              `First listens of ${track.artist} on this device`
-            );
     }
 
-    let rankInLibrary = 1;
-    for (let i = 0; i < queue.length; i++) {
-      if (queue[i].plays > track.plays) rankInLibrary += 1;
+    type Slide = {
+      label?: string;
+      text?: string;
+      isTechnical?: boolean;
+      isRemaining?: boolean;
+    };
+    const slides: Slide[] = [];
+    const plays = Math.max(0, track.plays || 0);
+    const qualityInfo = analyzeTrackAudioQuality(track);
+
+    // 1. Sound quality
+    slides.push({ isTechnical: true, text: qualityInfo.technicalSummary });
+
+    // 2. Your story with this song: first time, a reunion, a favorite, or how long it's been yours
+    const lastPlayedMs = track.lastPlayedIso ? Date.parse(track.lastPlayedIso) : NaN;
+    const daysSinceLast = Number.isFinite(lastPlayedMs) ? Math.floor((nowMs - lastPlayedMs) / DAY) : -1;
+    const likedMs = track.likedAtIso ? Date.parse(track.likedAtIso) : NaN;
+    const addedMs = Date.parse(track.addedAtIso);
+    const monthYear = (ms: number) => {
+      const d = new Date(ms);
+      return `${monthsShort[d.getMonth()]} ${d.getFullYear()}`;
+    };
+    if (plays === 0 && trackEventCount === 0) {
+      slides.push({
+        label: tr('Primeira vez:', 'First time:'),
+        text: tr('você ainda não tinha ouvido esta', "you hadn't played this one before"),
+      });
+    } else if (daysSinceLast >= 45) {
+      slides.push({
+        label: tr('Reencontro:', 'Reunion:'),
+        text: tr(
+          `você não ouvia há ${spanPt(daysSinceLast)}`,
+          `you hadn't played it in ${spanEn(daysSinceLast)}`
+        ),
+      });
+    } else if (track.liked && Number.isFinite(likedMs)) {
+      slides.push({
+        label: tr('Favorita:', 'Favorite:'),
+        text: tr(`desde ${monthYear(likedMs)}`, `since ${monthYear(likedMs)}`),
+      });
+    } else if (Number.isFinite(addedMs) && nowMs - addedMs >= 30 * DAY) {
+      slides.push({
+        label: tr('Desde:', 'Since:'),
+        text: tr(`${monthYear(addedMs)} na sua biblioteca`, `${monthYear(addedMs)} in your library`),
+      });
     }
 
-    // Listening completion behavior: full listens vs halfway vs early skips
+    // 3. This week (Mon–Sun, like the timeline)
+    if (trackWeek > 0) {
+      slides.push({
+        label: tr('Esta semana:', 'This week:'),
+        text:
+          trackToday > 0
+            ? tr(`${trackWeek}x · ${trackToday}x hoje`, `${trackWeek}x · ${trackToday}x today`)
+            : `${trackWeek}x`,
+      });
+    }
+
+    // 4. Rank in this month (what the monthly Rewind will show)
+    const trackMonth = monthPlays.get(track.id) ?? 0;
+    if (trackMonth >= 2) {
+      let monthRank = 1;
+      for (const count of monthPlays.values()) if (count > trackMonth) monthRank += 1;
+      if (monthRank <= 20) {
+        const monthName = monthsLong[now.getMonth()];
+        slides.push({
+          label: `#${monthRank}`,
+          text: tr(`do seu ${monthName} · ${trackMonth}x`, `of your ${monthName} · ${trackMonth}x`),
+        });
+      }
+    }
+
+    // 5. Rank in the whole library (lifetime plays)
+    if (plays >= 3) {
+      const pool = libraryTracks.length > 0 ? libraryTracks : queue;
+      let libraryRank = 1;
+      for (const t of pool) if ((t.plays || 0) > plays) libraryRank += 1;
+      if (libraryRank <= 50) {
+        slides.push({
+          label: `#${libraryRank}`,
+          text: tr('entre as mais ouvidas da biblioteca', 'most played in your library'),
+        });
+      }
+    }
+
+    // 6. How you listen to it: to the end, halfway or skipping
     let completed = track.completedPlays ?? 0;
     let half = track.halfPlays ?? 0;
     let skipped = track.skipCount ?? 0;
-
-    // Backfill from historical ListeningEvents if counters haven't accumulated yet
     if (completed + half + skipped === 0) {
       events.forEach((ev) => {
         if (ev.trackId !== track.id) return;
@@ -426,95 +521,99 @@ export function PlayerScreen({
         else skipped += 1;
       });
     }
-
     const totalSessions = completed + half + skipped;
-    let habitText: string;
-    if (totalSessions === 0) {
-      habitText =
-        track.plays > 0
-          ? tr('Você costuma ouvir por completo', 'You usually listen all the way through')
-          : tr('Primeira audição · analisando seu hábito', 'First listen · learning your habit');
-    } else {
+    if (totalSessions > 0) {
       const completePct = Math.round((completed / totalSessions) * 100);
       const skipPct = Math.round((skipped / totalSessions) * 100);
+      let habitText: string;
       if (skipped >= completed && skipped >= half && skipped > 0) {
         habitText =
           skipPct >= 75
             ? tr(
-                `Você quase sempre pula (${skipped}/${totalSessions})`,
-                `You almost always skip (${skipped}/${totalSessions})`
+                `você quase sempre pula (${skipped}/${totalSessions})`,
+                `you almost always skip (${skipped}/${totalSessions})`
               )
-            : tr(
-                `Você costuma pular esta faixa (${skipPct}%)`,
-                `You often skip this track (${skipPct}%)`
-              );
+            : tr(`você costuma pular esta (${skipPct}%)`, `you often skip this one (${skipPct}%)`);
       } else if (half > completed && half >= skipped) {
         habitText = tr(
-          `Você costuma ouvir até a metade (${half}/${totalSessions})`,
-          `You usually listen halfway (${half}/${totalSessions})`
+          `você costuma ouvir até a metade (${half}/${totalSessions})`,
+          `you usually stop halfway (${half}/${totalSessions})`
         );
       } else {
         habitText = tr(
-          `Você ouve por completo (${completePct}% das vezes)`,
-          `You listen all the way through (${completePct}%)`
+          `você ouve até o fim (${completePct}% das vezes)`,
+          `you listen to the end (${completePct}% of the time)`
         );
       }
+      slides.push({ label: tr('Hábito:', 'Habit:'), text: habitText });
     }
 
-    const qualityInfo = analyzeTrackAudioQuality(track);
+    // 7. The artist lately (rolling 7 days, said as such)
+    const artistMins = Math.round(artistTotalSec / 60);
+    let artistText: string | null = null;
+    if (artistLast7 > artistPrev7 && artistPrev7 > 0) {
+      const pctMore = Math.round(((artistLast7 - artistPrev7) / artistPrev7) * 100);
+      artistText = tr(
+        `${track.artist} · ${artistLast7}x em 7 dias (+${pctMore}%)`,
+        `${track.artist} · ${artistLast7}x in 7 days (+${pctMore}%)`
+      );
+    } else if (artistLast7 > 0 && artistPrev7 === 0) {
+      artistText = tr(
+        `${track.artist} · ${artistLast7}x nos últimos 7 dias`,
+        `${track.artist} · ${artistLast7}x in the last 7 days`
+      );
+    } else if (artistPrev7 > artistLast7) {
+      artistText = tr(
+        `${track.artist} · ${artistLast7}x em 7 dias (antes ${artistPrev7}x)`,
+        `${track.artist} · ${artistLast7}x in 7 days (was ${artistPrev7}x)`
+      );
+    } else if (artistMins > 0) {
+      artistText = tr(
+        `${artistMins} min de ${track.artist} com você`,
+        `${artistMins} min of ${track.artist} with you`
+      );
+    }
+    if (artistText) slides.push({ label: tr('Artista:', 'Artist:'), text: artistText });
 
-    const slides: Array<{
-      label?: string;
-      text?: string;
-      isTechnical?: boolean;
-      isRemaining?: boolean;
-      isLiked?: boolean;
-    }> = [
-      {
-        isTechnical: true,
-        text: qualityInfo.technicalSummary,
-      },
-      {
-        label: tr('Faixa', 'Track'),
-        text: tr(`${currentIdx + 1} de ${queue.length} no dispositivo`, `${currentIdx + 1} of ${queue.length} on device`),
-      },
-      {
-        label: tr('Hábito:', 'Habit:'),
-        text: habitText,
-      },
-      ...(track.liked
-        ? [
-            {
-              label: tr('Amada:', 'Loved:'),
-              text: tr('Esta faixa está nos seus favoritos', 'This track is in your favorites'),
-              isLiked: true,
-            },
-          ]
-        : []),
-      { label: tr('Pasta:', 'Folder:'), text: track.folderName || track.album },
+    // 8. Mood of the song (measured tempo when the audio was analyzed)
+    const mood = classifyTrackMoodAndProfile({
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      genre: track.genre,
+      releaseYear: track.releaseYear,
+      bpm: track.bpm,
+    });
+    const analysis = getCachedAudioAnalysis(track.id);
+    const measuredBpm = analysis && (analysis.pulse ?? 50) >= 25 ? Math.round(analysis.bpm) : 0;
+    slides.push({
+      label: tr('Clima:', 'Mood:'),
+      text: `${isEn ? MOOD_EN[mood.moodTag] : mood.moodTag.toLowerCase()}${
+        measuredBpm ? ` · ${measuredBpm} BPM` : ''
+      }`,
+    });
+
+    // 9. About the file
+    const about = [
+      track.genre,
+      track.releaseYear >= 1900 ? String(track.releaseYear) : '',
+      track.folderName ? tr(`pasta ${track.folderName}`, `folder ${track.folderName}`) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (about) slides.push({ label: tr('Sobre:', 'About:'), text: about });
+
+    // 10. What plays next
+    slides.push(
       nextTrack
         ? { label: tr('A seguir:', 'Up next:'), text: `${nextTrack.title} · ${nextTrack.artist}` }
-        : { label: tr('Fila:', 'Queue:'), text: tr('Única faixa na fila atual', 'Only track in current queue') },
-      {
-        label: tr('Hoje:', 'Today:'),
-        text: tr(
-          `${trackPlaysToday}x esta faixa · ${totalPlaysToday} no dia`,
-          `${trackPlaysToday}x this track · ${totalPlaysToday} today`
-        ),
-      },
-      { label: tr('Semana:', 'Week:'), text: artistWeeklyInsight },
-      {
-        label: `#${rankInLibrary}`,
-        text: `${tr('mais ouvida', 'most played')} · ${track.genre}${track.releaseYear >= 1900 ? ` · ${track.releaseYear}` : ''}`,
-      },
-      {
-        label: tr('Restam', 'Left'),
-        isRemaining: true,
-      },
-    ];
-    return slides;
-  }, [queue, track, events, currentIdx, nextTrack, tr]);
+        : { label: tr('Fila:', 'Queue:'), text: tr('única faixa na fila atual', 'only track in the queue') }
+    );
 
+    // 11. Time left (live) and lifetime plays
+    slides.push({ label: tr('Restam', 'Left'), isRemaining: true });
+    return slides;
+  }, [queue, libraryTracks, track, events, nextTrack, tr, isEn]);
   const qualityInfo = useMemo(() => analyzeTrackAudioQuality(track), [track]);
 
   const trackArtists = useMemo(

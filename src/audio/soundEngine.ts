@@ -461,6 +461,16 @@ class SounderAudioEngine {
     if (this.nativeListenersWired || !isNativeAndroidApp()) return;
     this.nativeListenersWired = true;
 
+    // While the page is hidden, progress only updates the stored time: the listeners (React state,
+    // bars, play counting) run once when the page shows again instead of for every queued event.
+    let hiddenTimePending = false;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && hiddenTimePending) {
+        hiddenTimePending = false;
+        if (this.nativeFallbackActive) this.emit('timeupdate');
+      }
+    });
+
     addNativePluginListener('nativeAudioTime', (data) => {
       if (!this.nativeFallbackActive) return;
       const t = Number(data.currentTime ?? 0);
@@ -470,6 +480,10 @@ class SounderAudioEngine {
       }
       if (Number.isFinite(d) && d > 0) {
         this.duration = d;
+      }
+      if (document.visibilityState === 'hidden') {
+        hiddenTimePending = true;
+        return;
       }
       this.emit('timeupdate');
     });

@@ -177,6 +177,12 @@ public class SounderNativePlugin extends Plugin {
     private final Object queueLock = new Object();
     private final List<NativeQueueItem> nativeQueue = new ArrayList<>();
     private final List<String> pendingCompletedTrackIds = new ArrayList<>();
+    /**
+     * False while the activity is stopped (screen off, app in the background). Progress events are
+     * not sent then: Android freezes the page's process, and every queued event (4 per second) ran at
+     * once on unlock, which kept the screen black for seconds.
+     */
+    private volatile boolean uiVisible = true;
     private final Random shuffleRng = new Random();
     private volatile int nativeQueueIndex = -1;
     private volatile String activeNativeTrackId = "";
@@ -641,6 +647,37 @@ public class SounderNativePlugin extends Plugin {
         JSObject data = new JSObject();
         data.put("action", action);
         notifyListeners("mediaAction", data);
+    }
+
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        uiVisible = true;
+        // One fresh position right away, so the page shows the right time without waiting for the loop
+        mainHandler.post(this::emitCurrentTimeNow);
+    }
+
+    @Override
+    protected void handleOnStop() {
+        super.handleOnStop();
+        uiVisible = false;
+    }
+
+    private void emitCurrentTimeNow() {
+        try {
+            if (!hasNativePlayerLoaded()) return;
+            double durSec = 0.0;
+            if (directPcmActive) {
+                durSec = Math.max(0.0, directPcmDurationUs / 1_000_000.0);
+            } else if (nativePlayer != null && nativePlayerPrepared) {
+                durSec = Math.max(0.0, nativePlayer.getDuration() / 1000.0);
+            }
+            JSObject evt = new JSObject();
+            evt.put("currentTime", Math.max(0.0, getCurrentNativePosSec()));
+            evt.put("duration", durSec);
+            evt.put("isPlaying", isCurrentlyPlayingNative());
+            notifyListeners("nativeAudioTime", evt);
+        } catch (Exception ignored) {}
     }
 
     private void wakeWebViewIfNeeded() {
@@ -2566,11 +2603,13 @@ public class SounderNativePlugin extends Plugin {
                     boolean playing = nativePlayer.isPlaying();
                     double curSec = Math.max(0, nativePlayer.getCurrentPosition() / 1000.0);
                     double durSec = Math.max(0, nativePlayer.getDuration() / 1000.0);
-                    JSObject evt = new JSObject();
-                    evt.put("currentTime", curSec);
-                    evt.put("duration", durSec);
-                    evt.put("isPlaying", playing);
-                    notifyListeners("nativeAudioTime", evt);
+                    if (uiVisible) {
+                        JSObject evt = new JSObject();
+                        evt.put("currentTime", curSec);
+                        evt.put("duration", durSec);
+                        evt.put("isPlaying", playing);
+                        notifyListeners("nativeAudioTime", evt);
+                    }
                     if (playing) {
                         mainHandler.postDelayed(this, 250);
                     }
@@ -3892,7 +3931,7 @@ public class SounderNativePlugin extends Plugin {
 
     private void notifyProgress(PcmOutput out, long sessionId, long[] lastNotifyMs) {
         long nowMs = SystemClock.elapsedRealtime();
-        if (nowMs - lastNotifyMs[0] < 250L || out.fadingOut || sessionId != nativePlaySessionId) return;
+        if (!uiVisible || nowMs - lastNotifyMs[0] < 250L || out.fadingOut || sessionId != nativePlaySessionId) return;
         lastNotifyMs[0] = nowMs;
         JSObject evt = new JSObject();
         // While the previous file's tail is still playing, keep reporting its end position.

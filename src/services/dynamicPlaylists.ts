@@ -1,3 +1,4 @@
+import { classifyTrackMoodAndProfile, type TrackMoodTag } from '../audio/moodAnalyzer';
 import { toLocalDateKey } from '../data/musicData';
 import type { ListeningEvent, Track } from '../types/music';
 
@@ -73,7 +74,7 @@ export interface DynamicPlaylistRule {
   evaluate: (ctx: DynamicPlaylistContext) => DynamicPlaylistRuleCandidate | null;
 }
 
-const CACHE_STORAGE_KEY = 'sounder_dynamic_playlists_cache_v1';
+const CACHE_STORAGE_KEY = 'sounder_dynamic_playlists_cache_v2';
 const MIN_TRACKS_PER_PLAYLIST = 4;
 const TARGET_PLAYLIST_TRACK_COUNT = 12;
 const MIN_CARDS = 5;
@@ -706,6 +707,99 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         'mood',
         'info',
         ctx
+      );
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // MOOD: the color of the last days (what you have been feeling, in songs)
+  // --------------------------------------------------------------------------
+  {
+    id: 'recent-mood',
+    evaluate: (ctx) => {
+      const since = ctx.nowMs - 4 * MS_DAY;
+      const moodOf = new Map<string, ReturnType<typeof classifyTrackMoodAndProfile>>();
+      const assess = (t: Track) => {
+        let a = moodOf.get(t.id);
+        if (!a) {
+          a = classifyTrackMoodAndProfile({
+            id: t.id,
+            title: t.title,
+            artist: t.artist,
+            genre: t.genre,
+            releaseYear: t.releaseYear,
+            bpm: t.bpm,
+            lyrics: t.lyrics,
+          });
+          moodOf.set(t.id, a);
+        }
+        return a;
+      };
+      const weights = new Map<TrackMoodTag, number>();
+      let counted = 0;
+      for (const ev of ctx.events) {
+        if (ev.skipped) continue;
+        const ts = Date.parse(ev.playedAtIso);
+        if (!Number.isFinite(ts) || ts < since) continue;
+        const t = ctx.trackById.get(ev.trackId);
+        if (!t) continue;
+        const tag = assess(t).moodTag;
+        if (tag === 'Focado') continue;
+        weights.set(tag, (weights.get(tag) ?? 0) + 1);
+        counted++;
+      }
+      if (counted < 5) return null;
+      const [topTag, topWeight] = [...weights.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+      if (!topTag || !topWeight || topWeight / counted < 0.38) return null;
+
+      const COPY: Record<Exclude<TrackMoodTag, 'Focado'>, { title: string; text: string; hl: string }> = {
+        Melancólico: {
+          title: 'PARA DIAS NUBLADOS',
+          text: 'Você anda numa fase mais melancólica. Separei músicas que entendem esse momento',
+          hl: 'melancólica',
+        },
+        Energético: {
+          title: 'NA MESMA ENERGIA',
+          text: 'Seus últimos dias foram de muita energia. Aqui vai mais combustível',
+          hl: 'muita energia',
+        },
+        Calmo: {
+          title: 'NA MESMA SINTONIA',
+          text: 'Você tem escutado coisas mais calmas. Separei outras no mesmo clima',
+          hl: 'mais calmas',
+        },
+        Nostálgico: {
+          title: 'VOLTA NO TEMPO',
+          text: 'Você anda num clima nostálgico. Separei mais músicas que lembram outros tempos',
+          hl: 'nostálgico',
+        },
+      };
+      const copy = COPY[topTag as Exclude<TrackMoodTag, 'Focado'>];
+      if (!copy) return null;
+
+      const matching = ctx.tracks
+        .filter((t) => assess(t).moodTag === topTag && getSkipRate(t, ctx) < 0.5)
+        .map((t) => {
+          // Songs from the same color, mixing ones you know with ones you have not heard lately
+          const recentPlays = ctx.recent7dPlays.get(t.id) ?? 0;
+          const known = Math.min(18, Math.log2(1 + (ctx.eventCountByTrack.get(t.id) ?? t.plays)) * 6);
+          const score = known - (recentPlays > 2 ? 10 : 0) + seededNoise(t.id, ctx.seed + 71) * 16;
+          return { t, score };
+        })
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.t);
+      if (matching.length < MIN_TRACKS_PER_PLAYLIST) return null;
+
+      return finalizeCandidate(
+        'recent-mood',
+        copy.title,
+        copy.text,
+        matching,
+        86,
+        'mood',
+        'heart',
+        ctx,
+        copy.hl
       );
     },
   },

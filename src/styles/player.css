@@ -26,9 +26,9 @@
   --np-icon: clamp(19px, 2.15vh, 24px);
   --np-pill-h: clamp(23px, 2.5vh, 29px);
   --np-pill-text: clamp(9.5px, 1vh, 11.5px);
-  --np-play: clamp(52px, 7.2vh, 78px);
-  --np-skip-w: clamp(36px, 4.5vh, 52px);
-  --np-skip-h: clamp(29px, 3.6vh, 42px);
+  --np-play: clamp(60px, 8.5vh, 92px);
+  --np-skip-w: clamp(42px, 5.4vh, 62px);
+  --np-skip-h: clamp(34px, 4.3vh, 50px);
   --np-output: clamp(11px, 1.15vh, 12.5px);
   --np-head-h: clamp(34px, 4.1vh, 44px);
   --np-head-text: clamp(11px, 1.3vh, 13px);
@@ -53,9 +53,9 @@
     --np-icon: clamp(19px, 2.55cqh, 24px);
     --np-pill-h: clamp(23px, 3cqh, 29px);
     --np-pill-text: clamp(9.5px, 1.2cqh, 11.5px);
-    --np-play: clamp(52px, 8.6cqh, 78px);
-    --np-skip-w: clamp(36px, 5.4cqh, 52px);
-    --np-skip-h: clamp(29px, 4.3cqh, 42px);
+    --np-play: clamp(60px, 10.2cqh, 92px);
+    --np-skip-w: clamp(42px, 6.5cqh, 62px);
+    --np-skip-h: clamp(34px, 5.2cqh, 50px);
     --np-output: clamp(11px, 1.35cqh, 12.5px);
     --np-head-h: clamp(34px, 4.9cqh, 44px);
     --np-head-text: clamp(11px, 1.55cqh, 13px);
@@ -239,9 +239,9 @@
     --np-subtitle: clamp(12px, 4.4cqh, 15px);
     --np-hit: clamp(34px, 12cqh, 42px);
     --np-icon: clamp(18px, 6.4cqh, 22px);
-    --np-play: clamp(46px, 19cqh, 64px);
-    --np-skip-w: clamp(32px, 11cqh, 44px);
-    --np-skip-h: clamp(26px, 9cqh, 36px);
+    --np-play: clamp(52px, 21cqh, 74px);
+    --np-skip-w: clamp(36px, 12.5cqh, 50px);
+    --np-skip-h: clamp(29px, 10cqh, 40px);
     --np-head-h: clamp(30px, 11cqh, 38px);
     --np-label-h: clamp(24px, 9cqh, 30px);
     --np-head-text: clamp(10.5px, 3.6cqh, 12px);

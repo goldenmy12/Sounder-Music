@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  ChevronRight,
   Clock,
   Disc3,
   Heart,
@@ -17,6 +18,7 @@ import {
   buildTrackPreviewSubtitle,
   type DynamicPlaylist,
 } from '../services/dynamicPlaylists';
+import { MOOD_PLAYLIST_RULE_ID } from '../services/moodPlaylist';
 import type { Track, UserPlaylist } from '../types/music';
 import { useDominantColor } from '../utils/colorExtractor';
 import { triggerHaptic } from '../utils/haptics';
@@ -32,6 +34,8 @@ interface DynamicPlaylistsCarouselProps {
   onOpenPlaylist: (playlist: DynamicPlaylist) => void;
   onPlayPlaylist: (playlist: DynamicPlaylist, orderedTracks: Track[]) => void;
   onBookmarkPlaylist: (playlist: DynamicPlaylist, coverUrl: string) => void;
+  /** Opens the "how are you?" check-in that builds a playlist for the moment */
+  onOpenMoodCheckIn?: () => void;
 }
 
 function HouseMixGlyph() {
@@ -208,7 +212,11 @@ const DynamicEditorialCard = memo(function DynamicEditorialCard({
           <div
             className="editorial-card-badge cover-glass-chip inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[11.5px] font-medium text-white tracking-tight"
           >
-            <span>{tr('Sugestão da casa', 'House suggestion')}</span>
+            <span>
+              {playlist.ruleId === MOOD_PLAYLIST_RULE_ID
+                ? tr('Para o seu momento', 'For this moment')
+                : tr('Sugestão da casa', 'House suggestion')}
+            </span>
             <HouseMixGlyph />
           </div>
         </div>
@@ -266,6 +274,58 @@ const DynamicEditorialCard = memo(function DynamicEditorialCard({
   );
 });
 
+/** First card of the Playlist da casa: "Como você está?" → a playlist for the moment */
+function MoodCheckInCard({ again, onOpen }: { again: boolean; onOpen: () => void }) {
+  const { tr } = useI18n();
+  return (
+    <div className="w-[264px] shrink-0 snap-start flex flex-col gap-2.5">
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.975 }}
+        transition={springSnappy}
+        onClick={() => {
+          triggerHaptic('light');
+          onOpen();
+        }}
+        className="mood-checkin-card theme-keep-dark relative w-full aspect-[3/3.85] rounded-[24px] overflow-hidden text-left"
+        aria-label={tr('Como você está? Montar uma playlist para agora', 'How are you? Make a playlist for now')}
+      >
+        <span className="mood-checkin-blob mood-checkin-blob-a" aria-hidden="true" />
+        <span className="mood-checkin-blob mood-checkin-blob-b" aria-hidden="true" />
+        <span className="mood-checkin-blob mood-checkin-blob-c" aria-hidden="true" />
+        <span className="absolute inset-0 flex flex-col p-4">
+          <span className="cover-glass-chip self-end inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[11.5px] font-medium text-white">
+            {tr('Check-in', 'Check-in')}
+            <Heart className="w-3.5 h-3.5" />
+          </span>
+          <span className="mt-auto">
+            <span className="block font-inter text-[25px] font-extrabold tracking-[-0.03em] leading-[1.05] text-white">
+              {again
+                ? tr('Mudou o clima?', 'Mood changed?')
+                : tr('Como você está agora?', 'How are you right now?')}
+            </span>
+            <span className="block mt-2 text-[12.5px] leading-[1.4] text-white/85">
+              {again
+                ? tr('Me conta de novo e eu refaço a trilha.', "Tell me again and I'll redo the soundtrack.")
+                : tr('Me conta e eu monto a trilha certa para este momento.', "Tell me and I'll build the right soundtrack for this moment.")}
+            </span>
+            <span className="mt-4 inline-flex items-center gap-1 h-10 pl-4 pr-3 rounded-full bg-white text-[#0E0F14] text-[13.5px] font-semibold">
+              {again ? tr('Contar de novo', 'Tell me again') : tr('Começar', 'Start')}
+              <ChevronRight className="w-4 h-4" />
+            </span>
+          </span>
+        </span>
+      </motion.button>
+      <div className="editorial-reason-pill rounded-[14px] px-3.5 py-2.5 flex items-start gap-2 min-h-[48px]">
+        <Sparkles className="w-3.5 h-3.5 mt-[2px] shrink-0 text-[#9A9BB0]" />
+        <p className="text-[11.5px] leading-[1.35] line-clamp-2">
+          {tr('Duas perguntas rápidas, e uma playlist feita com as suas músicas', 'Two quick questions, and a playlist made from your songs')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function DynamicPlaylistsCarousel({
   playlists,
   tracks,
@@ -276,6 +336,7 @@ export function DynamicPlaylistsCarousel({
   onOpenPlaylist,
   onPlayPlaylist,
   onBookmarkPlaylist,
+  onOpenMoodCheckIn,
 }: DynamicPlaylistsCarouselProps) {
   const { tr } = useI18n();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -294,13 +355,17 @@ export function DynamicPlaylistsCarousel({
     return map;
   }, [savedPlaylists]);
 
+  const hasMoodPlaylist = playlists[0]?.ruleId === MOOD_PLAYLIST_RULE_ID;
+  const showCheckIn = Boolean(onOpenMoodCheckIn);
+  const cardCount = playlists.length + (showCheckIn ? 1 : 0);
+
   const handleScroll = useCallback(() => {
     const el = scrollerRef.current;
-    if (!el || playlists.length <= 1) return;
+    if (!el || cardCount <= 1) return;
     const cardStep = 278; // 264px width + 14px gap
-    const idx = Math.max(0, Math.min(playlists.length - 1, Math.round(el.scrollLeft / cardStep)));
+    const idx = Math.max(0, Math.min(cardCount - 1, Math.round(el.scrollLeft / cardStep)));
     setActiveIndex(idx);
-  }, [playlists.length]);
+  }, [cardCount]);
 
   const handleRefreshClick = () => {
     triggerHaptic('light');
@@ -345,6 +410,9 @@ export function DynamicPlaylistsCarousel({
         onScroll={handleScroll}
         className="carousel-scroll flex items-stretch gap-3.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1"
       >
+        {showCheckIn && !hasMoodPlaylist && (
+          <MoodCheckInCard again={false} onOpen={() => onOpenMoodCheckIn?.()} />
+        )}
         {playlists.map((pl) => {
           const plTracks = pl.trackIds
             .map((id) => trackById.get(id))
@@ -368,16 +436,19 @@ export function DynamicPlaylistsCarousel({
             />
           );
         })}
+        {showCheckIn && hasMoodPlaylist && (
+          <MoodCheckInCard again onOpen={() => onOpenMoodCheckIn?.()} />
+        )}
       </div>
 
       {/* Minimal Monochromatic Pagination Indicator Dots (matches reference screenshot) */}
-      {playlists.length > 1 && (
+      {cardCount > 1 && (
         <div className="flex items-center justify-center gap-1.5 pt-0.5" aria-hidden="true">
-          {playlists.map((pl, idx) => {
+          {Array.from({ length: cardCount }, (_, idx) => {
             const active = idx === activeIndex;
             return (
               <motion.span
-                key={pl.id}
+                key={idx}
                 layout
                 transition={springSnappy}
                 className={`h-[5px] rounded-full transition-colors duration-200 ${

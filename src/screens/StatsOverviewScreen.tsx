@@ -50,6 +50,8 @@ import type {
   Track,
 } from '../types/music';
 import { triggerHaptic } from '../utils/haptics';
+import { RewindPill, useRewindOffers } from '../components/RewindPill';
+import type { RewindPeriod } from '../analytics/rewindEngine';
 import { EASE_IOS } from '../utils/motion';
 
 const CARD_EASE: [number, number, number, number] = [...EASE_IOS];
@@ -71,6 +73,8 @@ interface StatsOverviewScreenProps {
   isUnlimited?: boolean;
   hasFullAccess?: boolean;
   onOpenPaywall?: () => void;
+  /** Opens the monthly / yearly Rewind stories */
+  onOpenRewind?: (period: RewindPeriod) => void;
 }
 
 const STATS_SECTION_TABS: StatsSectionTab[] = [
@@ -119,8 +123,10 @@ export function StatsOverviewScreen({
   isUnlimited = false,
   hasFullAccess = true,
   onOpenPaywall,
+  onOpenRewind,
 }: StatsOverviewScreenProps) {
   const { tr, lang } = useI18n();
+  const rewind = useRewindOffers();
   // The scroll-spy changes the active pill many times while scrolling. Keeping it in a tiny
   // store read only by the pill bar means a scroll never re-renders the whole Stats screen
   // (heatmap, radar, rankings): that re-render cost 100ms+ per section change on slow phones.
@@ -531,6 +537,23 @@ export function StatsOverviewScreen({
           )}
         </div>
       </motion.header>
+
+      {/* Rewind of the month that ended (and of the year, December–January) */}
+      {onOpenRewind && rewind.offers.length > 0 && (
+        <Reveal className="space-y-2 -mt-2">
+          {rewind.offers.map((offer) => (
+            <RewindPill
+              key={offer.id}
+              offer={offer}
+              seen={rewind.seen.includes(offer.id)}
+              onOpen={(period) => {
+                rewind.markSeen(offer.id);
+                onOpenRewind(period);
+              }}
+            />
+          ))}
+        </Reveal>
+      )}
 
       {!hasFullAccess ? (
         <Reveal className="liquid-glass-modal rounded-3xl p-6 space-y-4">

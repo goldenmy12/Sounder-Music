@@ -90,67 +90,9 @@ if (fs.existsSync(stylesFile)) {
   }
 }
 
-// 3. MainActivity: native plugin, transparent bars, keep WebView alive while playing
-const mainAct = p('android/app/src/main/java/com/sounder/music/MainActivity.java');
-let java = fs.readFileSync(mainAct, 'utf8');
-if (!java.includes('WindowCompat')) {
-  java = java.replace(
-    'import com.getcapacitor.BridgeActivity;',
-    'import android.graphics.Color;\nimport android.os.Bundle;\nimport android.view.WindowManager;\nimport androidx.core.view.WindowCompat;\nimport androidx.core.view.WindowInsetsControllerCompat;\nimport com.getcapacitor.BridgeActivity;'
-  );
-  const body = `public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(SounderNativePlugin.class);
-        super.onCreate(savedInstanceState);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            getWindow().setAttributes(lp);
-        }
-        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (ctrl != null) {
-            ctrl.setAppearanceLightStatusBars(false);
-            ctrl.setAppearanceLightNavigationBars(false);
-        }
-    }
-    @Override
-    public void onPause() {
-        super.onPause();
-        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().onResume();
-            getBridge().getWebView().resumeTimers();
-        }
-    }
-    @Override
-    public void onStop() {
-        super.onStop();
-        if (SounderPlaybackService.isPlayingNow() && getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().onResume();
-            getBridge().getWebView().resumeTimers();
-        }
-    }
-}`;
-  // Capacitor 9 generates its own onCreate (EdgeToEdge), so write the whole class instead of
-  // patching a template that changes between Capacitor versions
-  java = [
-    'package com.sounder.music;',
-    '',
-    'import android.graphics.Color;',
-    'import android.os.Bundle;',
-    'import android.view.WindowManager;',
-    'import androidx.core.view.WindowCompat;',
-    'import androidx.core.view.WindowInsetsControllerCompat;',
-    'import com.getcapacitor.BridgeActivity;',
-    '',
-    body.replace('public void onCreate(Bundle savedInstanceState)', 'protected void onCreate(Bundle savedInstanceState)'),
-    '',
-  ].join('\n');
-  fs.writeFileSync(mainAct, java);
-}
+// 3. MainActivity: native plugin, transparent bars, keep WebView alive while playing. The same file
+// the CI workflow ships (Capacitor 9 generates its own onCreate, so the whole class is replaced).
+fs.copyFileSync(p('android-native/MainActivity.java'), p('android/app/src/main/java/com/sounder/music/MainActivity.java'));
 
 // 4. Native sources, ProGuard rules, resources, launcher icons
 const javaDir = p('android/app/src/main/java/com/sounder/music');

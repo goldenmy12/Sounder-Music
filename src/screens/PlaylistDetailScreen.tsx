@@ -811,7 +811,7 @@ export function PlaylistDetailScreen({
 
       {/* Real Playlist Statistics (Timeline + Peak Hour + Radar + Donut) */}
       <div className="space-y-7 pt-2 border-t border-white/[0.06]">
-        <TimelineBarChart timelineByFilter={timelineByFilter} />
+        <TimelineBarChart timelineByFilter={timelineByFilter} events={playlistEvents} />
 
         <div className="pt-2 border-t border-white/[0.06]">
           <PeakHourClockChart

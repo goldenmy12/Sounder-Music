@@ -1,5 +1,26 @@
 /** 1080x1920 story card with the Rewind summary, drawn on a canvas and shared as PNG. */
 import type { RewindData } from './rewindEngine';
+
+const CARD_MONTHS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const CARD_MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Rewind 26" or "Rewind nov 26", and "Meu 2026 em música" or "Meu novembro em música" */
+function cardWords(data: RewindData, isEn: boolean) {
+  const yy = String(data.year).slice(-2);
+  if (data.month === null) {
+    return {
+      badge: yy,
+      line: isEn ? `My ${data.year} in music` : `Meu ${data.year} em música`,
+      file: String(data.year),
+    };
+  }
+  const name = (isEn ? CARD_MONTHS_EN : CARD_MONTHS_PT)[data.month];
+  return {
+    badge: `${name.slice(0, 3).toLowerCase()} ${yy}`,
+    line: isEn ? `My ${name} in music` : `Meu ${name} em música`,
+    file: `${data.year}-${String(data.month + 1).padStart(2, '0')}`,
+  };
+}
 import { drawRoundedRect, loadImageSafe, shareImageDataUrl, truncateText } from './shareCardGenerator';
 
 const W = 1080;
@@ -65,7 +86,7 @@ export async function generateRewindCardDataUrl(data: RewindData, isEn: boolean)
   ctx.fillText('Rewind', 80, 150);
   const rw = ctx.measureText('Rewind ').width;
   ctx.font = `400 54px ${FONT}`;
-  ctx.fillText(String(data.year).slice(-2), 80 + rw, 150);
+  ctx.fillText(cardWords(data, isEn).badge, 80 + rw, 150);
   ctx.font = `700 38px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillText('Sounder', W - 80, 146);
@@ -132,7 +153,7 @@ export async function generateRewindCardDataUrl(data: RewindData, isEn: boolean)
   // Footer
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font = `700 34px ${FONT}`;
-  ctx.fillText(tr(`Meu ${data.year} em música`, `My ${data.year} in music`), 80, H - 90);
+  ctx.fillText(cardWords(data, isEn).line, 80, H - 90);
 
   return canvas.toDataURL('image/png');
 }
@@ -141,8 +162,8 @@ export async function shareRewindCard(data: RewindData, isEn: boolean) {
   const dataUrl = await generateRewindCardDataUrl(data, isEn);
   return shareImageDataUrl({
     dataUrl,
-    filename: `sounder-rewind-${data.year}.png`,
-    title: `Rewind ${data.year}`,
-    text: isEn ? `My ${data.year} in music — Sounder Rewind` : `Meu ${data.year} em música — Sounder Rewind`,
+    filename: `sounder-rewind-${cardWords(data, isEn).file}.png`,
+    title: `Rewind ${cardWords(data, isEn).badge}`,
+    text: `${cardWords(data, isEn).line} — Sounder Rewind`,
   });
 }

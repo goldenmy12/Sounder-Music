@@ -136,6 +136,15 @@ import {
 } from './screens/DetailStatsScreens';
 import { HomeScreen } from './screens/HomeScreen';
 import { RewindStories } from './components/RewindStories';
+import { MoodCheckInSheet } from './components/MoodCheckInSheet';
+import { loadMoodPlaylist, saveMoodPlaylist, type MoodChoice } from './services/moodPlaylist';
+import type { RewindPeriod } from './analytics/rewindEngine';
+import {
+  archivePlay,
+  backfillRewindArchive,
+  flushRewindArchive,
+  rebuildRewindArchive,
+} from './analytics/rewindArchive';
 import { LibraryScreen, SearchScreen } from './screens/LibraryAndSearchScreens';
 import { PlayerScreen } from './screens/PlayerAndLyricsScreens';
 import {
@@ -910,8 +919,8 @@ function AppShell() {
   );
   const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
   const [contextMenuTrackId, setContextMenuTrackId] = useState<string | null>(null);
-  const [rewindOpen, setRewindOpen] = useState(false);
-  const openRewind = useCallback(() => setRewindOpen(true), []);
+  const [rewindPeriod, setRewindPeriod] = useState<RewindPeriod | null>(null);
+  const openRewind = useCallback((period: RewindPeriod) => setRewindPeriod(period), []);
 
   const playerIslandModeRef = useRef<PlayerIslandMode>(playerIslandMode);
   playerIslandModeRef.current = playerIslandMode;
@@ -1150,11 +1159,21 @@ function AppShell() {
   shuffleRef.current = shuffle;
   const recordedPlaySessionRef = useRef<string | null>(null);
   const recordedOutcomeSessionRef = useRef<string | null>(null);
+  /**
+   * Native completions already handled through the auto-advance event. The playback snapshot
+   * read when the app comes back lists the same completions again: each one is counted once.
+   */
+  const completionsSeenByEventRef = useRef(new Map<string, number>());
   const loadedTrackIdRef = useRef<string | null>(null);
 
   // Dynamic Playlists ("Sugestão da casa") — generated asynchronously on idle frames
   // and refreshed automatically whenever calendar day or time-of-day window rolls over.
   const [dynamicPlaylists, setDynamicPlaylists] = useState<DynamicPlaylist[]>([]);
+  // Today's "how are you?" playlist: first card of the Playlist da casa until the day ends
+  const [moodPlaylist, setMoodPlaylist] = useState<DynamicPlaylist | null>(() => loadMoodPlaylist()?.playlist ?? null);
+  const [moodSheetOpen, setMoodSheetOpen] = useState(false);
+  const openMoodCheckIn = useCallback(() => setMoodSheetOpen(true), []);
+  const closeMoodCheckIn = useCallback(() => setMoodSheetOpen(false), []);
   const [dynamicRefreshSeed, setDynamicRefreshSeed] = useState(0);
   const [dynamicTimeKey, setDynamicTimeKey] = useState(
     () => `${toLocalDateKey(new Date())}:${getCurrentTimeSlot()}`
@@ -1200,6 +1219,22 @@ function AppShell() {
     };
   }, [visibleTracks, events, dynamicTimeKey, dynamicRefreshSeed]);
 
+  // A mood belongs to the day it was felt: the check-in playlist leaves when the day changes
+  useEffect(() => {
+    setMoodPlaylist((prev) => (prev && prev.dateKey !== toLocalDateKey(new Date()) ? null : prev));
+  }, [dynamicTimeKey]);
+  const housePlaylists = useMemo(
+    () =>
+      moodPlaylist
+        ? [moodPlaylist, ...dynamicPlaylists.filter((p) => p.id !== moodPlaylist.id)]
+        : dynamicPlaylists,
+    [moodPlaylist, dynamicPlaylists]
+  );
+  const handleMoodPlaylistReady = useCallback((pl: DynamicPlaylist, choice: MoodChoice) => {
+    setMoodPlaylist(pl);
+    saveMoodPlaylist({ playlist: pl, choice });
+  }, []);
+
   const handleRefreshDynamicPlaylists = useCallback(() => {
     setDynamicRefreshSeed((s) => s + 1);
   }, []);
@@ -1232,6 +1267,8 @@ function AppShell() {
         ]).then(([dbState, overrides]) => {
           if (cancelled) return;
           libraryHydratedRef.current = true;
+          // Months the Rewind archive doesn't have yet come from the saved history (once)
+          backfillRewindArchive(dbState?.events ?? []);
           if (dbState?.tracks?.length && tracksRef.current.length === 0) {
         const hydrated =
           overrides.size > 0
@@ -1785,6 +1822,8 @@ function AppShell() {
       );
       setEvents((prev) => [newEvent, ...prev.slice(0, 999)]);
     });
+    // Monthly archive for the Rewind (the history above only keeps the latest 1000 plays)
+    archivePlay(newEvent);
   }, []);
 
   const [metadataScanStatus, setMetadataScanStatus] = useState<{
@@ -2301,7 +2340,15 @@ function AppShell() {
       const snap = await getNativePlaybackSnapshot();
       if (!snap) return;
 
+      const seenByEvent = completionsSeenByEventRef.current;
       for (const cid of snap.completedTrackIds) {
+        const seen = seenByEvent.get(cid) ?? 0;
+        if (seen > 0) {
+          // Already counted when its auto-advance event arrived
+          if (seen === 1) seenByEvent.delete(cid);
+          else seenByEvent.set(cid, seen - 1);
+          continue;
+        }
         recordCompletedById(cid);
       }
 
@@ -2348,6 +2395,12 @@ function AppShell() {
       const durSec = Number(data.durationSec ?? 0);
 
       if (completedId) {
+        const seenByEvent = completionsSeenByEventRef.current;
+        seenByEvent.set(completedId, (seenByEvent.get(completedId) ?? 0) + 1);
+        if (seenByEvent.size > 60) {
+          const oldest = seenByEvent.keys().next().value;
+          if (oldest !== undefined) seenByEvent.delete(oldest);
+        }
         recordCompletedById(completedId);
         if (handleSleepTimerTrackEnded()) {
           soundEngine.pause();
@@ -2613,6 +2666,7 @@ function AppShell() {
   // Flush exact position on pause / background / close
   useEffect(() => {
     const flushNow = () => {
+      flushRewindArchive();
       const active = currentTrackRef.current;
       if (!active) return;
       saveLastPlayback({
@@ -3525,6 +3579,7 @@ function AppShell() {
 
   const handleClearStats = useCallback(() => {
     setEvents([]);
+    rebuildRewindArchive([]);
     setTracks((prev) => prev.map((t) => ({ ...t, plays: 0, lastPlayedIso: undefined })));
   }, []);
 
@@ -3651,6 +3706,7 @@ function AppShell() {
 
       setTracks(restoredTracks);
       setEvents(restoredEvents);
+      rebuildRewindArchive(restoredEvents);
       setDiaryEntries(restoredDiary);
       if (backup.playlists.length > 0) {
         setPlaylists(restoredPlaylists);
@@ -3834,34 +3890,85 @@ function AppShell() {
   }, [settings.playerCoverShape, settings.playerBackground, settings.playerTimeline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Continuous folder watch: new files in the imported folders join the library on their own.
-  // Runs a while after launch, when the app comes back to the foreground, and every 15 min,
-  // never more than once every 2 min. Only files missing from the library are read.
+  // Runs a while after launch, some time after the app comes back to the foreground, and every
+  // 15 min, never more than once every 10 min. Only files missing from the library are read.
+  // Never right after the screen comes back: listing the folders competes with the first frames
+  // (the app stayed black for seconds after unlocking the phone).
   const autoRescanFolders = settings.autoRescanFolders !== false;
   useEffect(() => {
     if (!isNativeAndroidApp() || !autoRescanFolders) return;
     let lastRun = 0;
+    let visibleTimer: number | null = null;
     const run = () => {
       if (document.visibilityState !== 'visible') return;
       if (importingProgressRef.current) return; // a visible scan is already running
       const now = Date.now();
-      if (now - lastRun < 2 * 60 * 1000) return;
+      if (now - lastRun < 10 * 60 * 1000) return;
       lastRun = now;
       const known = tracksRef.current.map((t) => t.nativeUri).filter((u): u is string => Boolean(u));
       if (known.length === 0) return; // nothing imported yet: the first import is the user's
       void scanForNewFilesNative([...known, ...loadDuplicateScanUris()]);
     };
-    const first = window.setTimeout(run, 12000);
+    const first = window.setTimeout(run, 15000);
     const interval = window.setInterval(run, 15 * 60 * 1000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') window.setTimeout(run, 1500);
+      if (visibleTimer !== null) window.clearTimeout(visibleTimer);
+      visibleTimer = null;
+      if (document.visibilityState === 'visible') visibleTimer = window.setTimeout(run, 25000);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(interval);
+      if (visibleTimer !== null) window.clearTimeout(visibleTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [autoRescanFolders]);
+
+  // Resume diagnostics: how long the first frames take after the app comes back to the screen,
+  // and which long tasks block them (read with the debugger: localStorage sounder_resume_diag_v1)
+  useEffect(() => {
+    let hiddenAt = document.visibilityState === 'hidden' ? performance.now() : 0;
+    let longTasks: number[] | null = null;
+    let observer: PerformanceObserver | null = null;
+    try {
+      observer = new PerformanceObserver((list) => {
+        if (!longTasks) return;
+        for (const e of list.getEntries()) longTasks.push(Math.round(e.duration));
+      });
+      observer.observe({ type: 'longtask', buffered: false });
+    } catch {
+      observer = null;
+    }
+    const onVis = () => {
+      const now = performance.now();
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = now;
+        return;
+      }
+      const hiddenMs = hiddenAt ? Math.round(now - hiddenAt) : 0;
+      longTasks = [];
+      requestAnimationFrame(() => {
+        const firstFrameMs = Math.round(performance.now() - now);
+        window.setTimeout(() => {
+          try {
+            const key = 'sounder_resume_diag_v1';
+            const prev = JSON.parse(localStorage.getItem(key) || '[]') as unknown[];
+            prev.push({ at: new Date().toISOString(), hiddenMs, firstFrameMs, longTasks: longTasks ?? [] });
+            localStorage.setItem(key, JSON.stringify(prev.slice(-15)));
+          } catch {
+            // diagnostics only
+          }
+          longTasks = null;
+        }, 4000);
+      });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
   // Pull-to-refresh handler for LibraryScreen (native folder rescan or IndexedDB/metadata refresh)
   const handleRefreshLibrary = useCallback(async () => {
     if (isNativeAndroidApp()) {
@@ -4092,7 +4199,8 @@ function AppShell() {
                 tracks={visibleTracks}
                 events={events}
                 stats={stats}
-                dynamicPlaylists={dynamicPlaylists}
+                dynamicPlaylists={housePlaylists}
+                onOpenMoodCheckIn={openMoodCheckIn}
                 savedPlaylists={playlists}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
@@ -4105,7 +4213,6 @@ function AppShell() {
                 onCreatePlaylist={handleCreatePlaylist}
                 onTriggerImportFiles={triggerImportFiles}
                 onTriggerImportFolder={triggerImportFolder}
-                onOpenRewind={openRewind}
               />
             </div>
           )}
@@ -4190,6 +4297,7 @@ function AppShell() {
                 isUnlimited={billing.isUnlimited}
                 hasFullAccess={billing.hasFullAccess}
                 onOpenPaywall={handleOpenPaywall}
+                onOpenRewind={openRewind}
               />
             </div>
           )}
@@ -4268,7 +4376,7 @@ function AppShell() {
 
                 {baseScreen.type === 'dynamic-playlist-detail' && (() => {
                   const activeDyn =
-                    dynamicPlaylists.find((p) => p.id === baseScreen.dynamicPlaylistId) ?? null;
+                    housePlaylists.find((p) => p.id === baseScreen.dynamicPlaylistId) ?? null;
                   const savedMatch = activeDyn
                     ? playlists.find((p) => p.savedFromDynamicId === activeDyn.id) ?? null
                     : null;
@@ -4438,6 +4546,7 @@ function AppShell() {
             <PlayerScreen
               track={currentTrack}
               queue={activeQueue}
+              libraryTracks={visibleTracks}
               events={events}
               isPlaying={isPlaying}
               duration={duration}
@@ -4523,12 +4632,26 @@ function AppShell() {
           )}
         </AnimatePresence>
 
-        {/* Rewind: yearly recap as full-screen stories */}
-        <RewindStories
-          open={rewindOpen}
+        {/* "How are you?" check-in → a playlist for the moment */}
+        <MoodCheckInSheet
+          open={moodSheetOpen}
           tracks={visibleTracks}
           events={events}
-          onClose={() => setRewindOpen(false)}
+          onClose={closeMoodCheckIn}
+          onReady={handleMoodPlaylistReady}
+          onPlay={(pl) => {
+            const byId = new Map(visibleTracks.map((t) => [t.id, t]));
+            const ordered = pl.trackIds.map((id) => byId.get(id)).filter((t): t is Track => Boolean(t));
+            if (ordered[0]) handlePlayTrack(ordered[0], ordered);
+          }}
+          onOpenPlaylist={(pl) => navigate({ type: 'dynamic-playlist-detail', dynamicPlaylistId: pl.id })}
+        />
+
+        {/* Rewind: monthly / yearly recap as full-screen stories */}
+        <RewindStories
+          period={rewindPeriod}
+          tracks={visibleTracks}
+          onClose={() => setRewindPeriod(null)}
           onPlayTrack={(t) => handlePlayTrack(t)}
         />
 

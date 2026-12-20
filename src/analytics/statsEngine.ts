@@ -282,39 +282,60 @@ export function deriveAlbumsAndArtists(tracks: Track[]): {
   return { albums, artists };
 }
 
+/** Monday 00:00 (local time) of the week that contains `d`. */
+export function startOfWeekMonday(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const jsDay = x.getDay(); // 0=Sun..6=Sat
+  x.setDate(x.getDate() - (jsDay === 0 ? 6 : jsDay - 1));
+  return x;
+}
+
+export function timelineWeekdayLabels(lang: AppLanguage = 'pt'): string[] {
+  return lang === 'en' ? WEEKDAYS_EN : WEEKDAYS_PT;
+}
+
+/** Plays per weekday (Mon..Sun) inside the week that starts at `weekStart`. */
+export function weekdayCountsForWeek(
+  events: ListeningEvent[],
+  weekStart: Date,
+  lang: AppLanguage = 'pt'
+): Array<{ day: string; value: number }> {
+  const end = new Date(weekStart);
+  end.setDate(end.getDate() + 7);
+  const startMs = weekStart.getTime();
+  const endMs = end.getTime();
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const ev of events) {
+    const t = Date.parse(ev.playedAtIso);
+    if (!(t >= startMs && t < endMs)) continue;
+    const jsDay = new Date(t).getDay();
+    counts[jsDay === 0 ? 6 : jsDay - 1] += 1;
+  }
+  return timelineWeekdayLabels(lang).map((day, idx) => ({ day, value: counts[idx] }));
+}
+
 export function buildTimelineForEvents(
   events: ListeningEvent[],
   lang: AppLanguage = 'pt'
 ): Record<TimelineFilter, Array<{ day: string; value: number }>> {
-  const now = new Date();
-  const todayKey = toLocalDateKey(now);
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const yesterdayKey = toLocalDateKey(yesterday);
-  const weekdays = lang === 'en' ? WEEKDAYS_EN : WEEKDAYS_PT;
+  const weekdays = timelineWeekdayLabels(lang);
+  const thisWeek = startOfWeekMonday(new Date());
+  const lastWeek = new Date(thisWeek);
+  lastWeek.setDate(lastWeek.getDate() - 7);
 
-  const countByWeekday = (subset: ListeningEvent[]) => {
-    const counts = [0, 0, 0, 0, 0, 0, 0];
-    subset.forEach((ev) => {
-      const jsDay = new Date(ev.playedAtIso).getDay(); // 0=Sun..6=Sat
-      const monIdx = jsDay === 0 ? 6 : jsDay - 1;
-      counts[monIdx] += 1;
-    });
-    return weekdays.map((day, idx) => ({ day, value: counts[idx] }));
-  };
-
-  const todayEvents = events.filter((e) => toLocalDateKey(new Date(e.playedAtIso)) === todayKey);
-  const yesterdayEvents = events.filter(
-    (e) => toLocalDateKey(new Date(e.playedAtIso)) === yesterdayKey
-  );
+  const allCounts = [0, 0, 0, 0, 0, 0, 0];
+  for (const ev of events) {
+    const jsDay = new Date(ev.playedAtIso).getDay(); // 0=Sun..6=Sat
+    if (Number.isNaN(jsDay)) continue;
+    allCounts[jsDay === 0 ? 6 : jsDay - 1] += 1;
+  }
 
   return {
-    Hoje: countByWeekday(todayEvents),
-    Ontem: countByWeekday(yesterdayEvents),
-    Tudo: countByWeekday(events),
+    Semana: weekdayCountsForWeek(events, thisWeek, lang),
+    SemanaPassada: weekdayCountsForWeek(events, lastWeek, lang),
+    Tudo: weekdays.map((day, idx) => ({ day, value: allCounts[idx] })),
   };
 }
-
 function computeStreakTrend(events: ListeningEvent[]): {
   streakTrend: StreakTrend;
   todayPlaysCount: number;
