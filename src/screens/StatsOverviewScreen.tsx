@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  CalendarPlus,
   ChevronDown,
   ChevronLeft,
   Crown,
@@ -9,7 +8,6 @@ import {
   Lock,
   Pause,
   Play,
-  Repeat2,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -79,12 +77,12 @@ interface StatsOverviewScreenProps {
 
 const STATS_SECTION_TABS: StatsSectionTab[] = [
   'Início',
+  'Ranking',
+  'Horário de Pico',
   'Calendário',
   'Radar',
   'Coeficiente',
-  'Horário de Pico',
   'Década',
-  'Ranking',
   'Impressão',
 ];
 
@@ -661,31 +659,18 @@ export function StatsOverviewScreen({
               <SectionTitle>{tr('Informações rápidas', 'Quick insights')}</SectionTitle>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <InsightCard index={0} icon={<Repeat2 />} label={tr('Repetição por música', 'Repeats per song')}>
-                  <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
-                    <AnimatedNumber value={stats.avgRepeatsPerTrack} decimals={1} duration={0.8} />
-                    <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('vezes', 'times')}</span>
-                  </p>
-                </InsightCard>
-                <InsightCard index={1} icon={<ListMusic />} label={tr('Músicas por dia', 'Songs per day')}>
+                <InsightCard index={0} icon={<ListMusic />} label={tr('Músicas por dia', 'Songs per day')}>
                   <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
                     <AnimatedNumber value={stats.avgPlaysPerActiveDay} duration={0.8} />
                     <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('/dia', '/day')}</span>
                   </p>
                 </InsightCard>
-                <InsightCard index={2} icon={<Sparkles />} label={tr('Descobertas na semana', 'Weekly discoveries')}>
+                <InsightCard index={1} icon={<Sparkles />} label={tr('Descobertas na semana', 'Weekly discoveries')}>
                   <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
                     <AnimatedNumber value={stats.newTracksLast7d} duration={0.8} />
                     <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('faixas', 'tracks')}</span>
                   </p>
                 </InsightCard>
-                <InsightCard index={3} icon={<CalendarPlus />} label={tr('Músicas novas no mês', 'New songs this month')}>
-                  <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
-                    <AnimatedNumber value={stats.newTracksLast30d} duration={0.8} />
-                    <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('/mês', '/mo')}</span>
-                  </p>
-                </InsightCard>
-
                 <motion.div
                   initial={{ opacity: 0, y: 18, scale: 0.94 }}
                   whileInView={{ opacity: 1, y: 0, scale: 1 }}
@@ -852,6 +837,59 @@ export function StatsOverviewScreen({
             </section>
           </div>
 
+          {/* RANKING (Songs | Artists | Albums) */}
+          <div ref={rankingRef} className="scroll-mt-[68px] pt-2">
+            <Reveal as="section" className="space-y-4">
+              <SectionTitle>Ranking</SectionTitle>
+
+              <SegmentedPills
+                id="stats-ranking"
+                value={rankingTab}
+                onChange={(tab) => {
+                  setRankingTab(tab);
+                  setShowAllRanking(false);
+                }}
+                options={[
+                  { value: 'Músicas', label: tr('Músicas', 'Songs') },
+                  { value: 'Artistas', label: tr('Artistas', 'Artists') },
+                  { value: 'Álbum', label: tr('Álbuns', 'Albums') },
+                ]}
+              />
+
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={rankingTab}
+                  initial={{ opacity: 0, x: 18 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -18 }}
+                  transition={{ duration: 0.22, ease: CARD_EASE }}
+                >
+                  {renderRankingSection()}
+                </motion.div>
+              </AnimatePresence>
+            </Reveal>
+          </div>
+
+          {/* TIMELINE */}
+          <div className="pt-2">
+            <Reveal>
+              <TimelineBarChart timelineByFilter={stats.timelineByFilter} events={events} />
+            </Reveal>
+          </div>
+
+          {/* PEAK HOUR (24h polar clock) */}
+          <div ref={peakRef} className="scroll-mt-[68px] pt-2">
+            <Reveal>
+              <PeakHourClockChart
+                hourlyValues={stats.hourlyCounts}
+                peakHour={stats.peakHour}
+                avgPerDay={stats.avgTracksPerDay}
+                insight={stats.peakHourInsight}
+                events={events}
+              />
+            </Reveal>
+          </div>
+
           {/* LISTENING CALENDAR (heatmap) */}
           <div ref={calendarRef} className="scroll-mt-[68px] pt-2">
             <Reveal>
@@ -884,63 +922,10 @@ export function StatsOverviewScreen({
             </Reveal>
           </div>
 
-          {/* PEAK HOUR (24h polar clock) */}
-          <div ref={peakRef} className="scroll-mt-[68px] pt-2">
-            <Reveal>
-              <PeakHourClockChart
-                hourlyValues={stats.hourlyCounts}
-                peakHour={stats.peakHour}
-                avgPerDay={stats.avgTracksPerDay}
-                insight={stats.peakHourInsight}
-                events={events}
-              />
-            </Reveal>
-          </div>
-
-          {/* TIMELINE */}
-          <div className="pt-2">
-            <Reveal>
-              <TimelineBarChart timelineByFilter={stats.timelineByFilter} events={events} />
-            </Reveal>
-          </div>
-
           {/* MUSIC BY DECADE */}
           <div ref={decadeRef} className="scroll-mt-[68px] pt-2">
             <Reveal>
               <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} tracks={tracks} />
-            </Reveal>
-          </div>
-
-          {/* RANKING (Songs | Artists | Albums) */}
-          <div ref={rankingRef} className="scroll-mt-[68px] pt-2">
-            <Reveal as="section" className="space-y-4">
-              <SectionTitle>Ranking</SectionTitle>
-
-              <SegmentedPills
-                id="stats-ranking"
-                value={rankingTab}
-                onChange={(tab) => {
-                  setRankingTab(tab);
-                  setShowAllRanking(false);
-                }}
-                options={[
-                  { value: 'Músicas', label: tr('Músicas', 'Songs') },
-                  { value: 'Artistas', label: tr('Artistas', 'Artists') },
-                  { value: 'Álbum', label: tr('Álbuns', 'Albums') },
-                ]}
-              />
-
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={rankingTab}
-                  initial={{ opacity: 0, x: 18 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -18 }}
-                  transition={{ duration: 0.22, ease: CARD_EASE }}
-                >
-                  {renderRankingSection()}
-                </motion.div>
-              </AnimatePresence>
             </Reveal>
           </div>
 

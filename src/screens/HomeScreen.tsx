@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronRight,
   FolderUp,
   Heart,
   ListMusic,
@@ -14,7 +15,6 @@ import {
   resolveDailyMix,
 } from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
-import { getGenreGroupKey, splitGenreNames } from '../audio/metadataParser';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
 import { DynamicPlaylistsCarousel } from '../components/DynamicPlaylistsCarousel';
@@ -23,7 +23,6 @@ import { useUserName } from '../utils/userName';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import { ProfileIllustration } from '../components/ProfileIllustration';
-import { StreakDaysDisplay } from '../components/StreakDaysDisplay';
 import { formatRelativeTimePt } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
 import type { DynamicPlaylist } from '../services/dynamicPlaylists';
@@ -51,12 +50,6 @@ interface HomeScreenProps {
   onTriggerImportFolder: () => void;
   onOpenMoodCheckIn?: () => void;
 }
-
-const GENRE_GRADIENTS = [
-  'from-[#3A3A44] via-[#222228] to-[#111114]',
-  'from-[#2E2E36] via-[#1C1C22] to-[#0D0D10]',
-  'from-[#44444E] via-[#26262C] to-[#121216]',
-];
 
 export function HomeScreen({
   tracks,
@@ -110,12 +103,6 @@ export function HomeScreen({
     window.setTimeout(() => setMixLockHint(null), 2000);
   };
 
-  const statCells = [
-    { value: tracks.length, label: tr('Músicas', 'Songs'), tab: 'Músicas' as const },
-    { value: stats.derivedAlbums.length, label: tr('Álbuns', 'Albums'), tab: 'Álbuns' as const },
-    { value: stats.derivedArtists.length, label: tr('Artistas', 'Artists'), tab: 'Artistas' as const },
-    { value: stats.uniqueGenresCount, label: tr('Gêneros', 'Genres'), tab: 'Gêneros' as const },
-  ];
 
   const userName = useUserName();
   const greeting = useMemo(() => {
@@ -126,7 +113,7 @@ export function HomeScreen({
         : h >= 12 && h < 18
           ? tr('Boa tarde', 'Good afternoon')
           : tr('Boa noite', 'Good evening');
-    return userName ? `, ${userName}` : base;
+    return userName ? `${base}, ${userName}` : base;
   }, [tr, userName]);
 
   const trackById = useMemo(() => {
@@ -168,7 +155,7 @@ export function HomeScreen({
 
   // Really recent artists/albums: unique, in listening order (events are newest first);
   // topped up with the most played ones when there is little history
-  const { recentArtists, recentAlbums } = useMemo(() => {
+  const { recentArtists } = useMemo(() => {
     const albumByTrack = new Map<string, (typeof stats.derivedAlbums)[number]>();
     for (const al of stats.derivedAlbums) for (const id of al.trackIds) albumByTrack.set(id, al);
     const artistByTrack = new Map<string, (typeof stats.derivedArtists)[number]>();
@@ -220,47 +207,6 @@ export function HomeScreen({
       .slice(0, 20);
   }, [tracks]);
 
-  // Top 3 genres from real imported tracks for "OUÇA AGORA" (multi-genre & case-insensitive grouping)
-  const topGenreCards = useMemo(() => {
-    const topGenres = stats.tagCloud.slice(0, 3);
-    if (topGenres.length === 0) return [];
-    const byGenreKey = new Map<string, Track[]>();
-    const seenByKey = new Map<string, Set<string>>();
-    for (const tag of topGenres) {
-      const key = getGenreGroupKey(tag.genre);
-      byGenreKey.set(key, []);
-      seenByKey.set(key, new Set());
-    }
-    // Many tracks share the same genre string: resolve its group keys once
-    const keysByGenre = new Map<string, string[]>();
-    for (const t of tracks) {
-      const raw = t.genre || '';
-      let keys = keysByGenre.get(raw);
-      if (!keys) {
-        const genres = splitGenreNames(raw);
-        keys = genres.length > 0 ? genres.map(getGenreGroupKey) : [getGenreGroupKey(raw)];
-        keysByGenre.set(raw, keys);
-      }
-      for (const key of keys) {
-        const bucket = byGenreKey.get(key);
-        const seen = seenByKey.get(key);
-        // Set lookup instead of bucket.some(): that scan made this loop quadratic
-        if (bucket && seen && !seen.has(t.id)) {
-          seen.add(t.id);
-          bucket.push(t);
-        }
-      }
-    }
-    return topGenres.map((tag) => {
-      const genreTracks = byGenreKey.get(getGenreGroupKey(tag.genre)) ?? [];
-      return {
-        genre: tag.genre,
-        genreTracks,
-        matchTrack: genreTracks[0] ?? tracks[0],
-        count: genreTracks.length,
-      };
-    });
-  }, [stats.tagCloud, tracks]);
 
   return (
     <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-7">
@@ -314,44 +260,34 @@ export function HomeScreen({
         onOpenStats={() => onNavigate({ type: 'stats-overview' })}
       />
 
-      {/* Streak hero (same card as the stats screen) + library ribbon; tap opens the stats */}
-      <Reveal as="section" className="ui-hero rounded-[28px] overflow-hidden">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.985 }}
-          onClick={() => onNavigate({ type: 'stats-overview' })}
-          className="w-full text-left block px-5 pt-5 pb-4"
-        >
-          <StreakDaysDisplay
-            days={stats.streakDays}
-            trend={stats.streakTrend}
-            todayPlays={stats.todayPlaysCount}
-            previousPlays={stats.previousDayPlaysCount}
-            animatedCount={false}
-            monochrome
-          />
-          <p className="text-sm ui-muted mt-1">
-            {tr('Dias ouvindo música sem parar', 'Consecutive days listening')}
-          </p>
-        </motion.button>
-        <div className="ui-hero-divider h-px mx-5" />
-        <div className="grid grid-cols-4 px-2 py-2">
-          {statCells.map((cell) => (
-            <motion.button
-              key={cell.label}
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={() => onNavigate({ type: 'library', initialTab: cell.tab })}
-              className="px-3 py-1.5 rounded-2xl text-left flex flex-col gap-0.5 min-w-0"
-            >
-              <p className="font-mono text-base font-semibold leading-none text-white tabular-nums">
-                {cell.value}
-              </p>
-              <p className="text-[11px] leading-tight ui-muted truncate">{cell.label}</p>
-            </motion.button>
-          ))}
-        </div>
-      </Reveal>
+      {/* Streak in one slim line (the full card lives in Stats); tap opens the stats */}
+      {stats.totalPlays > 0 && (
+        <Reveal as="section">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={() => onNavigate({ type: 'stats-overview' })}
+            className="ui-hero w-full rounded-[22px] px-4 py-3 flex items-center gap-3 text-left"
+          >
+            <span className="font-mono text-[28px] font-semibold leading-none text-white tabular-nums">
+              {stats.streakDays}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium text-white leading-tight">
+                {stats.streakDays === 1
+                  ? tr('dia ouvindo música', 'day of music')
+                  : tr('dias seguidos ouvindo música', 'days of music in a row')}
+              </span>
+              <span className="block text-[11.5px] ui-muted leading-tight mt-0.5">
+                {stats.todayPlaysCount === 1
+                  ? tr('1 música hoje', '1 song today')
+                  : tr(`${stats.todayPlaysCount} músicas hoje`, `${stats.todayPlaysCount} songs today`)}
+              </span>
+            </span>
+            <ChevronRight className="w-4 h-4 ui-muted shrink-0" />
+          </motion.button>
+        </Reveal>
+      )}
 
       {/* ZERO-STATE ONBOARDING: Import User's Own Music */}
       {tracks.length === 0 ? (
@@ -735,68 +671,6 @@ export function HomeScreen({
             </Reveal>
           )}
 
-          {/* ÁLBUNS RECENTES */}
-          {stats.derivedAlbums.length > 0 && (
-            <Reveal as="section" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="ui-section-title">
-                  {tr('ÁLBUNS RECENTES', 'RECENT ALBUMS')}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    onNavigate({ type: 'library', initialTab: 'Álbuns' });
-                  }}
-                  className="press-spring liquid-glass-surface px-2.5 py-1 rounded-full text-[11px] text-zinc-400 hover:text-white transition-colors"
-                >
-                  {tr('Ver tudo', 'See all')}
-                </button>
-              </div>
-
-              <div className="carousel-scroll flex items-start gap-3.5 overflow-x-auto no-scrollbar pt-1.5 pb-1.5 -mx-4 px-4">
-                {recentAlbums.map((album) => {
-                  const isAlbumPlaying =
-                    isPlaying && Boolean(currentTrackId) && album.trackIds.includes(currentTrackId!);
-                  return (
-                    <button
-                      key={album.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('light');
-                        onNavigate({ type: 'album-detail', albumId: album.id });
-                      }}
-                      className="press-spring-card text-left shrink-0 snap-start w-[132px] group"
-                    >
-                      <CoverArt
-                        src={album.coverUrl}
-                        alt={album.title}
-                        sizeClass="w-[132px] h-[132px]"
-                        roundedClass="rounded-xl"
-                        isPlaying={isAlbumPlaying}
-                        showEqualizer={isAlbumPlaying}
-                      />
-                      <MarqueeText
-                        as="p"
-                        text={album.title}
-                        className={`text-xs font-medium mt-2 transition-colors ${
-                          isAlbumPlaying
-                            ? 'text-white font-semibold'
-                            : 'text-zinc-200 group-hover:text-white'
-                        }`}
-                      />
-                      <MarqueeText
-                        as="p"
-                        text={album.artist}
-                        className="text-[11px] text-zinc-400 mt-0.5"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </Reveal>
-          )}
-
           {/* ADICIONADAS RECENTEMENTE (newest imports, grouped by album) */}
           {recentlyAdded.albums.length > 0 && (
             <Reveal as="section" className="space-y-3">
@@ -918,91 +792,6 @@ export function HomeScreen({
             </Reveal>
           )}
 
-          {/* OUÇA AGORA (Top real genres — opens as interactive playlist) */}          {topGenreCards.length > 0 && (
-            <Reveal as="section" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="ui-section-title">
-                  {tr('OUÇA AGORA', 'LISTEN NOW')}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    onTriggerImportFiles();
-                  }}
-                  className="press-spring liquid-glass-surface px-3 py-1 rounded-full text-[11px] text-white hover:bg-white/[0.12] transition-colors"
-                >
-                  {tr('+ Importar mais', '+ Import more')}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                {topGenreCards.map((card, idx) => (
-                  <div
-                    key={card.genre}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onNavigate({
-                        type: 'smart-playlist',
-                        title: card.genre,
-                        subtitle: tr(
-                          `Seleção automática de ${card.genre} da sua biblioteca`,
-                          `Automatic ${card.genre} selection from your library`
-                        ),
-                        trackIds: card.genreTracks.map((t) => t.id),
-                        accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
-                      });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onNavigate({
-                          type: 'smart-playlist',
-                          title: card.genre,
-                          subtitle: tr(
-                            `Seleção automática de ${card.genre} da sua biblioteca`,
-                            `Automatic ${card.genre} selection from your library`
-                          ),
-                          trackIds: card.genreTracks.map((t) => t.id),
-                          accentGradient: GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length],
-                        });
-                      }
-                    }}
-                    className={`press-spring-card theme-keep-dark liquid-glass-surface relative rounded-2xl p-3 min-h-[108px] text-left flex flex-col justify-between bg-gradient-to-br ${
-                      GENRE_GRADIENTS[idx % GENRE_GRADIENTS.length]
-                    } cursor-pointer`}
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-white truncate">{card.genre}</p>
-                      <p className="text-[10px] text-white/75 mt-0.5">
-                        {card.count}{' '}
-                        {card.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerHaptic('light');
-                        if (card.matchTrack) {
-                          onPlayTrack(
-                            card.matchTrack,
-                            card.genreTracks.length > 0 ? card.genreTracks : undefined
-                          );
-                        }
-                      }}
-                      className="press-spring-icon liquid-glass-surface cover-accent-icon self-end w-7 h-7 rounded-full flex items-center justify-center transition-colors"
-                      aria-label={tr(`Tocar ${card.genre}`, `Play ${card.genre}`)}
-                    >
-                      <Play className="w-3 h-3 ml-0.5" fill="currentColor" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </Reveal>
-          )}
         </>
       )}
     </div>
