@@ -5,15 +5,10 @@ import {
   Heart,
   ListMusic,
   Play,
-  RotateCw,
   Settings,
   Shuffle,
   Upload,
 } from 'lucide-react';
-import {
-  clearPersistedDailyMix,
-  resolveDailyMix,
-} from '../analytics/dailyMixEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
@@ -70,39 +65,6 @@ export function HomeScreen({
   onOpenMoodCheckIn,
 }: HomeScreenProps) {
   const { tr } = useI18n();
-
-  const [mixClockMs, setMixClockMs] = useState(() => Date.now());
-  const [mixRefreshSalt, setMixRefreshSalt] = useState(0);
-  const [mixLockHint, setMixLockHint] = useState<string | null>(null);
-  const [spinRefresh, setSpinRefresh] = useState(false);
-
-  const dailyMix = useMemo(
-    () => resolveDailyMix(tracks, events, stats, mixClockMs, mixRefreshSalt),
-    [tracks, events, stats, mixClockMs, mixRefreshSalt]
-  );
-  const dailyMixTracks = dailyMix.tracks;
-
-  // Schedule an exact wakeup if the 24h lock expires while the app stays open
-  useEffect(() => {
-    if (dailyMix.remainingMs <= 0) return;
-    const delay = Math.min(dailyMix.remainingMs + 500, 60 * 60 * 1000);
-    const timer = window.setTimeout(() => setMixClockMs(Date.now()), delay);
-    return () => window.clearTimeout(timer);
-  }, [dailyMix.nextRefreshAtMs, dailyMix.remainingMs]);
-
-  const handleRefreshMix = () => {
-    if (tracks.length === 0) return;
-    triggerHaptic('light');
-    const now = Date.now();
-    clearPersistedDailyMix();
-    setSpinRefresh(true);
-    setMixClockMs(now);
-    setMixRefreshSalt((s) => s + 1);
-    setMixLockHint(tr('Mix atualizado agora', 'Mix refreshed now'));
-    window.setTimeout(() => setSpinRefresh(false), 380);
-    window.setTimeout(() => setMixLockHint(null), 2000);
-  };
-
 
   const userName = useUserName();
   const greeting = useMemo(() => {
@@ -409,96 +371,6 @@ export function HomeScreen({
                 </span>
               </motion.button>
             ))}
-          </Reveal>
-
-          {/* MIX DIÁRIO (Real metrics with silent 24h persistence lock) */}
-          <Reveal as="section" className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  dailyMixTracks.length > 0 &&
-                  onNavigate({
-                    type: 'smart-playlist',
-                    title: tr('Mix Diário', 'Daily Mix'),
-                    subtitle: dailyMix.reason,
-                    trackIds: dailyMixTracks.map((t) => t.id),
-                  })
-                }
-                className="min-w-0 text-left group"
-              >
-                <h2 className="text-sm font-semibold tracking-wide text-zinc-200 group-hover:text-white uppercase transition-colors">
-                  {tr('MIX DIÁRIO', 'DAILY MIX')}
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5 truncate">
-                  {mixLockHint ?? dailyMix.reason}
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={handleRefreshMix}
-                className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center transition-colors shrink-0"
-                aria-label={tr('Status do Mix Diário', 'Daily Mix status')}
-              >
-                <RotateCw
-                  className={`w-4 h-4 transition-transform duration-300 ${
-                    spinRefresh ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="liquid-glass-surface rounded-2xl p-4 flex items-center justify-between gap-4">
-              <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
-                <div className="space-y-1">
-                  {dailyMixTracks.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => onPlayTrack(t, dailyMixTracks)}
-                      className={`block text-left text-xs tracking-wide uppercase truncate w-full transition-colors ${
-                        t.id === currentTrackId
-                          ? 'text-white font-semibold'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {t.title}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    dailyMixTracks[0] && onPlayTrack(dailyMixTracks[0], dailyMixTracks)
-                  }
-                  className="mono-cta inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full text-xs font-semibold transition-colors active:scale-95"
-                >
-                  <Play className="w-3.5 h-3.5" fill="currentColor" />
-                  <span>Play</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  dailyMixTracks[0] &&
-                  onNavigate({ type: 'album-detail', albumId: dailyMixTracks[0].albumId })
-                }
-                className="shrink-0"
-                aria-label={tr('Ver álbum do Mix Diário', 'View Daily Mix album')}
-              >
-                <CoverArt
-                  src={dailyMixTracks[0]?.coverUrl ?? ''}
-                  alt={tr('Capa do Mix Diário', 'Daily Mix cover')}
-                  accentColor={dailyMixTracks[0]?.accentColor}
-                  sizeClass="w-[116px] h-[116px]"
-                  roundedClass="rounded-xl"
-                  isPlaying={isPlaying && dailyMixTracks.some((t) => t.id === currentTrackId)}
-                  showEqualizer
-                />
-              </button>
-            </div>
           </Reveal>
 
           {/* PLAYLIST DA CASA (Dynamic Editorial Mixes — 24 offline rules) */}
