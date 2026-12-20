@@ -11,6 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { pickListenerProfile } from '../analytics/personality';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
@@ -124,7 +125,24 @@ export function StatsOverviewScreen({
   onOpenRewind,
 }: StatsOverviewScreenProps) {
   const { tr, lang } = useI18n();
-  const rewind = useRewindOffers();
+
+  // A name for how this person listens (night owl, loyal heart, explorer...)
+  const listenerProfile = useMemo(
+    () =>
+      pickListenerProfile(
+        {
+          totalPlays: stats.totalPlays,
+          peakHour: stats.peakHour,
+          avgRepeatsPerTrack: stats.avgRepeatsPerTrack,
+          avgPlaysPerActiveDay: stats.avgPlaysPerActiveDay,
+          newTracksLast7d: stats.newTracksLast7d,
+          uniqueArtistsPlayed: stats.uniqueArtistsPlayed,
+          favoriteEra: stats.favoriteEra,
+        },
+        tr
+      ),
+    [stats, tr]
+  );  const rewind = useRewindOffers();
   // The scroll-spy changes the active pill many times while scrolling. Keeping it in a tiny
   // store read only by the pill bar means a scroll never re-renders the whole Stats screen
   // (heatmap, radar, rankings): that re-render cost 100ms+ per section change on slow phones.
@@ -658,6 +676,21 @@ export function StatsOverviewScreen({
             <section className="space-y-3">
               <SectionTitle>{tr('Informações rápidas', 'Quick insights')}</SectionTitle>
 
+              {listenerProfile && (
+                <motion.div
+                  initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={REVEAL_SPRING}
+                  className="stat-mood-card relative overflow-hidden bg-gradient-to-br from-[#2A2A33] via-[#1B1B20] to-[#121215] rounded-[22px] px-4 py-4"
+                >
+                  <p className="relative text-[11.5px] text-zinc-400">{tr('Seu jeito de ouvir', 'How you listen')}</p>
+                  <p className="relative mt-1 text-[22px] font-semibold leading-tight bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent animate-gradient-text">
+                    {listenerProfile.name}
+                  </p>
+                  <p className="relative mt-1 text-[13px] text-zinc-300 leading-snug">{listenerProfile.line}</p>
+                </motion.div>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <InsightCard index={0} icon={<ListMusic />} label={tr('Músicas por dia', 'Songs per day')}>
                   <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">

@@ -9,6 +9,7 @@ import {
   Shuffle,
   Upload,
 } from 'lucide-react';
+import { pickDailyLine } from '../analytics/personality';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
@@ -66,6 +67,18 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const { tr } = useI18n();
 
+  const dailyLine = useMemo(
+    () =>
+      pickDailyLine(
+        {
+          todayPlays: stats.todayPlaysCount,
+          streakDays: stats.streakDays,
+          obsessedTitle: stats.obsessedTrack?.title ?? null,
+        },
+        tr
+      ),
+    [stats.todayPlaysCount, stats.streakDays, stats.obsessedTrack, tr]
+  );
   const userName = useUserName();
   const greeting = useMemo(() => {
     const h = new Date().getHours();
@@ -240,11 +253,7 @@ export function HomeScreen({
                   ? tr('dia ouvindo música', 'day of music')
                   : tr('dias seguidos ouvindo música', 'days of music in a row')}
               </span>
-              <span className="block text-[11.5px] ui-muted leading-tight mt-0.5">
-                {stats.todayPlaysCount === 1
-                  ? tr('1 música hoje', '1 song today')
-                  : tr(`${stats.todayPlaysCount} músicas hoje`, `${stats.todayPlaysCount} songs today`)}
-              </span>
+              <span className="block text-[11.5px] ui-muted leading-snug mt-0.5">{dailyLine}</span>
             </span>
             <ChevronRight className="w-4 h-4 ui-muted shrink-0" />
           </motion.button>
