@@ -1971,23 +1971,6 @@ export function SearchScreen({
       .sort((a, b) => b.count - a.count);
   }, [scope, indexedTracks, q]);
 
-  // The single best answer for what was typed: a song, an artist or an album
-  const topResult = useMemo(() => {
-    if (!q || scope !== 'Tudo') return null;
-    type Top =
-      | { kind: 'track'; score: number; track: Track }
-      | { kind: 'artist'; score: number; artist: (typeof matchingArtists)[number] }
-      | { kind: 'album'; score: number; album: DerivedAlbum };
-    let best: Top | null = null;
-    if (scoredTracks[0]) best = { kind: 'track', score: scoredTracks[0].score, track: scoredTracks[0].track };
-    if (matchingArtists[0] && (!best || matchingArtists[0].score > best.score)) {
-      best = { kind: 'artist', score: matchingArtists[0].score, artist: matchingArtists[0] };
-    }
-    if (scoredAlbums[0] && (!best || scoredAlbums[0].score > best.score)) {
-      best = { kind: 'album', score: scoredAlbums[0].score, album: scoredAlbums[0].album };
-    }
-    return best;
-  }, [q, scope, scoredTracks, matchingArtists, scoredAlbums]);
   const renderTrackRow = (track: Track) => {
     const isCurrent = track.id === currentTrackId;
     return (
@@ -2046,11 +2029,6 @@ export function SearchScreen({
     );
   };
 
-  const playsPhrase = (plays: number) =>
-    tr(
-      `Você já ouviu ${plays} ${plays === 1 ? 'vez' : 'vezes'}`,
-      `You've played it ${plays} ${plays === 1 ? 'time' : 'times'}`
-    );
   const totalCount =
     scope === 'Músicas'
       ? matchingTracks.length
@@ -2160,93 +2138,6 @@ export function SearchScreen({
         </div>
       ) : (
         <>
-          {topResult && (
-            <section className="space-y-2.5">
-              <h2 className="text-sm font-medium text-zinc-400">{tr('Melhor resultado', 'Top result')}</h2>
-              <motion.div
-                role="button"
-                tabIndex={0}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                onClick={() => {
-                  triggerHaptic('light');
-                  if (topResult.kind === 'track') onPlayTrack(topResult.track);
-                  else if (topResult.kind === 'artist')
-                    onNavigate({ type: 'artist-detail', artistId: topResult.artist.id });
-                  else onNavigate({ type: 'album-detail', albumId: topResult.album.id });
-                }}
-                className="ui-card rounded-[22px] p-3.5 flex items-center gap-3.5 cursor-pointer select-none min-w-0"
-              >
-                {topResult.kind === 'artist' ? (
-                  <ArtistPortrait
-                    artistName={topResult.artist.name}
-                    sizeClass="w-16 h-16"
-                    roundedClass="rounded-full"
-                    isPlaying={false}
-                  />
-                ) : topResult.kind === 'track' ? (
-                  <CoverArt
-                    src={topResult.track.coverUrl}
-                    alt={topResult.track.title}
-                    accentColor={topResult.track.accentColor}
-                    sizeClass="w-16 h-16"
-                    roundedClass="rounded-xl"
-                    isPlaying={topResult.track.id === currentTrackId && isPlaying}
-                    showEqualizer={topResult.track.id === currentTrackId && isPlaying}
-                  />
-                ) : (
-                  <CoverArt
-                    src={topResult.album.coverUrl}
-                    alt={topResult.album.title}
-                    sizeClass="w-16 h-16"
-                    roundedClass="rounded-xl"
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <MarqueeText
-                    as="p"
-                    text={
-                      topResult.kind === 'track'
-                        ? topResult.track.title
-                        : topResult.kind === 'artist'
-                          ? topResult.artist.name
-                          : topResult.album.title
-                    }
-                    className="text-[17px] leading-tight font-semibold text-white"
-                  />
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">
-                    {topResult.kind === 'track'
-                      ? `${tr('Música', 'Song')} · ${topResult.track.artist}`
-                      : topResult.kind === 'artist'
-                        ? `${tr('Artista', 'Artist')} · ${topResult.artist.count} ${
-                            topResult.artist.count === 1 ? tr('música', 'song') : tr('músicas', 'songs')
-                          }`
-                        : `${tr('Álbum', 'Album')} · ${topResult.album.artist}`}
-                  </p>
-                  {(() => {
-                    const plays =
-                      topResult.kind === 'track'
-                        ? topResult.track.plays || 0
-                        : topResult.kind === 'artist'
-                          ? topResult.artist.plays
-                          : topResult.album.totalPlays;
-                    return plays > 0 ? (
-                      <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">{playsPhrase(plays)}</p>
-                    ) : null;
-                  })()}
-                </div>
-                {topResult.kind === 'track' && (
-                  <span
-                    className="mono-cta w-10 h-10 rounded-full flex items-center justify-center shrink-0"
-                    aria-hidden="true"
-                  >
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  </span>
-                )}
-              </motion.div>
-            </section>
-          )}
-
           {q && scope === 'Tudo' && matchingTracks.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
