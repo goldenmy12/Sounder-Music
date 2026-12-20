@@ -1078,10 +1078,9 @@ export function MusicalCoefficientChart({
 /* ============================================================================
  * 3. HORÁRIO DE PICO (24h Circular Polar Clock with Period Filters & Hour Inspector)
  * ============================================================================ */
-// Same periods as the timeline: weeks start on Monday and never add into the next
-export type PeakHourPeriod = 'Semana' | 'SemanaPassada' | 'Desde o início';
+export type PeakHourPeriod = 'Hoje' | 'Ontem' | 'Desde o início';
 
-const PEAK_PERIOD_TABS: PeakHourPeriod[] = ['Semana', 'SemanaPassada', 'Desde o início'];
+const PEAK_PERIOD_TABS: PeakHourPeriod[] = ['Hoje', 'Ontem', 'Desde o início'];
 
 interface PeakHourClockChartProps {
   hourlyValues: number[];
@@ -1104,7 +1103,7 @@ export function PeakHourClockChart({
 }: PeakHourClockChartProps) {
   const { tr } = useI18n();
   const pillScope = useId();
-  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Semana');
+  const [period, setPeriod] = useState<PeakHourPeriod>(externalPeriod ?? 'Hoje');
   const [customDateKey, setCustomDateKey] = useState<string | null>(null);
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const [explainOpen, setExplainOpen] = useState(false);
@@ -1133,16 +1132,19 @@ export function PeakHourClockChart({
       };
     }
 
-    const thisWeekStart = startOfWeekMonday(new Date()).getTime();
-    const lastWeekStart = thisWeekStart - 7 * 24 * 3600 * 1000;
+    const now = new Date();
+    const curTodayKey = toLocalDateKey(now);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yesterdayKey = toLocalDateKey(yesterday);
 
     const filteredEvents = customDateKey
       ? events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === customDateKey)
       : period === 'Desde o início'
         ? events
         : events.filter((ev) => {
-            const t = new Date(ev.playedAtIso).getTime();
-            return period === 'Semana' ? t >= thisWeekStart : t >= lastWeekStart && t < thisWeekStart;
+            const key = toLocalDateKey(new Date(ev.playedAtIso));
+            return period === 'Hoje' ? key === curTodayKey : key === yesterdayKey;
           });
 
     const buckets: ListeningEvent[][] = Array.from({ length: 24 }, () => []);
@@ -1176,19 +1178,19 @@ export function PeakHourClockChart({
 
     const avgLabel = customDateKey
       ? tr(`Plays em ${formattedCustomDate}`, `Plays on ${formattedCustomDate}`)
-      : period === 'Semana'
-        ? tr('Reproduções na semana', 'Plays this week')
-        : period === 'SemanaPassada'
-          ? tr('Reproduções na semana passada', 'Plays last week')
+      : period === 'Hoje'
+        ? tr('Reproduções hoje', 'Plays today')
+        : period === 'Ontem'
+          ? tr('Reproduções ontem', 'Plays yesterday')
           : tr('Você ouve em média', 'Daily average');
 
     let periodInsight = insight;
     if (customDateKey || period !== 'Desde o início') {
       const periodWord = customDateKey
         ? tr(`em ${formattedCustomDate}`, `on ${formattedCustomDate}`)
-        : period === 'Semana'
-          ? tr('nesta semana', 'this week')
-          : tr('na semana passada', 'last week');
+        : period === 'Hoje'
+          ? tr('hoje', 'today')
+          : tr('ontem', 'yesterday');
       const target = subjectName ? ` · ${subjectName}` : '';
       if (localPeak === null) {
         periodInsight = tr(
@@ -1347,17 +1349,17 @@ export function PeakHourClockChart({
         onClose={() => setExplainOpen(false)}
       />
 
-      {/* Period Filters: Esta semana | Semana passada | Desde sempre | Datas (same as the timeline) */}
+      {/* Period Filters: Hoje | Ontem | Desde o início | Datas */}
       {events && (
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {PEAK_PERIOD_TABS.map((tab) => {
             const active = !customDateKey && period === tab;
             const tabLabel =
-              tab === 'Semana'
-                ? tr('Esta semana', 'This week')
-                : tab === 'SemanaPassada'
-                  ? tr('Semana passada', 'Last week')
-                  : tr('Desde sempre', 'All time');
+              tab === 'Hoje'
+                ? tr('Hoje', 'Today')
+                : tab === 'Ontem'
+                  ? tr('Ontem', 'Yesterday')
+                  : tr('Desde o início', 'All time');
             return (
               <motion.button
                 key={tab}

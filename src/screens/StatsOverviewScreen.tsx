@@ -75,9 +75,6 @@ interface StatsOverviewScreenProps {
   onOpenRewind?: (period: RewindPeriod) => void;
 }
 
-const DEEP_TABS = new Set<StatsSectionTab>(['Radar', 'Coeficiente', 'Década', 'Impressão']);
-const DEEP_OPEN_KEY = 'sounder_stats_deep_open_v1';
-
 const STATS_SECTION_TABS: StatsSectionTab[] = [
   'Início',
   'Ranking',
@@ -185,37 +182,11 @@ export function StatsOverviewScreen({
     []
   );
 
-  const [deepOpen, setDeepOpen] = useState(() => {
-    try {
-      return localStorage.getItem(DEEP_OPEN_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const toggleDeep = (open?: boolean) => {
-    setDeepOpen((prev) => {
-      const next = open ?? !prev;
-      try {
-        localStorage.setItem(DEEP_OPEN_KEY, next ? '1' : '0');
-      } catch {
-        /* private mode */
-      }
-      return next;
-    });
-    triggerHaptic('selection');
-  };
-
   const scrollToSection = (tab: StatsSectionTab) => {
     setActiveTab(tab);
     spyLockUntilRef.current = performance.now() + SPY_LOCK_MS;
-    const go = () => sectionRefs[tab]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (DEEP_TABS.has(tab) && !sectionRefs[tab]?.current) {
-      // The section lives in "Mais a fundo": open it, then scroll once it is on the page
-      toggleDeep(true);
-      window.setTimeout(go, 80);
-      return;
-    }
-    go();
+    sectionRefs[tab]?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
   };
 
   useEffect(() => {
@@ -254,7 +225,7 @@ export function StatsOverviewScreen({
       }
     }
     return () => observer.disconnect();
-  }, [hasFullAccess, sectionRefs, deepOpen]);
+  }, [hasFullAccess, sectionRefs]);
 
   const coefData = { sectionStats: stats };
 
@@ -546,6 +517,23 @@ export function StatsOverviewScreen({
     Impressão: tr('Impressão', 'Impression'),
   };
 
+  // Rewind of the month that ended (and of the year, December–January)
+  const rewindPills =
+    onOpenRewind && rewind.offers.length > 0 ? (
+      <Reveal className="space-y-2">
+        {rewind.offers.map((offer) => (
+          <RewindPill
+            key={offer.id}
+            offer={offer}
+            seen={rewind.seen.includes(offer.id)}
+            onOpen={(period) => {
+              rewind.markSeen(offer.id);
+              onOpenRewind(period);
+            }}
+          />
+        ))}
+      </Reveal>
+    ) : null;
   return (
     <div className="px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] space-y-6">
       {/* Header */}
@@ -583,23 +571,7 @@ export function StatsOverviewScreen({
         </div>
       </motion.header>
 
-      {/* Rewind of the month that ended (and of the year, December–January) */}
-      {onOpenRewind && rewind.offers.length > 0 && (
-        <Reveal className="space-y-2 -mt-2">
-          {rewind.offers.map((offer) => (
-            <RewindPill
-              key={offer.id}
-              offer={offer}
-              seen={rewind.seen.includes(offer.id)}
-              onOpen={(period) => {
-                rewind.markSeen(offer.id);
-                onOpenRewind(period);
-              }}
-            />
-          ))}
-        </Reveal>
-      )}
-
+      {!hasFullAccess && rewindPills}
       {!hasFullAccess ? (
         <Reveal className="liquid-glass-modal rounded-3xl p-6 space-y-4">
           <div className="liquid-glass-surface cover-accent-icon w-11 h-11 rounded-2xl flex items-center justify-center">
@@ -636,6 +608,8 @@ export function StatsOverviewScreen({
               options={STATS_SECTION_TABS.map((tab) => ({ value: tab, label: tabLabels[tab] }))}
             />
           </div>
+
+          {rewindPills}
 
           {/* Empty library callout */}
           {tracks.length === 0 && (
@@ -908,94 +882,62 @@ export function StatsOverviewScreen({
             </Reveal>
           </div>
 
-          {/* MAIS A FUNDO: the deeper readings stay one tap away so the page starts simple */}
-          <section className="pt-2">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.985 }}
-              onClick={() => toggleDeep()}
-              aria-expanded={deepOpen}
-              className="ui-card w-full rounded-[22px] px-4 py-3.5 flex items-center gap-3 text-left"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-white">{tr('Mais a fundo', 'Go deeper')}</span>
-                <span className="block text-[12.5px] ui-muted mt-0.5 leading-snug">
-                  {tr(
-                    'Radar, coeficiente, décadas, gêneros e impressão musical',
-                    'Radar, coefficient, decades, genres and musical impression'
-                  )}
-                </span>
-              </span>
-              <motion.span animate={{ rotate: deepOpen ? 180 : 0 }} transition={{ duration: 0.25, ease: CARD_EASE }}>
-                <ChevronDown className="w-5 h-5 ui-muted" />
-              </motion.span>
-            </motion.button>
-          </section>
+          {/* MUSICAL RADAR */}
+          <div ref={radarRef} className="scroll-mt-[68px] pt-2">
+            <Reveal>
+              <MusicalRadarChart
+                profile={stats.radarProfile}
+                traits={stats.radarTraits}
+                insight={stats.radarInsight}
+              />
+            </Reveal>
+          </div>
 
-          {deepOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.32, ease: CARD_EASE }}
-              className="space-y-6"
-            >              {/* MUSICAL RADAR */}
-              <div ref={radarRef} className="scroll-mt-[68px] pt-2">
-                <Reveal>
-                  <MusicalRadarChart
-                    profile={stats.radarProfile}
-                    traits={stats.radarTraits}
-                    insight={stats.radarInsight}
-                  />
-                </Reveal>
-              </div>
+          {/* MUSICAL COEFFICIENT (3 concentric rings) */}
+          <div ref={coefRef} className="scroll-mt-[68px] pt-2">
+            <Reveal>
+              <MusicalCoefficientChart
+                score={coefData.sectionStats.coefficientScore}
+                tracksCount={coefData.sectionStats.uniqueTracksPlayed}
+                artistsCount={coefData.sectionStats.uniqueArtistsPlayed}
+                albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
+                rings={coefData.sectionStats.coefficientRings}
+                insight={coefData.sectionStats.coefficientInsight}
+                listenerProfile={listenerProfile}
+              />
+            </Reveal>
+          </div>
 
-              {/* MUSICAL COEFFICIENT (3 concentric rings) */}
-              <div ref={coefRef} className="scroll-mt-[68px] pt-2">
-                <Reveal>
-                  <MusicalCoefficientChart
-                    score={coefData.sectionStats.coefficientScore}
-                    tracksCount={coefData.sectionStats.uniqueTracksPlayed}
-                    artistsCount={coefData.sectionStats.uniqueArtistsPlayed}
-                    albumsCount={coefData.sectionStats.uniqueAlbumsPlayed}
-                    rings={coefData.sectionStats.coefficientRings}
-                    insight={coefData.sectionStats.coefficientInsight}
-                    listenerProfile={listenerProfile}
-                  />
-                </Reveal>
-              </div>
+          {/* MUSIC BY DECADE */}
+          <div ref={decadeRef} className="scroll-mt-[68px] pt-2">
+            <Reveal>
+              <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} tracks={tracks} />
+            </Reveal>
+          </div>
 
-              {/* MUSIC BY DECADE */}
-              <div ref={decadeRef} className="scroll-mt-[68px] pt-2">
-                <Reveal>
-                  <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} tracks={tracks} />
-                </Reveal>
-              </div>
+          {/* TAG CLOUD */}
+          <div className="pt-2">
+            <Reveal>
+              <TagCloudChart
+                tags={stats.tagCloud}
+                onSelectGenre={(genre) =>
+                  onNavigate({ type: 'library', initialTab: 'Músicas', genreFilter: genre })
+                }
+              />
+            </Reveal>
+          </div>
 
-              {/* TAG CLOUD */}
-              <div className="pt-2">
-                <Reveal>
-                  <TagCloudChart
-                    tags={stats.tagCloud}
-                    onSelectGenre={(genre) =>
-                      onNavigate({ type: 'library', initialTab: 'Músicas', genreFilter: genre })
-                    }
-                  />
-                </Reveal>
-              </div>
-
-              {/* MUSICAL IMPRESSION */}
-              <div ref={impressionRef} className="scroll-mt-[68px] pt-2">
-                <Reveal>
-                  <MusicalImpressionChart
-                    axes={stats.impressionAxes}
-                    cards={stats.impressionCards}
-                    leadText={stats.impressionLeadText}
-                    insight={stats.impressionInsight}
-                  />
-                </Reveal>
-              </div>
-            </motion.div>
-          )}
+          {/* MUSICAL IMPRESSION */}
+          <div ref={impressionRef} className="scroll-mt-[68px] pt-2">
+            <Reveal>
+              <MusicalImpressionChart
+                axes={stats.impressionAxes}
+                cards={stats.impressionCards}
+                leadText={stats.impressionLeadText}
+                insight={stats.impressionInsight}
+              />
+            </Reveal>
+          </div>
         </>
       )}
     </div>
