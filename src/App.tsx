@@ -138,7 +138,7 @@ import {
   TrackStatsScreen,
 } from './screens/DetailStatsScreens';
 import { HomeScreen } from './screens/HomeScreen';
-import { RewindStories } from './components/RewindStories';
+import { RewindTape } from './components/rewind/RewindTape';
 import { MoodCheckInSheet } from './components/MoodCheckInSheet';
 import { loadMoodPlaylist, saveMoodPlaylist, type MoodChoice } from './services/moodPlaylist';
 import type { RewindPeriod } from './analytics/rewindEngine';
@@ -4660,12 +4660,12 @@ function AppShell() {
           onOpenPlaylist={(pl) => navigate({ type: 'dynamic-playlist-detail', dynamicPlaylistId: pl.id })}
         />
 
-        {/* Rewind: monthly / yearly recap as full-screen stories */}
-        <RewindStories
+        {/* Rewind: monthly / yearly recap, one long tape to scroll */}
+        <RewindTape
           period={rewindPeriod}
           tracks={visibleTracks}
           onClose={() => setRewindPeriod(null)}
-          onPlayTrack={(t) => handlePlayTrack(t)}
+          onPlayMixtape={(list) => handlePlayTrack(list[0], list)}
         />
 
         {/* Compact Queue Toast Pill (Swipe-right-to-queue confirmation) */}

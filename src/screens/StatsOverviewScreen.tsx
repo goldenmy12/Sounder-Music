@@ -638,7 +638,7 @@ export function StatsOverviewScreen({
           )}
 
           {/* OVERVIEW */}
-          <div ref={inicioRef} className="scroll-mt-[68px] space-y-6">
+          <div ref={inicioRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] space-y-6">
             {/* Quick insights */}
             <section className="space-y-3">
               <SectionTitle>{tr('Informações rápidas', 'Quick insights')}</SectionTitle>
@@ -823,7 +823,7 @@ export function StatsOverviewScreen({
           </div>
 
           {/* RANKING (Songs | Artists | Albums) */}
-          <div ref={rankingRef} className="scroll-mt-[68px] pt-2">
+          <div ref={rankingRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal as="section" className="space-y-4">
               <SectionTitle>Ranking</SectionTitle>
 
@@ -863,7 +863,7 @@ export function StatsOverviewScreen({
           </div>
 
           {/* PEAK HOUR (24h polar clock) */}
-          <div ref={peakRef} className="scroll-mt-[68px] pt-2">
+          <div ref={peakRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <PeakHourClockChart
                 hourlyValues={stats.hourlyCounts}
@@ -876,14 +876,14 @@ export function StatsOverviewScreen({
           </div>
 
           {/* LISTENING CALENDAR (heatmap) */}
-          <div ref={calendarRef} className="scroll-mt-[68px] pt-2">
+          <div ref={calendarRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <ListeningCalendarCard events={events} />
             </Reveal>
           </div>
 
           {/* MUSICAL RADAR */}
-          <div ref={radarRef} className="scroll-mt-[68px] pt-2">
+          <div ref={radarRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <MusicalRadarChart
                 profile={stats.radarProfile}
@@ -894,7 +894,7 @@ export function StatsOverviewScreen({
           </div>
 
           {/* MUSICAL COEFFICIENT (3 concentric rings) */}
-          <div ref={coefRef} className="scroll-mt-[68px] pt-2">
+          <div ref={coefRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <MusicalCoefficientChart
                 score={coefData.sectionStats.coefficientScore}
@@ -909,7 +909,7 @@ export function StatsOverviewScreen({
           </div>
 
           {/* MUSIC BY DECADE */}
-          <div ref={decadeRef} className="scroll-mt-[68px] pt-2">
+          <div ref={decadeRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <DecadeBarsChart decades={stats.decadeBars} insight={stats.decadeInsight} tracks={tracks} />
             </Reveal>
@@ -928,7 +928,7 @@ export function StatsOverviewScreen({
           </div>
 
           {/* MUSICAL IMPRESSION */}
-          <div ref={impressionRef} className="scroll-mt-[68px] pt-2">
+          <div ref={impressionRef} className="scroll-mt-[calc(env(safe-area-inset-top,0px)+72px)] pt-2">
             <Reveal>
               <MusicalImpressionChart
                 axes={stats.impressionAxes}

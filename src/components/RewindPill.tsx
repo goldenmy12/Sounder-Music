@@ -85,25 +85,16 @@ export function RewindPill({ offer, seen, onOpen }: RewindPillProps) {
       className="rewind-cta-pill relative w-full rounded-full p-1.5 pr-2 flex items-center gap-3 text-left"
       aria-label={title}
     >
-      <span className="rewind-pill relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white">
+      <span className="rewind-cta-reel w-10 h-10 rounded-full flex items-center justify-center shrink-0">
         <Rewind className="w-4 h-4 fill-current" />
-        {!seen && (
-          <span
-            aria-hidden="true"
-            className="rewind-cta-dot absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#c6ff4a] ring-2 ring-[#120f1c]"
-          />
-        )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-semibold text-white leading-tight truncate">{title}</span>
-        <span className="block text-[11.5px] ui-muted leading-tight truncate mt-0.5">{subtitle}</span>
+        <span className="block text-[14px] font-semibold leading-tight truncate">{title}</span>
+        <span className="rewind-cta-sub block text-[11.5px] leading-tight truncate mt-0.5">{subtitle}</span>
       </span>
-      <span
-        className="shrink-0 inline-flex items-center gap-0.5 rounded-full pl-3 pr-2 py-1.5 text-[12px] font-bold"
-        style={{ background: '#c6ff4a', color: '#120a1c' }}
-      >
+      <span className="shrink-0 inline-flex items-center gap-0.5 pr-2 text-[13px] font-bold">
         {seen ? tr('Rever', 'Replay') : tr('Ver', 'View')}
-        <ChevronRight className="w-3.5 h-3.5" />
+        <ChevronRight className="w-4 h-4" />
       </span>
     </motion.button>
   );

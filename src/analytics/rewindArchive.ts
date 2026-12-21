@@ -33,7 +33,19 @@ export interface RewindMonthArchive {
   hours: number[];
   /** Per song; key = track id, or "title\0artist" in lowercase */
   tracks: Record<string, ArchivedTrack>;
+  /** Minutes per song in each part of the day. Missing in months archived before it existed. */
+  parts?: Record<DayPart, Record<string, number>>;
 }
+
+/** 0–5h, 6–11h, 12–17h, 18–23h */
+export type DayPart = 'dawn' | 'morning' | 'afternoon' | 'night';
+export const DAY_PARTS: DayPart[] = ['dawn', 'morning', 'afternoon', 'night'];
+
+export function dayPartOf(hour: number): DayPart {
+  return DAY_PARTS[Math.min(3, Math.floor(hour / 6))];
+}
+
+const emptyParts = (): Record<DayPart, Record<string, number>> => ({ dawn: {}, morning: {}, afternoon: {}, night: {} });
 
 type Archive = Record<string, RewindMonthArchive>;
 
@@ -90,7 +102,11 @@ export function monthKeyOf(year: number, month: number): string {
 }
 
 function emptyMonth(key: string): RewindMonthArchive {
-  return { key, plays: 0, minutes: 0, days: {}, dayTracks: {}, hours: new Array<number>(24).fill(0), tracks: {} };
+  return { key, plays: 0, minutes: 0, days: {}, dayTracks: {}, hours: new Array<number>(24).fill(0), tracks: {}, parts: emptyParts() };
+}
+
+function trackKeyOf(ev: ListeningEvent): string {
+  return ev.trackId || `${ev.title}\u0000${ev.artist}`.toLowerCase();
 }
 
 function addEvent(archive: Archive, ev: ListeningEvent): void {
@@ -101,7 +117,7 @@ function addEvent(archive: Archive, ev: ListeningEvent): void {
   const key = monthKeyOf(d.getFullYear(), d.getMonth());
   const month = archive[key] ?? (archive[key] = emptyMonth(key));
   const dateKey = toLocalDateKey(d);
-  const trackKey = ev.trackId || `${ev.title}\u0000${ev.artist}`.toLowerCase();
+  const trackKey = trackKeyOf(ev);
 
   month.plays += 1;
   month.minutes += minutes;
@@ -109,6 +125,8 @@ function addEvent(archive: Archive, ev: ListeningEvent): void {
   const perDay = month.dayTracks[dateKey] ?? (month.dayTracks[dateKey] = {});
   perDay[trackKey] = (perDay[trackKey] ?? 0) + minutes;
   month.hours[d.getHours()] = (month.hours[d.getHours()] ?? 0) + minutes;
+  const part = (month.parts ??= emptyParts())[dayPartOf(d.getHours())];
+  part[trackKey] = (part[trackKey] ?? 0) + minutes;
 
   const entry =
     month.tracks[trackKey] ??
@@ -148,10 +166,20 @@ export function archivePlay(ev: ListeningEvent): void {
 export function backfillRewindArchive(events: ListeningEvent[]): void {
   const archive = load();
   const fresh: Archive = {};
+  // Months archived before the parts of the day were kept: read just that from the history
+  const withoutParts = new Set(Object.keys(archive).filter((k) => !archive[k].parts));
   for (const ev of events) {
     const d = new Date(ev.playedAtIso);
     if (Number.isNaN(d.getTime())) continue;
-    if (archive[monthKeyOf(d.getFullYear(), d.getMonth())]) continue;
+    const known = archive[monthKeyOf(d.getFullYear(), d.getMonth())];
+    if (known) {
+      if (withoutParts.has(known.key) && ev.listenedSec > 0) {
+        const part = (known.parts ??= emptyParts())[dayPartOf(d.getHours())];
+        const trackKey = trackKeyOf(ev);
+        part[trackKey] = (part[trackKey] ?? 0) + ev.listenedSec / 60;
+      }
+      continue;
+    }
     addEvent(fresh, ev);
   }
   for (const key of Object.keys(fresh)) archive[key] = fresh[key];

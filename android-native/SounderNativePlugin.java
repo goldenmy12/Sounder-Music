@@ -2516,6 +2516,8 @@ public class SounderNativePlugin extends Plugin {
         String uriStr = call.getString("uri");
         String trackId = call.getString("trackId", "current");
         String formatLabel = call.getString("formatLabel", "");
+        // Excerpts (Rewind) are cached apart: they must never evict the files the player is using
+        boolean preview = Boolean.TRUE.equals(call.getBoolean("preview", false));
         if (uriStr == null || uriStr.isEmpty()) {
             call.reject("Missing uri");
             return;
@@ -2525,7 +2527,7 @@ public class SounderNativePlugin extends Plugin {
             try {
                 Uri uri = Uri.parse(uriStr);
                 String ext = resolveAudioExtension(formatLabel, uri);
-                File cacheDir = new File(getContext().getCacheDir(), "sounder_audio");
+                File cacheDir = new File(getContext().getCacheDir(), preview ? "sounder_preview" : "sounder_audio");
                 if (!cacheDir.exists()) cacheDir.mkdirs();
 
                 String safeId = trackId.replaceAll("[^a-zA-Z0-9_-]", "_");
@@ -2533,7 +2535,13 @@ public class SounderNativePlugin extends Plugin {
 
                 // Clean old cached files if more than 10 exist (keep current track)
                 File[] existing = cacheDir.listFiles();
-                if (existing != null && existing.length > 10) {
+                if (preview && existing != null && existing.length > 3) {
+                    // Keep the newest few: the two that may be crossfading right now are among them
+                    java.util.Arrays.sort(existing, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+                    for (int i = 0; i < existing.length - 3; i++) {
+                        if (!existing[i].getName().contains(safeId)) existing[i].delete();
+                    }
+                } else if (!preview && existing != null && existing.length > 10) {
                     for (File f : existing) {
                         if (!f.getName().contains(safeId)) {
                             f.delete();
@@ -2566,6 +2574,7 @@ public class SounderNativePlugin extends Plugin {
                     tmpFile = null;
                 }
 
+                if (preview) outFile.setLastModified(System.currentTimeMillis());
                 String localUrl = getBridge().getLocalUrl() + "/_capacitor_file_" + outFile.getAbsolutePath();
                 JSObject res = new JSObject();
                 res.put("url", localUrl);

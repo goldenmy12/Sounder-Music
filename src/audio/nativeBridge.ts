@@ -77,6 +77,8 @@ interface SounderNativePluginApi {
     uri: string;
     trackId: string;
     formatLabel?: string;
+    /** Excerpt (Rewind): cached apart, so it never evicts the files the player is using */
+    preview?: boolean;
   }) => Promise<{ url: string; ext?: string }>;
   nativeAudioPlay?: (opts: {
     uri: string;
@@ -338,12 +340,13 @@ export function minimizeNativeApp(): void {
 export async function prepareNativeAudioUrl(
   uri: string,
   trackId: string,
-  formatLabel?: string
+  formatLabel?: string,
+  preview = false
 ): Promise<string | null> {
   const plugin = getSounderNativePlugin();
   if (!plugin) return null;
   try {
-    const res = await plugin.prepareAudioUrl({ uri, trackId, formatLabel });
+    const res = await plugin.prepareAudioUrl({ uri, trackId, formatLabel, preview });
     return res?.url ?? null;
   } catch {
     return null;

@@ -1,11 +1,12 @@
 /**
- * Rewind: the listening recap of a month or a year, told as stories. Built from the monthly
+ * Rewind: the listening recap of a month or a year, told as one long tape. Built from the monthly
  * archive (rewindArchive.ts), so a full year counts even though the play history only keeps
  * the latest plays. Works fully offline.
  */
 import { splitGenreNames } from '../audio/metadataParser';
+import { classifyTrackMoodAndProfile, type TrackMoodTag } from '../audio/moodAnalyzer';
 import type { Track } from '../types/music';
-import { getArchivedMonths, monthKeyOf, type RewindMonthArchive } from './rewindArchive';
+import { DAY_PARTS, getArchivedMonths, monthKeyOf, type DayPart, type RewindMonthArchive } from './rewindArchive';
 
 export interface RewindTrackEntry {
   track: Track | null;
@@ -36,6 +37,40 @@ export interface RewindGenreEntry {
   name: string;
   minutes: number;
   share: number;
+}
+
+export interface RewindMoodEntry {
+  mood: TrackMoodTag;
+  /** 0..1 of the listened time */
+  share: number;
+  /** The most played song of that mood */
+  song: RewindTrackEntry | null;
+}
+
+export interface RewindDayPart {
+  part: DayPart;
+  minutes: number;
+  /** The songs that belong to these hours, the most typical first */
+  songs: RewindTrackEntry[];
+  mood: TrackMoodTag | null;
+}
+
+/** 0..100 each */
+export interface RewindRadar {
+  energia: number;
+  alegria: number;
+  melancolia: number;
+  dancabilidade: number;
+  atmosfera: number;
+}
+
+/** 0..100 each */
+export interface RewindTraits {
+  consistencia: number;
+  repeticao: number;
+  exploracao: number;
+  diversidade: number;
+  imersao: number;
 }
 
 export type RewindPersonality = 'devoted' | 'explorer' | 'nightOwl' | 'replay' | 'eclectic';
@@ -75,6 +110,28 @@ export interface RewindData {
   monthTopTracks: Array<{ entry: RewindTrackEntry; plays: number } | null>;
   covers: string[];
   personality: RewindPersonality;
+  /** Every mood heard, the predominant first */
+  moods: RewindMoodEntry[];
+  radar: RewindRadar;
+  /** Only the parts of the day with music, in order from midnight */
+  dayParts: RewindDayPart[];
+  /** Listened time per decade ("1990" → share), oldest first */
+  decades: Array<{ decade: number; share: number }>;
+  traits: RewindTraits;
+  /** Same musical coefficient as in Stats (how much of the library was heard), for the period. 0..100 */
+  coefficient: number;
+  /** Songs that were not part of the listening before, or null when there is too little to compare */
+  discoveries: {
+    artists: number;
+    albums: number;
+    songs: number;
+    topArtist: RewindArtistEntry | null;
+    topSongs: RewindTrackEntry[];
+  } | null;
+  /** The most played song of the most played artist */
+  topArtistSong: RewindTrackEntry | null;
+  /** Library songs of the period, most played first (the tape you can listen to at the end) */
+  mixtape: Track[];
 }
 
 /** The year a Rewind opened today should cover: January still looks back at last year. */
@@ -138,6 +195,12 @@ export function computeRewind(tracks: Track[], period: RewindPeriod, now = new D
   const trackAgg = new Map<string, Agg>();
   const dayMinutes: Record<string, number> = {};
   const dayTrack = new Map<string, Map<string, number>>();
+  const partTrack: Record<DayPart, Map<string, number>> = {
+    dawn: new Map(),
+    morning: new Map(),
+    afternoon: new Map(),
+    night: new Map(),
+  };
   const hourMinutes = new Array<number>(24).fill(0);
   const monthMinutes = new Array<number>(12).fill(0);
   const monthTop: Array<{ key: string; plays: number; minutes: number } | null> = new Array(12).fill(null);
@@ -187,6 +250,12 @@ export function computeRewind(tracks: Track[], period: RewindPeriod, now = new D
         }
       });
     }
+    for (const part of DAY_PARTS) {
+      for (const [key, min] of Object.entries(m.parts?.[part] ?? {})) {
+        const aggKey = keyMap.get(key) ?? key;
+        partTrack[part].set(aggKey, (partTrack[part].get(aggKey) ?? 0) + min);
+      }
+    }
     for (const [dateKey, perDay] of Object.entries(m.dayTracks)) {
       const merged = dayTrack.get(dateKey) ?? new Map<string, number>();
       for (const [key, min] of Object.entries(perDay)) {
@@ -222,7 +291,8 @@ export function computeRewind(tracks: Track[], period: RewindPeriod, now = new D
       if (!al.coverUrl && t.coverUrl) al.coverUrl = t.coverUrl;
       albumAgg.set(albumKey, al);
     }
-    const genres = splitGenreNames(t.genre || '');
+    // "Alternativo" is what the importer writes when the file has no genre
+    const genres = splitGenreNames(t.genre || '').filter((g) => g.trim().toLowerCase() !== 'alternativo');
     for (const g of genres.slice(0, 2)) {
       const gk = g.trim().toLowerCase();
       if (!gk) continue;
@@ -310,6 +380,157 @@ export function computeRewind(tracks: Track[], period: RewindPeriod, now = new D
     else if (artistAgg.size / totalPlays > 0.35) personality = 'explorer';
   }
 
+  const entryOf = (key: string): RewindTrackEntry | null => {
+    const agg = trackAgg.get(key);
+    if (!agg) return null;
+    const { genre: _g, ...entry } = agg;
+    return entry;
+  };
+
+  // Moods and the shape of the sound, weighted by the time each song was heard
+  const moodOf = new Map<string, TrackMoodTag>();
+  const moodAgg = new Map<TrackMoodTag, { minutes: number; best: string; bestPlays: number }>();
+  const radarSum: RewindRadar = { energia: 0, alegria: 0, melancolia: 0, dancabilidade: 0, atmosfera: 0 };
+  const decadeAgg = new Map<number, number>();
+  let profiled = 0;
+  let dated = 0;
+  trackAgg.forEach((t, key) => {
+    const res = classifyTrackMoodAndProfile(t.track ?? { title: t.title, artist: t.artist, genre: t.genre });
+    moodOf.set(key, res.moodTag);
+    const m = moodAgg.get(res.moodTag) ?? { minutes: 0, best: key, bestPlays: 0 };
+    m.minutes += t.minutes;
+    if (t.plays > m.bestPlays) {
+      m.best = key;
+      m.bestPlays = t.plays;
+    }
+    moodAgg.set(res.moodTag, m);
+    profiled += t.minutes;
+    (Object.keys(radarSum) as Array<keyof RewindRadar>).forEach((k) => {
+      radarSum[k] += (res.audioProfile[k] ?? 0) * t.minutes;
+    });
+    const year = t.track?.releaseYear ?? 0;
+    if (year >= 1900 && year <= now.getFullYear() + 1) {
+      const decade = Math.floor(year / 10) * 10;
+      decadeAgg.set(decade, (decadeAgg.get(decade) ?? 0) + t.minutes);
+      dated += t.minutes;
+    }
+  });
+  const moods: RewindMoodEntry[] = [...moodAgg.entries()]
+    .sort((a, b) => b[1].minutes - a[1].minutes)
+    .map(([mood, m]) => ({ mood, share: m.minutes / (profiled || 1), song: entryOf(m.best) }));
+  const radar = Object.fromEntries(
+    Object.entries(radarSum).map(([k, v]) => [k, Math.round(v / (profiled || 1))])
+  ) as unknown as RewindRadar;
+  const decades = [...decadeAgg.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([decade, minutes]) => ({ decade, share: minutes / (dated || 1) }));
+
+  // What played in each part of the day. A song counts more where it is typical of those hours,
+  // so an all-day favorite doesn't take every part.
+  const dayParts: RewindDayPart[] = [];
+  const usedSongs = new Set<string>();
+  for (const part of DAY_PARTS) {
+    const from = DAY_PARTS.indexOf(part) * 6;
+    const minutes = hourMinutes.slice(from, from + 6).reduce((sum, v) => sum + v, 0);
+    const heard = [...partTrack[part].entries()].filter(([key]) => trackAgg.has(key));
+    if (minutes < 1 || heard.length === 0) continue;
+    const ranked = heard
+      .map(([key, min]) => ({ key, score: min * (0.4 + 0.6 * Math.min(1, min / (trackAgg.get(key)!.minutes || 1))) }))
+      .sort((a, b) => Number(usedSongs.has(a.key)) - Number(usedSongs.has(b.key)) || b.score - a.score)
+      .slice(0, 3);
+    ranked.forEach((s) => usedSongs.add(s.key));
+    const partMoods = new Map<TrackMoodTag, number>();
+    for (const [key, min] of heard) {
+      const mood = moodOf.get(key)!;
+      partMoods.set(mood, (partMoods.get(mood) ?? 0) + min);
+    }
+    dayParts.push({
+      part,
+      minutes,
+      songs: ranked.map((s) => entryOf(s.key)).filter((e): e is RewindTrackEntry => Boolean(e)),
+      mood: [...partMoods.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    });
+  }
+
+  // Discoveries: first heard inside the period. Without earlier months to compare with, the first
+  // days of the record are the starting point, not a discovery.
+  const firstKey = monthKeyOf(period.year, period.kind === 'month' ? period.month : 0);
+  const earlier = [...getArchivedMonths(period.year - 1), ...getArchivedMonths(period.year)].filter((m) => m.key < firstKey);
+  const lower = (v: string) => v.trim().toLowerCase();
+  const knownSongs = new Set<string>();
+  const knownArtists = new Set<string>();
+  const knownAlbums = new Set<string>();
+  const learn = (title: string, artist: string, album: string) => {
+    knownSongs.add(`${lower(title)}\u0000${lower(artist)}`);
+    knownArtists.add(lower(artist));
+    knownAlbums.add(`${lower(album)}\u0000${lower(artist)}`);
+  };
+  for (const m of earlier) for (const a of Object.values(m.tracks)) learn(a.title, a.artist, a.album);
+  let comparable = earlier.length > 0;
+  if (!comparable) {
+    const days = [...dayTrack.keys()].sort();
+    comparable = days.length >= 6;
+    for (const day of days.slice(0, 3)) {
+      dayTrack.get(day)?.forEach((_min, key) => {
+        const t = trackAgg.get(key);
+        if (t) learn(t.title, t.artist, t.album);
+      });
+    }
+  }
+  let discoveries: RewindData['discoveries'] = null;
+  if (comparable) {
+    const newSongs = topTracksAll.filter((t) => !knownSongs.has(`${lower(t.title)}\u0000${lower(t.artist)}`));
+    const newArtists = [...artistAgg.entries()].filter(([key]) => !knownArtists.has(key)).sort((a, b) => byMinutes(a[1], b[1]));
+    const newAlbums = new Set(
+      newSongs
+        .filter((t) => t.album.trim())
+        .map((t) => `${lower(t.album)}\u0000${lower(t.artist)}`)
+        .filter((key) => !knownAlbums.has(key))
+    );
+    if (newSongs.length > 0) {
+      const top = newArtists[0]?.[1];
+      discoveries = {
+        songs: newSongs.length,
+        artists: newArtists.length,
+        albums: newAlbums.size,
+        topArtist: top ? { name: top.name, plays: top.plays, minutes: top.minutes, coverUrl: top.coverUrl } : null,
+        topSongs: newSongs.slice(0, 6),
+      };
+    }
+  }
+
+  // How the listening behaves, from the period only
+  const pct = (v: number) => Math.max(0, Math.min(100, Math.round(v * 100)));
+  const spanDays =
+    activeKeys.length > 0
+      ? Math.round((new Date(`${activeKeys[activeKeys.length - 1]}T12:00`).getTime() - new Date(`${activeKeys[0]}T12:00`).getTime()) / 86400000) + 1
+      : 1;
+  const genreShares = [...genreAgg.values()].map((g) => g.minutes / genreTotal).filter((v) => v > 0);
+  const entropy = genreShares.reduce((sum, v) => sum - v * Math.log2(v), 0);
+  let expected = 0;
+  let heardOfKnown = 0;
+  trackAgg.forEach((t) => {
+    if (!t.track?.durationSec) return;
+    expected += (t.track.durationSec / 60) * t.plays;
+    heardOfKnown += t.minutes;
+  });
+  const traits: RewindTraits = {
+    consistencia: pct(activeKeys.length / Math.max(7, spanDays)),
+    repeticao: pct(totalPlays > 0 ? 1 - trackAgg.size / totalPlays : 0),
+    exploracao: pct(totalPlays > 0 ? Math.min(1, (artistAgg.size / totalPlays) * 2.2) : 0),
+    diversidade: pct(entropy / Math.log2(12)),
+    imersao: pct(expected > 0 ? heardOfKnown / expected : 0),
+  };
+
+  const libArtists = new Set(tracks.map((t) => lower(t.artist))).size;
+  const libAlbums = new Set(tracks.map((t) => t.albumId || lower(t.album))).size;
+  const part = (heard: number, total: number) => (total > 0 ? Math.min(1, heard / total) : 0);
+  const coefficient = pct(
+    part(trackAgg.size, tracks.length) * 0.4 + part(albumAgg.size, libAlbums) * 0.3 + part(artistAgg.size, libArtists) * 0.3
+  );
+
+  const topArtistKey = topArtists[0] ? lower(topArtists[0].name) : '';
+
   const previous = monthsOf(previousPeriod(period));
   const previousMinutes = previous.length > 0 ? previous.reduce((sum, m) => sum + m.minutes, 0) : null;
   const inProgress =
@@ -344,5 +565,14 @@ export function computeRewind(tracks: Track[], period: RewindPeriod, now = new D
     peakMonth: peakMonth < 0 ? 0 : peakMonth,
     covers,
     personality,
+    moods,
+    radar,
+    dayParts,
+    decades,
+    traits,
+    coefficient,
+    discoveries,
+    topArtistSong: topTracksAll.find((t) => lower(t.artist) === topArtistKey) ?? null,
+    mixtape: topTracksAll.map((t) => t.track).filter((t): t is Track => Boolean(t)).slice(0, 25),
   };
 }

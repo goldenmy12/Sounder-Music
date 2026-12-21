@@ -1,0 +1,335 @@
+/*
+ * Rewind: one long tape, read by scrolling.
+ *
+ * Movement that follows the finger uses scroll-driven animations on transform/opacity/clip-path, so
+ * it stays off the main thread. Entrances are transitions started by [data-in]. Without support, on
+ * short screens or with reduced motion, every scene is a plain, complete, still page.
+ */
+.rw-root {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  container-type: size;
+  background: #111;
+  overflow: hidden;
+  font-family: var(--font-sans, Inter, sans-serif);
+  -webkit-touch-callout: none;
+}
+.rw-scroll {
+  --h: 100vh;
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+@supports (height: 1cqh) {
+  .rw-scroll { --h: 100cqh; }
+}
+.rw-scroll::-webkit-scrollbar { display: none; }
+
+.rw-display {
+  font-family: 'Anybody Variable', var(--font-sans, Inter), sans-serif;
+  font-weight: 850;
+  font-stretch: 100%;
+  line-height: 0.94;
+  letter-spacing: -0.025em;
+}
+.rw-h {
+  font-size: 40px;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.rw-p { font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.rw-soft { color: var(--soft); }
+.rw-num { font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- chapter */
+.rw-ch {
+  position: relative;
+  min-height: var(--h);
+  overflow: clip;
+  background: var(--bg);
+  color: var(--ink);
+  transition: background-color 0.5s ease;
+}
+.rw-body {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  min-height: var(--h);
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 96px) 24px 88px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+}
+.rw-tape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rw-tape path { fill: none; vector-effect: non-scaling-stroke; }
+.rw-tape-band { stroke: var(--tape); stroke-width: 74px; }
+.rw-tape-line { stroke: var(--bg); stroke-width: 1.5px; }
+
+/* ---------------------------------------------------------------- bar */
+.rw-bar {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 5;
+}
+.rw-bar-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 0;
+}
+.rw-chip {
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(12, 12, 14, 0.82);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rw-chip-btn { width: 44px; flex: none; transition: transform 0.15s ease; }
+.rw-chip-btn:active { transform: scale(0.9); }
+.rw-now { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 16px 0 12px; }
+.rw-reels { display: flex; gap: 3px; flex: none; }
+.rw-reel {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.rw-reel i { position: absolute; inset: 0; border-radius: 50%; background: #fff; transform: scale(0.35); }
+.rw-reel:last-child i { transform: scale(1); }
+
+/* ---------------------------------------------------------------- entrances */
+[data-r] {
+  opacity: 0;
+  transform: translate3d(0, 34px, 0);
+  transition:
+    opacity 0.5s ease,
+    transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+[data-r='stretch'] {
+  transform: none;
+  font-stretch: 50%;
+  transition:
+    opacity 0.3s ease,
+    font-stretch 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-r='grow'] { transform: scaleY(0.02); transform-origin: bottom; }
+[data-r='wide'] { opacity: 1; transform: scaleX(0); transform-origin: left; }
+[data-r][data-in] { opacity: 1; transform: none; font-stretch: var(--w, 100%); }
+
+/* ---------------------------------------------------------------- opening */
+.rw-flight {
+  position: absolute;
+  top: calc(var(--h) * 0.16);
+  left: 0;
+  display: flex;
+  gap: 10px;
+  animation: rw-flight 3.4s cubic-bezier(0.12, 0.8, 0.16, 1) both;
+}
+.rw-flight + .rw-flight {
+  top: calc(var(--h) * 0.16 + 154px);
+  animation-name: rw-flight-b;
+}
+.rw-flight img, .rw-flight span { width: 144px; height: 144px; flex: none; object-fit: cover; border-radius: 6px; background: var(--tape); }
+@keyframes rw-flight { from { transform: translate3d(-82%, 0, 0); } to { transform: translate3d(-9%, 0, 0); } }
+@keyframes rw-flight-b { from { transform: translate3d(-90%, 0, 0); } to { transform: translate3d(-20%, 0, 0); } }
+.rw-name {
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  animation: rw-name 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both;
+}
+@keyframes rw-name { from { font-stretch: 50%; opacity: 0; } to { font-stretch: 150%; opacity: 1; } }
+
+/* ---------------------------------------------------------------- songs of the scene */
+.rw-song {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  text-align: left;
+  color: inherit;
+}
+.rw-song img, .rw-song .rw-nocover { width: 56px; height: 56px; border-radius: 6px; object-fit: cover; flex: none; background: var(--tape); }
+.rw-song b { display: block; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.rw-song small { display: block; font-size: 13.5px; color: var(--soft); line-height: 1.35; }
+.rw-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-btn {
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  transition: transform 0.15s ease;
+}
+.rw-btn:active { transform: scale(0.96); }
+
+/* ---------------------------------------------------------------- pinned scenes, still version */
+.rw-stage { position: relative; min-height: var(--h); }
+.rw-star { display: flex; flex-direction: column; justify-content: flex-end; }
+.rw-star-photo { position: absolute; inset: 0; overflow: hidden; background: var(--tape); }
+.rw-star-photo > * { width: 100%; height: 100%; }
+.rw-star-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 25%, var(--bg) 88%); }
+.rw-star-intro { display: none; }
+.rw-star-end { position: relative; padding: 0 24px 72px; }
+.rw-reel-row {
+  display: flex;
+  gap: 18px;
+  padding: 0 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rw-card { width: min(74cqw, 340px, calc(var(--h) * 0.46)); flex: none; text-align: left; color: inherit; }
+.rw-card-art { position: relative; aspect-ratio: 1; }
+.rw-card-art img, .rw-card-art .rw-nocover { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; background: var(--tape); display: block; }
+.rw-card-n { position: absolute; right: -4px; bottom: -0.17em; font-size: 128px; color: var(--pop); }
+
+/* ---------------------------------------------------------------- mood */
+.rw-mood span { display: inline-block; }
+.rw-in-mood[data-mood='Energético'] span { animation: rw-kick 0.72s cubic-bezier(0.3, 0, 0.3, 1) infinite; animation-delay: calc(var(--i) * 60ms); transform-origin: bottom; }
+.rw-in-mood[data-mood='Calmo'] span { animation: rw-breathe 5s ease-in-out infinite; animation-delay: calc(var(--i) * 180ms); }
+.rw-in-mood[data-mood='Melancólico'] span { animation: rw-sink 6s ease-in-out infinite; animation-delay: calc(var(--i) * 240ms); }
+.rw-in-mood[data-mood='Nostálgico'] span { animation: rw-sway 4.4s ease-in-out infinite; animation-delay: calc(var(--i) * 120ms); }
+@keyframes rw-kick { 0%, 100% { transform: scaleY(1); } 35% { transform: scaleY(1.24); } }
+@keyframes rw-breathe { 50% { transform: translateY(-9px); } }
+@keyframes rw-sink { 50% { transform: translateY(12px); } }
+@keyframes rw-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+/* ---------------------------------------------------------------- faders */
+.rw-faders { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rw-fader { position: relative; height: 230px; }
+.rw-fader::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--ink); opacity: 0.2; }
+.rw-knob {
+  position: absolute;
+  inset: 0 0 34px;
+  transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i) * 90ms);
+  transform: translateY(100%);
+}
+.rw-faders[data-in] .rw-knob { transform: translateY(calc(100% - var(--v) * 1%)); }
+.rw-faders { opacity: 1 !important; transform: none !important; }
+.rw-knob span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  width: 50px;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------------- label at the end */
+.rw-label { background: var(--ink); color: var(--bg); border-radius: 14px; padding: 22px; }
+.rw-label ol { list-style: none; margin: 0; padding: 0; }
+.rw-label li { font-size: 14.5px; font-weight: 600; line-height: 1.75; }
+.rw-label hr { border: 0; border-top: 1.5px solid currentColor; opacity: 0.25; margin: 16px 0; }
+
+/* ================================================================ scroll-driven */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rw-tape {
+      animation: rw-unroll linear both;
+      animation-timeline: view();
+      animation-range: entry 25% exit 2%;
+    }
+    @keyframes rw-unroll { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+
+    .rw-reel i { animation: rw-reel-fill linear both; animation-timeline: scroll(nearest); }
+    .rw-reel:last-child i { animation-name: rw-reel-empty; }
+    @keyframes rw-reel-fill { from { transform: scale(0.35); } to { transform: scale(1); } }
+    @keyframes rw-reel-empty { from { transform: scale(1); } to { transform: scale(0.35); } }
+
+    .rw-opening .rw-body {
+      animation: rw-leave linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 90%;
+    }
+    @keyframes rw-leave { to { transform: translate3d(0, 34%, 0) scale(0.86); opacity: 0.15; } }
+
+    /* Sideways drift of the big words while their block crosses the screen */
+    .rw-drift { animation: rw-drift linear both; animation-timeline: view(); }
+    .rw-drift-r { animation-name: rw-drift-r; }
+    @keyframes rw-drift { from { transform: translate3d(20%, 0, 0); } to { transform: translate3d(-14%, 0, 0); } }
+    @keyframes rw-drift-r { from { transform: translate3d(-18%, 0, 0); } to { transform: translate3d(14%, 0, 0); } }
+
+    @container (min-height: 561px) {
+      .rw-pin { overflow: visible; view-timeline-name: --pin; }
+      .rw-pin .rw-stage { position: sticky; top: 0; height: var(--h); overflow: clip; }
+      .rw-pin-star { height: calc(var(--h) * 2.3); }
+      .rw-pin-row { height: calc(var(--h) * 3); }
+      .rw-star-photo, .rw-star-shade, .rw-star-intro, .rw-star-end, .rw-reel-row {
+        /* Longhands: the minifier turns a nameless "animation: linear both" into "none" */
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: --pin;
+      }
+      .rw-star-intro {
+        display: block;
+        position: absolute;
+        inset: calc(env(safe-area-inset-top, 0px) + 92px) 24px auto;
+        animation-name: rw-star-intro;
+        animation-range: contain 12% contain 40%;
+      }
+      @keyframes rw-star-intro { to { opacity: 0; transform: translate3d(0, -60px, 0); } }
+      .rw-star-photo { animation-name: rw-star-photo; animation-range: contain 0% contain 62%; }
+      @keyframes rw-star-photo {
+        from { transform: translate3d(0, 11%, 0) rotate(-7deg) scale(0.56); }
+        to { transform: none; }
+      }
+      .rw-star-shade { animation-name: rw-fade-in; animation-range: contain 42% contain 66%; }
+      @keyframes rw-fade-in { from { opacity: 0; } }
+      .rw-star-end { animation-name: rw-star-end; animation-range: contain 50% contain 80%; }
+      @keyframes rw-star-end { from { opacity: 0; transform: translate3d(0, 90px, 0); } }
+
+      .rw-reel-row {
+        overflow: visible;
+        width: max-content;
+        animation-name: rw-row;
+        animation-range: contain 4% contain 94%;
+      }
+      @keyframes rw-row { to { transform: translate3d(calc(100cqw - 100%), 0, 0); } }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-r], .rw-knob { transition: none; }
+  .rw-flight, .rw-name, .rw-mood span { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; }
+}
+@container (max-height: 560px) {
+  .rw-flight img, .rw-flight span { width: 84px; height: 84px; }
+  .rw-flight + .rw-flight { display: none; }
+}
+@container (min-width: 700px) {
+  .rw-star-photo { inset: 0 0 0 auto; width: min(50%, 520px); }
+  .rw-star-end { max-width: 52cqw; }
+  .rw-star-shade { background: linear-gradient(to right, var(--bg) 48%, transparent 90%); }
+}
