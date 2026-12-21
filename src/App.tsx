@@ -1273,6 +1273,14 @@ function AppShell() {
         ]).then(([dbState, overrides]) => {
           if (cancelled) return;
           libraryHydratedRef.current = true;
+          // First launch ever (or closed halfway through it): the intro is behind the splash
+          if (
+            tracksRef.current.length === 0 &&
+            (!dbState || (dbState.hasCompletedOnboarding === false && !dbState.tracks?.length))
+          ) {
+            setHasCompletedOnboarding(false);
+            setNavStack([{ type: 'onboarding' }]);
+          }
           setLibraryReady(true);
           // Months the Rewind archive doesn't have yet come from the saved history (once)
           backfillRewindArchive(dbState?.events ?? []);
@@ -2507,7 +2515,7 @@ function AppShell() {
       if (data.quiet) return;
       if (data.listing) {
         // Streaming scan: songs are read while folders are still being searched
-        setImportingProgress({ done: 0, total: 0, label: 'Procurando músicas...' });
+        setImportingProgress({ done: 0, total: 0, label: languageRef.current === 'en' ? 'Looking for music…' : 'Procurando músicas…' });
       } else if (total > 0) {
         setImportingProgress({
           done: 0,
@@ -4369,10 +4377,19 @@ function AppShell() {
                   <OnboardingScreen
                     key="onboarding"
                     importedCount={tracks.length}
+                    importing={importingProgress !== null}
+                    onBack={navStack.length > 1 ? goBack : undefined}
+                    onChangeLanguage={(language) => setSettings((s) => ({ ...s, language }))}
                     onTriggerImportFiles={triggerImportFiles}
                     onTriggerImportFolder={triggerImportFolder}
                     onComplete={() => {
                       setHasCompletedOnboarding(true);
+                      if (navStack.length > 1) {
+                        goBack();
+                        return;
+                      }
+                      // Everything is new to someone who just arrived: no release notes for them
+                      dismissWhatsNewForCurrentRelease();
                       navigateRootTab({ type: 'home' });
                     }}
                   />

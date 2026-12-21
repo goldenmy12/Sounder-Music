@@ -39,7 +39,16 @@ export interface NativeAudioPipelineInfo {
   isBitPerfect: boolean;
 }
 
+export interface NativePermissionStatus {
+  /** 'prompt': Android can still ask. 'denied': only the system settings change it */
+  audio: 'granted' | 'prompt' | 'denied';
+  notifications: 'granted' | 'prompt' | 'denied';
+}
+
 interface SounderNativePluginApi {
+  getPermissionStatus?: () => Promise<NativePermissionStatus>;
+  requestNotifications?: () => Promise<NativePermissionStatus>;
+  openAppSettings?: (opts: { page: 'app' | 'notifications' }) => Promise<void>;
   pickAndScanFolder: (opts?: {
     initialPath?: string;
   }) => Promise<{ cancelled?: boolean; started?: boolean; treeUri?: string }>;
@@ -208,6 +217,32 @@ export async function hasAllFilesAccessNative(): Promise<{
     return { granted: Boolean(res?.granted), sdkInt: Number(res?.sdkInt ?? 0) };
   } catch {
     return null;
+  }
+}
+
+/** What Android granted. Null outside the Android app. */
+export async function getPermissionStatusNative(): Promise<NativePermissionStatus | null> {
+  try {
+    return (await getSounderNativePlugin()?.getPermissionStatus?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shows Android's question (13 and newer) and returns what is granted after it. */
+export async function requestNotificationsNative(): Promise<NativePermissionStatus | null> {
+  try {
+    return (await getSounderNativePlugin()?.requestNotifications?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function openAppSettingsNative(page: 'app' | 'notifications'): Promise<void> {
+  try {
+    await getSounderNativePlugin()?.openAppSettings?.({ page });
+  } catch {
+    // The system settings could not open: nothing changes
   }
 }
 

@@ -1,0 +1,131 @@
+/* First-run intro. Only transform and opacity animate, so it stays smooth on simple phones. */
+.ob {
+  min-height: calc(100dvh - env(safe-area-inset-top, 0px));
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px calc(20px + env(safe-area-inset-bottom, 0px));
+  touch-action: pan-y;
+}
+.ob-body { flex: 1; display: flex; flex-direction: column; }
+.ob-stage { flex: 1 1 200px; min-height: 200px; display: flex; align-items: center; justify-content: center; }
+
+/* 1. The app icon, playing */
+.ob-wave { display: flex; align-items: center; gap: 13px; height: 190px; padding-left: 14px; }
+.ob-wave i {
+  width: 30px;
+  height: calc(var(--h) * 1px);
+  border-radius: 15px;
+  background: currentColor;
+  animation-name: ob-wave;
+  animation-duration: 1.9s;
+  animation-timing-function: ease-in-out;
+  animation-delay: calc(var(--n) * 0.13s);
+  animation-iteration-count: infinite;
+}
+.ob-wave i:last-child { animation-name: none; }
+@keyframes ob-wave { 0%, 60%, 100% { transform: scaleY(1); } 30% { transform: scaleY(0.66); } }
+
+/* 2. A finger swipes the mini player to the next song */
+.ob-swipe { position: relative; width: min(100%, 320px); height: 76px; }
+.ob-song {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 12px;
+  border-radius: 24px;
+  animation-duration: 4s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-iteration-count: infinite;
+}
+.ob-song:nth-child(1) { animation-name: ob-song-out; }
+.ob-song:nth-child(2) { animation-name: ob-song-in; }
+@keyframes ob-song-out {
+  0%, 22% { transform: none; opacity: 1; }
+  42%, 92% { transform: translateX(-70%) scale(0.92); opacity: 0; }
+  93% { transform: none; opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ob-song-in {
+  0%, 22% { transform: translateX(70%) scale(0.92); opacity: 0; }
+  42%, 90% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 0; }
+}
+.ob-cover { width: 52px; height: 52px; flex: none; border-radius: 14px; }
+.ob-line { height: 9px; border-radius: 5px; background: currentColor; }
+.ob-finger {
+  position: absolute;
+  top: 48px;
+  right: 34px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  animation-name: ob-finger;
+  animation-duration: 4s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-iteration-count: infinite;
+}
+@keyframes ob-finger {
+  0%, 10% { transform: scale(1.4); opacity: 0; }
+  20% { transform: none; opacity: 1; }
+  42% { transform: translateX(-170px); opacity: 1; }
+  52%, 100% { transform: translateX(-170px) scale(1.4); opacity: 0; }
+}
+html[data-theme='light'] .ob-finger { background: rgba(9, 9, 11, 0.18); border-color: rgba(9, 9, 11, 0.6); }
+
+/* 3. Playlists that put themselves together */
+.ob-stack { position: relative; width: 210px; height: 180px; }
+.ob-stack > span {
+  position: absolute;
+  left: 40px;
+  top: 22px;
+  width: 130px;
+  height: 130px;
+  border-radius: 28px;
+  display: flex;
+  align-items: flex-end;
+  padding: 14px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+  transform: translateX(var(--x)) rotate(var(--r));
+  animation-name: ob-deal;
+  animation-duration: 0.7s;
+  animation-timing-function: cubic-bezier(0.2, 1.1, 0.4, 1);
+  animation-delay: calc(var(--n) * 0.1s + 0.1s);
+  animation-fill-mode: backwards;
+}
+@keyframes ob-deal { from { transform: translateY(60px) rotate(0deg) scale(0.8); opacity: 0; } }
+
+/* 4. A week of listening */
+.ob-week { display: flex; align-items: flex-end; gap: 12px; height: 170px; }
+.ob-week i {
+  width: 24px;
+  height: calc(var(--h) * 1%);
+  border-radius: 12px;
+  background: currentColor;
+  opacity: 0.22;
+  transform-origin: bottom;
+  animation-name: ob-grow;
+  animation-duration: 0.7s;
+  animation-timing-function: cubic-bezier(0.2, 1.1, 0.4, 1);
+  animation-delay: calc(var(--n) * 0.06s + 0.1s);
+  animation-fill-mode: backwards;
+}
+.ob-week i[data-top] { opacity: 1; }
+@keyframes ob-grow { from { transform: scaleY(0); } }
+
+/* Phone on its side: drawing on the left, words on the right */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ob-body[data-slide] { flex-direction: row; align-items: center; gap: 32px; }
+  .ob-body[data-slide] > * { flex: 1 1 0; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-wave i, .ob-song, .ob-finger, .ob-stack > span, .ob-week i { animation-name: none; }
+  .ob-song:nth-child(2) { opacity: 0; }
+}

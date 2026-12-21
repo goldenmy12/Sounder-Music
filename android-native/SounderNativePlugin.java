@@ -39,6 +39,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.util.Base64;
 
 import android.content.SharedPreferences;
@@ -46,6 +47,7 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
@@ -88,7 +90,8 @@ import org.json.JSONObject;
     name = "SounderNative",
     permissions = {
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
-        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
     }
 )
 public class SounderNativePlugin extends Plugin {
@@ -1502,6 +1505,67 @@ public class SounderNativePlugin extends Plugin {
         call.resolve(res);
     }
 
+    private String permissionStateName(String alias) {
+        PermissionState state = getPermissionState(alias);
+        if (state == PermissionState.GRANTED) return "granted";
+        return state == PermissionState.DENIED ? "denied" : "prompt";
+    }
+
+    /** What Android granted: "granted", "prompt" (it can still ask) or "denied" (only the system settings change it). */
+    private JSObject permissionStatus() {
+        JSObject res = new JSObject();
+        res.put("audio", permissionStateName(audioPermissionAlias()));
+        String notifications = NotificationManagerCompat.from(getContext()).areNotificationsEnabled() ? "granted" : "denied";
+        // Android 13+ asks; before that, notifications start on and can only be turned off in the settings
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            notifications = permissionStateName("notifications");
+        }
+        res.put("notifications", notifications);
+        return res;
+    }
+
+    @PluginMethod
+    public void getPermissionStatus(PluginCall call) {
+        call.resolve(permissionStatus());
+    }
+
+    @PluginMethod
+    public void requestNotifications(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve(permissionStatus());
+            return;
+        }
+        // Asked here: playback doesn't ask a second time in this session
+        notificationPermissionRequested = true;
+        requestPermissionForAlias("notifications", call, "onNotificationsPermissionReturned");
+    }
+
+    @PermissionCallback
+    private void onNotificationsPermissionReturned(PluginCall call) {
+        if (call != null) call.resolve(permissionStatus());
+    }
+
+    /** Opens this app's page in the system settings ("notifications" for its notifications page). */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent intent;
+        if ("notifications".equals(call.getString("page", "app"))) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            intent = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getContext().getPackageName(), null)
+            );
+        }
+        try {
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Cannot open settings: " + e.getMessage());
+        }
+    }
+
     /** Name kept for the JS bridge: true when the app may read the user's audio files. */
     private boolean isAllFilesAccessGranted() {
         return getPermissionState(audioPermissionAlias()) == PermissionState.GRANTED;
@@ -1775,6 +1839,11 @@ public class SounderNativePlugin extends Plugin {
         });
     }
 
+    /** Folders at the top of the storage that hold no music: tones, recordings, chat audio and app data. */
+    private static final java.util.Set<String> NOT_MUSIC_TOP_FOLDERS = new java.util.HashSet<>(java.util.Arrays.asList(
+        "android", "ringtones", "alarms", "notifications", "recordings", "call", "miui", "whatsapp"
+    ));
+
     private void collectFilesRecursive(
         File dir,
         String folderLabel,
@@ -1783,11 +1852,13 @@ public class SounderNativePlugin extends Plugin {
     ) {
         File[] children = dir.listFiles();
         if (children == null) return;
+        boolean wholeDevice = dir.equals(Environment.getExternalStorageDirectory());
 
         for (File child : children) {
             if (child == null) continue;
             if (child.isDirectory()) {
                 if (child.getName().startsWith(".")) continue;
+                if (wholeDevice && NOT_MUSIC_TOP_FOLDERS.contains(child.getName().toLowerCase(Locale.ROOT))) continue;
                 collectFilesRecursive(child, child.getName(), audioDocs, lrcByBase);
                 continue;
             }
