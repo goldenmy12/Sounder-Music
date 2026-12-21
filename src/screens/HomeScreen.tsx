@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { pickDailyLine } from '../analytics/personality';
+import type { RewindPeriod } from '../analytics/rewindEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { ArtistPortrait } from '../components/ArtistPortrait';
 import { CoverArt } from '../components/CoverArt';
@@ -18,6 +19,7 @@ import { HomeMomentCard } from '../components/HomeMomentCard';
 import { useUserName } from '../utils/userName';
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
+import { RewindHomePill } from '../components/RewindPill';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { formatRelativeTimePt } from '../data/musicData';
 import { useI18n } from '../i18n/translations';
@@ -45,6 +47,7 @@ interface HomeScreenProps {
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
   onOpenMoodCheckIn?: () => void;
+  onOpenRewind?: (period: RewindPeriod) => void;
 }
 
 export function HomeScreen({
@@ -64,6 +67,7 @@ export function HomeScreen({
   onTriggerImportFiles,
   onTriggerImportFolder,
   onOpenMoodCheckIn,
+  onOpenRewind,
 }: HomeScreenProps) {
   const { tr } = useI18n();
 
@@ -196,6 +200,7 @@ export function HomeScreen({
           <p className="text-xs ui-muted leading-none mb-1">{greeting}</p>
           <div className="flex items-center gap-2.5">
             <h1 className="text-[26px] font-semibold tracking-tight text-white leading-none">{tr('Início', 'Home')}</h1>
+            {onOpenRewind && <RewindHomePill onOpen={onOpenRewind} />}
           </div>
         </div>
         <div className="flex items-center gap-2">

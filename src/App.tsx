@@ -138,10 +138,11 @@ import {
   TrackStatsScreen,
 } from './screens/DetailStatsScreens';
 import { HomeScreen } from './screens/HomeScreen';
+import { markRewindSeen } from './components/RewindPill';
 import { RewindTape } from './components/rewind/RewindTape';
 import { MoodCheckInSheet } from './components/MoodCheckInSheet';
 import { loadMoodPlaylist, saveMoodPlaylist, type MoodChoice } from './services/moodPlaylist';
-import type { RewindPeriod } from './analytics/rewindEngine';
+import { rewindPeriodId, type RewindPeriod } from './analytics/rewindEngine';
 import {
   archivePlay,
   backfillRewindArchive,
@@ -923,7 +924,10 @@ function AppShell() {
   const [playerIslandMode, setPlayerIslandMode] = useState<PlayerIslandMode>(null);
   const [contextMenuTrackId, setContextMenuTrackId] = useState<string | null>(null);
   const [rewindPeriod, setRewindPeriod] = useState<RewindPeriod | null>(null);
-  const openRewind = useCallback((period: RewindPeriod) => setRewindPeriod(period), []);
+  const openRewind = useCallback((period: RewindPeriod) => {
+    markRewindSeen(rewindPeriodId(period));
+    setRewindPeriod(period);
+  }, []);
 
   const playerIslandModeRef = useRef<PlayerIslandMode>(playerIslandMode);
   playerIslandModeRef.current = playerIslandMode;
@@ -4214,6 +4218,7 @@ function AppShell() {
                 stats={stats}
                 dynamicPlaylists={housePlaylists}
                 onOpenMoodCheckIn={openMoodCheckIn}
+                onOpenRewind={openRewind}
                 savedPlaylists={playlists}
                 currentTrackId={currentTrack?.id ?? null}
                 isPlaying={isPlaying}
@@ -4500,6 +4505,7 @@ function AppShell() {
                     stats={stats}
                     bannerUrl={profileBannerUrl}
                     onUpdateBannerUrl={setProfileBannerUrl}
+                    onOpenRewind={openRewind}
                     onSaveDiary={handleSaveDiary}
                     onDeleteDiary={handleDeleteDiary}
                     onBack={goBack}

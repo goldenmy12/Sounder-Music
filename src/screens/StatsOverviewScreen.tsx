@@ -526,10 +526,7 @@ export function StatsOverviewScreen({
             key={offer.id}
             offer={offer}
             seen={rewind.seen.includes(offer.id)}
-            onOpen={(period) => {
-              rewind.markSeen(offer.id);
-              onOpenRewind(period);
-            }}
+            onOpen={onOpenRewind}
           />
         ))}
       </Reveal>

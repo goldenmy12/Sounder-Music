@@ -184,6 +184,48 @@ export function availableRewinds(now = new Date()): RewindOffer[] {
   return out.sort((a, b) => Number(a.inProgress) - Number(b.inProgress));
 }
 
+export interface PastRewind {
+  id: string;
+  period: RewindPeriod;
+  minutes: number;
+  inProgress: boolean;
+  /** Most played song, to find a cover for it */
+  topSong: { id: string; title: string; artist: string } | null;
+}
+
+/** Every Rewind the record can still tell, newest first (a year comes before its months). */
+export function allRewinds(now = new Date()): PastRewind[] {
+  const out: PastRewind[] = [];
+  const add = (period: RewindPeriod, minimum: number, inProgress: boolean) => {
+    const months = monthsOf(period);
+    if (months.reduce((sum, m) => sum + m.plays, 0) < minimum) return;
+    const plays = new Map<string, { plays: number; song: PastRewind['topSong'] }>();
+    for (const m of months) {
+      for (const [key, t] of Object.entries(m.tracks)) {
+        const entry = plays.get(key) ?? { plays: 0, song: { id: t.id || key, title: t.title, artist: t.artist } };
+        entry.plays += t.plays;
+        plays.set(key, entry);
+      }
+    }
+    out.push({
+      id: rewindPeriodId(period),
+      period,
+      minutes: months.reduce((sum, m) => sum + m.minutes, 0),
+      inProgress,
+      topSong: [...plays.values()].sort((a, b) => b.plays - a.plays)[0]?.song ?? null,
+    });
+  };
+  const thisYear = now.getFullYear();
+  for (let year = thisYear; year >= thisYear - 3; year--) {
+    // The current year only becomes a Rewind in December
+    if (year < thisYear || now.getMonth() === 11) add({ kind: 'year', year }, 25, year === thisYear);
+    for (let month = year === thisYear ? now.getMonth() - 1 : 11; month >= 0; month--) {
+      add({ kind: 'month', year, month }, 10, false);
+    }
+  }
+  return out;
+}
+
 const UNKNOWN_ARTIST = /^(artista desconhecido|unknown artist|<unknown>|desconhecido|unknown|various artists|vários artistas)$/i;
 
 export function computeRewind(tracks: Track[], period: RewindPeriod, now = new Date()): RewindData {

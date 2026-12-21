@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { motion } from 'motion/react';
 import { ChevronRight, Rewind } from 'lucide-react';
 import { useRewindArchiveVersion } from '../analytics/rewindArchive';
@@ -20,6 +20,22 @@ function loadSeen(): string[] {
   }
 }
 
+let seenCache: string[] | null = null;
+const seenListeners = new Set<() => void>();
+const seenNow = () => (seenCache ??= loadSeen());
+
+/** Called whenever a Rewind opens, wherever from (Home, Stats or Profile) */
+export function markRewindSeen(id: string): void {
+  if (seenNow().includes(id)) return;
+  seenCache = [...seenNow(), id].slice(-40);
+  try {
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(seenCache));
+  } catch {
+    // seen state is only cosmetic
+  }
+  seenListeners.forEach((fn) => fn());
+}
+
 /** Rewinds ready today and which were already opened (the pill says "chegou" until then). */
 export function useRewindOffers() {
   const archiveVersion = useRewindArchiveVersion();
@@ -30,20 +46,36 @@ export function useRewindOffers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [archiveVersion, dayKey]
   );
-  const [seen, setSeen] = useState<string[]>(loadSeen);
-  const markSeen = useCallback((id: string) => {
-    setSeen((prev) => {
-      if (prev.includes(id)) return prev;
-      const next = [...prev, id].slice(-40);
-      try {
-        window.localStorage.setItem(SEEN_KEY, JSON.stringify(next));
-      } catch {
-        // seen state is only cosmetic
-      }
-      return next;
-    });
-  }, []);
-  return { offers, seen, markSeen };
+  const seen = useSyncExternalStore((fn) => {
+    seenListeners.add(fn);
+    return () => seenListeners.delete(fn);
+  }, seenNow);
+  return { offers, seen };
+}
+
+/** Small pill next to the Home title. Opens the newest Rewind, one not opened yet first. */
+export function RewindHomePill({ onOpen }: { onOpen: (period: RewindPeriod) => void }) {
+  const { tr } = useI18n();
+  const { offers, seen } = useRewindOffers();
+  const fresh = offers.find((o) => !seen.includes(o.id));
+  const offer = fresh ?? offers[0];
+  if (!offer) return null;
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.94 }}
+      onClick={() => {
+        triggerHaptic('light');
+        onOpen(offer.period);
+      }}
+      className="rewind-cta-pill relative inline-flex items-center gap-1.5 rounded-full h-8 pl-3 pr-3.5 text-[13px] font-bold"
+      aria-label={fresh ? tr('Abrir o seu Rewind novo', 'Open your new Rewind') : tr('Abrir o seu Rewind', 'Open your Rewind')}
+    >
+      <Rewind className="w-3.5 h-3.5 fill-current" />
+      Rewind
+      {fresh && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ff5a36]" />}
+    </motion.button>
+  );
 }
 
 interface RewindPillProps {

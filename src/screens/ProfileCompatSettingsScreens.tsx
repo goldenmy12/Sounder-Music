@@ -65,8 +65,10 @@ import {
   requestAllFilesAccessNative,
   scanDirectPathNative,
 } from '../audio/nativeBridge';
+import type { RewindPeriod } from '../analytics/rewindEngine';
 import type { FullListeningStats } from '../analytics/statsEngine';
 import { CoverArt } from '../components/CoverArt';
+import { RewindShelf } from '../components/rewind/RewindShelf';
 import { ProfileIllustration } from '../components/ProfileIllustration';
 import { InsightCallout } from '../components/SounderCharts';
 import {
@@ -97,6 +99,7 @@ interface ProfileScreenProps {
   stats: FullListeningStats;
   bannerUrl: string | null;
   onUpdateBannerUrl: (dataUrl: string) => void;
+  onOpenRewind?: (period: RewindPeriod) => void;
   onSaveDiary: (entry: Omit<DiaryEntry, 'id'>) => void;
   onDeleteDiary: (entryId: string) => void;
   onBack: () => void;
@@ -113,6 +116,7 @@ export function ProfileScreen({
   stats,
   bannerUrl,
   onUpdateBannerUrl,
+  onOpenRewind,
   onSaveDiary,
   onDeleteDiary,
   onBack,
@@ -371,6 +375,8 @@ export function ProfileScreen({
           <Camera className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {onOpenRewind && <RewindShelf tracks={tracks} onOpen={onOpenRewind} />}
 
       <SegmentedPills
         id="profile-tabs"

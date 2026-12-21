@@ -44,6 +44,8 @@ import {
   type Tr,
 } from './rewindWords';
 
+/** How long the opening takes to run the days back (rewind.css follows it) */
+const WIND_MS = 2200;
 const MUTED_KEY = 'sounder_rewind_muted';
 
 interface RewindTapeProps {
@@ -140,27 +142,71 @@ function SongRow({ entry, sub, ctx, i = 0 }: { entry: RewindTrackEntry; sub: str
 
 /* ------------------------------------------------------------------ chapters */
 
+/** The days run backwards inside the reel, from the end of the period to its first day */
+function DateCounter({ data, isEn }: { data: RewindData; isEn: boolean }) {
+  const dayRef = useRef<HTMLSpanElement | null>(null);
+  const monthRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const first = new Date(data.year, data.month ?? 0, 1, 12);
+    const end = data.month === null ? new Date(data.year, 11, 31, 12) : new Date(data.year, data.month + 1, 0, 12);
+    const last = Math.min(end.getTime(), Math.max(first.getTime(), Date.now()));
+    const total = Math.round((last - first.getTime()) / 86400000);
+    let raf = 0;
+    const startedAt = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - startedAt) / WIND_MS);
+      const left = Math.round(total * (1 - t) ** 2.2);
+      const date = new Date(first);
+      date.setDate(first.getDate() + left);
+      if (dayRef.current) dayRef.current.textContent = String(date.getDate()).padStart(2, '0');
+      if (monthRef.current) monthRef.current.textContent = monthName(date.getMonth(), isEn).slice(0, 3);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [data, isEn]);
+  return (
+    <div className="rw-date rw-display" aria-hidden="true">
+      <span ref={dayRef} className="rw-num" />
+      <span ref={monthRef} />
+    </div>
+  );
+}
+
+const WHEEL = 12;
+
 function Opening({ data, tr, isEn }: Ctx) {
   const name = periodName(data, isEn);
   const covers = data.covers.length > 0 ? data.covers : [''];
-  const strip = (offset: number) => Array.from({ length: 14 }, (_, i) => covers[(i + offset) % covers.length]);
   return (
     <>
-      {[0, 5].map((offset) => (
-        <div key={offset} className="rw-flight" aria-hidden="true">
-          {strip(offset).map((src, i) =>
-            src ? <img key={i} src={src} alt="" decoding="async" draggable={false} /> : <span key={i} />
-          )}
+      {/* A reel made of the covers. It rewinds the period, then rises and lets the name in;
+          from there the scroll is what turns it. */}
+      <div className="rw-wheel" aria-hidden="true">
+        <div className="rw-wheel-scroll">
+          <div className="rw-wheel-spin">
+            <div className="rw-wheel-disc" />
+            {Array.from({ length: WHEEL }, (_, i) => {
+              const src = covers[i % covers.length];
+              const at = vars({ '--a': `${(360 / WHEEL) * i}deg` });
+              return src ? (
+                <img key={i} className="rw-spoke" style={at} src={src} alt="" decoding="async" draggable={false} />
+              ) : (
+                <span key={i} className="rw-spoke" style={at} />
+              );
+            })}
+          </div>
         </div>
-      ))}
+        {!prefersReducedMotion() && <DateCounter data={data} isEn={isEn} />}
+      </div>
       <div className="rw-body" style={{ justifyContent: 'flex-end', gap: 18 }}>
         <h1 className="rw-display rw-name" style={{ fontSize: `min(${Math.min(24, 80 / name.length)}cqw, 150px)` }}>
           {name}
         </h1>
-        <p data-r="" style={{ ...vars({ '--i': 12 }), fontSize: 22, lineHeight: 1.3, fontWeight: 600, maxWidth: 320 }}>
+        <p className="rw-after" style={{ ...vars({ '--i': 0 }), fontSize: 22, lineHeight: 1.3, fontWeight: 600, maxWidth: 320 }}>
           {tr('teve trilha sonora. A gente guardou a fita.', 'had a soundtrack. We kept the tape.')}
         </p>
-        <p data-r="" style={vars({ '--i': 18 })} className="rw-p rw-soft">
+        <p className="rw-after rw-p rw-soft" style={vars({ '--i': 1 })}>
           {tr('Role para rebobinar.', 'Scroll to rewind.')}
         </p>
       </div>
@@ -855,13 +901,12 @@ function chaptersOf(data: RewindData): Chapter[] {
 const CROSSINGS = [78, 14, 86, 30, 90, 10, 82, 22, 88, 12, 74, 50, 50];
 
 function Tape({ index, last }: { index: number; last?: boolean }) {
-  const from = index === 0 ? -20 : CROSSINGS[index % CROSSINGS.length];
+  const from = CROSSINGS[index % CROSSINGS.length];
   const to = CROSSINGS[(index + 1) % CROSSINGS.length];
-  const top = index === 0 ? 62 : -1;
   const d = last
     ? `M ${from} -1 C ${from} 30, ${100 - from} 40, 50 101`
     : index === 0
-      ? `M ${from} ${top} C 40 ${top}, ${to} 74, ${to} 101`
+      ? `M 50 20 C 118 34, ${to} 66, ${to} 101` // leaves the reel of the opening
       : `M ${from} -1 C ${from} 38, ${to} 58, ${to} 101`;
   return (
     <svg className="rw-tape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
