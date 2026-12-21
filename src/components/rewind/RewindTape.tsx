@@ -943,13 +943,19 @@ function RewindPage({ period, tracks, onClose, onPlayMixtape }: Omit<RewindTapeP
     [chapters, data]
   );
   const [hues, setHues] = useState<number[]>(() => fillHues(covers.map(() => null)));
+  // The opening waits for the colors, so it doesn't change color halfway (but never for long)
+  const [painted, setPainted] = useState(false);
   useEffect(() => {
     let active = true;
+    const limit = window.setTimeout(() => setPainted(true), 1200);
     void Promise.all(covers.map(coverHue)).then((found) => {
-      if (active) setHues(fillHues(found));
+      if (!active) return;
+      setHues(fillHues(found));
+      setPainted(true);
     });
     return () => {
       active = false;
+      window.clearTimeout(limit);
     };
   }, [covers]);
   const toneAt = useCallback(
@@ -1022,7 +1028,7 @@ function RewindPage({ period, tracks, onClose, onPlayMixtape }: Omit<RewindTapeP
       reading.disconnect();
       entrances.disconnect();
     };
-  }, [chapters]);
+  }, [chapters, painted]);
 
   const listen = useCallback((track: Track | null) => {
     if (!track) return;
@@ -1097,7 +1103,7 @@ function RewindPage({ period, tracks, onClose, onPlayMixtape }: Omit<RewindTapeP
               <p className="rw-p">{tr('Ouça alguma coisa e volte aqui.', 'Listen to something and come back.')}</p>
             </div>
           </section>
-        ) : (
+        ) : !painted ? null : (
           <>
             {chapters.map((c, i) => (
               <section key={c.id} data-chapter={i} className={`rw-ch ${c.className ?? ''}`} style={toneVars(toneAt(i, c.tone))}>

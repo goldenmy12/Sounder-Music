@@ -1,92 +1,82 @@
-import { useEffect } from 'react';
-import { motion } from 'motion/react';
-import { useI18n } from '../i18n/translations';
+import { useEffect, useRef } from 'react';
+import { prefersReducedMotion } from '../utils/motion';
 
 interface AppSplashOverlayProps {
+  /** The library is loaded: leaving before that would flash the empty Home */
+  ready: boolean;
+  /** The house playlists are there too: worth a short wait, so they don't push Home down later */
+  complete: boolean;
   onFinish: () => void;
 }
 
+/** The whole entrance, from the first bar to the tagline */
+const INTRO_MS = 2150;
+const EXIT_MS = 520;
+/** Never hold the app longer than this, whatever happens to the library */
+const MAX_MS = 9000;
+/** Time for Home to draw the songs behind the splash */
+const SETTLE_MS = 350;
+/** The most the house playlists may add once the library is loaded */
+const PLAYLISTS_MS = 900;
+
+declare global {
+  interface Window {
+    /** When index.html started the splash */
+    __splashAt?: number;
+  }
+}
+
 /**
- * Animated launch splash displaying the Sounder Music orb, title, and tagline
- * every time the application opens (matches image_1aa0ee22.png).
+ * Ends the launch splash. The splash itself lives in index.html, in plain HTML and CSS: it shows up
+ * before the app's code loads and keeps moving smoothly while the app starts behind it.
  */
-export function AppSplashOverlay({ onFinish }: AppSplashOverlayProps) {
-  const { tr } = useI18n();
+export function AppSplashOverlay({ ready, complete, onFinish }: AppSplashOverlayProps) {
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const readyRef = useRef(ready);
+  const completeRef = useRef(complete);
+  const checkRef = useRef<() => void>(() => undefined);
   useEffect(() => {
-    const timer = window.setTimeout(onFinish, 1950);
-    return () => window.clearTimeout(timer);
-  }, [onFinish]);
-
-  return (
-    <motion.button
-      type="button"
-      onClick={onFinish}
-      initial={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.03 }}
-      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="theme-keep-dark absolute inset-0 z-50 bg-[#060608] flex items-center justify-center px-6 text-left cursor-pointer focus:outline-none"
-      aria-label={tr('Sounder Music — Entrar', 'Sounder Music — Enter')}
-    >
-      <div className="flex items-center gap-4">
-        {/* Animated Monochrome Concentric Play Orb */}
-        <div className="relative w-[72px] h-[72px] flex items-center justify-center shrink-0">
-          <motion.span
-            initial={{ scale: 0.4, opacity: 0 }}
-            animate={{ scale: [0.65, 1.12, 1], opacity: [0, 0.24, 0.16] }}
-            transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-0 rounded-full bg-white/35 blur-md"
-          />
-          <motion.span
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.7, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-0.5 rounded-full bg-white/10"
-          />
-          <motion.span
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.62, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-2 rounded-full bg-white/18"
-          />
-          <motion.span
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.52, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-3.5 rounded-full bg-white/32"
-          />
-          <motion.span
-            initial={{ scale: 0.3, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 20, delay: 0.12 }}
-            className="relative w-9 h-9 rounded-full bg-white flex items-center justify-center"
-          >
-            <svg width="14" height="15" viewBox="0 0 13 14" fill="none" aria-hidden="true">
-              <path d="M2.2 1.8L11.6 7L2.2 12.2V1.8Z" fill="#09090B" />
-            </svg>
-          </motion.span>
-        </div>
-
-        {/* Animated App Title + Tagline */}
-        <div className="overflow-hidden">
-          <motion.h1
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="text-[31px] font-semibold tracking-tight leading-none"
-          >
-            <span className="text-zinc-400">Sounder</span>{' '}
-            <span className="text-white">Music</span>
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.42, ease: [0.16, 1, 0.3, 1] }}
-            className="text-[13px] text-zinc-400 mt-1.5"
-          >
-            {tr('Ouça música como nunca', 'Hear music like never before')}
-          </motion.p>
-        </div>
-      </div>
-    </motion.button>
-  );
+    const node = document.getElementById('splash');
+    if (!node) {
+      onFinishRef.current();
+      return;
+    }
+    let exitTimer = 0;
+    let leaving = false;
+    const leave = () => {
+      if (leaving) return;
+      leaving = true;
+      node.classList.add('sp-out');
+      exitTimer = window.setTimeout(() => {
+        node.remove();
+        onFinishRef.current();
+      }, EXIT_MS);
+    };
+    const startedAt = window.__splashAt ?? performance.now();
+    const left = (total: number) => Math.max(0, total - (performance.now() - startedAt));
+    let timer = 0;
+    const leaveWhenDone = (intro: number) => {
+      window.clearTimeout(timer);
+      if (readyRef.current) timer = window.setTimeout(leave, Math.max(completeRef.current ? SETTLE_MS : PLAYLISTS_MS, left(intro)));
+    };
+    checkRef.current = () => leaveWhenDone(prefersReducedMotion() ? 600 : INTRO_MS);
+    checkRef.current();
+    const limit = window.setTimeout(leave, left(MAX_MS));
+    // A tap skips what is left of the animation
+    const skip = () => leaveWhenDone(0);
+    node.addEventListener('click', skip);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(limit);
+      window.clearTimeout(exitTimer);
+      node.removeEventListener('click', skip);
+    };
+  }, []);
+  useEffect(() => {
+    readyRef.current = ready;
+    completeRef.current = complete;
+    if (ready) checkRef.current();
+  }, [ready, complete]);
+  return null;
 }

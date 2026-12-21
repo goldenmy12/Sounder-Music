@@ -88,6 +88,14 @@ if (fs.existsSync(stylesFile)) {
     );
     fs.writeFileSync(stylesFile, styles);
   }
+  // Same black as the splash in index.html, so the launch has no gray screen before it
+  if (!styles.includes('windowSplashScreenBackground')) {
+    styles = styles.replace(
+      '<item name="android:background">@drawable/splash</item>',
+      '<item name="windowSplashScreenBackground">#060608</item>\n        <item name="android:windowBackground">@android:color/black</item>\n        <item name="android:background">@android:color/transparent</item>'
+    );
+    fs.writeFileSync(stylesFile, styles);
+  }
 }
 
 // 3. MainActivity: native plugin, transparent bars, keep WebView alive while playing. The same file

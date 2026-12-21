@@ -22,9 +22,91 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      /* Launch splash. Only transform and opacity, so it stays smooth while the app loads.
+         components/AppSplashOverlay.tsx ends it. */
+      #splash {
+        position: fixed; inset: 0; z-index: 9999; overflow: hidden; background: #060608; color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-family: Inter, system-ui, Roboto, sans-serif;
+        -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+      }
+      .sp-stage { position: relative; width: 0; height: 0; transform: translateY(-34px); }
+      .sp-stage > * { position: absolute; }
+      /* A sound wave opens from the center... */
+      .sp-bar {
+        width: 5px; height: 150px; left: calc(var(--x) * 13px - 2.5px); top: -75px; border-radius: 3px; background: #fff;
+        transform: scaleY(0); animation: sp-bar 0.95s cubic-bezier(0.45, 0, 0.3, 1) calc(var(--d) * 26ms) both;
+      }
+      @keyframes sp-bar {
+        0% { transform: scaleY(0); }
+        32% { transform: scaleY(var(--h)); }
+        54% { transform: scaleY(calc(var(--h) * 0.45)); }
+        74% { transform: scaleY(calc(var(--h) * 0.8)); }
+        100% { transform: translateX(calc(var(--x) * -13px)) scaleY(0.03); }
+      }
+      /* ...and gathers into the play button, which keeps sending sound out */
+      .sp-disc, .sp-ring { width: 92px; height: 92px; left: -46px; top: -46px; border-radius: 50%; }
+      .sp-disc {
+        background: #fff; display: flex; align-items: center; justify-content: center;
+        animation: sp-disc 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) 0.82s both;
+      }
+      @keyframes sp-disc { from { transform: scale(0); } }
+      .sp-disc svg { margin-left: 5px; animation: sp-glyph 0.5s cubic-bezier(0.16, 1, 0.3, 1) 1.02s both; }
+      @keyframes sp-glyph { from { opacity: 0; transform: translateX(-14px); } }
+      .sp-ring { background: #fff; opacity: 0; animation: sp-ring 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }
+      @keyframes sp-ring { 0% { transform: scale(0.9); opacity: 0.3; } 100% { transform: scale(4.4); opacity: 0; } }
+      .sp-word { top: 96px; left: -180px; width: 360px; text-align: center; font-size: 38px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; overflow: hidden; }
+      .sp-word span { display: inline-block; white-space: pre; animation: sp-letter 0.6s cubic-bezier(0.16, 1, 0.3, 1) calc(1.02s + var(--n) * 32ms) both; }
+      .sp-word .sp-m { color: #a1a1aa; font-weight: 500; }
+      @keyframes sp-letter { from { transform: translateY(105%); } }
+      .sp-tag { top: 150px; left: -180px; width: 360px; margin: 0; text-align: center; font-size: 15px; color: #a1a1aa; animation: sp-tag 0.6s ease 1.5s both; }
+      @keyframes sp-tag { from { opacity: 0; } }
+      /* Exit: one last wave carries the screen away and the app is behind it */
+      #splash.sp-out { opacity: 0; transition: opacity 0.4s ease 0.12s; pointer-events: none; }
+      .sp-wave { width: 92px; height: 92px; left: -46px; top: -46px; border-radius: 50%; background: #fff; opacity: 0; }
+      .sp-out .sp-wave { animation: sp-wave 0.52s cubic-bezier(0.4, 0, 0.5, 1) both; }
+      @keyframes sp-wave { from { transform: scale(1); opacity: 0.4; } to { transform: scale(13); opacity: 0; } }
+      .sp-logo { width: 0; height: 0; }
+      .sp-logo > * { position: absolute; }
+      .sp-out .sp-logo { transform: scale(1.25); transition: transform 0.52s cubic-bezier(0.4, 0, 0.8, 0.6); }
+      @media (prefers-reduced-motion: reduce) {
+        .sp-bar, .sp-ring { display: none; }
+        .sp-disc, .sp-disc svg, .sp-word span, .sp-tag { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-[#08080A] text-[#F4F4F5] antialiased selection:bg-white/25 selection:text-white">
     <div id="root"></div>
+    <div id="splash" role="img" aria-label="Sounder Music"></div>
+    <script>
+      (function () {
+        var node = document.getElementById('splash');
+        var lang = 'pt';
+        try {
+          lang = localStorage.getItem('sounder_pref_language') || 'pt';
+        } catch (e) {}
+        var heights = [0.16, 0.3, 0.22, 0.48, 0.36, 0.7, 0.52, 0.88, 0.66, 1];
+        var html = '<div class="sp-stage"><i class="sp-wave"></i><div class="sp-logo">';
+        for (var r = 0; r < 3; r++) html += '<i class="sp-ring" style="animation-delay:' + (1 + r * 0.8) + 's"></i>';
+        for (var x = -10; x <= 10; x++) {
+          var d = Math.abs(x);
+          html += '<i class="sp-bar" style="--x:' + x + ';--d:' + d + ';--h:' + (d ? heights[10 - d] : 0.8) + '"></i>';
+        }
+        html += '<div class="sp-disc"><svg width="32" height="36" viewBox="0 0 32 36"><path d="M3 5.2C3 3.1 5.3 1.8 7.1 2.9L27.9 15.6C29.6 16.7 29.6 19.3 27.9 20.4L7.1 33.1C5.3 34.2 3 32.9 3 30.8Z" fill="#060608"/></svg></div>';
+        html += '<div class="sp-word">';
+        'Sounder Music'.split('').forEach(function (c, n) {
+          html += '<span class="' + (n > 7 ? 'sp-m' : '') + '" style="--n:' + n + '">' + c + '</span>';
+        });
+        html += '</div><p class="sp-tag">' + (lang.indexOf('en') === 0 ? 'Hear music like never before' : 'Ouça música como nunca') + '</p></div></div>';
+        node.innerHTML = html;
+        window.__splashAt = performance.now();
+        // If the app never starts, don't hide its error behind the splash
+        window.setTimeout(function () {
+          if (node.parentNode) node.parentNode.removeChild(node);
+        }, 20000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -642,6 +642,8 @@ function AppShell() {
     () => saved?.equalizer ?? DEFAULT_EQUALIZER_STATE
   );
   const [showLaunchSplash, setShowLaunchSplash] = useState<boolean>(true);
+  const showLaunchSplashRef = useRef(true);
+  showLaunchSplashRef.current = showLaunchSplash;
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
   const [billing, setBilling] = useState<BillingState>(() => getBillingState());
   const [paywallFallbackOpen, setPaywallFallbackOpen] = useState<boolean>(false);
@@ -1219,7 +1221,8 @@ function AppShell() {
           setDynamicPlaylists(next);
         });
       }
-    }, 650);
+      // Behind the launch splash there is nothing to keep smooth: be ready when it leaves
+    }, showLaunchSplashRef.current ? 60 : 650);
     return () => {
       cancelled = true;
       cancelIdle();
@@ -1255,6 +1258,8 @@ function AppShell() {
 
   /** True once the saved library was read from IndexedDB (saving waits for it). */
   const libraryHydratedRef = useRef(false);
+  /** Same moment, for the launch splash: it leaves with the songs already on screen. */
+  const [libraryReady, setLibraryReady] = useState(false);
 
   // Defer IndexedDB library hydration & manual tag overrides until after first paint frame.
   // A hidden page (background tab, app started without a visible screen) gets no animation
@@ -1274,6 +1279,7 @@ function AppShell() {
         ]).then(([dbState, overrides]) => {
           if (cancelled) return;
           libraryHydratedRef.current = true;
+          setLibraryReady(true);
           // Months the Rewind archive doesn't have yet come from the saved history (once)
           backfillRewindArchive(dbState?.events ?? []);
           if (dbState?.tracks?.length && tracksRef.current.length === 0) {
@@ -4133,6 +4139,8 @@ function AppShell() {
         <AnimatePresence>
           {showLaunchSplash && (
             <AppSplashOverlay
+              ready={libraryReady}
+              complete={visibleTracks.length < 4 || dynamicPlaylists.length > 0}
               onFinish={() => {
                 setShowLaunchSplash(false);
                 if (
