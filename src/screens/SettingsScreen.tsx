@@ -615,7 +615,7 @@ export function SettingsScreen({
           <p className="text-xs text-zinc-400">
             {tr('Feito com', 'Made with')} <span className="text-white">♥</span>{' '}
             {tr('por', 'by')}{' '}
-            <strong className="font-semibold text-white">Mauro Vemba</strong>{' '}
+            <strong className="font-semibold text-white">Goldenmy12</strong>{' '}
             {tr('em', 'in')}{' '}
             <strong className="font-semibold text-white">Angola</strong>
           </p>
