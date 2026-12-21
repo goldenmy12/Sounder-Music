@@ -45,6 +45,7 @@ import {
   saveAudioBlob,
   saveLibraryStateToDb,
 } from './audio/libraryStore';
+import { ProblemScreen } from './components/ProblemScreen';
 import {
   abandonAudioFocusNative,
   addNativeBackButtonListener,
@@ -1255,6 +1256,8 @@ function AppShell() {
   const libraryHydratedRef = useRef(false);
   /** Same moment, for the launch splash: it leaves with the songs already on screen. */
   const [libraryReady, setLibraryReady] = useState(false);
+  /** Details of why the saved library could not be read */
+  const [libraryLoadError, setLibraryLoadError] = useState<string | null>(null);
 
   // Defer IndexedDB library hydration & manual tag overrides until after first paint frame.
   // A hidden page (background tab, app started without a visible screen) gets no animation
@@ -1273,7 +1276,6 @@ function AppShell() {
           loadAllManualTagOverrides(),
         ]).then(([dbState, overrides]) => {
           if (cancelled) return;
-          libraryHydratedRef.current = true;
           // First launch ever (or closed halfway through it): the intro is behind the splash
           if (
             tracksRef.current.length === 0 &&
@@ -1323,7 +1325,10 @@ function AppShell() {
           return changed ? next : prev;
         });
       }
-      if (!dbState) return;
+      if (!dbState) {
+        libraryHydratedRef.current = true;
+        return;
+      }
       if (dbState.events?.length) setEvents((prev) => (prev.length === 0 ? dbState.events : prev));
       if (dbState.diaryEntries?.length) {
         setDiaryEntries((prev) => (prev.length === 0 ? dbState.diaryEntries : prev));
@@ -1367,9 +1372,15 @@ function AppShell() {
             })(),
         }));
       }
-        }).catch(() => {
+          // Last: if anything above fails, saving stays off and the saved library is not replaced
+          libraryHydratedRef.current = true;
+        }).catch((error: unknown) => {
           // Could not read the saved library: keep saving off for this session rather than
           // replace it with what is in memory
+          if (cancelled) return;
+          console.error('Could not open the saved library', error);
+          setLibraryLoadError(error instanceof Error ? `${error.name}: ${error.message}\n${error.stack ?? ''}` : String(error));
+          setLibraryReady(true);
         });
       }, 240);
     };
@@ -2961,6 +2972,23 @@ function AppShell() {
 
   // Persist user library in IndexedDB on idle frames (non-blocking during playback & tab switches)
   const didMountPersistRef = useRef(false);
+  const saveFailedRef = useRef(false);
+  const saveLibrary = useCallback(
+    async (payload: SavedLibraryState) => {
+      const saved = await saveLibraryStateToDb(payload);
+      // One warning per problem, not one per attempt
+      if (!saved && !saveFailedRef.current) {
+        showBriefToast(
+          languageRef.current === 'en'
+            ? 'Could not save. Free up space on the phone'
+            : 'Não deu para salvar. Libere espaço no celular',
+          7000
+        );
+      }
+      saveFailedRef.current = !saved;
+    },
+    [showBriefToast]
+  );
   useEffect(() => {
     if (!didMountPersistRef.current) {
       didMountPersistRef.current = true;
@@ -2985,7 +3013,7 @@ function AppShell() {
           lastPositionSec: soundEngine.getCurrentTime(),
           lastQueueIds: playbackQueueIds,
         };
-        void saveLibraryStateToDb(payload);
+        void saveLibrary(payload);
       }, 2500);
     }, 4000);
     return () => {
@@ -3743,7 +3771,7 @@ function AppShell() {
 
       // Persist immediately so restored stats survive immediate reload
       const serializableTracks = restoredTracks.map(({ localObjectUrl: _ignored, ...rest }) => rest);
-      void saveLibraryStateToDb({
+      void saveLibrary({
         tracks: serializableTracks,
         events: restoredEvents,
         diaryEntries: restoredDiary,
@@ -3754,7 +3782,7 @@ function AppShell() {
         settings: nextSettings,
       });
     },
-    [playlists, profileBannerUrl, hasCompletedOnboarding, eqState]
+    [playlists, profileBannerUrl, hasCompletedOnboarding, eqState, saveLibrary]
   );
 
   const triggerImportFiles = useCallback(() => fileInputRef.current?.click(), []);
@@ -4008,7 +4036,7 @@ function AppShell() {
       return;
     }
 
-    const dbState = await loadLibraryStateFromDb<SavedLibraryState>();
+    const dbState = await loadLibraryStateFromDb<SavedLibraryState>().catch(() => null);
     if (dbState?.tracks?.length) {
       setTracks((prev) => {
         if (prev.length === 0) return dbState.tracks;
@@ -4149,6 +4177,8 @@ function AppShell() {
             intensity="player"
           />
         )}
+
+        {libraryLoadError !== null && <ProblemScreen kind="library" details={libraryLoadError} />}
 
         {/* Animated App Launch Splash Overlay */}
         <AnimatePresence>

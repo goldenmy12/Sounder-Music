@@ -67,6 +67,7 @@ import {
   type SounderStatsBackup,
   type StatsBackupPreview,
 } from '../analytics/statsBackup';
+import { PrivacyPolicy } from '../components/settings/PrivacyPolicy';
 import { SettingsChoice, SettingsGroup, SettingsLink, SettingsSwitch } from '../components/settings/SettingsRows';
 import { settingsResume } from '../components/settings/settingsResume';
 import { ActiveIndicator } from '../components/ui/SounderUi';
@@ -104,6 +105,7 @@ const PARENT = {
   'library-tags': 'library',
   stats: 'root',
   help: 'root',
+  privacy: 'help',
 } as const;
 type SettingsPage = keyof typeof PARENT;
 
@@ -557,6 +559,7 @@ export function SettingsScreen({
     'library-tags': tr('Capas e tags', 'Artwork and tags'),
     stats: tr('Estatísticas e backup', 'Stats and backup'),
     help: tr('Ajuda', 'Help'),
+    privacy: tr('Política de privacidade', 'Privacy policy'),
   };
 
   const unlimitedText = billing?.isUnlimited
@@ -1395,8 +1398,16 @@ export function SettingsScreen({
           text={tr('Boas-vindas e permissões', 'Welcome and permissions')}
           onClick={() => leaveTo(onOpenOnboarding)}
         />
+        <SettingsLink
+          icon={ShieldCheck}
+          title={titles.privacy}
+          text={tr('Quais dados o app usa e para onde vão', 'What data the app uses and where it goes')}
+          onClick={() => open('privacy')}
+        />
       </SettingsGroup>
     ),
+
+    privacy: () => <PrivacyPolicy />,
   };
 
   return (

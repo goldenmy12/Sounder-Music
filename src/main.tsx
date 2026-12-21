@@ -5,6 +5,7 @@ import '@fontsource/inter/700.css';
 import '@fontsource/inter/800.css';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {CrashGuard} from './components/ProblemScreen';
 import './index.css';
 
 import {Capacitor} from '@capacitor/core';
@@ -35,4 +36,8 @@ if (Capacitor.isNativePlatform()) {
   registerSW({immediate: true});
 }
 applyDevicePerfAttribute();
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <CrashGuard>
+    <App />
+  </CrashGuard>
+);

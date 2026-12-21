@@ -1,25 +1,23 @@
 # Política de Privacidade — Sounder Music
 
-_Última atualização: 19 de dezembro de 2026_
+_Última atualização: 21 de dezembro de 2026_
 
-O Sounder Music é um player de música para arquivos que já estão no seu aparelho. Esta política explica quais dados o app usa e para onde eles vão.
+O Sounder Music é um player de música para arquivos que já estão no seu aparelho. Esta política explica quais dados o app usa e para onde eles vão. O app é desenvolvido por Goldenmy12.
 
 ## O que fica só no seu aparelho
 
-- **Seus arquivos de música.** O app lê as músicas das pastas que você escolhe, apenas para tocá-las e montar a biblioteca. Nenhum arquivo de áudio sai do aparelho.
+- **Seus arquivos de música.** O app lê as músicas do aparelho ou das pastas que você escolhe, apenas para tocá-las e montar a biblioteca. Nenhum arquivo de áudio sai do aparelho.
 - **Histórico e estatísticas.** Reproduções, minutos ouvidos, o resumo Rewind, playlists, curtidas, edições de tags e configurações são guardados localmente. Não existe conta nem servidor do Sounder.
 - **Backups** que você exporta ficam onde você decidir salvá-los.
 
 ## O que é enviado a serviços de terceiros
 
-Para completar informações que os arquivos não trazem, o app consulta serviços públicos pela internet. Nessas consultas vão **apenas nomes de artista, álbum e música** (e, para traduzir, o texto da letra):
+Para completar informações que os arquivos não trazem, o app consulta serviços públicos pela internet, por conexão segura (HTTPS). Nessas consultas vão **apenas nomes de artista, álbum e música** e, para traduzir, o texto da letra:
 
-| Para quê | Serviço |
-| --- | --- |
-| Letras | LRCLIB (lrclib.net), lyrics.ovh |
-| Tradução de letras | Google Translate (translate.googleapis.com) |
-| Capas, artistas e detalhes de álbuns | iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive, TheAudioDB |
-| Características de áudio | AcousticBrainz |
+- **Letras:** LRCLIB (lrclib.net) e lyrics.ovh.
+- **Tradução de letras:** Google Tradutor (translate.googleapis.com).
+- **Capas, artistas e detalhes de álbuns:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive e TheAudioDB.
+- **Características de áudio:** AcousticBrainz.
 
 Esses serviços recebem o seu endereço IP, como em qualquer acesso à internet, e seguem as próprias políticas de privacidade. Nessas consultas o Sounder não envia identificadores do aparelho, localização, contatos nem dados pessoais.
 
@@ -42,30 +40,62 @@ O app não tem anúncios, não usa ferramentas de análise de uso e não vende d
 
 O app não pede dados pessoais a ninguém, inclusive a crianças.
 
-## Como apagar seus dados
+## Por quanto tempo e como apagar
 
-Em Configurações você pode limpar as estatísticas. Desinstalar o app apaga todos os dados guardados por ele no aparelho. Para apagar o registro da compra no RevenueCat, escreva para o contato abaixo.
+Os dados ficam no aparelho até você apagá-los. Em Configurações você pode zerar as estatísticas, e desinstalar o app apaga todos os dados guardados por ele no aparelho. Os backups que você exportou continuam onde foram salvos. Para apagar o registro da compra no RevenueCat, use o contato abaixo.
 
 ## Contato
 
-Dúvidas: [seu e-mail de contato]
+Dúvidas e pedidos sobre privacidade: github.com/goldenmy12/Sounder-Music/issues. Essa página é pública, então não escreva dados pessoais nela.
 
 ---
 
 # Privacy Policy — Sounder Music (English)
 
-_Last updated: December 19, 2026_
+_Last updated: December 21, 2026_
 
-Sounder Music plays music files that are already on your device.
+Sounder Music is a player for music files that are already on your device. This policy explains what data the app uses and where it goes. The app is developed by Goldenmy12.
 
-**Stays on your device:** your audio files (read only to play them and build your library), listening history, statistics, Rewind recaps, playlists, likes, tag edits and settings. There is no Sounder account or server.
+## What stays only on your device
 
-**Sent to third-party services:** only artist, album and track names (and lyrics text for translation), to fetch lyrics (LRCLIB, lyrics.ovh), translate lyrics (Google Translate), and get artwork and album/artist details (iTunes Search, Deezer, MusicBrainz, Cover Art Archive, TheAudioDB) and audio features (AcousticBrainz). These services see your IP address and follow their own privacy policies. No device identifiers, location, contacts or personal data are sent in these lookups.
+- **Your music files.** The app reads the music on the device or in the folders you choose, only to play it and build the library. No audio file leaves the device.
+- **History and stats.** Plays, minutes listened, the Rewind recap, playlists, likes, tag edits and settings are stored locally. There is no Sounder account or server.
+- **Backups** you export stay where you decide to save them.
 
-**Buying Sounder Unlimited:** payment is handled by Google Play; Sounder never sees your card details. To know whether Unlimited is active, the app uses RevenueCat (revenuecat.com), which receives an anonymous identifier created for the app, the purchase record and technical data such as device model, Android version, app version, language and store country. The check runs when the app opens, for everyone.
+## What is sent to third-party services
 
-**Permissions:** music and audio (find and play your files), notifications (playback controls), internet (the lookups and purchase above), in-app purchases (Sounder Unlimited).
+To fill in information the files do not have, the app looks things up in public services over a secure connection (HTTPS). These lookups send **only artist, album and song names** and, for translation, the lyrics text:
 
-**No ads, no usage analytics, no data sales.** Data is shared only with the services above. Clearing statistics in Settings or uninstalling the app deletes the data stored on your device; to delete the purchase record at RevenueCat, write to the contact below.
+- **Lyrics:** LRCLIB (lrclib.net) and lyrics.ovh.
+- **Lyrics translation:** Google Translate (translate.googleapis.com).
+- **Artwork, artists and album details:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive and TheAudioDB.
+- **Audio features:** AcousticBrainz.
 
-**Contact:** [your contact e-mail]
+These services receive your IP address, as with any internet access, and follow their own privacy policies. In these lookups Sounder sends no device identifiers, location, contacts or personal data.
+
+## Buying Sounder Unlimited
+
+Payment is handled by Google Play; Sounder never sees your card details. To know whether Unlimited is active, the app uses RevenueCat (revenuecat.com), which receives an anonymous identifier created for the app, the purchase record and technical data such as device model, Android version, app version, language and store country. The check runs when the app opens, also for people who did not buy.
+
+## Permissions
+
+- **Music and audio:** to find and play your files.
+- **Notifications:** for the playback controls.
+- **Internet:** for the lookups and purchase described above.
+- **In-app purchases:** for Sounder Unlimited.
+
+## Ads and tracking
+
+The app has no ads, uses no usage analytics and does not sell data. Data is shared only with the services described above.
+
+## Children
+
+The app asks no one for personal data, including children.
+
+## How long data is kept and how to delete it
+
+Data stays on the device until you delete it. In Settings you can clear your stats, and uninstalling the app deletes everything it stored on the device. Backups you exported stay where they were saved. To delete the purchase record at RevenueCat, use the contact below.
+
+## Contact
+
+Privacy questions and requests: github.com/goldenmy12/Sounder-Music/issues. That page is public, so do not write personal data there.

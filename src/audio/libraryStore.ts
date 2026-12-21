@@ -75,7 +75,8 @@ export async function deleteAudioBlob(trackId: string): Promise<void> {
   }
 }
 
-export async function saveLibraryStateToDb<T>(state: T): Promise<void> {
+/** False when the library was not saved (full storage, for example). The last saved copy stays. */
+export async function saveLibraryStateToDb<T>(state: T): Promise<boolean> {
   try {
     const db = await getAudioDb();
     await new Promise<void>((resolve, reject) => {
@@ -83,23 +84,37 @@ export async function saveLibraryStateToDb<T>(state: T): Promise<void> {
       tx.objectStore(STATE_STORE_NAME).put(state, 'main');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      // A full disk aborts the transaction without an error event
+      tx.onabort = () => reject(tx.error);
     });
+    return true;
   } catch {
-    // Graceful fallback
+    // The connection may be the broken part: the next save opens a new one
+    dbPromise = null;
+    return false;
   }
 }
 
+/**
+ * Null means nothing was ever saved. When the saved library can't be read it throws instead, so it
+ * is never mistaken for a new user and replaced with an empty one.
+ */
 export async function loadLibraryStateFromDb<T>(): Promise<T | null> {
-  try {
-    const db = await getAudioDb();
-    return await new Promise<T | null>((resolve, reject) => {
-      const tx = db.transaction(STATE_STORE_NAME, 'readonly');
-      const req = tx.objectStore(STATE_STORE_NAME).get('main');
-      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const db = await getAudioDb();
+      return await new Promise<T | null>((resolve, reject) => {
+        const tx = db.transaction(STATE_STORE_NAME, 'readonly');
+        const req = tx.objectStore(STATE_STORE_NAME).get('main');
+        req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+        req.onerror = () => reject(req.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } catch (error) {
+      dbPromise = null;
+      if (attempt === 3) throw error;
+      await new Promise((r) => window.setTimeout(r, attempt * 400));
+    }
   }
 }
 
