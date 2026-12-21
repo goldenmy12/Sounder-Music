@@ -18,13 +18,12 @@ interface PendingWrite {
   genre: string;
   year: number;
   coverDataUrl?: string;
-  quiet?: boolean;
 }
 
 export interface TagWriteCallbacks {
   /** Id of the track being played right now (its write waits). */
   getPlayingTrackId: () => string | null;
-  onResult: (trackId: string, result: WriteAudioTagsResult | null, quiet: boolean) => void;
+  onResult: (trackId: string, result: WriteAudioTagsResult | null) => void;
 }
 
 const pending = new Map<string, PendingWrite>();
@@ -36,7 +35,7 @@ export function configureTagFileWriter(cb: TagWriteCallbacks) {
 }
 
 /** Queues a file write with the track's current tags (a later edit replaces an earlier one). */
-export function queueTagFileWrite(track: Track, opts: { coverDataUrl?: string; quiet?: boolean } = {}) {
+export function queueTagFileWrite(track: Track, opts: { coverDataUrl?: string } = {}) {
   if (!track.nativeUri) return;
   const prev = pending.get(track.id);
   pending.set(track.id, {
@@ -48,7 +47,6 @@ export function queueTagFileWrite(track: Track, opts: { coverDataUrl?: string; q
     genre: track.genre,
     year: track.releaseYear >= 1000 ? track.releaseYear : 0,
     coverDataUrl: opts.coverDataUrl ?? prev?.coverDataUrl,
-    quiet: Boolean(opts.quiet) && (prev ? Boolean(prev.quiet) : true),
   });
   void drain();
 }
@@ -81,7 +79,7 @@ async function drain() {
       } catch {
         result = null;
       }
-      callbacks?.onResult(next.trackId, result, Boolean(next.quiet));
+      callbacks?.onResult(next.trackId, result);
     }
   } finally {
     running = false;

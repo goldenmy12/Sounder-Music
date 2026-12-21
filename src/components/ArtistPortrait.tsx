@@ -19,7 +19,7 @@ interface ArtistPortraitProps {
 
 /**
  * Displays ONLY a real photograph of the artist/group resolved offline-first
- * from IndexedDB / Deezer / Wikipedia (never falls back to an album cover).
+ * from IndexedDB or Wikipedia (never falls back to an album cover).
  */
 export const ArtistPortrait = memo(function ArtistPortrait({
   artistName,
@@ -64,7 +64,7 @@ export const ArtistPortrait = memo(function ArtistPortrait({
         return;
       }
 
-      const resolved = await resolveArtistProfileOfflineFirst(artistName, [], false);
+      const resolved = await resolveArtistProfileOfflineFirst(artistName);
       if (active) {
         const url = resolved?.photoDataUrl ?? null;
         portraitMemoryCache.set(cacheKey, url);

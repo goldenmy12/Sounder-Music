@@ -394,25 +394,6 @@ html[data-scrolling] .stat-era-card::before {
   animation: tabSlideOutRight 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Missing tracks compact preview bottom fade (dark + light theme) */
-.missing-tracks-fade {
-  background-image: linear-gradient(
-    to top,
-    #0a0a0e 0%,
-    rgba(10, 10, 14, 0.72) 55%,
-    transparent 100%
-  );
-}
-
-html[data-theme="light"] .missing-tracks-fade {
-  background-image: linear-gradient(
-    to top,
-    #f4f5fa 0%,
-    rgba(244, 245, 250, 0.78) 55%,
-    transparent 100%
-  );
-}
-
 /* Artist Page Playing Indicator Animations (100% GPU transform + opacity) */
 @keyframes artistGlowPulse {
   0%,

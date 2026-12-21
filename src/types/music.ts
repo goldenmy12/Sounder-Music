@@ -134,7 +134,6 @@ export interface Track {
   audioProfile: AudioProfile;
   lyrics: LyricLine[];
   folderName?: string;
-  metadataEnriched?: boolean;
   synthRecipe?: SynthRecipe;
   localObjectUrl?: string;
 }

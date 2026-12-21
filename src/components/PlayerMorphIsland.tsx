@@ -14,7 +14,6 @@ import {
   Headphones,
   Heart,
   ImagePlus,
-  Languages,
   ListMusic,
   ListPlus,
   Loader2,
@@ -45,10 +44,6 @@ import {
   type LyricsCandidate,
   type LyricsSyncSettings,
 } from '../audio/lyricsStore';
-import {
-  getCachedLyricsTranslationSync,
-  translateLyricsLive,
-} from '../audio/lyricsTranslateStore';
 import { optimizeCoverBlobToDataUrl } from '../audio/metadataParser';
 import type { NativeAudioPipelineInfo } from '../audio/nativeBridge';
 import {
@@ -58,11 +53,6 @@ import {
   type SleepTimerState,
 } from '../audio/sleepTimerStore';
 import { soundEngine } from '../audio/soundEngine';
-import {
-  fetchOnlineCoverAsDataUrl,
-  searchOnlineTrackMetadata,
-  type OnlineMetadataCandidate,
-} from '../audio/trackEnrichmentStore';
 import { formatDuration } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
@@ -881,7 +871,6 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   offsetSec,
   isSynced = true,
   palette,
-  translatedLines,
   onSeek,
   onActiveLineChange,
 }: {
@@ -892,7 +881,6 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   offsetSec: number;
   isSynced?: boolean;
   palette?: CoverAmbientPalette;
-  translatedLines?: string[] | null;
   onSeek?: (sec: number) => void;
   onActiveLineChange?: (text: string) => void;
 }) {
@@ -1198,7 +1186,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
             const effectiveOpacity = userScrolledAway && !isActive ? Math.max(opacity, 0.65) : opacity;
 
             const hasWordSync = Boolean(isActive && line.words && line.words.length > 0);
-            const translatedLine = translatedLines?.[idx]?.trim() || line.translation?.trim();
+            const translatedLine = line.translation?.trim();
             const showTranslated =
               Boolean(translatedLine) &&
               translatedLine!.toLowerCase() !== line.text.trim().toLowerCase();
@@ -1330,7 +1318,7 @@ const IslandSyncedLyricsViewport = memo(function IslandSyncedLyricsViewport({
   );
 });
 
-/** Clean, unified Lyrics panel inside the morphing Player Island (with Sync, Karaoke, Live Translate & Offline LRC API) */
+/** Clean, unified Lyrics panel inside the morphing Player Island (with Sync, Karaoke & Offline LRC API) */
 function LyricsIslandPanel({
   track,
   isFetchingLyrics = false,
@@ -1352,7 +1340,7 @@ function LyricsIslandPanel({
   onAutoFetchLyrics?: (track: Track, forceRefresh?: boolean) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const { tr, lang } = useI18n();
+  const { tr } = useI18n();
   const [subView, setSubView] = useState<'lyrics' | 'sync' | 'search' | 'edit'>('lyrics');
   const [cachedRecord, setCachedRecord] = useState<CachedLyricsRecord | null>(null);
   const [syncSettings, setSyncSettings] = useState<LyricsSyncSettings>(() =>
@@ -1366,10 +1354,6 @@ function LyricsIslandPanel({
   const [candidates, setCandidates] = useState<LyricsCandidate[]>([]);
   const [draftText, setDraftText] = useState('');
   const [quickFetching, setQuickFetching] = useState(false);
-  const [liveTranslateEnabled, setLiveTranslateEnabled] = useState(false);
-  const [translatingLyrics, setTranslatingLyrics] = useState(false);
-  const [translatedLines, setTranslatedLines] = useState<string[] | null>(null);
-  const [translateNotice, setTranslateNotice] = useState<string | null>(null);
   const lrcInputRef = useRef<HTMLInputElement | null>(null);
 
   const lines = track.lyrics;
@@ -1394,48 +1378,6 @@ function LyricsIslandPanel({
       cancelled = true;
     };
   }, [track.id, track.artist, track.title, track.lyrics.length]);
-
-  useEffect(() => {
-    setTranslateNotice(null);
-    if (!liveTranslateEnabled || lines.length === 0) {
-      setTranslatedLines(null);
-      setTranslatingLyrics(false);
-      return;
-    }
-
-    const cached = getCachedLyricsTranslationSync(track.artist, track.title, lang, lines);
-    if (cached) {
-      setTranslatedLines(cached);
-      setTranslatingLyrics(false);
-      return;
-    }
-
-    let cancelled = false;
-    setTranslatingLyrics(true);
-    void translateLyricsLive(track.artist, track.title, lines, lang).then((res) => {
-      if (cancelled) return;
-      setTranslatingLyrics(false);
-      if (res.ok) {
-        setTranslatedLines(res.translatedLines);
-      } else {
-        setTranslatedLines(null);
-        setTranslateNotice(
-          res.reason === 'offline'
-            ? tr(
-                'Conecte-se uma vez para traduzir e salvar offline.',
-                'Connect once to translate and cache offline.'
-              )
-            : tr(
-                'Não foi possível traduzir a letra agora.',
-                'Could not translate lyrics right now.'
-              )
-        );
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [liveTranslateEnabled, track.id, track.artist, track.title, lines, lang, tr]);
 
   const updateSync = (patch: Partial<LyricsSyncSettings>) => {
     setSyncSettings((prev) => {
@@ -1576,39 +1518,6 @@ function LyricsIslandPanel({
             <motion.button
               type="button"
               whileTap={{ scale: 0.88 }}
-              onClick={() => {
-                setSubView('lyrics');
-                setLiveTranslateEnabled((v) => !v);
-              }}
-              className={`h-8 px-2.5 rounded-full border flex items-center gap-1 text-[11px] font-semibold transition-colors ${
-                liveTranslateEnabled
-                  ? 'border-transparent'
-                  : 'liquid-glass-surface hover:bg-white/[0.14]'
-              }`}
-              style={
-                liveTranslateEnabled
-                  ? {
-                      backgroundColor: 'var(--cover-accent, #FFFFFF)',
-                      color: 'var(--cover-accent-ink, #09090B)',
-                    }
-                  : { color: 'var(--cover-accent, #FFFFFF)' }
-              }
-              aria-label={tr('Traduzir letra ao vivo', 'Live translate lyrics')}
-              title={tr('Traduzir letra ao vivo', 'Live translate lyrics')}
-            >
-              {translatingLyrics ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <Languages className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{tr('Traduzir', 'Translate')}</span>
-            </motion.button>
-          )}
-
-          {lines.length > 0 && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.88 }}
               onClick={() => setSubView((v) => (v === 'sync' ? 'lyrics' : 'sync'))}
               className={`h-8 px-2.5 rounded-full border flex items-center gap-1 text-[11px] font-semibold transition-colors ${
                 subView === 'sync' || hasCustomSync
@@ -1667,19 +1576,6 @@ function LyricsIslandPanel({
           </motion.button>
         </div>
       </div>
-
-      {subView === 'lyrics' && translateNotice && (
-        <div className="mb-2 px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 flex items-center justify-between gap-2 text-[11px] text-zinc-300 shrink-0">
-          <span className="truncate">{translateNotice}</span>
-          <button
-            type="button"
-            onClick={() => setTranslateNotice(null)}
-            className="text-white/60 hover:text-white font-semibold shrink-0"
-          >
-            OK
-          </button>
-        </div>
-      )}
 
       {/* SUB-VIEW 1: SYNC / SPEED CONTROL (100% contained, zero overflow) */}
       {subView === 'sync' ? (
@@ -1991,7 +1887,6 @@ function LyricsIslandPanel({
           offsetSec={syncSettings.offsetSec}
           isSynced={isSyncedLyrics}
           palette={palette}
-          translatedLines={liveTranslateEnabled ? translatedLines : null}
           onSeek={onSeek}
           onActiveLineChange={setActiveLinePreview}
         />
@@ -2244,18 +2139,7 @@ function PlayerMorphIslandContent({
   const [applyCoverToAlbum, setApplyCoverToAlbum] = useState(true);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Interactive online metadata search state
-  const [onlineSearchOpen, setOnlineSearchOpen] = useState(false);
-  const [onlineQuery, setOnlineQuery] = useState('');
-  const [onlineLoading, setOnlineLoading] = useState(false);
-  const [onlineResults, setOnlineResults] = useState<OnlineMetadataCandidate[]>([]);
-  const [onlineError, setOnlineError] = useState<string | null>(null);
-  const [applyingCandidateId, setApplyingCandidateId] = useState<string | null>(null);
-
-  useBackHandler(tagViewOpen, () => {
-    setOnlineSearchOpen(false);
-    setTagViewOpen(false);
-  });
+  useBackHandler(tagViewOpen, () => setTagViewOpen(false));
 
   const [queueExpanded, setQueueExpanded] = useState(false);
   const [queueWindow, setQueueWindow] = useState<{ start: number; end: number }>({
@@ -2265,9 +2149,6 @@ function PlayerMorphIslandContent({
 
   useEffect(() => {
     setTagViewOpen(false);
-    setOnlineSearchOpen(false);
-    setOnlineResults([]);
-    setOnlineError(null);
     setConfirmDelete(false);
     setQueueExpanded(false);
     setTagTitle(track.title);
@@ -2303,65 +2184,6 @@ function PlayerMorphIslandContent({
     const optimized = await optimizeCoverBlobToDataUrl(file);
     if (optimized) {
       setTagCoverUrl(optimized);
-    }
-  };
-
-  const handleSearchOnlineMetadata = async (rawQuery: string) => {
-    const q = rawQuery.trim();
-    if (!q) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setOnlineError(tr('Sem conexão com a internet.', 'No internet connection.'));
-      return;
-    }
-    setOnlineLoading(true);
-    setOnlineError(null);
-    try {
-      const found = await searchOnlineTrackMetadata(q);
-      setOnlineResults(found);
-      if (found.length === 0) {
-        setOnlineError(
-          tr(
-            'Nenhum resultado encontrado. Tente ajustar o título ou artista.',
-            'No results found. Try refining the song title or artist.'
-          )
-        );
-      }
-    } catch {
-      setOnlineError(tr('Erro ao pesquisar metadados online.', 'Failed to search metadata online.'));
-    } finally {
-      setOnlineLoading(false);
-    }
-  };
-
-  const handleApplyOnlineCandidate = async (cand: OnlineMetadataCandidate) => {
-    setApplyingCandidateId(cand.id);
-    try {
-      const fetchedCover = cand.coverFullUrl
-        ? await fetchOnlineCoverAsDataUrl(cand.coverFullUrl)
-        : undefined;
-      const nextCover = fetchedCover || tagCoverUrl;
-      const nextYear = cand.year >= 1900 && cand.year <= 2035 ? cand.year : track.releaseYear;
-      setTagTitle(cand.title);
-      setTagArtist(cand.artist);
-      setTagAlbum(cand.album);
-      setTagGenre(cand.genre);
-      setTagYear(nextYear >= 1900 ? String(nextYear) : '');
-      if (fetchedCover) setTagCoverUrl(fetchedCover);
-
-      onUpdateTrackMeta(track.id, {
-        title: cand.title || track.title,
-        artist: cand.artist || track.artist,
-        album: cand.album || track.album,
-        genre: cand.genre || track.genre,
-        releaseYear: nextYear,
-        coverUrl: fetchedCover ? nextCover : undefined,
-        applyCoverToAlbum: Boolean(fetchedCover) && applyCoverToAlbum,
-        applyMetadataToAlbum: applyCoverToAlbum,
-      });
-      setOnlineSearchOpen(false);
-      setTagViewOpen(false);
-    } finally {
-      setApplyingCandidateId(null);
     }
   };
 
@@ -2901,26 +2723,6 @@ function PlayerMorphIslandContent({
                   <ImagePlus className="w-3 h-3" />
                   <span>{tr('Capa (galeria)', 'Cover (gallery)')}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextOpen = !onlineSearchOpen;
-                    setOnlineSearchOpen(nextOpen);
-                    if (nextOpen && onlineResults.length === 0) {
-                      const q = `${tagTitle || track.title} ${tagArtist || track.artist}`.trim();
-                      setOnlineQuery(q);
-                      void handleSearchOnlineMetadata(q);
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                    onlineSearchOpen
-                      ? 'mono-cta font-semibold'
-                      : 'bg-white/[0.08] text-zinc-300 hover:bg-white/[0.16] hover:text-white'
-                  }`}
-                >
-                  <Search className="w-3 h-3" />
-                  <span>{tr('Pesquisar online', 'Search online')}</span>
-                </button>
               </div>
               <label className="flex items-center gap-1.5 text-[11px] text-white/60 cursor-pointer select-none">
                 <input
@@ -2938,95 +2740,6 @@ function PlayerMorphIslandContent({
               </label>
             </div>
           </div>
-
-          {/* Online Metadata Search Drawer */}
-          {onlineSearchOpen && (
-            <div className="rounded-2xl bg-[#16161B] border border-white/[0.14] p-2.5 space-y-2">
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={onlineQuery}
-                  onChange={(e) => setOnlineQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSearchOnlineMetadata(onlineQuery);
-                  }}
-                  placeholder={tr('Música, artista ou álbum...', 'Song, artist or album...')}
-                  className="flex-1 min-w-0 bg-white/[0.08] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-white focus:border-white/40 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={onlineLoading}
-                  onClick={() => void handleSearchOnlineMetadata(onlineQuery)}
-                  className="px-3 py-1.5 rounded-xl mono-cta text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-60"
-                >
-                  {onlineLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Search className="w-3.5 h-3.5" />
-                  )}
-                  <span>{tr('Buscar', 'Search')}</span>
-                </button>
-              </div>
-
-              {onlineError && (
-                <p className="text-[11px] text-zinc-300 px-1">{onlineError}</p>
-              )}
-
-              {onlineLoading && (
-                <div className="py-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                  <span>{tr('Buscando metadados online...', 'Searching metadata online...')}</span>
-                </div>
-              )}
-
-              {!onlineLoading && onlineResults.length > 0 && (
-                <div className="max-h-44 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
-                  {onlineResults.map((cand) => {
-                    const isApplying = applyingCandidateId === cand.id;
-                    return (
-                      <div
-                        key={cand.id}
-                        className="flex items-center gap-2.5 rounded-xl bg-white/[0.05] border border-white/[0.06] p-1.5"
-                      >
-                        <CoverArt
-                          src={cand.coverThumbUrl || ''}
-                          alt={cand.title}
-                          accentColor="#A1A1AA"
-                          sizeClass="w-10 h-10"
-                          roundedClass="rounded-lg"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-white truncate">
-                            {cand.title}
-                          </p>
-                          <p className="text-[11px] text-zinc-400 truncate">
-                            {cand.artist} · {cand.album}
-                          </p>
-                          <p className="text-[9.5px] text-zinc-500 truncate">
-                            {cand.genre}
-                            {cand.year >= 1900 ? ` · ${cand.year}` : ''}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={applyingCandidateId !== null}
-                          onClick={() => void handleApplyOnlineCandidate(cand)}
-                          className="px-2.5 py-1.5 rounded-full mono-cta text-[11px] font-semibold shrink-0 inline-flex items-center gap-1 disabled:opacity-60"
-                        >
-                          {isApplying ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Check className="w-3 h-3" />
-                          )}
-                          <span>{tr('Aplicar', 'Apply')}</span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -3071,10 +2784,7 @@ function PlayerMorphIslandContent({
           <div className="flex items-center justify-between gap-2 pt-1">
             <button
               type="button"
-              onClick={() => {
-                setOnlineSearchOpen(false);
-                setTagViewOpen(false);
-              }}
+              onClick={() => setTagViewOpen(false)}
               className="px-3.5 py-2 rounded-full bg-white/[0.1] text-xs font-medium text-white/85 hover:text-white"
             >
               {tr('Voltar', 'Back')}

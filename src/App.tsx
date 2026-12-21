@@ -4,7 +4,6 @@ import { dropRepeatedFiles, fileKey } from './audio/fileIdentity';
 import { trackLibraryFormat } from './audio/trackFormat';
 import { applyPlayerAppearance, playerAppearanceFromSettings } from './utils/playerAppearance';
 import { configureTagFileWriter, flushTagFileWrites, queueTagFileWrite } from './audio/tagFileWriter';
-import { findTagFix, tagFixCandidates } from './audio/tagAutoFix';
 import {
   memo,
   startTransition,
@@ -86,11 +85,6 @@ import { startBackgroundAudioAnalysis } from './audio/backgroundAnalysis';
 import { isUiBusy, waitForUiQuiet } from './utils/uiActivity';
 import { handleSleepTimerTrackEnded } from './audio/sleepTimerStore';
 import { DEFAULT_EQUALIZER_STATE, soundEngine } from './audio/soundEngine';
-import {
-  enrichTrackMetadataOfflineFirst,
-  enrichTracksBatch,
-  type TrackEnrichmentRecord,
-} from './audio/trackEnrichmentStore';
 import {
   applyManualOverrideIfPresent,
   getOverrideKeyForTrack,
@@ -1859,163 +1853,6 @@ function AppShell() {
     archivePlay(newEvent);
   }, []);
 
-  const [metadataScanStatus, setMetadataScanStatus] = useState<{
-    running: boolean;
-    done: number;
-    total: number;
-    updated: number;
-    finishedMessage?: string;
-  }>({ running: false, done: 0, total: 0, updated: 0 });
-
-  const incompleteMetaCount = useMemo(
-    () =>
-      tracks.filter(
-        (t) =>
-          !t.coverUrl ||
-          t.releaseYear < 1900 ||
-          !t.genre ||
-          t.genre.toLowerCase() === 'alternativo' ||
-          !t.metadataEnriched
-      ).length,
-    [tracks]
-  );
-
-  const applyTrackEnrichment = useCallback((trackId: string, rec: TrackEnrichmentRecord) => {
-    startTransition(() => {
-      setTracks((prev) => {
-        const targetTrack = prev.find((item) => item.id === trackId);
-        const targetAlbumId = targetTrack?.albumId;
-        const canPropagateCover = Boolean(rec.coverDataUrl && targetAlbumId);
-
-        return prev.map((t) => {
-          if (t.id === trackId) {
-            const nextYear =
-              t.releaseYear >= 1900 && t.releaseYear <= 2035
-                ? t.releaseYear
-                : rec.year ?? t.releaseYear;
-            const hasCustomGenre =
-              Boolean(t.genre) &&
-              t.genre.toLowerCase() !== 'alternativo' &&
-              t.genre.toLowerCase() !== 'unknown';
-            const nextGenre = hasCustomGenre ? t.genre : rec.genre ?? t.genre;
-            const nextBpm = rec.bpm && rec.bpm >= 50 ? rec.bpm : t.bpm;
-            const nextDanceability =
-              typeof rec.danceability === 'number'
-                ? rec.danceability
-                : t.audioProfile.dancabilidade;
-            const nextCoverUrl = t.coverUrl || rec.coverDataUrl || '';
-
-            return {
-              ...t,
-              releaseYear: nextYear,
-              genre: nextGenre,
-              bpm: nextBpm,
-              coverUrl: nextCoverUrl,
-              metadataEnriched: true,
-              audioProfile: {
-                ...t.audioProfile,
-                dancabilidade: nextDanceability,
-              },
-            };
-          }
-          // Share fetched album cover across sibling tracks of the same album missing artwork
-          if (canPropagateCover && t.albumId === targetAlbumId && !t.coverUrl) {
-            return {
-              ...t,
-              coverUrl: rec.coverDataUrl!,
-            };
-          }
-          return t;
-        });
-      });
-    });
-  }, []);
-
-  // Gentle automatic background enrichment for tracks missing cover art, year, genre, or danceability
-  const didScheduleInitialEnrichRef = useRef(false);
-  useEffect(() => {
-    if (didScheduleInitialEnrichRef.current || tracks.length === 0) return;
-    const candidates = tracks
-      .filter(
-        (t) =>
-          !t.coverUrl ||
-          !t.metadataEnriched ||
-          t.releaseYear < 1900 ||
-          !t.genre ||
-          t.genre.toLowerCase() === 'alternativo'
-      )
-      .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
-    if (candidates.length === 0) return;
-    didScheduleInitialEnrichRef.current = true;
-    return scheduleIdleWork(() => {
-      void enrichTracksBatch(candidates, applyTrackEnrichment, 20);
-    }, 2000);
-  }, [tracks, applyTrackEnrichment]);
-
-  const handleEnrichMissingMetadata = useCallback(async () => {
-    if (metadataScanStatus.running) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setMetadataScanStatus({
-        running: false,
-        done: 0,
-        total: 0,
-        updated: 0,
-        finishedMessage: 'Sem conexão com a internet. Conecte-se para buscar capas e metadados.',
-      });
-      return;
-    }
-
-    const candidates = tracksRef.current
-      .filter(
-        (t) =>
-          !t.coverUrl ||
-          t.releaseYear < 1900 ||
-          !t.genre ||
-          t.genre.toLowerCase() === 'alternativo' ||
-          !t.metadataEnriched
-      )
-      .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
-
-    if (candidates.length === 0) {
-      setMetadataScanStatus({
-        running: false,
-        done: 0,
-        total: 0,
-        updated: 0,
-        finishedMessage: 'Todas as faixas já possuem capa e metadados completos!',
-      });
-      return;
-    }
-
-    const batchLimit = Math.min(candidates.length, 60);
-    setMetadataScanStatus({
-      running: true,
-      done: 0,
-      total: batchLimit,
-      updated: 0,
-    });
-
-    const result = await enrichTracksBatch(candidates, applyTrackEnrichment, batchLimit, {
-      forceRefresh: true,
-      onProgress: (done, total, updated) => {
-        setMetadataScanStatus({ running: true, done, total, updated });
-      },
-    });
-
-    setMetadataScanStatus({
-      running: false,
-      done: result.done,
-      total: batchLimit,
-      updated: result.updated,
-      finishedMessage:
-        result.updated > 0
-          ? `Concluído: ${result.updated} ${
-              result.updated === 1 ? 'faixa atualizada' : 'faixas atualizadas'
-            } e salvas em cache offline.`
-          : 'Busca concluída. Nenhum novo dado encontrado online.',
-    });
-  }, [metadataScanStatus.running, applyTrackEnrichment]);
-
   const playTrackWithLazyBlob = useCallback(
     async (track: Track) => {
       if (currentTrackRef.current?.id === track.id && loadedTrackIdRef.current === track.id) {
@@ -2104,17 +1941,8 @@ function AppShell() {
       setDuration(playable.durationSec);
       soundEngine.loadTrack(playable, true);
 
-      // Enrich missing cover, year, genre & online danceability on-demand
-      if (!playable.coverUrl || !playable.metadataEnriched || playable.releaseYear < 1900) {
-        void enrichTrackMetadataOfflineFirst(
-          { ...playable, hasCover: Boolean(playable.coverUrl) },
-          false
-        ).then((rec) => {
-          if (rec) applyTrackEnrichment(playable.id, rec);
-        });
-      }
     },
-    [applyTrackEnrichment]
+    []
   );
 
   const handlePlayTrack = useCallback(
@@ -2487,7 +2315,6 @@ function AppShell() {
     });
 
     const scannedArtists: string[] = [];
-    const scannedTracksForEnrich: Track[] = [];
     // Scanned tracks reach the library in a few large updates (the first one right away, then
     // at most every ~1.2s): each update recomputes the whole library, home and stats.
     let pendingScanned: Track[] = [];
@@ -2633,7 +2460,6 @@ function AppShell() {
           });
         });
 
-        scannedTracksForEnrich.push(...mapped);
         pendingScanned.push(...mapped);
         if (data.quiet) for (const t of mapped) quietScanIds.add(t.id);
         if (!scanFlushTimer) scanFlushTimer = window.setTimeout(flushScanned, scanFlushedOnce ? 1200 : 0);
@@ -2675,12 +2501,6 @@ function AppShell() {
         if (!data.quiet) setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
         void prefetchArtistsMetadata(scannedArtists.splice(0, scannedArtists.length));
       }
-      if (scannedTracksForEnrich.length > 0) {
-        const batch = scannedTracksForEnrich
-          .splice(0, scannedTracksForEnrich.length)
-          .map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) }));
-        void enrichTracksBatch(batch, applyTrackEnrichment, 25);
-      }
     });
 
     return () => {
@@ -2690,7 +2510,7 @@ function AppShell() {
       unsubBatch();
       unsubComplete();
     };
-  }, [handleNextTrack, handlePrevTrack, applyTrackEnrichment]);
+  }, [handleNextTrack, handlePrevTrack]);
 
   // Persist active track ID & queue immediately whenever user picks or advances a track
   useEffect(() => {
@@ -3080,7 +2900,6 @@ function AppShell() {
     const nowIso = new Date().toISOString();
     const pendingBatch: Track[] = [];
     const importedArtists: string[] = [];
-    const importedTracksForEnrich: Track[] = [];
     let completedCount = 0;
     let firstLoaded = Boolean(currentTrackRef.current);
     let flushTimer: number | null = null;
@@ -3176,7 +2995,6 @@ function AppShell() {
             });
 
             pendingBatch.push(track);
-            importedTracksForEnrich.push(track);
             importedArtists.push(meta.artist);
             scheduleFlush();
           } catch {
@@ -3203,13 +3021,6 @@ function AppShell() {
         setSettings((s) => ({ ...s, foldersCount: s.foldersCount + 1 }));
         void prefetchArtistsMetadata(importedArtists);
       }
-      if (importedTracksForEnrich.length > 0) {
-        void enrichTracksBatch(
-          importedTracksForEnrich.map((t) => ({ ...t, hasCover: Boolean(t.coverUrl) })),
-          applyTrackEnrichment,
-          25
-        );
-      }
     } finally {
       document.removeEventListener('visibilitychange', onVisibility);
       if (wakeLockSentinel?.release) {
@@ -3217,7 +3028,7 @@ function AppShell() {
       }
       setImportingProgress(null);
     }
-  }, [applyTrackEnrichment]);
+  }, []);
 
   const handleUpdateTrackMeta = useCallback(
     (
@@ -3232,7 +3043,6 @@ function AppShell() {
         applyCoverToAlbum?: boolean;
         applyMetadataToAlbum?: boolean;
         /** Automatic fix: write the file without permission/success toasts */
-        quietFileWrite?: boolean;
       }
     ) => {
       const normalizedGenre = normalizeGenreLabel(patch.genre) || patch.genre;
@@ -3347,7 +3157,7 @@ function AppShell() {
                 genre: normalizedGenre,
                 releaseYear: patch.releaseYear,
               },
-              { coverDataUrl: coverData, quiet: patch.quietFileWrite }
+              { coverDataUrl: coverData }
             );
           } else if (affectedSiblingIds.has(t.id)) {
             queueTagFileWrite(
@@ -3838,8 +3648,7 @@ function AppShell() {
     const waitingForAccess: string[] = [];
     configureTagFileWriter({
       getPlayingTrackId: () => currentTrackRef.current?.id ?? null,
-      onResult: (trackId, res, quiet) => {
-        if (quiet) return; // automatic tag fixes: the fix itself is announced
+      onResult: (trackId, res) => {
         if (res?.written) {
           writtenCount += 1;
           window.clearTimeout(writtenTimer);
@@ -3898,47 +3707,6 @@ function AppShell() {
   useEffect(() => {
     flushTagFileWrites();
   }, [currentTrackId]);
-
-  // Songs without artist/title tags: look the file name up online once and fix confident matches
-  const handleUpdateTrackMetaRef = useRef<typeof handleUpdateTrackMeta | null>(null);
-  handleUpdateTrackMetaRef.current = handleUpdateTrackMeta;
-  const hasTracks = tracks.length > 0;
-  useEffect(() => {
-    if (!hasTracks) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      const candidates = tagFixCandidates(tracksRef.current, 20);
-      let fixed = 0;
-      for (const t of candidates) {
-        if (cancelled) return;
-        const fix = await findTagFix(t);
-        if (cancelled) return;
-        if (fix) {
-          fixed += 1;
-          handleUpdateTrackMetaRef.current?.(t.id, {
-            ...fix,
-            applyCoverToAlbum: false,
-            applyMetadataToAlbum: false,
-            quietFileWrite: true,
-          });
-        }
-        await new Promise((r) => window.setTimeout(r, 700));
-      }
-      if (fixed > 0 && !cancelled) {
-        showToastRef.current?.({
-          message:
-            languageRef.current === 'en'
-              ? `Fixed missing tags on ${fixed} ${fixed === 1 ? 'song' : 'songs'}`
-              : `Tags corrigidas em ${fixed} ${fixed === 1 ? 'mÃºsica' : 'mÃºsicas'}`,
-        });
-      }
-    }, 20000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [hasTracks]);
 
   // Now Playing look (Settings > Player): attributes on <html> + the scrubber's store
   useLayoutEffect(() => {
@@ -4587,13 +4355,10 @@ function AppShell() {
                     hiddenByFilterCount={hiddenByFilterCount}
                     playsCount={stats.totalPlays}
                     diaryCount={diaryEntries.length}
-                    incompleteMetaCount={incompleteMetaCount}
-                    metadataScanStatus={metadataScanStatus}
                     onBack={goBack}
                     onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
                     onTriggerImportFiles={triggerImportFiles}
                     onTriggerImportFolder={triggerImportFolder}
-                    onEnrichMissingMetadata={handleEnrichMissingMetadata}
                     onExportStatsBackup={handleExportStatsBackup}
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}

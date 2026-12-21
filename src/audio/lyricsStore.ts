@@ -1,5 +1,5 @@
 /**
- * Offline-first Lyrics API & Cache Store (LRCLIB + lyrics.ovh fallback + IndexedDB).
+ * Offline-first Lyrics API & Cache Store (LRCLIB + IndexedDB).
  *
  * - Finds real synchronized `.lrc` files (and plain lyrics fallback) via LRCLIB public API.
  * - Stores the raw `.lrc` text + parsed lines in IndexedDB (`sounder_lyrics_v1`) so
@@ -19,6 +19,7 @@ export interface CachedLyricsRecord {
   rawLrc: string;
   lines: LyricLine[];
   synced: boolean;
+  /** 'lyricsovh': saved by versions that still used that service */
   source: 'lrclib' | 'lyricsovh' | 'local' | 'manual';
   notFound?: boolean;
   fetchedAtIso: string;
@@ -32,7 +33,7 @@ export interface LyricsCandidate {
   durationSec?: number;
   synced: boolean;
   rawLrc: string;
-  source: 'lrclib' | 'lyricsovh';
+  source: 'lrclib';
 }
 
 export interface LyricsSyncSettings {
@@ -239,7 +240,7 @@ export function formatLinesToLrc(lines: LyricLine[]): string {
 }
 
 /* ============================================================================
- * ONLINE LYRICS API (LRCLIB + LYRICS.OVH FALLBACK)
+ * ONLINE LYRICS API (LRCLIB)
  * ============================================================================ */
 interface LrcLibItem {
   id?: number;
@@ -260,6 +261,7 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 6500): Promise<T
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
+        'Lrclib-Client': 'SounderMusic/1.0',
       },
     });
     if (!res.ok) return null;
@@ -367,26 +369,6 @@ export async function searchOnlineLyricsCandidates(
     });
   }
 
-  // Secondary fallback: lyrics.ovh (plain text lyrics) when LRCLIB has no matches
-  if (candidates.length === 0 && !isUnknownArtist && cleanTitle) {
-    const ovh = await fetchJsonWithTimeout<{ lyrics?: string }>(
-      `https://api.lyrics.ovh/v1/${encodeURIComponent(cleanArtist)}/${encodeURIComponent(cleanTitle)}`,
-      5500
-    );
-    const plain = ovh?.lyrics?.trim();
-    if (plain && plain.length > 20) {
-      candidates.push({
-        id: 'lyricsovh-0',
-        trackName: cleanTitle,
-        artistName: cleanArtist,
-        durationSec: durationSec ? Math.round(durationSec) : undefined,
-        synced: false,
-        rawLrc: plain,
-        source: 'lyricsovh',
-      });
-    }
-  }
-
   return candidates.sort(
     (a, b) =>
       scoreCandidate(b, artist, title, durationSec) -
@@ -398,7 +380,7 @@ export async function searchOnlineLyricsCandidates(
  * Offline-first lyrics resolver:
  * 1. Returns locally cached IndexedDB lyrics immediately (works 100% offline).
  * 2. When online and uncached (or forceRefresh=true), queries LRCLIB `/api/get` then `/api/search`
- *    (and lyrics.ovh fallback), caches the `.lrc` locally in IndexedDB, and returns the parsed lines.
+ *    caches the `.lrc` locally in IndexedDB, and returns the parsed lines.
  */
 export async function fetchAndCacheLyrics(
   track: {
@@ -493,7 +475,7 @@ export async function fetchAndCacheLyrics(
         }
       }
 
-      // Step 2: Ranked search on LRCLIB + lyrics.ovh fallback
+      // Step 2: Ranked search on LRCLIB
       const candidates = await searchOnlineLyricsCandidates(
         track.artist,
         track.title,

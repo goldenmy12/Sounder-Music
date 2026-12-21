@@ -1,24 +1,30 @@
 const ARTIST_DB_NAME = 'sounder_music_artist_cache_v2';
 const ARTIST_STORE_NAME = 'artists';
 
-export interface ArtistAppearanceItem {
-  title: string;
-  artist: string;
-  year: string;
-  coverUrl: string;
+/** Credit for a photo from Wikimedia (shown on the artist page) */
+export interface PhotoCredit {
+  author: string;
+  license: string;
+  licenseUrl?: string;
+  /** Page of the file, with the full details */
+  pageUrl: string;
 }
 
 export interface CachedArtistProfile {
   artistKey: string;
   name: string;
   photoDataUrl: string | null;
+  photoCredit?: PhotoCredit;
   biography: string | null;
-  appearsIn: ArtistAppearanceItem[];
-  similarArtists?: string[];
-  onlineTags?: string[];
+  /** Wikipedia article the biography comes from */
+  bioUrl?: string;
   source: string;
   fetchedAt: number;
+  /** Last time Wikipedia answered for this artist, with or without a result */
+  wikiCheckedAt?: number;
 }
+
+const WIKI_RECHECK_MS = 1000 * 60 * 60 * 24 * 30;
 
 function normalizeKey(name: string): string {
   return name
@@ -33,6 +39,12 @@ function cleanPrimaryArtistName(rawName: string): string {
     .split(/\s+(?:feat\.?|ft\.?|featuring|with|com)\s+/i)[0]
     .split(/\s*[;,]\s*/)[0]
     .trim();
+}
+
+/** Older versions could keep a link instead of the picture; the app no longer contacts those services */
+function withoutRemotePhoto(profile: CachedArtistProfile | null): CachedArtistProfile | null {
+  if (!profile?.photoDataUrl || !/^https?:.*(deezer|dzcdn|theaudiodb)/i.test(profile.photoDataUrl)) return profile;
+  return { ...profile, photoDataUrl: null };
 }
 
 let artistDbPromise: Promise<IDBDatabase> | null = null;
@@ -88,7 +100,7 @@ export async function getCachedArtistProfile(
       const record = await new Promise<CachedArtistProfile | null>((resolve, reject) => {
         const tx = db.transaction(ARTIST_STORE_NAME, 'readonly');
         const req = tx.objectStore(ARTIST_STORE_NAME).get(key);
-        req.onsuccess = () => resolve((req.result as CachedArtistProfile | undefined) ?? null);
+        req.onsuccess = () => resolve(withoutRemotePhoto((req.result as CachedArtistProfile | undefined) ?? null));
         req.onerror = () => reject(req.error);
       });
       artistMemoryCache.set(key, record);
@@ -193,236 +205,13 @@ function isLikelyPersonOrBandPhotoUrl(url: string): boolean {
   return !blockedWords.some((w) => lower.includes(w));
 }
 
-/**
- * Deezer Artist Search via JSONP:
- * Dedicated artist/group endpoint that ALWAYS returns official artist/band portraits
- * (never album covers) and works directly from the browser without CORS errors.
- */
-function fetchDeezerArtistInfo(
-  artistName: string
-): Promise<{ id: number | null; photoUrl: string | null }> {
-  return new Promise((resolve) => {
-    if (typeof document === 'undefined') {
-      resolve({ id: null, photoUrl: null });
-      return;
-    }
-
-    const cbName = `__sounderDzCb_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-    const script = document.createElement('script');
-    let settled = false;
-
-    const cleanup = () => {
-      try {
-        delete (window as unknown as Record<string, unknown>)[cbName];
-      } catch {
-        (window as unknown as Record<string, unknown>)[cbName] = undefined;
-      }
-      if (script.parentNode) script.parentNode.removeChild(script);
-    };
-
-    const timer = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        cleanup();
-        resolve({ id: null, photoUrl: null });
-      }
-    }, 5500);
-
-    (window as unknown as Record<string, unknown>)[cbName] = (data: {
-      data?: Array<{
-        id?: number;
-        name?: string;
-        picture_xl?: string;
-        picture_big?: string;
-        picture_medium?: string;
-      }>;
-    }) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      cleanup();
-
-      const rows = data?.data ?? [];
-      if (rows.length === 0) {
-        resolve({ id: null, photoUrl: null });
-        return;
-      }
-
-      const normTarget = normalizeKey(artistName);
-      const best =
-        rows.find((r) => r.name && normalizeKey(r.name) === normTarget) ??
-        rows.find((r) => r.name && normalizeKey(r.name).includes(normTarget)) ??
-        rows[0];
-
-      const id = typeof best?.id === 'number' && Number.isFinite(best.id) ? best.id : null;
-      const rawPic = best?.picture_xl || best?.picture_big || best?.picture_medium || null;
-      const validPic =
-        rawPic && !rawPic.includes('/artist//') && !rawPic.includes('d41d8cd98f00b204e9800998ecf8427e')
-          ? rawPic
-          : null;
-      resolve({ id, photoUrl: validPic });
-    };
-
-    script.src = `https://api.deezer.com/search/artist?q=${encodeURIComponent(
-      artistName
-    )}&limit=5&output=jsonp&callback=${cbName}`;
-    script.async = true;
-    script.onerror = () => {
-      if (!settled) {
-        settled = true;
-        window.clearTimeout(timer);
-        cleanup();
-        resolve({ id: null, photoUrl: null });
-      }
-    };
-    document.head.appendChild(script);
-  });
-}
-
-/**
- * Queries Deezer's official related-artists graph via JSONP (CORS-free, zero API key)
- * returning cohesive musically similar artists (e.g., Fiona Apple -> Mitski, Tori Amos, PJ Harvey, Björk...).
- */
-function fetchDeezerRelatedArtists(deezerArtistId: number): Promise<string[]> {
-  return new Promise((resolve) => {
-    if (typeof document === 'undefined' || !deezerArtistId) {
-      resolve([]);
-      return;
-    }
-
-    const cbName = `__sounderDzRel_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-    const script = document.createElement('script');
-    let settled = false;
-
-    const cleanup = () => {
-      try {
-        delete (window as unknown as Record<string, unknown>)[cbName];
-      } catch {
-        (window as unknown as Record<string, unknown>)[cbName] = undefined;
-      }
-      if (script.parentNode) script.parentNode.removeChild(script);
-    };
-
-    const timer = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        cleanup();
-        resolve([]);
-      }
-    }, 5500);
-
-    (window as unknown as Record<string, unknown>)[cbName] = (data: {
-      data?: Array<{ name?: string }>;
-    }) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      cleanup();
-      const names: string[] = [];
-      const seen = new Set<string>();
-      for (const row of data?.data ?? []) {
-        const clean = row?.name?.trim();
-        if (!clean) continue;
-        const k = normalizeKey(clean);
-        if (!k || seen.has(k)) continue;
-        seen.add(k);
-        names.push(clean);
-      }
-      resolve(names);
-    };
-
-    script.src = `https://api.deezer.com/artist/${deezerArtistId}/related?limit=45&output=jsonp&callback=${cbName}`;
-    script.async = true;
-    script.onerror = () => {
-      if (!settled) {
-        settled = true;
-        window.clearTimeout(timer);
-        cleanup();
-        resolve([]);
-      }
-    };
-    document.head.appendChild(script);
-  });
-}
-
-/**
- * Fetches community sub-genre tags for an artist from MusicBrainz (CORS-friendly)
- * to enrich offline-cached similarity matching across sub-genres.
- */
-async function fetchMusicBrainzArtistTags(artistName: string): Promise<string[]> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4500);
-    const url = `https://musicbrainz.org/ws/2/artist?query=artist:${encodeURIComponent(
-      `"${artistName}"`
-    )}&limit=3&fmt=json`;
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      artists?: Array<{
-        name?: string;
-        tags?: Array<{ name?: string; count?: number }>;
-      }>;
-    };
-    const normTarget = normalizeKey(artistName);
-    const best =
-      data.artists?.find((a) => a.name && normalizeKey(a.name) === normTarget) ??
-      data.artists?.[0];
-    if (!best?.tags?.length) return [];
-    return [...best.tags]
-      .filter((t) => Boolean(t.name?.trim()))
-      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
-      .slice(0, 12)
-      .map((t) => t.name!.trim().toLowerCase());
-  } catch {
-    return [];
-  }
-}
-
-interface AudioDbArtist {
-  strArtist?: string;
-  strBiographyPT?: string | null;
-  strBiographyEN?: string | null;
-  strArtistThumb?: string | null;
-  strArtistWideThumb?: string | null;
-}
-
-async function fetchFromTheAudioDb(
-  artistName: string
-): Promise<{ photoUrl: string | null; biography: string | null } | null> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(
-      `https://www.theaudiodb.com/api/v1/json/2/search.php?s=${encodeURIComponent(artistName)}`,
-      { signal: controller.signal }
-    );
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-    const json = (await res.json()) as { artists?: AudioDbArtist[] | null };
-    const hit = json.artists?.[0];
-    if (!hit) return null;
-
-    const bio =
-      (hit.strBiographyPT && hit.strBiographyPT.trim()) ||
-      (hit.strBiographyEN && hit.strBiographyEN.trim()) ||
-      null;
-    const photoUrl = hit.strArtistThumb || hit.strArtistWideThumb || null;
-    return { photoUrl, biography: bio };
-  } catch {
-    return null;
-  }
-}
-
 interface WikiQueryPage {
   title?: string;
   description?: string;
   extract?: string;
-  original?: { source?: string };
+  fullurl?: string;
+  /** File name of the page's main picture */
+  pageimage?: string;
   thumbnail?: { source?: string };
 }
 
@@ -469,257 +258,184 @@ const ARTIST_PAGE_HINTS = [
   'jazz',
 ];
 
-function scoreWikipediaArtistCandidate(page: WikiQueryPage, artistName: string): number {
-  const titleNorm = normalizeKey(page.title ?? '');
-  const targetNorm = normalizeKey(artistName);
-  const descNorm = normalizeKey(`${page.description ?? ''} ${(page.extract ?? '').slice(0, 260)}`);
-
-  // Hard reject album/song/discography pages so we NEVER grab an album cover
-  if (NON_ARTIST_PAGE_HINTS.some((w) => titleNorm.includes(w) || normalizeKey(page.description ?? '').includes(w))) {
-    return -100;
-  }
-
-  let score = 0;
-  if (titleNorm === targetNorm) score += 50;
-  else if (titleNorm.startsWith(targetNorm)) score += 30;
-  else if (titleNorm.includes(targetNorm)) score += 15;
-
-  if (ARTIST_PAGE_HINTS.some((w) => descNorm.includes(w))) score += 35;
-
-  const img = page.original?.source || page.thumbnail?.source;
-  if (img && isLikelyPersonOrBandPhotoUrl(img)) score += 20;
-
-  return score;
+/** "Ringo Sheena" and "Sheena Ringo" are the same person; "(cantor)" is not part of the name */
+function nameWordsKey(name: string): string {
+  return normalizeKey(name.replace(/\s*\([^)]*\)\s*$/, ''))
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w && w !== 'the')
+    .sort()
+    .join(' ');
 }
 
-async function fetchFromWikipediaStrictArtist(
-  artistName: string,
-  lang: 'pt' | 'en'
-): Promise<{ photoUrl: string | null; biography: string | null } | null> {
+function hasArtistHint(page: WikiQueryPage): boolean {
+  const words = normalizeKey(`${page.description ?? ''} ${(page.extract ?? '').slice(0, 260)}`);
+  return ARTIST_PAGE_HINTS.some((hint) => {
+    // Short words only count whole: "dj" is not "Djavan", "pop" is not "population"
+    const end = hint.length <= 4 ? '([^\\p{L}\\p{N}]|$)' : '';
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${normalizeKey(hint)}${end}`, 'u').test(words);
+  });
+}
+
+function isWorkPage(page: WikiQueryPage): boolean {
+  const title = normalizeKey(page.title ?? '');
+  const desc = normalizeKey(page.description ?? '');
+  return NON_ARTIST_PAGE_HINTS.some((w) => {
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${normalizeKey(w)}([^\\p{L}\\p{N}]|$)`, 'u');
+    return re.test(title) || re.test(desc);
+  });
+}
+
+/** `undefined` when Wikipedia could not be reached */
+async function wikiQuery<T>(lang: 'pt' | 'en', params: Record<string, string>): Promise<T | undefined> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
-
-    const url =
-      `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search` +
-      `&gsrsearch=${encodeURIComponent(artistName)}&gsrlimit=6` +
-      `&prop=pageimages|description|extracts&piprop=thumbnail|original&pithumbsize=800` +
-      `&exintro=1&explaintext=1&format=json&origin=*`;
-
-    const res = await fetch(url, { signal: controller.signal });
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-
-    const json = (await res.json()) as {
-      query?: { pages?: Record<string, WikiQueryPage> };
-    };
-    const pages = Object.values(json.query?.pages ?? {});
-    if (pages.length === 0) return null;
-
-    const ranked = pages
-      .map((p) => ({ page: p, score: scoreWikipediaArtistCandidate(p, artistName) }))
-      .filter((item) => item.score > 0)
-      .sort((a, b) => b.score - a.score);
-
-    const best = ranked[0]?.page;
-    if (!best) return null;
-
-    const rawImg = best.thumbnail?.source || best.original?.source || null;
-    const verifiedPhoto = rawImg && isLikelyPersonOrBandPhotoUrl(rawImg) ? rawImg : null;
-    const biography = best.extract?.trim() || null;
-
-    return { photoUrl: verifiedPhoto, biography };
+    const qs = new URLSearchParams({ action: 'query', format: 'json', origin: '*', ...params });
+    const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${qs.toString()}`, {
+      signal: controller.signal,
+      headers: { 'Api-User-Agent': 'SounderMusic/1.0' },
+    });
+    if (!res.ok) return undefined;
+    return (await res.json()) as T;
   } catch {
-    return null;
+    return undefined;
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 
-interface ITunesAlbumResult {
-  collectionName?: string;
-  artistName?: string;
-  releaseDate?: string;
-  artworkUrl100?: string;
+/** Pages about people or groups found for this name, best match first */
+async function searchWikipediaArtists(name: string, lang: 'pt' | 'en'): Promise<WikiQueryPage[] | undefined> {
+  const json = await wikiQuery<{ query?: { pages?: Record<string, WikiQueryPage & { index?: number }> } }>(lang, {
+    generator: 'search',
+    gsrsearch: name,
+    gsrlimit: '6',
+    prop: 'pageimages|description|extracts|info',
+    inprop: 'url',
+    piprop: 'thumbnail|name',
+    pithumbsize: '800',
+    // Only pictures with a free licence
+    pilicense: 'free',
+    exintro: '1',
+    explaintext: '1',
+  });
+  if (!json) return undefined;
+  return Object.values(json.query?.pages ?? {})
+    .filter((p) => !isWorkPage(p) && hasArtistHint(p))
+    .sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
 }
 
-async function fetchAppearancesFromItunes(
-  artistName: string,
-  existingAlbumTitles: string[]
-): Promise<ArtistAppearanceItem[]> {
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(
-        artistName
-      )}&entity=album&limit=10`,
-      { signal: controller.signal }
-    );
-    window.clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { results?: ITunesAlbumResult[] };
-    const existingNorm = new Set(existingAlbumTitles.map((t) => normalizeKey(t)));
-    const seen = new Set<string>();
-    const items: ArtistAppearanceItem[] = [];
+function htmlToText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
 
-    for (const row of data.results ?? []) {
-      const title = row.collectionName?.trim();
-      const albArtist = row.artistName?.trim() || artistName;
-      if (!title) continue;
-      const normTitle = normalizeKey(title);
-      if (existingNorm.has(normTitle) || seen.has(normTitle)) continue;
-      seen.add(normTitle);
-      const rawArt = row.artworkUrl100
-        ? row.artworkUrl100.replace('100x100bb', '400x400bb')
-        : '';
-      const offlineCover = rawArt ? await downloadImageAsOfflineDataUrl(rawArt, 320) : null;
-      items.push({
-        title,
-        artist: albArtist,
-        year: row.releaseDate ? row.releaseDate.slice(0, 4) : '',
-        coverUrl: offlineCover || rawArt,
-      });
-      if (items.length >= 4) break;
-    }
+/** Free for commercial use. Portuguese Wikipedia also lists restricted files as free, so check by name */
+const FREE_LICENSE = /^(cc0\b|cc[ -]by(-sa)?([ -]\d|$)|public domain|dom[ií]nio p[uú]blico|pd\b)/i;
 
-    return items;
-  } catch {
-    return [];
-  }
+/** Author and licence of the page's picture; without them the picture is not used */
+async function fetchPhotoCredit(page: WikiQueryPage, lang: 'pt' | 'en'): Promise<PhotoCredit | null> {
+  if (!page.pageimage) return null;
+  type Meta = Record<string, { value?: string } | undefined>;
+  const json = await wikiQuery<{
+    query?: { pages?: Record<string, { imageinfo?: Array<{ descriptionurl?: string; extmetadata?: Meta }> }> };
+  }>(lang, {
+    titles: `File:${page.pageimage}`,
+    prop: 'imageinfo',
+    iiprop: 'url|extmetadata',
+    iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl',
+  });
+  const info = Object.values(json?.query?.pages ?? {})[0]?.imageinfo?.[0];
+  const license = htmlToText(info?.extmetadata?.LicenseShortName?.value ?? '');
+  if (!info?.descriptionurl || !FREE_LICENSE.test(license)) return null;
+  const licenseUrl = info.extmetadata?.LicenseUrl?.value;
+  return {
+    author: htmlToText(info.extmetadata?.Artist?.value ?? '').slice(0, 80) || 'Wikimedia Commons',
+    license,
+    licenseUrl: licenseUrl && /^https?:/.test(licenseUrl) ? licenseUrl : undefined,
+    pageUrl: info.descriptionurl,
+  };
+}
+
+function usablePhotoUrl(page?: WikiQueryPage): string | null {
+  const url = page?.thumbnail?.source;
+  return url && isLikelyPersonOrBandPhotoUrl(url) ? url : null;
 }
 
 /**
- * Offline-first artist profile resolver (STRICTLY person/group photos, never album covers):
- * 1. Returns IndexedDB cached portrait + biography immediately if already saved offline.
- * 2. Fetches official person/band portrait via Deezer Artist API (JSONP),
- *    Wikipedia (PT & EN) strictly filtered to artist/band articles, and TheAudioDB.
- * 3. Downloads CORS-accessible portraits (Wikimedia Commons / AudioDB / Deezer)
- *    as compressed local JPEG DataURLs into IndexedDB for 100% offline display.
+ * Artist photo and biography, offline first. What is saved on the device is used right away;
+ * Wikipedia is asked once and again after a month. The page title has to be the artist's name:
+ * no photo is better than someone else's.
  */
 export async function resolveArtistProfileOfflineFirst(
   artistName: string,
-  existingAlbumTitles: string[] = [],
   forceRefresh = false
 ): Promise<CachedArtistProfile | null> {
   const key = normalizeKey(artistName);
   if (!key || key === 'artista desconhecido') return null;
 
   const cached = await getCachedArtistProfile(artistName);
-  const hasSimilarCached = Array.isArray(cached?.similarArtists);
-  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography && hasSimilarCached) {
+  if (!forceRefresh && cached?.wikiCheckedAt && Date.now() - cached.wikiCheckedAt < WIKI_RECHECK_MS) {
     return cached;
   }
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return cached;
-  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return cached;
 
   const queryName = cleanPrimaryArtistName(artistName) || artistName;
-
-  // Fast path: photo + bio already cached offline, only fetch missing similarArtists + onlineTags
-  if (!forceRefresh && cached && cached.photoDataUrl && cached.biography && !hasSimilarCached) {
-    const [dzInfo, mbTags] = await Promise.all([
-      fetchDeezerArtistInfo(queryName),
-      fetchMusicBrainzArtistTags(queryName),
-    ]);
-    const similarArtists = dzInfo.id ? await fetchDeezerRelatedArtists(dzInfo.id) : [];
-    const upgraded: CachedArtistProfile = {
-      ...cached,
-      similarArtists,
-      onlineTags: mbTags.length > 0 ? mbTags : cached.onlineTags ?? [],
-      fetchedAt: Date.now(),
-    };
-    await saveCachedArtistProfile(upgraded);
-    return upgraded;
-  }
-
-  // Run all artist-portrait, biography & tag sources in parallel
-  const [deezerInfo, wikiPt, wikiEn, audioDb, mbTags] = await Promise.all([
-    fetchDeezerArtistInfo(queryName),
-    fetchFromWikipediaStrictArtist(queryName, 'pt'),
-    fetchFromWikipediaStrictArtist(queryName, 'en'),
-    fetchFromTheAudioDb(queryName),
-    fetchMusicBrainzArtistTags(queryName),
+  const wanted = nameWordsKey(queryName);
+  const [ptPages, enPages] = await Promise.all([
+    searchWikipediaArtists(queryName, 'pt'),
+    searchWikipediaArtists(queryName, 'en'),
   ]);
+  if (!ptPages || !enPages) return cached;
+  const pt = ptPages.find((p) => nameWordsKey(p.title ?? '') === wanted);
+  const en = enPages.find((p) => nameWordsKey(p.title ?? '') === wanted);
 
-  const deezerPhoto = deezerInfo.photoUrl;
-  const similarArtistsPromise =
-    !forceRefresh && cached?.similarArtists && cached.similarArtists.length > 0
-      ? Promise.resolve(cached.similarArtists)
-      : deezerInfo.id
-        ? fetchDeezerRelatedArtists(deezerInfo.id)
-        : Promise.resolve([]);
+  const bioPage = [pt, en].find((p) => p?.extract?.trim() && p.fullurl);
 
-  const biography =
-    wikiPt?.biography || audioDb?.biography || wikiEn?.biography || cached?.biography || null;
-
-  // Build prioritized list of verified person/group portrait URLs (never album art)
-  const candidateUrls: string[] = [];
-  if (deezerPhoto) candidateUrls.push(deezerPhoto);
-  if (wikiEn?.photoUrl) candidateUrls.push(wikiEn.photoUrl);
-  if (wikiPt?.photoUrl) candidateUrls.push(wikiPt.photoUrl);
-  if (audioDb?.photoUrl) candidateUrls.push(audioDb.photoUrl);
-
-  // Try to download a candidate into a genuine offline base64 DataURL first
-  let photoDataUrl: string | null = cached?.photoDataUrl?.startsWith('data:')
-    ? cached.photoDataUrl
-    : null;
-
-  if (!photoDataUrl || forceRefresh) {
-    photoDataUrl = null;
-    for (const url of candidateUrls) {
-      const offlineImg = await downloadImageAsOfflineDataUrl(url, 1200);
-      if (offlineImg) {
-        photoDataUrl = offlineImg;
-        break;
-      }
-    }
-    if (!photoDataUrl && candidateUrls.length > 0) {
-      photoDataUrl = candidateUrls[0];
-    }
-    if (!photoDataUrl && cached?.photoDataUrl) {
-      photoDataUrl = cached.photoDataUrl;
+  // A photo the person chose, or one already saved, stays. Wikipedia photos saved by older
+  // versions have no credit, so those are fetched again.
+  let photoDataUrl = cached?.photoDataUrl ?? null;
+  let photoCredit = cached?.photoCredit;
+  const keepPhoto =
+    Boolean(photoDataUrl) &&
+    (cached?.source === 'manual' ||
+      (!forceRefresh && (Boolean(photoCredit) || !cached?.source.startsWith('Wikipedia'))));
+  if (!keepPhoto) {
+    for (const [page, lang] of [
+      [en, 'en'],
+      [pt, 'pt'],
+    ] as const) {
+      const url = usablePhotoUrl(page);
+      if (!page || !url) continue;
+      const credit = await fetchPhotoCredit(page, lang);
+      const picture = credit ? await downloadImageAsOfflineDataUrl(url, 1200) : null;
+      if (!credit || !picture) continue;
+      photoDataUrl = picture;
+      photoCredit = credit;
+      break;
     }
   }
 
-  const [appearsIn, similarArtists] = await Promise.all([
-    cached?.appearsIn && cached.appearsIn.length > 0 && !forceRefresh
-      ? Promise.resolve(cached.appearsIn)
-      : fetchAppearancesFromItunes(queryName, existingAlbumTitles),
-    similarArtistsPromise,
-  ]);
-
-  const source = deezerPhoto
-    ? 'Deezer + Wikipedia'
-    : wikiPt?.biography
-      ? 'Wikipedia PT'
-      : wikiEn
-        ? 'Wikipedia'
-        : audioDb
-          ? 'TheAudioDB'
-          : cached?.source || 'Biblioteca local';
+  // The person may have picked a photo while this was downloading
+  const latest = getCachedArtistProfileSync(artistName);
+  if (latest?.source === 'manual' && latest !== cached) {
+    photoDataUrl = latest.photoDataUrl;
+    photoCredit = latest.photoCredit;
+  }
 
   const profile: CachedArtistProfile = {
     artistKey: key,
     name: artistName,
     photoDataUrl,
-    biography,
-    appearsIn,
-    similarArtists,
-    onlineTags: mbTags.length > 0 ? mbTags : cached?.onlineTags ?? [],
-    source,
+    photoCredit,
+    biography: bioPage?.extract?.trim() ?? null,
+    bioUrl: bioPage?.fullurl,
+    source: latest?.source === 'manual' ? 'manual' : photoCredit ? 'Wikimedia' : cached?.source || 'Biblioteca local',
     fetchedAt: Date.now(),
+    wikiCheckedAt: Date.now(),
   };
-
-  if (
-    profile.photoDataUrl ||
-    profile.biography ||
-    profile.appearsIn.length > 0 ||
-    (profile.similarArtists && profile.similarArtists.length > 0) ||
-    (profile.onlineTags && profile.onlineTags.length > 0)
-  ) {
-    await saveCachedArtistProfile(profile);
-  }
-
+  await saveCachedArtistProfile(profile);
   return profile;
 }
 
@@ -745,7 +461,7 @@ export async function prefetchArtistsMetadata(artistNames: string[]): Promise<vo
       const idx = cursor++;
       const name = unique[idx];
       try {
-        await resolveArtistProfileOfflineFirst(name, [], false);
+        await resolveArtistProfileOfflineFirst(name);
       } catch {
         // Ignore individual network failures during background prefetch
       }
@@ -759,136 +475,41 @@ export interface OnlineArtistPhotoCandidate {
   id: string;
   name: string;
   imageUrl: string;
-  source: 'deezer' | 'wikipedia' | 'audiodb';
+  credit: PhotoCredit;
 }
 
-function fetchDeezerArtistPhotoCandidates(query: string): Promise<OnlineArtistPhotoCandidate[]> {
-  return new Promise((resolve) => {
-    if (typeof document === 'undefined') {
-      resolve([]);
-      return;
-    }
-
-    const cbName = `__sounderDzList_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-    const script = document.createElement('script');
-    let settled = false;
-
-    const cleanup = () => {
-      try {
-        delete (window as unknown as Record<string, unknown>)[cbName];
-      } catch {
-        (window as unknown as Record<string, unknown>)[cbName] = undefined;
-      }
-      if (script.parentNode) script.parentNode.removeChild(script);
-    };
-
-    const timer = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        cleanup();
-        resolve([]);
-      }
-    }, 5500);
-
-    (window as unknown as Record<string, unknown>)[cbName] = (data: {
-      data?: Array<{
-        id?: number;
-        name?: string;
-        picture_xl?: string;
-        picture_big?: string;
-        picture_medium?: string;
-      }>;
-    }) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      cleanup();
-
-      const out: OnlineArtistPhotoCandidate[] = [];
-      for (const row of data?.data ?? []) {
-        const pic = row.picture_xl || row.picture_big || row.picture_medium || '';
-        if (!pic || pic.includes('/artist//') || pic.includes('d41d8cd98f00b204e9800998ecf8427e')) {
-          continue;
-        }
-        out.push({
-          id: `dz-${row.id ?? out.length}`,
-          name: (row.name || query).trim(),
-          imageUrl: pic,
-          source: 'deezer',
-        });
-      }
-      resolve(out);
-    };
-
-    script.src = `https://api.deezer.com/search/artist?q=${encodeURIComponent(
-      query
-    )}&limit=10&output=jsonp&callback=${cbName}`;
-    script.async = true;
-    script.onerror = () => {
-      if (!settled) {
-        settled = true;
-        window.clearTimeout(timer);
-        cleanup();
-        resolve([]);
-      }
-    };
-    document.head.appendChild(script);
-  });
-}
-
-/**
- * Interactive online artist portrait search (Deezer + TheAudioDB + Wikipedia).
- */
+/** Free photos from Wikipedia pages for the person to choose from */
 export async function searchOnlineArtistPhotos(
   query: string
 ): Promise<OnlineArtistPhotoCandidate[]> {
   const clean = cleanPrimaryArtistName(query);
   if (!clean) return [];
-
-  const [dzRes, adbRes, wikiPtRes, wikiEnRes] = await Promise.allSettled([
-    fetchDeezerArtistPhotoCandidates(clean),
-    fetchFromTheAudioDb(clean),
-    fetchFromWikipediaStrictArtist(clean, 'pt'),
-    fetchFromWikipediaStrictArtist(clean, 'en'),
+  const [en, pt] = await Promise.all([
+    searchWikipediaArtists(clean, 'en'),
+    searchWikipediaArtists(clean, 'pt'),
   ]);
+  if (!en && !pt) throw new Error('offline');
 
-  const candidates: OnlineArtistPhotoCandidate[] = [];
   const seen = new Set<string>();
-  const pushUnique = (item: OnlineArtistPhotoCandidate) => {
-    if (!item.imageUrl || seen.has(item.imageUrl)) return;
-    seen.add(item.imageUrl);
-    candidates.push(item);
-  };
-
-  if (dzRes.status === 'fulfilled') {
-    for (const c of dzRes.value) pushUnique(c);
+  const pages: Array<{ page: WikiQueryPage; lang: 'pt' | 'en'; url: string }> = [];
+  for (const [list, lang] of [
+    [en ?? [], 'en'],
+    [pt ?? [], 'pt'],
+  ] as const) {
+    for (const page of list) {
+      const url = usablePhotoUrl(page);
+      if (!url || !page.pageimage || seen.has(page.pageimage)) continue;
+      seen.add(page.pageimage);
+      pages.push({ page, lang, url });
+    }
   }
-  if (adbRes.status === 'fulfilled' && adbRes.value?.photoUrl) {
-    pushUnique({
-      id: 'adb-0',
-      name: clean,
-      imageUrl: adbRes.value.photoUrl,
-      source: 'audiodb',
-    });
-  }
-  if (wikiEnRes.status === 'fulfilled' && wikiEnRes.value?.photoUrl) {
-    pushUnique({
-      id: 'wiki-en',
-      name: clean,
-      imageUrl: wikiEnRes.value.photoUrl,
-      source: 'wikipedia',
-    });
-  }
-  if (wikiPtRes.status === 'fulfilled' && wikiPtRes.value?.photoUrl) {
-    pushUnique({
-      id: 'wiki-pt',
-      name: clean,
-      imageUrl: wikiPtRes.value.photoUrl,
-      source: 'wikipedia',
-    });
-  }
-
-  return candidates.slice(0, 12);
+  const found = await Promise.all(
+    pages.slice(0, 9).map(async ({ page, lang, url }) => {
+      const credit = await fetchPhotoCredit(page, lang);
+      return credit ? { id: `${lang}-${page.pageimage}`, name: page.title ?? clean, imageUrl: url, credit } : null;
+    })
+  );
+  return found.filter((c): c is OnlineArtistPhotoCandidate => c !== null);
 }
 
 /**
@@ -897,7 +518,8 @@ export async function searchOnlineArtistPhotos(
  */
 export async function saveCustomArtistPhoto(
   artistName: string,
-  photoSourceOrDataUrl: string
+  photoSourceOrDataUrl: string,
+  photoCredit?: PhotoCredit
 ): Promise<CachedArtistProfile | null> {
   const clean = artistName.trim();
   const key = normalizeKey(clean);
@@ -914,8 +536,10 @@ export async function saveCustomArtistPhoto(
     artistKey: key,
     name: existing?.name || clean,
     photoDataUrl: finalUrl,
+    photoCredit,
     biography: existing?.biography ?? null,
-    appearsIn: existing?.appearsIn ?? [],
+    bioUrl: existing?.bioUrl,
+    wikiCheckedAt: existing?.wikiCheckedAt,
     source: 'manual',
     fetchedAt: Date.now(),
   };
@@ -931,8 +555,10 @@ export async function saveCustomArtistPhoto(
       artistKey: primaryKey,
       name: primaryExisting?.name || primary,
       photoDataUrl: finalUrl,
-      biography: primaryExisting?.biography ?? updated.biography,
-      appearsIn: primaryExisting?.appearsIn ?? updated.appearsIn,
+      photoCredit,
+      biography: primaryExisting?.biography ?? null,
+      bioUrl: primaryExisting?.bioUrl,
+      wikiCheckedAt: primaryExisting?.wikiCheckedAt,
       source: 'manual',
       fetchedAt: Date.now(),
     });

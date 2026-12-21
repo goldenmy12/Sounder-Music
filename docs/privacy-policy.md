@@ -12,12 +12,10 @@ O Sounder Music é um player de música para arquivos que já estão no seu apar
 
 ## O que é enviado a serviços de terceiros
 
-Para completar informações que os arquivos não trazem, o app consulta serviços públicos pela internet, por conexão segura (HTTPS). Nessas consultas vão **apenas nomes de artista, álbum e música** e, para traduzir, o texto da letra:
+Para completar informações que os arquivos não trazem, o app consulta serviços públicos pela internet, por conexão segura (HTTPS). Nessas consultas vão **apenas nomes de artista, álbum e música** e a duração da música:
 
-- **Letras:** LRCLIB (lrclib.net) e lyrics.ovh.
-- **Tradução de letras:** Google Tradutor (translate.googleapis.com).
-- **Capas, artistas e detalhes de álbuns:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive, TheAudioDB e Wikipédia.
-- **Características de áudio:** AcousticBrainz.
+- **Letras:** LRCLIB (lrclib.net).
+- **Fotos e textos sobre artistas:** Wikipédia e Wikimedia Commons (Wikimedia Foundation).
 
 Esses serviços recebem o seu endereço IP, como em qualquer acesso à internet, e seguem as próprias políticas de privacidade. Nessas consultas o Sounder não envia identificadores do aparelho, localização, contatos nem dados pessoais.
 
@@ -64,12 +62,10 @@ Sounder Music is a player for music files that are already on your device. This 
 
 ## What is sent to third-party services
 
-To fill in information the files do not have, the app looks things up in public services over a secure connection (HTTPS). These lookups send **only artist, album and song names** and, for translation, the lyrics text:
+To fill in information the files do not have, the app looks things up in public services over a secure connection (HTTPS). These lookups send **only artist, album and song names** and the song length:
 
-- **Lyrics:** LRCLIB (lrclib.net) and lyrics.ovh.
-- **Lyrics translation:** Google Translate (translate.googleapis.com).
-- **Artwork, artists and album details:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive, TheAudioDB and Wikipedia.
-- **Audio features:** AcousticBrainz.
+- **Lyrics:** LRCLIB (lrclib.net).
+- **Artist photos and texts:** Wikipedia and Wikimedia Commons (Wikimedia Foundation).
 
 These services receive your IP address, as with any internet access, and follow their own privacy policies. In these lookups Sounder sends no device identifiers, location, contacts or personal data.
 

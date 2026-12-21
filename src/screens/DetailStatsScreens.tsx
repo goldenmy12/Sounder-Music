@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { SegmentedPills, TAB_SWAP_TRANSITION } from '../components/ui/SounderUi';
 import {
@@ -24,24 +25,14 @@ import { describeRadarProfile, summarizeTracksAudioProfile } from '../audio/mood
 import { TrackQualityPill } from '../components/AudioQualityBadge';
 import { MarqueeText } from '../components/MarqueeText';
 import {
-  computeMissingAlbumTracks,
-  getCachedAlbumTracklistSync,
-  resolveAlbumTracklistOfflineFirst,
-  type CachedAlbumTracklist,
-} from '../audio/albumMetadataStore';
-import {
   getCachedArtistProfileSync,
   resolveArtistProfileOfflineFirst,
   saveCustomArtistPhoto,
   searchOnlineArtistPhotos,
   type CachedArtistProfile,
   type OnlineArtistPhotoCandidate,
+  type PhotoCredit,
 } from '../audio/artistMetadataStore';
-import {
-  fetchOnlineCoverAsDataUrl,
-  searchOnlineAlbumCovers,
-  type OnlineAlbumCoverCandidate,
-} from '../audio/trackEnrichmentStore';
 import {
   extractTrackArtists,
   optimizeCoverBlobToDataUrl,
@@ -51,30 +42,54 @@ import { CoverArt } from '../components/CoverArt';
 import { useBlurredBackdropUrl } from '../utils/blurredCoverCache';
 import { triggerHaptic } from '../utils/haptics';
 
-interface CoverPhotoPickerModalProps {
+/** Wikipedia text and photos are free to use as long as the source and licence are shown */
+function WikipediaCredits({ bioUrl, photo }: { bioUrl?: string; photo?: PhotoCredit }) {
+  const { tr } = useI18n();
+  if (!bioUrl && !photo) return null;
+  const link = (href: string, text: string) => (
+    <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-white">
+      {text}
+    </a>
+  );
+  return (
+    <div className="space-y-1 text-[11px] leading-relaxed text-[#8E8FA6] break-words">
+      {bioUrl && (
+        <p>
+          {tr('Texto:', 'Text:')} {link(bioUrl, tr('Wikipédia', 'Wikipedia'))},{' '}
+          {link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0')}
+        </p>
+      )}
+      {photo && (
+        <p>
+          {tr('Foto:', 'Photo:')} {link(photo.pageUrl, photo.author)},{' '}
+          {photo.licenseUrl ? link(photo.licenseUrl, photo.license) : photo.license}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface ArtistPhotoPickerModalProps {
   open: boolean;
-  mode: 'album' | 'artist';
   subjectTitle: string;
   initialQuery: string;
   onClose: () => void;
   onPickDevice: () => void;
-  onSelectOnlineUrl: (url: string) => Promise<void>;
+  onSelectOnline: (photo: OnlineArtistPhotoCandidate) => Promise<void>;
 }
 
-function CoverPhotoPickerModal({
+function ArtistPhotoPickerModal({
   open,
-  mode,
   subjectTitle,
   initialQuery,
   onClose,
   onPickDevice,
-  onSelectOnlineUrl,
-}: CoverPhotoPickerModalProps) {
+  onSelectOnline,
+}: ArtistPhotoPickerModalProps) {
   const { tr } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [searching, setSearching] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
-  const [albumCandidates, setAlbumCandidates] = useState<OnlineAlbumCoverCandidate[]>([]);
   const [artistCandidates, setArtistCandidates] = useState<OnlineArtistPhotoCandidate[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -90,18 +105,10 @@ function CoverPhotoPickerModal({
     setSearching(true);
     setErrorMsg(null);
     try {
-      if (mode === 'album') {
-        const res = await searchOnlineAlbumCovers(clean);
-        setAlbumCandidates(res);
-        if (res.length === 0) {
-          setErrorMsg(tr('Nenhuma capa encontrada para esta busca.', 'No covers found for this query.'));
-        }
-      } else {
-        const res = await searchOnlineArtistPhotos(clean);
-        setArtistCandidates(res);
-        if (res.length === 0) {
-          setErrorMsg(tr('Nenhuma foto encontrada para este artista.', 'No photos found for this artist.'));
-        }
+      const res = await searchOnlineArtistPhotos(clean);
+      setArtistCandidates(res);
+      if (res.length === 0) {
+        setErrorMsg(tr('Nenhuma foto encontrada para este artista.', 'No photos found for this artist.'));
       }
     } catch {
       setErrorMsg(tr('Falha ao buscar imagens online.', 'Failed to search images online.'));
@@ -113,35 +120,18 @@ function CoverPhotoPickerModal({
   useEffect(() => {
     if (!open) return;
     setQuery(initialQuery);
-    setAlbumCandidates([]);
     setArtistCandidates([]);
     setErrorMsg(null);
     setApplyingId(null);
     if (initialQuery.trim() && (typeof navigator === 'undefined' || navigator.onLine)) {
       void runSearch(initialQuery);
     }
-  }, [open, initialQuery, mode]);
+  }, [open, initialQuery]);
 
   if (!open) return null;
 
-  const isAlbum = mode === 'album';
-  const items = isAlbum
-    ? albumCandidates.map((c) => ({
-        id: c.id,
-        thumb: c.thumbUrl || c.fullUrl,
-        full: c.fullUrl,
-        label: c.title,
-        sub: [c.artist, c.year].filter(Boolean).join(' · ') || c.source.toUpperCase(),
-      }))
-    : artistCandidates.map((c) => ({
-        id: c.id,
-        thumb: c.imageUrl,
-        full: c.imageUrl,
-        label: c.name,
-        sub: c.source.toUpperCase(),
-      }));
-
-  return (
+  // On <body>, so the mini player does not cover it
+  return createPortal(
     <div
       className="fixed inset-0 z-50 modal-backdrop-blur flex items-end sm:items-center justify-center p-3 sm:p-4"
       onClick={onClose}
@@ -158,9 +148,7 @@ function CoverPhotoPickerModal({
         <div className="px-5 pt-4 pb-3 border-b border-white/[0.06] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-white truncate">
-              {isAlbum
-                ? tr('Alterar capa do álbum', 'Change album cover')
-                : tr('Alterar foto do artista', 'Change artist photo')}
+              {tr('Alterar foto do artista', 'Change artist photo')}
             </h3>
             <p className="text-[11px] text-[#8E8FA6] truncate mt-0.5">{subjectTitle}</p>
           </div>
@@ -205,7 +193,7 @@ function CoverPhotoPickerModal({
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#8E8FA6]">
               <Globe className="w-3.5 h-3.5 text-zinc-300" />
-              <span>{tr('Ou selecionar uma imagem online', 'Or pick an image online')}</span>
+              <span>{tr('Ou uma foto livre da Wikipedia', 'Or a free photo from Wikipedia')}</span>
             </div>
 
             <form
@@ -221,11 +209,7 @@ function CoverPhotoPickerModal({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={
-                    isAlbum
-                      ? tr('Nome do álbum ou artista...', 'Album or artist name...')
-                      : tr('Nome do artista ou banda...', 'Artist or band name...')
-                  }
+                  placeholder={tr('Nome do artista ou banda...', 'Artist or band name...')}
                   className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0C0C0F] border border-white/[0.08] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40"
                 />
               </div>
@@ -238,7 +222,7 @@ function CoverPhotoPickerModal({
               </button>
             </form>
 
-            {searching && items.length === 0 ? (
+            {searching && artistCandidates.length === 0 ? (
               <div className="grid grid-cols-3 gap-2.5 pt-1">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
@@ -247,11 +231,11 @@ function CoverPhotoPickerModal({
                   />
                 ))}
               </div>
-            ) : errorMsg && items.length === 0 ? (
+            ) : errorMsg && artistCandidates.length === 0 ? (
               <p className="text-xs text-[#8E8FA6] text-center py-6 px-3">{errorMsg}</p>
-            ) : items.length > 0 ? (
+            ) : artistCandidates.length > 0 ? (
               <div className="grid grid-cols-3 gap-2.5 pt-1">
-                {items.map((item) => {
+                {artistCandidates.map((item) => {
                   const busy = applyingId === item.id;
                   return (
                     <button
@@ -261,7 +245,7 @@ function CoverPhotoPickerModal({
                       onClick={async () => {
                         setApplyingId(item.id);
                         try {
-                          await onSelectOnlineUrl(item.full);
+                          await onSelectOnline(item);
                           onClose();
                         } finally {
                           setApplyingId(null);
@@ -270,14 +254,14 @@ function CoverPhotoPickerModal({
                       className="group relative aspect-square rounded-2xl overflow-hidden bg-[#141418] border border-white/[0.08] hover:border-white/50 transition-all text-left disabled:opacity-60"
                     >
                       <img
-                        src={item.thumb}
-                        alt={item.label}
+                        src={item.imageUrl}
+                        alt={item.name}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="theme-keep-dark pointer-events-none absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-                        <p className="text-[11px] font-medium text-white truncate">{item.label}</p>
-                        <p className="text-[10px] text-white/65 truncate">{item.sub}</p>
+                        <p className="text-[11px] font-medium text-white truncate">{item.name}</p>
+                        <p className="text-[10px] text-white/65 truncate">{item.credit.author} · {item.credit.license}</p>
                       </div>
                       {busy && (
                         <div className="theme-keep-dark absolute inset-0 bg-black/65 flex items-center justify-center">
@@ -292,7 +276,8 @@ function CoverPhotoPickerModal({
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
 }
 import {
@@ -974,18 +959,16 @@ function sortAlbumTracksInOrder(tracks: Track[]): Track[] {
 }
 
 // Cohesive similar album suggestions from OTHER artists in the user's library
-// (powered by offline-cached Deezer related-artists + MusicBrainz tags + acoustic radar match).
+// (genres from the files + acoustic radar match).
 // Returns empty array when no genuine match exists so nothing is rendered.
 function computeSimilarAlbums({
   artistName,
-  profile,
   sourceTracks,
   excludedAlbumIds,
   albums,
   allTracks,
 }: {
   artistName: string;
-  profile?: { similarArtists?: string[]; onlineTags?: string[] } | null;
   sourceTracks: Track[];
   excludedAlbumIds: Set<string>;
   albums: DerivedAlbum[];
@@ -1037,18 +1020,7 @@ function computeSimilarAlbums({
 
   const currentArtistNorm = norm(artistName);
 
-  const relatedRankMap = new Map<string, number>();
-  (profile?.similarArtists ?? []).forEach((name, idx) => {
-    const k = norm(name);
-    if (k && k !== currentArtistNorm && !relatedRankMap.has(k)) {
-      relatedRankMap.set(k, idx);
-    }
-  });
-
-  const sourceTags = extractSpecificTags([
-    ...(profile?.onlineTags ?? []),
-    ...sourceTracks.map((t) => t.genre || ''),
-  ]);
+  const sourceTags = extractSpecificTags(sourceTracks.map((t) => t.genre || ''));
 
   // Group library tracks by albumId once for O(1) album profiling
   const tracksByAlbum = new Map<string, Track[]>();
@@ -1075,32 +1047,9 @@ function computeSimilarAlbums({
 
     let score = 0;
 
-    // 1. Direct online-cached Deezer related artist match (highest musical cohesion)
-    let bestRank = Infinity;
-    for (const k of albArtistKeys) {
-      const r = relatedRankMap.get(k);
-      if (r !== undefined && r < bestRank) bestRank = r;
-    }
-    if (bestRank < Infinity) {
-      score += 100 - Math.min(36, bestRank * 0.85);
-    }
-
-    // 2. Symmetric offline-cached check: does the candidate artist's cached profile list this artist?
-    const primaryCandName = albArtists[0] || alb.artist;
-    const candCached = getCachedArtistProfileSync(primaryCandName);
-    if (score === 0 && candCached?.similarArtists?.length) {
-      const revIdx = candCached.similarArtists.findIndex((n) => norm(n) === currentArtistNorm);
-      if (revIdx >= 0) {
-        score += 88 - Math.min(30, revIdx * 0.85);
-      }
-    }
-
-    // 3. Sub-genre / MusicBrainz onlineTags + acoustic Radar coherence
+    // Sub-genre + acoustic radar coherence
     const albTracks = tracksByAlbum.get(alb.id) ?? [];
-    const candTags = extractSpecificTags([
-      ...(candCached?.onlineTags ?? []),
-      ...albTracks.map((t) => t.genre || ''),
-    ]);
+    const candTags = extractSpecificTags(albTracks.map((t) => t.genre || ''));
 
     let sharedTagCount = 0;
     if (sourceTags.size > 0 && candTags.size > 0) {
@@ -1124,10 +1073,7 @@ function computeSimilarAlbums({
       radarSim = Math.max(0, 1 - dist);
     }
 
-    if (score > 0) {
-      // Refine ordering among verified similar artists using sonic fit & album fullness
-      score += sharedTagCount * 4 + radarSim * 10 + (alb.trackIds.length >= 4 ? 5 : 0);
-    } else if (sharedTagCount >= 2 && radarSim >= 0.72) {
+    if (sharedTagCount >= 2 && radarSim >= 0.72) {
       score += 56 + sharedTagCount * 7 + radarSim * 14 + (alb.trackIds.length >= 4 ? 4 : 0);
     } else if (sharedTagCount === 1 && radarSim >= 0.84) {
       // Require a non-broad sub-genre when only 1 tag overlaps (avoid generic "pop" or "rock" alone)
@@ -1139,7 +1085,8 @@ function computeSimilarAlbums({
           break;
         }
       }
-      if (hasSpecificShared) {
+      // A broad genre in common only counts when the sound is really close
+      if (hasSpecificShared || radarSim >= 0.92) {
         score += 48 + radarSim * 12 + (alb.trackIds.length >= 4 ? 4 : 0);
       }
     }
@@ -1197,7 +1144,6 @@ export function AlbumDetailScreen({
   >('order');
   const [albumFilterMenuOpen, setAlbumFilterMenuOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [showAllMissing, setShowAllMissing] = useState(false);
 
   useBackHandler(menuOpen, () => setMenuOpen(false));
   useBackHandler(albumFilterMenuOpen, () => setAlbumFilterMenuOpen(false));
@@ -1206,14 +1152,6 @@ export function AlbumDetailScreen({
     album ? (getCachedArtistProfileSync(album.artist)?.photoDataUrl ?? null) : null
   );
   const [artistAvatarFailed, setArtistAvatarFailed] = useState(false);
-  const [albumArtistProfile, setAlbumArtistProfile] = useState(() =>
-    album ? (getCachedArtistProfileSync(album.artist) ?? null) : null
-  );
-  const [cachedAlbumTracklist, setCachedAlbumTracklist] = useState<CachedAlbumTracklist | null>(
-    () => (album ? (getCachedAlbumTracklistSync(album.artist, album.title) ?? null) : null)
-  );
-  const [refreshingAlbumMeta, setRefreshingAlbumMeta] = useState(false);
-  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const albumCoverInputRef = useRef<HTMLInputElement | null>(null);
 
   const displayTracks = useMemo(
@@ -1274,31 +1212,17 @@ export function AlbumDetailScreen({
 
   const timelineByFilter = useMemo(() => buildTimelineForEvents(albumEvents), [albumEvents]);
 
-  // Offline-first fetch of artist portrait thumbnail (strictly person/group photo) + official album tracklist
+  // Offline-first fetch of artist portrait thumbnail (strictly person/group photo)
   useEffect(() => {
     if (!album) return;
     let cancelled = false;
-    setShowAllMissing(false);
     const syncArtist = getCachedArtistProfileSync(album.artist);
-    const syncTracklist = getCachedAlbumTracklistSync(album.artist, album.title);
     setArtistAvatarUrl(syncArtist?.photoDataUrl ?? null);
     setArtistAvatarFailed(false);
-    setAlbumArtistProfile(syncArtist ?? null);
-    setCachedAlbumTracklist(syncTracklist ?? null);
 
-    if (!syncArtist?.photoDataUrl || !Array.isArray(syncArtist?.similarArtists)) {
-      resolveArtistProfileOfflineFirst(album.artist, [album.title], false).then((profile) => {
-        if (cancelled || !profile) return;
-        setAlbumArtistProfile(profile);
-        if (profile.photoDataUrl) setArtistAvatarUrl(profile.photoDataUrl);
-      });
-    }
-
-    if (!syncTracklist) {
-      resolveAlbumTracklistOfflineFirst(album.artist, album.title, false).then((tracklist) => {
-        if (!cancelled && tracklist) {
-          setCachedAlbumTracklist(tracklist);
-        }
+    if (!syncArtist?.photoDataUrl) {
+      resolveArtistProfileOfflineFirst(album.artist).then((profile) => {
+        if (!cancelled && profile?.photoDataUrl) setArtistAvatarUrl(profile.photoDataUrl);
       });
     }
 
@@ -1316,37 +1240,7 @@ export function AlbumDetailScreen({
       cancelled = true;
       window.removeEventListener('sounder-artist-profile-updated', onArtistUpdated);
     };
-  }, [album?.id, album?.artist, album?.title]);
-
-  const handleRefreshAlbumData = async () => {
-    if (!album || refreshingAlbumMeta) return;
-    setRefreshingAlbumMeta(true);
-    setMenuOpen(false);
-    try {
-      const [profile, tracklist] = await Promise.all([
-        resolveArtistProfileOfflineFirst(album.artist, [album.title], true),
-        resolveAlbumTracklistOfflineFirst(album.artist, album.title, true),
-      ]);
-      if (profile?.photoDataUrl) {
-        setArtistAvatarFailed(false);
-        setArtistAvatarUrl(profile.photoDataUrl);
-      }
-      if (tracklist) {
-        setCachedAlbumTracklist(tracklist);
-      }
-    } finally {
-      setRefreshingAlbumMeta(false);
-    }
-  };
-
-  // Compute missing tracks offline from cached official tracklist vs local library tracks
-  const missingTracks = useMemo(() => {
-    if (!cachedAlbumTracklist) return [];
-    return computeMissingAlbumTracks(
-      cachedAlbumTracklist.officialTracks,
-      displayTracks.map((t) => t.title)
-    );
-  }, [cachedAlbumTracklist, displayTracks]);
+  }, [album?.id, album?.artist]);
 
   if (!album) {
     return (
@@ -1399,20 +1293,19 @@ export function AlbumDetailScreen({
     });
   }, [albums, album.id, albumArtists]);
 
-  // Albums by OTHER artists that sound like this one (related artists + tags + this album's radar)
+  // Albums by OTHER artists that sound like this one (genres + this album's radar)
   const similarAlbums = useMemo(
     () =>
       album
         ? computeSimilarAlbums({
             artistName: albumArtists[0]?.name ?? album.artist,
-            profile: albumArtistProfile,
             sourceTracks: displayTracks,
             excludedAlbumIds: new Set([album.id, ...relatedAlbums.map((a) => a.id)]),
             albums,
             allTracks,
           })
         : [],
-    [album, albumArtists, albumArtistProfile, displayTracks, relatedAlbums, albums, allTracks]
+    [album, albumArtists, displayTracks, relatedAlbums, albums, allTracks]
   );
 
   const albumDonutColors = ['#E87564', '#5EE0B5', '#E4E4E7', '#5B8DEF'];
@@ -1540,7 +1433,7 @@ export function AlbumDetailScreen({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      setCoverPickerOpen(true);
+                      albumCoverInputRef.current?.click();
                     }}
                     className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
                   >
@@ -1548,23 +1441,6 @@ export function AlbumDetailScreen({
                     <span>{tr('Alterar capa do álbum', 'Change album cover')}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handleRefreshAlbumData}
-                  disabled={refreshingAlbumMeta}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.06] flex items-center gap-2.5 text-left text-xs text-white transition-colors"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 text-white ${
-                      refreshingAlbumMeta ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span>
-                    {refreshingAlbumMeta
-                      ? tr('Atualizando álbum...', 'Updating album...')
-                      : tr('Atualizar faixas offline', 'Refresh offline tracklist')}
-                  </span>
-                </button>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1587,21 +1463,6 @@ export function AlbumDetailScreen({
           e.target.value = '';
         }}
       />
-
-      {onUpdateAlbumCover && (
-        <CoverPhotoPickerModal
-          open={coverPickerOpen}
-          mode="album"
-          subjectTitle={`${album.title} · ${album.artist}`}
-          initialQuery={`${album.artist} ${album.title}`}
-          onClose={() => setCoverPickerOpen(false)}
-          onPickDevice={() => albumCoverInputRef.current?.click()}
-          onSelectOnlineUrl={async (url) => {
-            const offlineDataUrl = await fetchOnlineCoverAsDataUrl(url);
-            onUpdateAlbumCover(album.id, offlineDataUrl ?? url);
-          }}
-        />
-      )}
 
       {/* Square Album Cover + Circular Artist Miniature Redirecting to Artist Page */}
       <div className={`relative land:w-[min(68dvh,300px)] land:mx-auto ${isListeningToAlbum ? 'p-[3px]' : ''}`}>
@@ -1809,7 +1670,7 @@ export function AlbumDetailScreen({
           />
         </div>
 
-        {/* Direct Stats View vs Full Tracklist + Missing Tracks + Related Albums + Stats */}
+        {/* Direct Stats View vs Full Tracklist + Related Albums + Stats */}
         {viewMode === 'Stats' ? (
           <motion.div key="stats" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={TAB_SWAP_TRANSITION}>{statsBlock}</motion.div>
         ) : (
@@ -1893,74 +1754,6 @@ export function AlbumDetailScreen({
               </div>
             )}
 
-            {/* MÚSICAS QUE FALTAM (Original compact pill design + 3-track preview, bottom fade-out & Mostrar mais) */}
-            {cachedAlbumTracklist && (
-              <section className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="ui-section-title">
-                    {tr('MÚSICAS QUE FALTAM', 'MISSING TRACKS')}
-                  </h3>
-                  <span className="font-mono text-[11px] text-[#8E8FA6] tabular-nums">
-                    {missingTracks.length === 0
-                      ? tr('Completo', 'Complete')
-                      : `${displayTracks.length}/${cachedAlbumTracklist.officialTracks.length}`}
-                  </span>
-                </div>
-
-                {missingTracks.length > 0 ? (
-                  <div className="space-y-2">
-                    <div className="relative">
-                      <div className="flex flex-wrap gap-1.5">
-                        {(showAllMissing ? missingTracks : missingTracks.slice(0, 3)).map((item) => (
-                          <span
-                            key={`${item.trackNumber}-${item.title}`}
-                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#13131D] border border-white/[0.06] text-[11px] leading-tight text-[#A2A4B8] max-w-full"
-                          >
-                            <span className="uppercase font-medium text-[#D0D2E2] truncate">
-                              {item.title}
-                            </span>
-                            <span className="text-[#8E8FA6] mx-1 shrink-0">-</span>
-                            <span className="text-[#85879E] truncate">{item.artist}</span>
-                          </span>
-                        ))}
-                      </div>
-                      {!showAllMissing && missingTracks.length > 3 && (
-                        <div
-                          aria-hidden="true"
-                          className="missing-tracks-fade pointer-events-none absolute inset-x-0 bottom-0 h-8"
-                        />
-                      )}
-                    </div>
-
-                    {missingTracks.length > 3 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllMissing((v) => !v)}
-                        className="px-3.5 py-1.5 rounded-full bg-[#141418] hover:bg-[#1E1E24] border border-white/[0.08] text-[11px] font-medium text-zinc-200 hover:text-white transition-colors"
-                      >
-                        {showAllMissing
-                          ? tr('Mostrar menos', 'Show less')
-                          : tr(
-                              `Mostrar mais (+${missingTracks.length - 3})`,
-                              `Show more (+${missingTracks.length - 3})`
-                            )}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/20 text-[11px] text-zinc-200">
-                    <Check className="w-3 h-3" />
-                    <span>
-                      {tr(
-                        'Você já tem todas as faixas oficiais deste álbum',
-                        'You already have all official tracks from this album'
-                      )}
-                    </span>
-                  </div>
-                )}
-              </section>
-            )}
-
             {/* CANTADO POR (Individual split artists linking to their own pages) */}
             {albumArtists.length > 0 && (
               <section className="space-y-2.5">
@@ -2025,7 +1818,7 @@ export function AlbumDetailScreen({
               </section>
             )}
 
-            {/* ÁLBUNS SIMILARES (Other artists' albums in the user's library matched online & cached offline; hidden when empty) */}
+            {/* ÁLBUNS SIMILARES (Other artists' albums in the user's library close in genre and sound; hidden when empty) */}
             {similarAlbums.length > 0 && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -2187,7 +1980,7 @@ export function ArtistDetailScreen({
     return albums.filter((a) => matchedAlbumIds.has(a.id) && !ownAlbumIds.has(a.id));
   }, [artist, artistAlbums, displayTracks, albums]);
 
-  // Offline-first fetch of artist portrait (person/group only), Portuguese biography & appearances
+  // Offline-first fetch of artist portrait (person/group only), and biography
   useEffect(() => {
     if (!artist) return;
     let cancelled = false;
@@ -2212,18 +2005,7 @@ export function ArtistDetailScreen({
     };
     window.addEventListener('sounder-artist-profile-updated', onArtistUpdated);
 
-    if (
-      syncCached &&
-      (syncCached.photoDataUrl || syncCached.biography) &&
-      Array.isArray(syncCached.similarArtists)
-    ) {
-      return () => {
-        window.removeEventListener('sounder-artist-profile-updated', onArtistUpdated);
-      };
-    }
-
-    const existingTitles = artistAlbums.map((a) => a.title);
-    resolveArtistProfileOfflineFirst(artist.name, existingTitles, false)
+    resolveArtistProfileOfflineFirst(artist.name)
       .then((profile) => {
         if (!cancelled) {
           if (profile) setArtistProfile(profile);
@@ -2246,11 +2028,7 @@ export function ArtistDetailScreen({
     setHeroImgFailed(false);
     setMenuOpen(false);
     try {
-      const updated = await resolveArtistProfileOfflineFirst(
-        artist.name,
-        artistAlbums.map((a) => a.title),
-        true
-      );
+      const updated = await resolveArtistProfileOfflineFirst(artist.name, true);
       if (updated) setArtistProfile(updated);
     } finally {
       setRefreshingMeta(false);
@@ -2754,15 +2532,14 @@ export function ArtistDetailScreen({
           }}
         />
 
-        <CoverPhotoPickerModal
+        <ArtistPhotoPickerModal
           open={photoPickerOpen}
-          mode="artist"
           subjectTitle={artist.name}
           initialQuery={artist.name}
           onClose={() => setPhotoPickerOpen(false)}
           onPickDevice={() => artistPhotoInputRef.current?.click()}
-          onSelectOnlineUrl={async (url) => {
-            const saved = await saveCustomArtistPhoto(artist.name, url);
+          onSelectOnline={async (photo) => {
+            const saved = await saveCustomArtistPhoto(artist.name, photo.imageUrl, photo.credit);
             if (saved) {
               setHeroImgFailed(false);
               setArtistProfile(saved);
@@ -3330,6 +3107,10 @@ export function ArtistDetailScreen({
                     {bioExpanded ? tr('Mostrar menos', 'Show less') : tr('Ver tudo', 'Show more')}
                   </button>
                 )}
+                <WikipediaCredits
+                  bioUrl={artistProfile?.biography ? artistProfile.bioUrl : undefined}
+                  photo={heroPhotoSrc ? artistProfile?.photoCredit : undefined}
+                />
               </section>
 
               {/* Full STATS block at bottom when browsing in Músicas mode */}

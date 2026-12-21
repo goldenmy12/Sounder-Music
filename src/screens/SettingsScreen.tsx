@@ -25,7 +25,6 @@ import {
   FolderSync,
   FolderUp,
   Globe,
-  ImageDown,
   Library,
   Lightbulb,
   Lock,
@@ -47,7 +46,6 @@ import {
   Vibrate,
   Volume2,
   X,
-  Image as ImageIcon,
 } from 'lucide-react';
 import type { BillingState } from '../audio/billingService';
 import {
@@ -105,7 +103,6 @@ const PARENT = {
   library: 'root',
   'library-add': 'library',
   'library-filters': 'library',
-  'library-tags': 'library',
   stats: 'root',
   help: 'root',
   privacy: 'help',
@@ -121,19 +118,10 @@ interface SettingsScreenProps {
   hiddenByFilterCount: number;
   playsCount: number;
   diaryCount: number;
-  incompleteMetaCount: number;
-  metadataScanStatus: {
-    running: boolean;
-    done: number;
-    total: number;
-    updated: number;
-    finishedMessage?: string;
-  };
   onBack: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onTriggerImportFiles: () => void;
   onTriggerImportFolder: () => void;
-  onEnrichMissingMetadata: () => void;
   onExportStatsBackup: () => Promise<{ saved: boolean; cancelled?: boolean; filename: string }>;
   onImportStatsBackup: (backup: SounderStatsBackup) => void;
   onClearStats: () => void;
@@ -194,13 +182,10 @@ export function SettingsScreen({
   hiddenByFilterCount,
   playsCount,
   diaryCount,
-  incompleteMetaCount,
-  metadataScanStatus,
   onBack,
   onUpdateSettings,
   onTriggerImportFiles,
   onTriggerImportFolder,
-  onEnrichMissingMetadata,
   onExportStatsBackup,
   onImportStatsBackup,
   onClearStats,
@@ -559,7 +544,6 @@ export function SettingsScreen({
     library: tr('Biblioteca', 'Library'),
     'library-add': tr('Adicionar músicas', 'Add music'),
     'library-filters': tr('Filtros', 'Filters'),
-    'library-tags': tr('Capas e tags', 'Artwork and tags'),
     stats: tr('Estatísticas e backup', 'Stats and backup'),
     help: tr('Ajuda', 'Help'),
     privacy: tr('Política de privacidade', 'Privacy policy'),
@@ -602,7 +586,7 @@ export function SettingsScreen({
           <SettingsLink
             icon={Library}
             title={titles.library}
-            text={`${songs} · ${tr('pastas, filtros e capas', 'folders, filters and artwork')}`}
+            text={`${songs} · ${tr('pastas, filtros e tags', 'folders, filters and tags')}`}
             onClick={() => open('library')}
           />
           <SettingsLink
@@ -898,19 +882,6 @@ export function SettingsScreen({
             onClick={() => open('library-add')}
           />
           <SettingsLink icon={Filter} title={titles['library-filters']} text={filterSummary} onClick={() => open('library-filters')} />
-          <SettingsLink
-            icon={ImageIcon}
-            title={titles['library-tags']}
-            text={
-              incompleteMetaCount > 0
-                ? tr(
-                    `${incompleteMetaCount} ${incompleteMetaCount === 1 ? 'música incompleta' : 'músicas incompletas'}`,
-                    `${incompleteMetaCount} incomplete ${incompleteMetaCount === 1 ? 'song' : 'songs'}`
-                  )
-                : tr('Tudo preenchido', 'All filled in')
-            }
-            onClick={() => open('library-tags')}
-          />
         </SettingsGroup>
         <SettingsGroup>
           <SettingsLink
@@ -939,6 +910,20 @@ export function SettingsScreen({
             />
           )}
         </SettingsGroup>
+        {isNative && (
+          <SettingsGroup>
+            <SettingsSwitch
+              icon={Tag}
+              title={tr('Gravar tags nos arquivos', 'Save tags into files')}
+              text={tr(
+                'O que você edita fica no arquivo (FLAC e MP3) e aparece em outros players',
+                'Your edits go into the file (FLAC and MP3) and show in other players'
+              )}
+              on={settings.writeTagsToFiles !== false}
+              onChange={(on) => onUpdateSettings({ writeTagsToFiles: on })}
+            />
+          </SettingsGroup>
+        )}
       </>
     ),
 
@@ -1247,49 +1232,6 @@ export function SettingsScreen({
           )}
         </div>
       </div>
-    ),
-
-    'library-tags': () => (
-      <SettingsGroup>
-        <SettingsLink
-          icon={metadataScanStatus.running ? RefreshCw : ImageDown}
-          spin={metadataScanStatus.running}
-          disabled={metadataScanStatus.running}
-          trailing={null}
-          title={
-            metadataScanStatus.running
-              ? tr(
-                  `Buscando (${metadataScanStatus.done}/${metadataScanStatus.total})…`,
-                  `Searching (${metadataScanStatus.done}/${metadataScanStatus.total})…`
-                )
-              : tr('Buscar capas e dados na internet', 'Find artwork and details online')
-          }
-          text={
-            metadataScanStatus.running
-              ? tr(`${metadataScanStatus.updated} atualizadas`, `${metadataScanStatus.updated} updated`)
-              : metadataScanStatus.finishedMessage ||
-                (incompleteMetaCount > 0
-                  ? tr(
-                      `${incompleteMetaCount} sem capa, ano ou gênero`,
-                      `${incompleteMetaCount} missing artwork, year or genre`
-                    )
-                  : tr('Todas as músicas já têm capa e dados', 'Every song already has artwork and details'))
-          }
-          onClick={onEnrichMissingMetadata}
-        />
-        {isNative && (
-          <SettingsSwitch
-            icon={Tag}
-            title={tr('Gravar tags nos arquivos', 'Save tags into files')}
-            text={tr(
-              'O que você edita fica no arquivo (FLAC e MP3) e aparece em outros players',
-              'Your edits go into the file (FLAC and MP3) and show in other players'
-            )}
-            on={settings.writeTagsToFiles !== false}
-            onChange={(on) => onUpdateSettings({ writeTagsToFiles: on })}
-          />
-        )}
-      </SettingsGroup>
     ),
 
     stats: () => (
