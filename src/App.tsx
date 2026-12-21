@@ -30,10 +30,8 @@ import {
 } from './audio/queueLookaheadCache';
 import { useCoverAmbientPalette } from './audio/coverPalette';
 import {
-  activateFounderKey,
   getBillingState,
   initializeBilling,
-  presentPaywall,
   subscribeBillingState,
   type BillingState,
 } from './audio/billingService';
@@ -646,7 +644,7 @@ function AppShell() {
   showLaunchSplashRef.current = showLaunchSplash;
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(false);
   const [billing, setBilling] = useState<BillingState>(() => getBillingState());
-  const [paywallFallbackOpen, setPaywallFallbackOpen] = useState<boolean>(false);
+  const [paywallOpen, setPaywallOpen] = useState<boolean>(false);
   const [isDraggingIsland, setIsDraggingIsland] = useState<boolean>(false);
 
   // Toast feedback banner (for saved dynamic house playlists & quick actions)
@@ -687,12 +685,7 @@ function AppShell() {
     return unsub;
   }, []);
 
-  const handleOpenPaywall = useCallback(async () => {
-    const outcome = await presentPaywall();
-    if (outcome.usedFallback) {
-      setPaywallFallbackOpen(true);
-    }
-  }, []);
+  const handleOpenPaywall = useCallback(() => setPaywallOpen(true), []);
 
   const activeTheme = settings.theme ?? 'dark';
   const activeLanguage = settings.language ?? 'en';
@@ -5033,10 +5026,9 @@ function AppShell() {
       </motion.div>
     </div>
     <UnlimitedPaywallModal
-      open={paywallFallbackOpen}
+      open={paywallOpen}
       billing={billing}
-      onClose={() => setPaywallFallbackOpen(false)}
-      onActivateKey={activateFounderKey}
+      onClose={() => setPaywallOpen(false)}
     />
     </MotionConfig>
     </I18nContext.Provider>

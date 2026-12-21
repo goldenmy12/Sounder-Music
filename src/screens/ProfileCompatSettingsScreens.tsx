@@ -1235,10 +1235,10 @@ export function SettingsScreen({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-white">
-                  {tr('Sounder Unlimited ativo (Licença Fundador)', 'Sounder Unlimited Active (Founder License)')}
+                  {tr('Sounder Unlimited ativo', 'Sounder Unlimited active')}
                 </p>
-                <p className="text-xs text-[#8E8FA6] mt-0.5 font-mono">
-                  ID: {billing.deviceId} · {tr('Chave', 'Key')}: {billing.activatedKey ?? 'PRO-ACTIVE'}
+                <p className="text-xs text-[#8E8FA6] mt-0.5">
+                  {tr('Compra única, para sempre.', 'One-time purchase, forever.')}
                 </p>
               </div>
             </div>
@@ -1262,8 +1262,10 @@ export function SettingsScreen({
                       : tr('Período de teste de 14 dias encerrado', '14-day free trial ended')}
                   </p>
                   <p className="text-xs text-[#8E8FA6] mt-0.5">
-                    {tr('ID do aparelho:', 'Device ID:')}{' '}
-                    <span className="font-mono text-white/90">{billing?.deviceId}</span>
+                    {tr(
+                      'Estatísticas e backup para sempre, com um só pagamento.',
+                      'Stats and backup forever, with a single payment.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1273,7 +1275,7 @@ export function SettingsScreen({
                 className="w-full py-2.5 px-3.5 rounded-xl mono-cta text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
               >
                 <Crown className="w-3.5 h-3.5" />
-                <span>{tr('Desbloquear / Inserir Chave Fundador', 'Unlock / Enter Founder Key')}</span>
+                <span>{tr('Desbloquear ou restaurar', 'Unlock or restore')}</span>
               </button>
             </>
           )}

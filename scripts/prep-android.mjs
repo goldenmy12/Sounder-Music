@@ -18,6 +18,9 @@ if (xml.includes('android:allowBackup="true"')) xml = xml.replace('android:allow
 else if (!xml.includes('android:allowBackup=')) xml = xml.replace('<application ', '<application android:allowBackup="false" ');
 if (xml.includes('android:hardwareAccelerated="false"')) xml = xml.replace('android:hardwareAccelerated="false"', 'android:hardwareAccelerated="true"');
 else if (!xml.includes('android:hardwareAccelerated=')) xml = xml.replace('<application ', '<application android:hardwareAccelerated="true" ');
+// singleTask would close Google Play's purchase sheet when someone leaves to approve the payment in
+// their bank app and comes back through the launcher
+xml = xml.replace('android:launchMode="singleTask"', 'android:launchMode="singleTop"');
 const perms = [
   '    <uses-permission android:name="android.permission.INTERNET" />',
   '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',

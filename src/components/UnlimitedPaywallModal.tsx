@@ -1,18 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ChartNoAxesColumn, Crown, HardDriveDownload, Infinity as InfinityIcon, X } from 'lucide-react';
 import {
-  Check,
-  Copy,
-  Crown,
-  ExternalLink,
-  KeyRound,
-  Mail,
-  X,
-} from 'lucide-react';
-import {
-  buildSendIdUrl,
-  ITCH_STORE_URL,
+  purchaseLifetime,
+  refreshLifetimePrice,
+  restorePurchases,
+  type BillingOutcome,
   type BillingState,
 } from '../audio/billingService';
+import { useBackHandler } from '../hooks/useBackHandler';
+import { useI18n } from '../i18n/translations';
 
 export const UnlimitedBadge: React.FC<{ className?: string; compact?: boolean }> = ({
   className = '',
@@ -32,44 +28,70 @@ interface UnlimitedPaywallModalProps {
   open: boolean;
   billing: BillingState;
   onClose: () => void;
-  onActivateKey: (key: string) => Promise<{ ok: boolean; isUnlimited: boolean; message: string }>;
 }
 
-export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
-  open,
-  billing,
-  onClose,
-  onActivateKey,
-}) => {
-  const [keyInput, setKeyInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'info'; text: string } | null>(null);
+export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({ open, billing, onClose }) => {
+  const { tr } = useI18n();
+  const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
+  const [outcome, setOutcome] = useState<BillingOutcome | null>(null);
+
+  useBackHandler(open, onClose);
+  useEffect(() => {
+    if (!open) return;
+    setOutcome(null);
+    void refreshLifetimePrice();
+  }, [open]);
 
   if (!open) return null;
 
-  const handleCopyId = async () => {
-    try {
-      await navigator.clipboard.writeText(billing.deviceId);
-      setCopiedId(true);
-      window.setTimeout(() => setCopiedId(false), 1800);
-    } catch {
-      // Fallback ignored
-    }
+  const run = async (kind: 'buy' | 'restore') => {
+    if (busy) return;
+    setBusy(kind);
+    setOutcome(null);
+    const result = await (kind === 'buy' ? purchaseLifetime() : restorePurchases());
+    setBusy(null);
+    // Closing Google Play's own sheet needs no comment
+    if (result !== 'cancelled') setOutcome(result);
   };
 
-  const handleActivate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy || !keyInput.trim()) return;
-    setBusy(true);
-    setFeedback(null);
-    const res = await onActivateKey(keyInput);
-    setBusy(false);
-    setFeedback({ type: res.ok ? 'ok' : 'info', text: res.message });
-    if (res.isUnlimited) {
-      setTimeout(onClose, 800);
-    }
+  const messages: Record<BillingOutcome, string> = {
+    active: tr('Pronto! O Sounder Unlimited é seu.', 'Done! Sounder Unlimited is yours.'),
+    cancelled: '',
+    pending: tr(
+      'O pagamento ainda está sendo confirmado. O Unlimited é liberado sozinho assim que terminar.',
+      'Your payment is still being confirmed. Unlimited unlocks by itself once it is done.'
+    ),
+    offline: tr('Sem internet. Conecte-se e tente de novo.', 'No internet. Connect and try again.'),
+    unavailable: tr(
+      'A loja não respondeu com este produto. Tente de novo mais tarde.',
+      'The store did not return this product. Try again later.'
+    ),
+    'nothing-to-restore': tr(
+      'Nenhuma compra encontrada nesta conta do Google Play.',
+      'No purchase found on this Google Play account.'
+    ),
+    'not-supported': tr('A compra é feita no app para Android.', 'Purchases happen in the Android app.'),
+    failed: tr('Não deu certo desta vez. Nada foi confirmado; tente de novo.', "That didn't work. Nothing was confirmed; try again."),
   };
+
+  const { trial, isUnlimited, lifetimePriceLabel } = billing;
+  const benefits = [
+    {
+      icon: ChartNoAxesColumn,
+      title: tr('Todas as estatísticas', 'All your stats'),
+      text: tr('Gráficos, insights e seu coeficiente musical.', 'Charts, insights and your music coefficient.'),
+    },
+    {
+      icon: HardDriveDownload,
+      title: tr('Backup do seu histórico', 'Backup of your history'),
+      text: tr('Exporte e restaure quando trocar de celular.', 'Export it and restore it on a new phone.'),
+    },
+    {
+      icon: InfinityIcon,
+      title: tr('Um pagamento, para sempre', 'One payment, forever'),
+      text: tr('Sem assinatura e sem anúncios.', 'No subscription and no ads.'),
+    },
+  ];
 
   return (
     <div
@@ -77,122 +99,94 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sounder Unlimited"
         className="liquid-glass liquid-glass-modal w-full max-w-md rounded-3xl text-white max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="unlimited-paywall-header relative px-5 pt-5 pb-4 bg-gradient-to-br from-white/[0.08] via-white/[0.03] to-transparent border-b border-white/10">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="liquid-glass-surface cover-accent-icon absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition-transform"
-          >
-            <X size={16} />
-          </button>
+        <div className="p-5 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold tracking-tight text-white">Sounder Unlimited</h2>
+              <p className="mt-1 text-sm text-white/70 leading-relaxed">
+                {isUnlimited
+                  ? tr('Ativo para sempre nesta conta.', 'Active forever on this account.')
+                  : trial.isInTrial
+                    ? tr(
+                        `Seu teste grátis termina em ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'dia' : 'dias'}.`,
+                        `Your free trial ends in ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'}.`
+                      )
+                    : tr(
+                        'Seu teste grátis terminou. Seu histórico continua sendo salvo.',
+                        'Your free trial has ended. Your history is still being saved.'
+                      )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={tr('Fechar', 'Close')}
+              className="liquid-glass-surface cover-accent-icon w-11 h-11 -mt-1 -mr-1 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+            >
+              <X size={18} />
+            </button>
+          </div>
 
-          <UnlimitedBadge className="mb-3" />
+          <ul className="space-y-4">
+            {benefits.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-center gap-3.5">
+                <Icon className="w-5 h-5 shrink-0 text-white/85" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white">{title}</p>
+                  <p className="text-xs text-white/60 mt-0.5">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
 
-          <h2 className="text-xl font-bold tracking-tight text-white">
-            Sounder Unlimited · Early Access
-          </h2>
-          <p className="mt-1 text-xs text-white/70 leading-relaxed">
-            {billing.trial.isInTrial
-              ? `You have ${billing.trial.daysRemaining} ${
-                  billing.trial.daysRemaining === 1 ? 'day' : 'days'
-                } left in your free trial. Activate your lifetime Founder Key.`
-              : 'Your 14-day free trial has ended. Player, folders, playlists, and lyrics remain 100% free.'}
-          </p>
-        </div>
+          {outcome && (
+            <p role="status" className="rounded-2xl px-4 py-3 text-sm bg-white/10 text-white/90">
+              {messages[outcome]}
+            </p>
+          )}
 
-        <div className="p-5 space-y-4">
-          {/* Device ID Card */}
-          <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-white/60">
-                Device ID
-              </span>
+          {isUnlimited ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="mono-cta w-full py-3.5 px-4 rounded-2xl font-semibold text-sm active:scale-[0.98] transition-transform"
+            >
+              {tr('Continuar', 'Continue')}
+            </button>
+          ) : (
+            <div className="space-y-1">
               <button
                 type="button"
-                onClick={handleCopyId}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-[11px] font-semibold text-white active:scale-95 transition-transform"
+                disabled={busy !== null}
+                onClick={() => void run('buy')}
+                className="mono-cta w-full py-3.5 px-4 rounded-2xl font-semibold text-sm active:scale-[0.98] transition-transform disabled:opacity-60"
               >
-                {copiedId ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copiedId ? 'Copied!' : 'Copy ID'}</span>
+                {busy === 'buy'
+                  ? tr('Abrindo a loja…', 'Opening the store…')
+                  : lifetimePriceLabel
+                    ? tr(`Desbloquear por ${lifetimePriceLabel}`, `Unlock for ${lifetimePriceLabel}`)
+                    : tr('Desbloquear para sempre', 'Unlock forever')}
               </button>
-            </div>
-            <p className="font-mono text-base font-bold tracking-widest text-white select-all">
-              {billing.deviceId}
-            </p>
-          </div>
-
-          {/* Step 1 & Step 2 Action Buttons */}
-          <div className="space-y-2">
-            <a
-              href={ITCH_STORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mono-cta w-full py-3 px-4 rounded-2xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-            >
-              <Crown size={15} className="shrink-0" />
-              <span>1. Get Founder License (itch.io)</span>
-              <ExternalLink size={14} className="opacity-80 shrink-0" />
-            </a>
-
-            <a
-              href={buildSendIdUrl(billing.deviceId)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-2.5 px-4 rounded-xl bg-white/[0.05] border border-white/10 text-white/90 text-xs font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-            >
-              <Mail size={14} className="text-zinc-300 shrink-0" />
-              <span>2. Already paid — Send my ID</span>
-            </a>
-          </div>
-
-          {/* Step 3: Founder Key Input */}
-          <form onSubmit={handleActivate} className="space-y-2 pt-1 border-t border-white/10">
-            <label
-              htmlFor="founder-key-input"
-              className="block text-[11px] font-medium uppercase tracking-wider text-white/65"
-            >
-              3. Paste your Activation Key
-            </label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <KeyRound
-                  size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none"
-                />
-                <input
-                  id="founder-key-input"
-                  type="text"
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value.toUpperCase())}
-                  placeholder="PRO-XXXX-XXXX"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/15 font-mono text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/50"
-                />
-              </div>
               <button
-                type="submit"
-                disabled={busy || !keyInput.trim()}
-                className="mono-cta px-4 py-2.5 rounded-xl text-xs font-semibold active:scale-95 transition-transform disabled:opacity-50"
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void run('restore')}
+                className="w-full min-h-11 px-4 rounded-2xl text-sm font-medium text-white/75 active:scale-[0.98] transition-transform disabled:opacity-60"
               >
-                {busy ? '...' : 'Activate'}
+                {busy === 'restore' ? tr('Procurando…', 'Looking…') : tr('Já comprei, restaurar', 'Already bought, restore')}
               </button>
-            </div>
-          </form>
-
-          {feedback && (
-            <div
-              className={`rounded-xl px-3 py-2 text-xs border ${
-                feedback.type === 'ok'
-                  ? 'bg-white/15 border-white/30 text-white'
-                  : 'bg-white/10 border-white/15 text-white/85'
-              }`}
-            >
-              {feedback.text}
+              <p className="pt-1 text-xs text-white/50 text-center leading-relaxed">
+                {tr(
+                  'Player, pastas, playlists e letras continuam grátis.',
+                  'Player, folders, playlists and lyrics stay free.'
+                )}
+              </p>
             </div>
           )}
         </div>
@@ -200,5 +194,3 @@ export const UnlimitedPaywallModal: React.FC<UnlimitedPaywallModalProps> = ({
     </div>
   );
 };
-
-export const ProPaywallModal = UnlimitedPaywallModal;

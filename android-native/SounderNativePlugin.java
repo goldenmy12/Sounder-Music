@@ -39,7 +39,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
-import android.provider.Settings;
 import android.util.Base64;
 
 import android.content.SharedPreferences;
@@ -4996,32 +4995,6 @@ public class SounderNativePlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("Failed to read firstInstallTime: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
-    public void getDeviceId(PluginCall call) {
-        try {
-            String androidId = Settings.Secure.getString(
-                getContext().getContentResolver(),
-                Settings.Secure.ANDROID_ID
-            );
-            if (androidId == null || androidId.trim().isEmpty()) {
-                androidId = getContext().getPackageName() + ":" + Build.MODEL + ":" + Build.BRAND;
-            }
-            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(("SOUNDER-DEV:" + androidId.trim()).getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (int i = 0; i < 4 && i < hash.length; i++) {
-                hex.append(String.format(Locale.US, "%02X", hash[i]));
-            }
-            String raw = hex.toString();
-            String formatted = "SND-" + raw.substring(0, 4) + "-" + raw.substring(4, 8);
-            JSObject ret = new JSObject();
-            ret.put("deviceId", formatted);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Failed to compute deviceId: " + e.getMessage());
         }
     }
 }

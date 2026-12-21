@@ -1,28 +1,35 @@
 import { Capacitor } from '@capacitor/core';
-import { getNativeDeviceId, getNativeFirstInstallTime } from './nativeBridge';
+import {
+  PRODUCT_CATEGORY,
+  PURCHASES_ERROR_CODE,
+  Purchases,
+  type CustomerInfo,
+  type PurchasesPackage,
+} from '@revenuecat/purchases-capacitor';
+import { getNativeFirstInstallTime } from './nativeBridge';
 
 /**
- * CONFIGURAÇÃO EARLY ACCESS (itch.io):
- * Edite estas constantes com o link real do seu projeto e seu número/e-mail de contato.
+ * Sounder Unlimited: a one-time purchase through Google Play, handled by RevenueCat.
+ *
+ * Keys here are RevenueCat's *public* SDK keys, made to ship inside the app. The Test Store key
+ * sells nothing (purchases are simulated) and only works in debug builds: a release build started
+ * with it is closed by the SDK. The store build gets the real `goog_...` key from the
+ * VITE_REVENUECAT_ANDROID_KEY variable, and release-aab.yml refuses to run without it.
  */
-export const ITCH_STORE_URL = 'https://goldenmy12.itch.io/sounder-music';
-export const CONTACT_BASE_URL = 'mailto:maurovemba3@gmail.com';
+const TEST_STORE_KEY = 'test_tqiATZGPiFjDlqEJfyitOOjWESY';
+const API_KEY = import.meta.env.VITE_REVENUECAT_ANDROID_KEY || TEST_STORE_KEY;
 
-/**
- * Salt secreto compartilhado com `scripts/generate-key.mjs`.
- * Mantenha idêntico nos dois arquivos.
- */
-export const FOUNDER_SECRET_SALT = 'SOUNDER-FOUNDER-2026-KEY-SALT';
-
+/** Must match the entitlement and product created in the RevenueCat dashboard */
 export const ENTITLEMENT_ID = 'sounder_music_unlimited';
+export const LIFETIME_PRODUCT_ID = 'lifetime';
+
 export const TRIAL_DURATION_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * DAY_MS;
 
+const CACHE_UNLIMITED_KEY = 'sounder_unlimited_cache_v1';
 const CACHE_FIRST_INSTALL_KEY = 'sounder_first_install_ms_v1';
 const CACHE_MAX_SEEN_KEY = 'sounder_max_seen_ms_v1';
-const CACHE_WEB_DEVICE_ID_KEY = 'sounder_web_device_id_v1';
-const CACHE_FOUNDER_LICENSE_KEY = 'sounder_founder_license_v1';
 
 export interface TrialStatus {
   isInTrial: boolean;
@@ -36,18 +43,25 @@ export interface TrialStatus {
 export interface BillingState {
   initialized: boolean;
   isNative: boolean;
-  deviceId: string;
   isUnlimited: boolean;
   hasFullAccess: boolean;
   trial: TrialStatus;
-  activatedKey: string | null;
+  /** Price as the store shows it to this person, or null while unknown */
+  lifetimePriceLabel: string | null;
 }
 
-export type PaywallOutcome = {
-  purchasedOrRestored: boolean;
-  usedFallback: boolean;
-};
+/** What happened; the screen turns it into words */
+export type BillingOutcome =
+  | 'active'
+  | 'cancelled'
+  | 'pending'
+  | 'offline'
+  | 'unavailable'
+  | 'nothing-to-restore'
+  | 'not-supported'
+  | 'failed';
 
+let sdkConfigured = false;
 let initPromise: Promise<BillingState> | null = null;
 const listeners = new Set<(state: BillingState) => void>();
 
@@ -70,155 +84,25 @@ function writeCachedNumber(key: string, value: number): void {
   }
 }
 
-function getOrCreateFallbackDeviceId(): string {
+/** Last answer from the store, so what was bought keeps working offline */
+function readCachedUnlimited(): boolean {
   try {
-    const existing = localStorage.getItem(CACHE_WEB_DEVICE_ID_KEY);
-    if (existing && /^SND-[0-9A-F]{4}-[0-9A-F]{4}$/.test(existing)) {
-      return existing;
-    }
-    const bytes = new Uint8Array(4);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-      crypto.getRandomValues(bytes);
-    } else {
-      for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
-    }
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-    const formatted = `SND-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
-    localStorage.setItem(CACHE_WEB_DEVICE_ID_KEY, formatted);
-    return formatted;
+    const parsed = JSON.parse(localStorage.getItem(CACHE_UNLIMITED_KEY) ?? 'null') as { active?: boolean } | null;
+    return parsed?.active === true;
   } catch {
-    return 'SND-0000-0000';
+    return false;
   }
 }
 
-/** Pure-JS SHA-256 fallback when crypto.subtle is unavailable (e.g. non-HTTPS web dev) */
-function sha256HexFallback(asciiInput: string): string {
-  const bytes = new TextEncoder().encode(asciiInput);
-  const K = new Uint32Array([
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ]);
-  const H = new Uint32Array([
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ]);
-  const bitLen = bytes.length * 8;
-  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const buf = new Uint8Array(paddedLen);
-  buf.set(bytes);
-  buf[bytes.length] = 0x80;
-  const view = new DataView(buf.buffer);
-  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
-  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
-
-  const w = new Uint32Array(64);
-  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
-
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let [a, b, c, d, e, f, g, h] = H;
-    for (let i = 0; i < 64; i++) {
-      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
-      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-    H[0] = (H[0] + a) >>> 0;
-    H[1] = (H[1] + b) >>> 0;
-    H[2] = (H[2] + c) >>> 0;
-    H[3] = (H[3] + d) >>> 0;
-    H[4] = (H[4] + e) >>> 0;
-    H[5] = (H[5] + f) >>> 0;
-    H[6] = (H[6] + g) >>> 0;
-    H[7] = (H[7] + h) >>> 0;
-  }
-
-  return Array.from(H, (v) => v.toString(16).padStart(8, '0')).join('').toUpperCase();
-}
-
-export async function computeExpectedFounderKey(deviceId: string): Promise<string> {
-  const payload = `${FOUNDER_SECRET_SALT}:${deviceId.trim().toUpperCase()}`;
-  let hex = '';
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    try {
-      const encoded = new TextEncoder().encode(payload);
-      const digest = await crypto.subtle.digest('SHA-256', encoded);
-      hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
-        .join('')
-        .toUpperCase();
-    } catch {
-      hex = sha256HexFallback(payload);
-    }
-  } else {
-    hex = sha256HexFallback(payload);
-  }
-  return `PRO-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
-}
-
-function readStoredLicense(): { deviceId: string; key: string } | null {
+function applyCustomerInfo(info: CustomerInfo): boolean {
+  const active = info.entitlements.active[ENTITLEMENT_ID] !== undefined;
   try {
-    const raw = localStorage.getItem(CACHE_FOUNDER_LICENSE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { deviceId?: string; key?: string };
-    if (typeof parsed?.deviceId === 'string' && typeof parsed?.key === 'string') {
-      return {
-        deviceId: parsed.deviceId.trim().toUpperCase(),
-        key: parsed.key.trim().toUpperCase(),
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredLicense(deviceId: string, key: string): void {
-  try {
-    localStorage.setItem(
-      CACHE_FOUNDER_LICENSE_KEY,
-      JSON.stringify({
-        deviceId: deviceId.trim().toUpperCase(),
-        key: key.trim().toUpperCase(),
-        activatedAt: Date.now(),
-      })
-    );
+    localStorage.setItem(CACHE_UNLIMITED_KEY, JSON.stringify({ active, updatedAt: Date.now() }));
   } catch {
     // ignore storage errors
   }
-}
-
-export function buildSendIdUrl(deviceId: string): string {
-  const msg = `Hi! I just purchased the Sounder Music Founder License on itch.io. My device ID is: ${deviceId}`;
-  const encoded = encodeURIComponent(msg);
-  if (CONTACT_BASE_URL.startsWith('mailto:')) {
-    const sep = CONTACT_BASE_URL.includes('?') ? '&' : '?';
-    return `${CONTACT_BASE_URL}${sep}subject=${encodeURIComponent(
-      `Sounder Music Founder License (${deviceId})`
-    )}&body=${encoded}`;
-  }
-  const sep = CONTACT_BASE_URL.includes('?') ? '&' : '?';
-  return `${CONTACT_BASE_URL}${sep}text=${encoded}`;
+  emitState({ isUnlimited: active });
+  return active;
 }
 
 export async function resolveTrialStatus(): Promise<TrialStatus> {
@@ -258,8 +142,7 @@ export async function resolveTrialStatus(): Promise<TrialStatus> {
 let currentState: BillingState = {
   initialized: false,
   isNative: Capacitor.isNativePlatform(),
-  deviceId: 'SND-0000-0000',
-  isUnlimited: false,
+  isUnlimited: readCachedUnlimited(),
   hasFullAccess: true,
   trial: {
     isInTrial: true,
@@ -269,7 +152,7 @@ let currentState: BillingState = {
     trialEndsMs: Date.now() + TRIAL_DURATION_MS,
     clockTampered: false,
   },
-  activatedKey: null,
+  lifetimePriceLabel: null,
 };
 
 function emitState(patch: Partial<BillingState>): BillingState {
@@ -296,75 +179,97 @@ export function subscribeBillingState(cb: (state: BillingState) => void): () => 
 }
 
 export async function initializeBilling(): Promise<BillingState> {
-  if (initPromise) return initPromise;
-
-  initPromise = (async () => {
-    const isNative = Capacitor.isNativePlatform();
+  initPromise ??= (async () => {
     const trial = await resolveTrialStatus();
-    const nativeId = await getNativeDeviceId();
-    const deviceId = nativeId || getOrCreateFallbackDeviceId();
-
-    let isUnlimited = false;
-    let activatedKey: string | null = null;
-    const stored = readStoredLicense();
-    if (stored && stored.deviceId === deviceId) {
-      const expected = await computeExpectedFounderKey(deviceId);
-      if (stored.key === expected) {
-        isUnlimited = true;
-        activatedKey = stored.key;
-      }
+    emitState({ initialized: true, trial });
+    if (!currentState.isNative) return currentState;
+    try {
+      await Purchases.configure({ apiKey: API_KEY });
+      sdkConfigured = true;
+      await Purchases.addCustomerInfoUpdateListener(applyCustomerInfo);
+      const { customerInfo } = await Purchases.getCustomerInfo();
+      applyCustomerInfo(customerInfo);
+    } catch (err) {
+      // Offline: the cached answer stays
+      console.warn('[Billing] RevenueCat unavailable for now:', err);
     }
-
-    return emitState({
-      initialized: true,
-      isNative,
-      deviceId,
-      isUnlimited,
-      trial,
-      activatedKey,
-    });
+    return currentState;
   })();
-
   return initPromise;
 }
 
-export async function presentPaywall(): Promise<PaywallOutcome> {
-  return { purchasedOrRestored: false, usedFallback: true };
+async function findLifetimePackage(): Promise<PurchasesPackage | null> {
+  const { current } = await Purchases.getOfferings();
+  if (!current) return null;
+  // Never fall back to "whatever is there": this screen promises a single payment
+  return (
+    current.lifetime ??
+    current.availablePackages.find(
+      (p) =>
+        p.product.productCategory !== PRODUCT_CATEGORY.SUBSCRIPTION &&
+        (p.product.identifier === LIFETIME_PRODUCT_ID || p.identifier.toLowerCase().includes('lifetime'))
+    ) ??
+    null
+  );
 }
 
-export async function activateFounderKey(rawKey: string): Promise<{
-  ok: boolean;
-  isUnlimited: boolean;
-  message: string;
-}> {
-  const normalized = rawKey.trim().toUpperCase();
-  if (!/^PRO-[0-9A-F]{4}-[0-9A-F]{4}$/.test(normalized)) {
-    return {
-      ok: false,
-      isUnlimited: currentState.isUnlimited,
-      message: 'Invalid format. Please use PRO-XXXX-XXXX.',
-    };
+/** Asked for when the purchase screen opens, so it also works after starting offline */
+export async function refreshLifetimePrice(): Promise<void> {
+  await initializeBilling();
+  if (!sdkConfigured) return;
+  try {
+    const pkg = await findLifetimePackage();
+    if (pkg) emitState({ lifetimePriceLabel: pkg.product.priceString });
+  } catch {
+    // The button just shows no price
   }
+}
 
-  const deviceId = currentState.deviceId;
-  const expected = await computeExpectedFounderKey(deviceId);
-  if (normalized !== expected) {
-    return {
-      ok: false,
-      isUnlimited: currentState.isUnlimited,
-      message: 'This key does not match your device. Please double-check the ID you sent.',
-    };
+function outcomeOf(err: unknown): BillingOutcome {
+  const { code, userCancelled } = (err ?? {}) as { code?: string; userCancelled?: boolean };
+  if (userCancelled || code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) return 'cancelled';
+  switch (code) {
+    case PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR:
+      return 'pending';
+    case PURCHASES_ERROR_CODE.NETWORK_ERROR:
+    case PURCHASES_ERROR_CODE.OFFLINE_CONNECTION_ERROR:
+      return 'offline';
+    case PURCHASES_ERROR_CODE.PRODUCT_NOT_AVAILABLE_FOR_PURCHASE_ERROR:
+    case PURCHASES_ERROR_CODE.PURCHASE_NOT_ALLOWED_ERROR:
+    case PURCHASES_ERROR_CODE.CONFIGURATION_ERROR:
+      return 'unavailable';
+    default:
+      console.warn('[Billing] store error:', err);
+      return 'failed';
   }
+}
 
-  writeStoredLicense(deviceId, normalized);
-  emitState({
-    isUnlimited: true,
-    activatedKey: normalized,
-  });
+export async function purchaseLifetime(): Promise<BillingOutcome> {
+  if (!currentState.isNative) return 'not-supported';
+  await initializeBilling();
+  if (!sdkConfigured) return 'unavailable';
+  try {
+    const pkg = await findLifetimePackage();
+    if (!pkg) return 'unavailable';
+    const { customerInfo } = await Purchases.purchasePackage({ aPackage: pkg });
+    return applyCustomerInfo(customerInfo) ? 'active' : 'pending';
+  } catch (err) {
+    // Bought before (another phone, a reinstall): bring it back instead of complaining
+    if ((err as { code?: string })?.code === PURCHASES_ERROR_CODE.PRODUCT_ALREADY_PURCHASED_ERROR) {
+      return restorePurchases();
+    }
+    return outcomeOf(err);
+  }
+}
 
-  return {
-    ok: true,
-    isUnlimited: true,
-    message: 'Founder License activated! Sounder Unlimited is now unlocked.',
-  };
+export async function restorePurchases(): Promise<BillingOutcome> {
+  if (!currentState.isNative) return 'not-supported';
+  await initializeBilling();
+  if (!sdkConfigured) return 'unavailable';
+  try {
+    const { customerInfo } = await Purchases.restorePurchases();
+    return applyCustomerInfo(customerInfo) ? 'active' : 'nothing-to-restore';
+  } catch (err) {
+    return outcomeOf(err);
+  }
 }

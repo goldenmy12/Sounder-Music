@@ -143,7 +143,6 @@ interface SounderNativePluginApi {
   requestAudioFocus?: () => Promise<{ granted?: boolean }>;
   abandonAudioFocus?: () => Promise<void>;
   getFirstInstallTime?: () => Promise<{ firstInstallTime?: number }>;
-  getDeviceId?: () => Promise<{ deviceId?: string }>;
   extractHighResCover?: (opts: { uri: string }) => Promise<{ coverDataUrl?: string }>;
   storeCoverFile?: (opts: { dataUrl: string }) => Promise<{ path?: string }>;
   addListener: (
@@ -609,20 +608,6 @@ export async function getNativeFirstInstallTime(): Promise<number | null> {
     const res = await plugins.SounderNative.getFirstInstallTime();
     if (typeof res?.firstInstallTime === 'number' && Number.isFinite(res.firstInstallTime) && res.firstInstallTime > 0) {
       return res.firstInstallTime;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export async function getNativeDeviceId(): Promise<string | null> {
-  const plugins = getCapacitorPlugins();
-  if (!plugins?.SounderNative?.getDeviceId) return null;
-  try {
-    const res = await plugins.SounderNative.getDeviceId();
-    if (typeof res?.deviceId === 'string' && res.deviceId.trim().length > 0) {
-      return res.deviceId.trim().toUpperCase();
     }
     return null;
   } catch {

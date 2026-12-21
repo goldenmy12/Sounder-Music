@@ -6,6 +6,7 @@ name: Build Play Store release (AAB)
 #   SOUNDER_KEYSTORE_PASSWORD    - keystore password
 #   SOUNDER_KEY_ALIAS            - key alias
 #   SOUNDER_KEY_PASSWORD         - key password
+#   REVENUECAT_ANDROID_KEY       - RevenueCat public key of the Google Play app (starts with goog_)
 on:
   workflow_dispatch:
     inputs:
@@ -30,7 +31,14 @@ jobs:
           java-version: '21'
 
       - name: Build web bundle
+        env:
+          VITE_REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
         run: |
+          # The Test Store key only works in debug builds: the SDK closes a release app that uses it
+          case "$VITE_REVENUECAT_ANDROID_KEY" in
+            goog_*) ;;
+            *) echo "REVENUECAT_ANDROID_KEY must be the Google Play key (goog_...)"; exit 1 ;;
+          esac
           npm install --legacy-peer-deps
           npm run build
 
