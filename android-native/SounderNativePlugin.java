@@ -1204,6 +1204,18 @@ public class SounderNativePlugin extends Plugin {
             if ("content".equals(uri.getScheme()) && uri.getPath() != null && uri.getPath().contains("/document/")) {
                 return uri.getAuthority() + "#" + DocumentsContract.getDocumentId(uri);
             }
+            // A file found by folder path is the same one the folder picker calls "primary:Music/x.flac"
+            if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                String root = Environment.getExternalStorageDirectory().getAbsolutePath() + "/";
+                String path = uri.getPath();
+                if (path.startsWith(root)) {
+                    return "com.android.externalstorage.documents#primary:" + path.substring(root.length());
+                }
+                if (path.startsWith("/storage/") && path.indexOf('/', 9) > 0) {
+                    int cut = path.indexOf('/', 9);
+                    return "com.android.externalstorage.documents#" + path.substring(9, cut) + ":" + path.substring(cut + 1);
+                }
+            }
         } catch (Exception ignored) {}
         return uri.toString();
     }
@@ -1635,6 +1647,7 @@ public class SounderNativePlugin extends Plugin {
         List<ScannedDoc> audioDocs = new ArrayList<>();
         Map<String, String> lrcByBase = new HashMap<>();
 
+        scanningWholeDevice = false;
         collectFilesRecursive(rootDir, rootDir.getName(), audioDocs, lrcByBase);
         if (scanKnownUris != null) {
             List<ScannedDoc> fresh = new ArrayList<>();
@@ -1839,6 +1852,9 @@ public class SounderNativePlugin extends Plugin {
         });
     }
 
+    /** Only used on the scan thread. */
+    private boolean scanningWholeDevice = false;
+
     /** Folders at the top of the storage that hold no music: tones, recordings, chat audio and app data. */
     private static final java.util.Set<String> NOT_MUSIC_TOP_FOLDERS = new java.util.HashSet<>(java.util.Arrays.asList(
         "android", "ringtones", "alarms", "notifications", "recordings", "call", "miui", "whatsapp"
@@ -1852,13 +1868,14 @@ public class SounderNativePlugin extends Plugin {
     ) {
         File[] children = dir.listFiles();
         if (children == null) return;
-        boolean wholeDevice = dir.equals(Environment.getExternalStorageDirectory());
+        boolean storageTop = dir.equals(Environment.getExternalStorageDirectory());
+        if (storageTop) scanningWholeDevice = true;
 
         for (File child : children) {
             if (child == null) continue;
             if (child.isDirectory()) {
                 if (child.getName().startsWith(".")) continue;
-                if (wholeDevice && NOT_MUSIC_TOP_FOLDERS.contains(child.getName().toLowerCase(Locale.ROOT))) continue;
+                if (storageTop && NOT_MUSIC_TOP_FOLDERS.contains(child.getName().toLowerCase(Locale.ROOT))) continue;
                 collectFilesRecursive(child, child.getName(), audioDocs, lrcByBase);
                 continue;
             }
@@ -1878,6 +1895,9 @@ public class SounderNativePlugin extends Plugin {
                         lrcByBase.put(base, lrcText);
                     }
                 } catch (Exception ignored) {}
+            } else if (scanningWholeDevice && lower.endsWith(".webm")) {
+                // Outside a folder chosen for music, .webm is almost always a downloaded video
+                continue;
             } else if (isAudioFile(lower, null)) {
                 ScannedDoc d = new ScannedDoc();
                 d.uri = Uri.fromFile(child);

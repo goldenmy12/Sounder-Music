@@ -1,5 +1,6 @@
 import { settingsResume } from './components/settings/settingsResume';
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { dropRepeatedFiles, fileKey } from './audio/fileIdentity';
 import { trackLibraryFormat } from './audio/trackFormat';
 import { applyPlayerAppearance, playerAppearanceFromSettings } from './utils/playerAppearance';
 import { configureTagFileWriter, flushTagFileWrites, queueTagFileWrite } from './audio/tagFileWriter';
@@ -1285,10 +1286,14 @@ function AppShell() {
           // Months the Rewind archive doesn't have yet come from the saved history (once)
           backfillRewindArchive(dbState?.events ?? []);
           if (dbState?.tracks?.length && tracksRef.current.length === 0) {
-        const hydrated =
-          overrides.size > 0
-            ? dbState.tracks.map((t) => applyManualOverrideIfPresent(t))
-            : dbState.tracks;
+        const saved = dropRepeatedFiles(
+          dbState.tracks,
+          new Set([
+            ...(dbState.events ?? []).map((e) => e.trackId),
+            ...(dbState.playlists ?? []).flatMap((p) => p.trackIds),
+          ])
+        );
+        const hydrated = overrides.size > 0 ? saved.map((t) => applyManualOverrideIfPresent(t)) : saved;
         setTracks(hydrated);
         const preferredId = initialLastPlaybackRef.current?.trackId ?? dbState.lastTrackId ?? null;
         const preferredTrack = preferredId ? hydrated.find((t) => t.id === preferredId) : null;
@@ -2486,12 +2491,18 @@ function AppShell() {
       scanFlushedOnce = true;
       startTransition(() => {
         setTracks((prev) => {
-          const existingUris = new Set(prev.map((t) => t.nativeUri).filter(Boolean));
+          // By file, not by address or tags: the picker and a folder path name the same file differently,
+          // and corrected tags no longer match what is written in it
+          const existingFiles = new Set(prev.flatMap((t) => (t.nativeUri ? [fileKey(t.nativeUri)] : [])));
           const existingKeys = new Set(
             prev.map((t) => `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`)
           );
           const fresh = mapped.filter((t) => {
-            if (t.nativeUri && existingUris.has(t.nativeUri)) return false;
+            if (t.nativeUri) {
+              const file = fileKey(t.nativeUri);
+              if (existingFiles.has(file)) return false;
+              existingFiles.add(file);
+            }
             const key = `${t.artist.toLowerCase()}|${t.album.toLowerCase()}|${t.title.toLowerCase()}`;
             if (existingKeys.has(key)) {
               // A second copy of a song already in the library: the folder watch skips it from now on
