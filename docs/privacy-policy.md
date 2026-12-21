@@ -16,7 +16,7 @@ Para completar informações que os arquivos não trazem, o app consulta serviç
 
 - **Letras:** LRCLIB (lrclib.net) e lyrics.ovh.
 - **Tradução de letras:** Google Tradutor (translate.googleapis.com).
-- **Capas, artistas e detalhes de álbuns:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive e TheAudioDB.
+- **Capas, artistas e detalhes de álbuns:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive, TheAudioDB e Wikipédia.
 - **Características de áudio:** AcousticBrainz.
 
 Esses serviços recebem o seu endereço IP, como em qualquer acesso à internet, e seguem as próprias políticas de privacidade. Nessas consultas o Sounder não envia identificadores do aparelho, localização, contatos nem dados pessoais.
@@ -68,7 +68,7 @@ To fill in information the files do not have, the app looks things up in public 
 
 - **Lyrics:** LRCLIB (lrclib.net) and lyrics.ovh.
 - **Lyrics translation:** Google Translate (translate.googleapis.com).
-- **Artwork, artists and album details:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive and TheAudioDB.
+- **Artwork, artists and album details:** iTunes Search (Apple), Deezer, MusicBrainz, Cover Art Archive, TheAudioDB and Wikipedia.
 - **Audio features:** AcousticBrainz.
 
 These services receive your IP address, as with any internet access, and follow their own privacy policies. In these lookups Sounder sends no device identifiers, location, contacts or personal data.
