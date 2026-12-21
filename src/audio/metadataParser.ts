@@ -1319,6 +1319,22 @@ function readAudioDuration(file: File): Promise<number> {
   });
 }
 
+/** Name of a file without tags: "03 - Artist_-_Song (320)" -> artist "Artist", title "Song" */
+export function splitArtistFromName(raw: string): { artist?: string; title: string } {
+  const clean = raw
+    .replace(/_/g, ' ')
+    .replace(/\s*[([](?:\d{2,3}\s*(?:kbps)?|official[^)\]]*|lyrics?[^)\]]*|audio|video|hd|hq)[)\]]\s*/gi, ' ')
+    .replace(/^\s*(?:cd\s*\d+\s*)?(?:track\s*)?\d{1,3}\s*[-.)]\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const [first, ...rest] = clean.split(/\s+[-–—]\s+/);
+  const artist = first.trim();
+  const title = rest.join(' - ').trim();
+  // "1975 - Song": a lone number is more likely a track number or a year
+  if (artist && title && !/^\d+$/.test(artist)) return { artist, title };
+  return { title: clean || raw.trim() };
+}
+
 function parseFilenameAndPathFallback(file: File): {
   artist: string;
   album?: string;

@@ -76,6 +76,7 @@ import {
   normalizeGenreLabel,
   parseAudioFile,
   parseLyricsTextToLines,
+  splitArtistFromName,
 } from './audio/metadataParser';
 import {
   analyzeTrackAudioSlice,
@@ -2384,8 +2385,12 @@ function AppShell() {
           const cleanName = item.fileName.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').trim();
           const numMatch = cleanName.match(/^0?(\d{1,3})\s*[-.)]\s*/);
           const fallbackTrackNum = numMatch ? Number(numMatch[1]) : undefined;
-          const title = item.title || cleanName.replace(/^\d{1,3}\s*[-.)]\s*/, '').trim() || 'Faixa sem título';
-          const artist = item.artist || 'Artista desconhecido';
+          const hasArtistTag = Boolean(item.artist) && !/^(<unknown>|unknown artist|artista desconhecido)$/i.test(item.artist ?? '');
+          // No artist in the file: many names are "Artist - Song"
+          const fromName = hasArtistTag ? null : splitArtistFromName(item.title || cleanName);
+          const title =
+            fromName?.title || item.title || cleanName.replace(/^\d{1,3}\s*[-.)]\s*/, '').trim() || 'Faixa sem título';
+          const artist = (hasArtistTag ? item.artist : fromName?.artist) || 'Artista desconhecido';
           const album = item.album || item.folderName || 'Biblioteca Local';
           const cleanedGenre = item.genre ? cleanGenreString(item.genre) : '';
           const genre = cleanedGenre || 'Alternativo';

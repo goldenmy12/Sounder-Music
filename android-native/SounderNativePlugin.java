@@ -39,6 +39,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 
@@ -1290,6 +1291,46 @@ public class SounderNativePlugin extends Plugin {
      * survive reinstalls and show in other players. Result: {written, format, inPlace} or
      * {needsWriteAccess} (the folder was granted read-only: pick it again) or {unsupported}.
      */
+    /** The same file inside a folder with edit permission, or null */
+    private Uri writableDocumentFor(Uri uri) {
+        String path = null;
+        if ("file".equals(uri.getScheme())) {
+            path = uri.getPath();
+        } else if (MediaStore.AUTHORITY.equals(uri.getAuthority())) {
+            try (Cursor c = getContext().getContentResolver().query(
+                uri, new String[] { MediaStore.MediaColumns.DATA }, null, null, null)) {
+                if (c != null && c.moveToFirst()) path = c.getString(0);
+            } catch (Exception ignored) {
+                // Without the path the original address is used
+            }
+        }
+        if (path == null) return null;
+        String primary = android.os.Environment.getExternalStorageDirectory().getAbsolutePath() + "/";
+        String docId;
+        if (path.startsWith(primary)) {
+            docId = "primary:" + path.substring(primary.length());
+        } else if (path.startsWith("/storage/")) {
+            int slash = path.indexOf('/', 9);
+            if (slash < 0) return null;
+            docId = path.substring(9, slash) + ":" + path.substring(slash + 1);
+        } else {
+            return null;
+        }
+        for (android.content.UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            Uri tree = p.getUri();
+            if (!p.isWritePermission() || !"com.android.externalstorage.documents".equals(tree.getAuthority())) continue;
+            try {
+                String folder = DocumentsContract.getTreeDocumentId(tree);
+                if (docId.startsWith(folder.endsWith(":") ? folder : folder + "/")) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Not a folder permission
+            }
+        }
+        return null;
+    }
+
     @PluginMethod
     public void writeAudioTags(PluginCall call) {
         String uriStr = call.getString("uri", "");
@@ -1321,7 +1362,10 @@ public class SounderNativePlugin extends Plugin {
         }
         tagExecutor.execute(() -> {
             JSObject res = new JSObject();
-            Uri uri = Uri.parse(uriStr);
+            // Songs found by the whole-device search are saved by path; editing them goes through the
+            // folder the person allowed
+            Uri viaFolder = writableDocumentFor(Uri.parse(uriStr));
+            Uri uri = viaFolder != null ? viaFolder : Uri.parse(uriStr);
             File tempDir = getContext().getCacheDir();
             try {
                 AudioTagWriter.Result r;
