@@ -46,7 +46,7 @@ Os dados ficam no aparelho até você apagá-los. Em Configurações você pode 
 
 ## Contato
 
-Dúvidas e pedidos sobre privacidade: github.com/goldenmy12/Sounder-Music/issues. Essa página é pública, então não escreva dados pessoais nela.
+Dúvidas e pedidos sobre privacidade: maurovemba@gmail.com. Se você escrever, seu e-mail e o que você enviar são usados apenas para responder.
 
 ---
 
@@ -98,4 +98,4 @@ Data stays on the device until you delete it. In Settings you can clear your sta
 
 ## Contact
 
-Privacy questions and requests: github.com/goldenmy12/Sounder-Music/issues. That page is public, so do not write personal data there.
+Privacy questions and requests: maurovemba@gmail.com. If you write, your email address and what you send are used only to reply.

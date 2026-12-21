@@ -225,7 +225,7 @@ export function HomeScreen({
             type="button"
             onClick={() => onNavigate({ type: 'settings' })}
             className="liquid-glass-surface cover-accent-icon w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-colors"
-            aria-label={tr('Abrir definições', 'Open settings')}
+            aria-label={tr('Abrir configurações', 'Open settings')}
           >
             <Settings className="w-4 h-4" />
           </button>

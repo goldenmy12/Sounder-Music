@@ -88,6 +88,9 @@ const BLACKLIST_FOLDER_PRESETS = [
   'Voice Recorder',
 ];
 
+/** The same address as in docs/privacy-policy.md */
+const CONTACT_EMAIL = 'maurovemba@gmail.com';
+
 const SHORT_AUDIO_SECONDS = [0, 15, 30, 60];
 
 /** Every page of Settings and the one it goes back to */
@@ -1607,16 +1610,14 @@ export function SettingsScreen({
                       ? `[Bug] ${(feedbackMessage.trim().slice(0, 60) || 'Relato de bug')}`
                       : `[Sugestão] ${(feedbackMessage.trim().slice(0, 60) || 'Nova sugestão')}`;
                   const body = buildFeedbackReport();
-                  const label = feedbackKind === 'bug' ? 'bug' : 'enhancement';
-                  const url = `https://github.com/goldenmy12/Sounder-Music/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=${encodeURIComponent(label)}`;
-                  window.open(url, '_blank', 'noopener,noreferrer');
-                  setFeedbackMessage('');
+                  // Opens the person's own email app with everything filled in: they press send there
+                  window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Sounder Music ${title}`)}&body=${encodeURIComponent(body)}`;
                   setFeedbackOpen(false);
                 }}
                 className="flex-1 py-2.5 rounded-full mono-cta text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{tr('Enviar', 'Send')}</span>
+                <span>{tr('Enviar por e-mail', 'Send by email')}</span>
               </button>
             </div>
           </motion.div>
