@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Sparkles, Wrench, X } from 'lucide-react';
+import { Megaphone, Plus, Wrench, X } from 'lucide-react';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
 
@@ -136,7 +136,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             <div className="px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="liquid-glass-surface w-10 h-10 rounded-2xl flex items-center justify-center cover-accent-icon shrink-0">
-                  <Sparkles className="w-5 h-5" />
+                  <Megaphone className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -174,7 +174,7 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
                 >
                   <span className="mt-0.5 w-7 h-7 rounded-xl bg-white/[0.08] border border-white/10 text-white flex items-center justify-center shrink-0">
                     {item.kind === 'new' ? (
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" />
                     ) : (
                       <Wrench className="w-3.5 h-3.5 text-zinc-300" />
                     )}

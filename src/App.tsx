@@ -4846,7 +4846,7 @@ function AppShell() {
               )}
             </AnimatePresence>
 
-            {/* Upper Mini-Player Row matching user art direction (image_2.png) + Swipe-Up to Open Player */}
+            {/* Upper Mini-Player Row + Swipe-Up to Open Player */}
             <AnimatePresence initial={false}>
               {showMiniPlayer && currentTrack && (
                 <motion.div

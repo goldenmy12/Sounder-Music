@@ -323,25 +323,6 @@ import type {
 /** Period of an artist's song ranking */
 type RankingPeriod = 'Semana' | 'SemanaPassada' | 'Tudo';
 
-function CompareFriendIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-      <line
-        x1="10"
-        y1="3.5"
-        x2="10"
-        y2="16.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        opacity="0.7"
-      />
-      <rect x="4.5" y="7.5" width="3.5" height="5" rx="1.75" fill="currentColor" />
-      <rect x="12" y="7.5" width="3.5" height="5" rx="1.75" fill="currentColor" />
-    </svg>
-  );
-}
-
 function buildPeakClockData(
   events: ListeningEvent[],
   subjectName?: string,
@@ -2120,47 +2101,6 @@ interface ArtistDetailScreenProps {
   onNavigate: (screen: AppScreen) => void;
 }
 
-interface ArtistComparePayload {
-  artist: string;
-  plays: number;
-  minutes: number;
-  topTrack: string;
-  peakHour: number | null;
-}
-
-function encodeArtistShareCode(payload: ArtistComparePayload): string {
-  try {
-    const json = JSON.stringify(payload);
-    const bytes = new TextEncoder().encode(json);
-    let binary = '';
-    bytes.forEach((b) => {
-      binary += String.fromCharCode(b);
-    });
-    return `SNDR-${btoa(binary)}`;
-  } catch {
-    return '';
-  }
-}
-
-function decodeArtistShareCode(raw: string): ArtistComparePayload | null {
-  try {
-    const clean = raw.trim().replace(/^SNDR-/i, '');
-    const binary = atob(clean);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<ArtistComparePayload>;
-    if (typeof parsed.artist !== 'string' || typeof parsed.plays !== 'number') return null;
-    return {
-      artist: parsed.artist,
-      plays: Math.max(0, Math.round(parsed.plays)),
-      minutes: typeof parsed.minutes === 'number' ? Math.max(0, Math.round(parsed.minutes)) : 0,
-      topTrack: typeof parsed.topTrack === 'string' ? parsed.topTrack : '—',
-      peakHour: typeof parsed.peakHour === 'number' ? parsed.peakHour : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
 export function ArtistDetailScreen({
   artistId,
   artists,
@@ -2486,14 +2426,6 @@ export function ArtistDetailScreen({
 
   const visibleTrackList = showAllTracks ? filteredArtistTracks : filteredArtistTracks.slice(0, 5);
   const visibleArtistAlbums = showAllAlbums ? artistAlbums : artistAlbums.slice(0, 4);
-
-  const mySharePayload: ArtistComparePayload = {
-    artist: artist.name,
-    plays: totalPlays,
-    minutes: totalMinutes,
-    topTrack: rankedTracks[0]?.title ?? '—',
-    peakHour: peakClock.peakHour,
-  };
 
   const statsBlock = (
     <motion.div

@@ -189,10 +189,6 @@ async function writeLyricsToDb(record: CachedLyricsRecord): Promise<void> {
   }
 }
 
-export function getCachedLyricsSync(artist: string, title: string): CachedLyricsRecord | null {
-  return memoryCache.get(normalizeLyricsKey(artist, title)) ?? null;
-}
-
 export async function getCachedLyrics(
   artist: string,
   title: string

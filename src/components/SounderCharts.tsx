@@ -2520,7 +2520,7 @@ export function MusicalImpressionChart({
         onClick={() => setExplainOpen(true)}
       >
         <svg viewBox="0 0 340 272" className="w-full h-auto">
-          {/* Concentric circular webs matching image_42c53e8b.png */}
+          {/* Concentric circular webs */}
           {[0.48, 1].map((lvl) => (
             <circle
               key={lvl}
@@ -2937,61 +2937,5 @@ export function AlbumDonutChart({
         </div>
       )}
     </motion.section>
-  );
-}
-
-interface CompatibilityGaugeProps {
-  scorePct: number;
-  peerName: string;
-  verdict: string;
-}
-
-export function CompatibilityGauge({ scorePct, peerName, verdict }: CompatibilityGaugeProps) {
-  const radius = 64;
-  const circumference = 2 * Math.PI * radius;
-  const ringColor = scorePct >= 70 ? '#5EE0B5' : scorePct >= 50 ? '#E4E4E7' : '#E87564';
-  const strokeDashoffset = circumference * (1 - scorePct / 100);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16, scale: 0.97 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={STAT_VIEWPORT}
-      transition={{ duration: 0.5, ease: STAT_EASE }}
-      className="ui-card rounded-[28px] px-6 py-8 flex flex-col items-center text-center"
-    >
-      <div className="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
-        <svg viewBox="8 8 144 144" className="w-full h-full -rotate-90">
-          <circle cx="80" cy="80" r={radius} fill="none" stroke="var(--chart-track)" strokeWidth="11" />
-          <motion.circle
-            cx="80"
-            cy="80"
-            r={radius}
-            fill="none"
-            stroke={ringColor}
-            strokeWidth="11"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            initial={{ strokeDashoffset: circumference }}
-            whileInView={{ strokeDashoffset }}
-            viewport={STAT_VIEWPORT}
-            transition={{ duration: 0.95, delay: 0.08, ease: STAT_EASE }}
-          />
-        </svg>
-        <span
-          className="absolute font-mono text-5xl font-semibold tabular-nums"
-          style={{ color: ringColor }}
-        >
-          <AnimatedNumber value={scorePct} duration={0.9} />%
-        </span>
-      </div>
-
-      <p className="text-sm text-[#9A9BB2] mt-5 max-w-[230px] leading-relaxed">
-        Sua compatibilidade com {peerName} é{' '}
-        <span className="font-semibold" style={{ color: ringColor }}>
-          {verdict}
-        </span>
-      </p>
-    </motion.div>
   );
 }

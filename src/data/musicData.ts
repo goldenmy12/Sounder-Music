@@ -1,52 +1,8 @@
-export const USER_PROFILE_DATA = {
-  name: 'Mauro',
-  avatarUrl: '/src/assets/images/avatar_listener_profile_1796362530248.jpg',
-};
-
-const PT_MONTHS_SHORT = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-];
-
-export interface DayStripItem {
-  dateKey: string;
-  shortLabel: string;
-  fullLabel: string;
-  isToday: boolean;
-}
-
 export function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-export function getDayStripAroundToday(): DayStripItem[] {
-  const today = new Date();
-  const offsets = [-2, -1, 0, 1, 2, 3];
-  return offsets.map((delta) => {
-    const dt = new Date(today);
-    dt.setDate(today.getDate() + delta);
-    const dayNum = String(dt.getDate());
-    const monthStr = PT_MONTHS_SHORT[dt.getMonth()];
-    return {
-      dateKey: toLocalDateKey(dt),
-      shortLabel: dayNum,
-      fullLabel: delta === 0 ? `Hoje, ${dayNum} de ${monthStr}` : `${dayNum} de ${monthStr}`,
-      isToday: delta === 0,
-    };
-  });
 }
 
 export function slugifyId(prefix: string, raw: string): string {

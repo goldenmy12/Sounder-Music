@@ -8,7 +8,7 @@ import {
   Lock,
   Pause,
   Play,
-  Sparkles,
+  Compass,
   Upload,
 } from 'lucide-react';
 import { pickListenerProfile } from '../analytics/personality';
@@ -123,7 +123,7 @@ export function StatsOverviewScreen({
   onOpenPaywall,
   onOpenRewind,
 }: StatsOverviewScreenProps) {
-  const { tr, lang } = useI18n();
+  const { tr } = useI18n();
 
   // A name for how this person listens (night owl, loyal heart, explorer...)
   const listenerProfile = useMemo(
@@ -647,7 +647,7 @@ export function StatsOverviewScreen({
                     <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('/dia', '/day')}</span>
                   </p>
                 </InsightCard>
-                <InsightCard index={1} icon={<Sparkles />} label={tr('Descobertas na semana', 'Weekly discoveries')}>
+                <InsightCard index={1} icon={<Compass />} label={tr('Descobertas na semana', 'Weekly discoveries')}>
                   <p className="font-mono text-[26px] font-medium text-white tabular-nums leading-none">
                     <AnimatedNumber value={stats.newTracksLast7d} duration={0.8} />
                     <span className="text-xs font-sans font-normal ui-muted ml-1">{tr('faixas', 'tracks')}</span>

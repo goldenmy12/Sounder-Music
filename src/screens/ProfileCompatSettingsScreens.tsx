@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   Play,
   Plus,
-  Sparkles,
+  History,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,7 +25,6 @@ import {
   formatDuration,
   formatRelativeTimePt,
   toLocalDateKey,
-  USER_PROFILE_DATA,
 } from '../data/musicData';
 import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
@@ -301,7 +300,7 @@ export function ProfileScreen({
           <img
             key={bannerUrl.slice(0, 64)}
             src={bannerUrl}
-            alt={USER_PROFILE_DATA.name}
+            alt=""
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center"
           />
@@ -592,7 +591,7 @@ export function ProfileScreen({
                 className="w-full liquid-glass-surface hover:border-white/25 rounded-2xl p-4 text-left flex items-center gap-3.5 transition-colors"
               >
                 <div className="w-11 h-11 rounded-xl bg-white/[0.1] flex items-center justify-center text-white shrink-0">
-                  <Sparkles className="w-5 h-5" />
+                  <History className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white">{mem.title}</p>

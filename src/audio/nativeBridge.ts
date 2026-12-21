@@ -206,20 +206,6 @@ export async function pickAndScanFolderNative(initialPath?: string): Promise<{
   return await plugin.pickAndScanFolder(initialPath ? { initialPath } : undefined);
 }
 
-export async function hasAllFilesAccessNative(): Promise<{
-  granted: boolean;
-  sdkInt: number;
-} | null> {
-  const plugin = getSounderNativePlugin();
-  if (!plugin?.hasAllFilesAccess) return null;
-  try {
-    const res = await plugin.hasAllFilesAccess();
-    return { granted: Boolean(res?.granted), sdkInt: Number(res?.sdkInt ?? 0) };
-  } catch {
-    return null;
-  }
-}
-
 /** What Android granted. Null outside the Android app. */
 export async function getPermissionStatusNative(): Promise<NativePermissionStatus | null> {
   try {

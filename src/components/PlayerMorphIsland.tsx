@@ -26,7 +26,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
   Tag,
   Trash2,
   Upload,
@@ -332,7 +331,7 @@ function PipelineIslandPanel({
           <div className="rounded-2xl bg-white/[0.05] border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-white flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
+                <AudioWaveform className="w-3.5 h-3.5 text-white shrink-0" />
                 <span>{tr('Hi-Res Direct PCM', 'Hi-Res Direct PCM')}</span>
               </p>
               <p className="text-[11px] text-white/50 mt-0.5 leading-snug">

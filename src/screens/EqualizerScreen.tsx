@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'motion/react';
-import { ChevronLeft, RotateCcw, Sliders, Sparkles, Volume2 } from 'lucide-react';
+import { AudioLines, ChevronLeft, RotateCcw, Sliders, Volume2 } from 'lucide-react';
 import { CoverArt } from '../components/CoverArt';
 import { SegmentedPills } from '../components/ui/SounderUi';
 import { useI18n } from '../i18n/translations';
@@ -407,7 +407,7 @@ export function EqualizerScreen({
           <div className="liquid-glass-surface rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-medium text-white">
-                <Sparkles className="w-3.5 h-3.5 cover-accent-icon" />
+                <AudioLines className="w-3.5 h-3.5 cover-accent-icon" />
                 <span>{tr('Brilho & Clareza (Agudos)', 'Clarity & Treble Boost')}</span>
               </span>
               <span className="font-mono text-xs text-zinc-200 tabular-nums">

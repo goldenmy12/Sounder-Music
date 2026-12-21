@@ -48,8 +48,6 @@ export interface RecordedDayItem {
 
 export type StreakTrend = 'up' | 'same' | 'down';
 
-export type StatsPeriodFilter = 'Hoje' | 'Ontem' | '7 dias' | '30 dias' | 'Desde o início';
-
 export interface FullListeningStats {
   totalPlays: number;
   totalListenedMinutes: number;
@@ -382,30 +380,6 @@ function computeStreakTrend(events: ListeningEvent[]): {
     todayPlaysCount: currentRef,
     previousDayPlaysCount: prevRef,
   };
-}
-
-export function filterEventsByStatsPeriod(
-  events: ListeningEvent[],
-  period: StatsPeriodFilter
-): ListeningEvent[] {
-  if (period === 'Desde o início') return events;
-  const now = new Date();
-  const todayKey = toLocalDateKey(now);
-  if (period === 'Hoje') {
-    return events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === todayKey);
-  }
-  if (period === 'Ontem') {
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const yesterdayKey = toLocalDateKey(yesterday);
-    return events.filter((ev) => toLocalDateKey(new Date(ev.playedAtIso)) === yesterdayKey);
-  }
-  const nowMs = now.getTime();
-  const windowMs = (period === '7 dias' ? 7 : 30) * 24 * 60 * 60 * 1000;
-  return events.filter((ev) => {
-    const ts = Date.parse(ev.playedAtIso);
-    return Number.isFinite(ts) && nowMs - ts >= 0 && nowMs - ts <= windowMs;
-  });
 }
 
 export function computeFullStats(
@@ -1120,48 +1094,5 @@ export function computeFullStats(
     impressionCards,
     impressionLeadText,
     impressionInsight,
-  };
-}
-
-/**
- * Computes a complete FullListeningStats view scoped to any global StatsPeriodFilter
- * ('Hoje', 'Ontem', '7 dias', '30 dias', or 'Desde o início') while preserving the
- * real all-time streak & day comparison indicator.
- */
-export function computePeriodStats(
-  tracks: Track[],
-  allEvents: ListeningEvent[],
-  diaryEntries: DiaryEntry[],
-  allTimeStats: FullListeningStats,
-  period: StatsPeriodFilter,
-  lang: AppLanguage = 'pt'
-): { stats: FullListeningStats; scopedEvents: ListeningEvent[] } {
-  if (period === 'Desde o início') {
-    return { stats: allTimeStats, scopedEvents: allEvents };
-  }
-
-  const scopedEvents = filterEventsByStatsPeriod(allEvents, period);
-  const playsByTrack = new Map<string, number>();
-  scopedEvents.forEach((ev) => {
-    playsByTrack.set(ev.trackId, (playsByTrack.get(ev.trackId) ?? 0) + 1);
-  });
-
-  const scopedTracks: Track[] = tracks.map((t) => ({
-    ...t,
-    plays: playsByTrack.get(t.id) ?? 0,
-  }));
-
-  const computed = computeFullStats(scopedTracks, scopedEvents, diaryEntries, lang);
-  return {
-    scopedEvents,
-    stats: {
-      ...computed,
-      streakDays: allTimeStats.streakDays,
-      streakTrend: allTimeStats.streakTrend,
-      todayPlaysCount: allTimeStats.todayPlaysCount,
-      previousDayPlaysCount: allTimeStats.previousDayPlaysCount,
-      recordedDays: allTimeStats.recordedDays,
-      timelineByFilter: allTimeStats.timelineByFilter,
-    },
   };
 }

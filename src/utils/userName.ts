@@ -26,10 +26,6 @@ export function setUserName(name: string): void {
   listeners.forEach((l) => l());
 }
 
-export function getUserName(): string {
-  return current;
-}
-
 export function useUserName(): string {
   return useSyncExternalStore(
     (cb) => {

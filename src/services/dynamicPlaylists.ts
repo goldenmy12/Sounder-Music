@@ -27,7 +27,7 @@ export interface DynamicPlaylist {
   coverTrackId: string;
   score: number;
   category: DynamicPlaylistCategory;
-  iconKind: 'clock' | 'info' | 'sparkles' | 'heart' | 'disc';
+  iconKind: 'clock' | 'info' | 'compass' | 'heart' | 'disc';
   generatedAtIso: string;
   timeSlot: TimeSlot;
   dateKey: string;
@@ -43,7 +43,7 @@ export interface DynamicPlaylistRuleCandidate {
   coverTrackId: string;
   score: number;
   category: DynamicPlaylistCategory;
-  iconKind: 'clock' | 'info' | 'sparkles' | 'heart' | 'disc';
+  iconKind: 'clock' | 'info' | 'compass' | 'heart' | 'disc';
 }
 
 export interface DynamicPlaylistContext {
@@ -621,7 +621,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         upbeat,
         score,
         'mood',
-        'sparkles',
+        'compass',
         ctx
       );
     },
@@ -681,7 +681,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         high,
         ctx.timeSlot === 'tarde' || ctx.timeSlot === 'manha' ? 77 : 66,
         'mood',
-        'sparkles',
+        'compass',
         ctx
       );
     },
@@ -825,7 +825,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         recentAdded,
         82,
         'descoberta',
-        'sparkles',
+        'compass',
         ctx
       );
     },
@@ -854,7 +854,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         rising.map((r) => r.track),
         89,
         'habito',
-        'sparkles',
+        'compass',
         ctx,
         'últimos 7 dias'
       );
@@ -1039,7 +1039,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         interleaved,
         pair.count >= 2 ? 83 : 67,
         'descoberta',
-        'sparkles',
+        'compass',
         ctx,
         `${pair.g1} e ${pair.g2}`
       );
@@ -1170,14 +1170,14 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         newest,
         40,
         'fallback',
-        'sparkles',
+        'compass',
         ctx
       );
     },
   },
 
   // --------------------------------------------------------------------------
-  // FALLBACK 2: Descobrir Aleatório (shuffle inteligente espalhando artistas)
+  // FALLBACK 2: Descobrir Aleatório (ordem aleatória espalhando artistas)
   // --------------------------------------------------------------------------
   {
     id: 'fallback-shuffle',
@@ -1193,7 +1193,7 @@ const DYNAMIC_PLAYLIST_RULES: DynamicPlaylistRule[] = [
         shuffled,
         36,
         'fallback',
-        'sparkles',
+        'compass',
         ctx
       );
     },
@@ -1428,5 +1428,3 @@ export function buildTrackPreviewSubtitle(tracks: Track[]): string {
   const shown = tracks.slice(0, tracks.length > 4 ? 4 : 3).map((t) => t.title.trim());
   return `${shown.join(', ')} e outros`;
 }
-
-export const DYNAMIC_RULE_CATALOG_IDS = DYNAMIC_PLAYLIST_RULES.map((r) => r.id);

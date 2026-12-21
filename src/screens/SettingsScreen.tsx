@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import {
   AlertCircle,
   AudioLines,
+  AudioWaveform,
+  BookOpen,
   Blend,
   Bluetooth,
   Bug,
@@ -38,7 +40,6 @@ import {
   SlidersHorizontal,
   SlidersVertical,
   Smile,
-  Sparkles,
   Sun,
   Tag,
   Trash2,
@@ -791,7 +792,7 @@ export function SettingsScreen({
       <>
         <SettingsGroup>
           <SettingsLink
-            icon={Sparkles}
+            icon={AudioWaveform}
             title={titles['sound-quality']}
             text={hiRes ? tr('Alta resolução ligada', 'High resolution on') : tr('Modo padrão do sistema', 'System standard mode')}
             onClick={() => open('sound-quality')}
@@ -822,7 +823,7 @@ export function SettingsScreen({
     'sound-quality': () => (
       <SettingsGroup>
         <SettingsSwitch
-          icon={Sparkles}
+          icon={AudioWaveform}
           title={tr('Áudio em alta resolução', 'High resolution audio')}
           text={
             hiRes
@@ -1389,7 +1390,7 @@ export function SettingsScreen({
           }}
         />
         <SettingsLink
-          icon={Sparkles}
+          icon={BookOpen}
           title={tr('Ver a introdução de novo', 'See the intro again')}
           text={tr('Boas-vindas e permissões', 'Welcome and permissions')}
           onClick={() => leaveTo(onOpenOnboarding)}

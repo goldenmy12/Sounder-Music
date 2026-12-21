@@ -89,9 +89,6 @@
     transform: translate3d(5%, 4%, 0) rotate(8deg);
   }
 }
-.ui-hero-divider {
-  background-color: rgba(255, 255, 255, 0.08);
-}
 
 /* Ranking share bars */
 .ui-bar-track {
@@ -141,7 +138,6 @@ html[data-theme='light'] .ui-hero::before {
     radial-gradient(38% 42% at 78% 22%, rgba(9, 9, 11, 0.07), transparent 70%),
     radial-gradient(34% 40% at 18% 88%, rgba(9, 9, 11, 0.04), transparent 70%);
 }
-html[data-theme='light'] .ui-hero-divider,
 html[data-theme='light'] .ui-bar-track {
   background-color: rgba(9, 9, 11, 0.08);
 }

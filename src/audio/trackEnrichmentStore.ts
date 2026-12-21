@@ -50,14 +50,6 @@ export function normalizeEnrichmentKey(artist: string, title: string, album?: st
   return `${a}::${t}::${alb}`;
 }
 
-export function getCachedTrackEnrichmentSync(
-  artist: string,
-  title: string,
-  album?: string
-): TrackEnrichmentRecord | null {
-  return memoryCache.get(normalizeEnrichmentKey(artist, title, album)) ?? null;
-}
-
 function openEnrichmentDb(): Promise<IDBDatabase> {
   if (enrichmentDbPromise) return enrichmentDbPromise;
   enrichmentDbPromise = new Promise((resolve, reject) => {

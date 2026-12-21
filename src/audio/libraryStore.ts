@@ -61,31 +61,6 @@ export async function loadAudioBlob(trackId: string): Promise<Blob | null> {
   }
 }
 
-export async function loadAllAudioBlobs(): Promise<Map<string, Blob>> {
-  const result = new Map<string, Blob>();
-  try {
-    const db = await getAudioDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const cursorReq = store.openCursor();
-      cursorReq.onsuccess = () => {
-        const cursor = cursorReq.result;
-        if (cursor) {
-          result.set(String(cursor.key), cursor.value as Blob);
-          cursor.continue();
-        } else {
-          resolve();
-        }
-      };
-      cursorReq.onerror = () => reject(cursorReq.error);
-    });
-  } catch {
-    // Ignore storage error
-  }
-  return result;
-}
-
 export async function deleteAudioBlob(trackId: string): Promise<void> {
   try {
     const db = await getAudioDb();

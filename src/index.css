@@ -1016,107 +1016,6 @@ html[data-theme="light"] [role="switch"] > span.bg-white {
   color: var(--chart-decade-top);
 }
 
-/* ============================================================================
- * DIAS OUVINDO — PROGRESSIVE HEAT GRADIENT + SUBTLE MOTION GLOW (5 / 10 / 15 / 20 / 30+)
- * ============================================================================ */
-.streak-tier-5 {
-  --streak-c1: #fff6cc;
-  --streak-c2: #fde68a;
-  --streak-c3: #facc15;
-  --streak-glow-soft: rgba(250, 204, 21, 0.22);
-  --streak-aura: rgba(250, 204, 21, 0.14);
-}
-
-.streak-tier-10 {
-  --streak-c1: #fef08a;
-  --streak-c2: #facc15;
-  --streak-c3: #f59e0b;
-  --streak-glow-soft: rgba(245, 158, 11, 0.25);
-  --streak-aura: rgba(245, 158, 11, 0.16);
-}
-
-.streak-tier-15 {
-  --streak-c1: #fde047;
-  --streak-c2: #fb923c;
-  --streak-c3: #f97316;
-  --streak-glow-soft: rgba(249, 115, 22, 0.28);
-  --streak-aura: rgba(249, 115, 22, 0.18);
-}
-
-.streak-tier-20 {
-  --streak-c1: #fb923c;
-  --streak-c2: #f87171;
-  --streak-c3: #ef4444;
-  --streak-glow-soft: rgba(239, 68, 68, 0.30);
-  --streak-aura: rgba(239, 68, 68, 0.20);
-}
-
-.streak-tier-30 {
-  --streak-c1: #fca5a5;
-  --streak-c2: #ef4444;
-  --streak-c3: #dc2626;
-  --streak-glow-soft: rgba(220, 38, 38, 0.32);
-  --streak-aura: rgba(220, 38, 38, 0.22);
-}
-
-.streak-number-heated {
-  background-image: linear-gradient(
-    90deg,
-    var(--streak-c1) 0%,
-    var(--streak-c2) 50%,
-    var(--streak-c3) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent;
-}
-
-.streak-glow-aura {
-  background: radial-gradient(circle, var(--streak-aura) 0%, transparent 72%);
-}
-
-/* Light Mode Progressive Streak Palette (Deeper, High-Contrast Warm Amber -> Orange -> Crimson) */
-html[data-theme="light"] .streak-tier-5 {
-  --streak-c1: #b48305;
-  --streak-c2: #ca8a04;
-  --streak-c3: #eab308;
-  --streak-glow-soft: rgba(202, 138, 4, 0.15);
-  --streak-aura: rgba(202, 138, 4, 0.11);
-}
-
-html[data-theme="light"] .streak-tier-10 {
-  --streak-c1: #a16207;
-  --streak-c2: #d97706;
-  --streak-c3: #eab308;
-  --streak-glow-soft: rgba(217, 119, 6, 0.17);
-  --streak-aura: rgba(217, 119, 6, 0.12);
-}
-
-html[data-theme="light"] .streak-tier-15 {
-  --streak-c1: #c2410c;
-  --streak-c2: #ea580c;
-  --streak-c3: #f59e0b;
-  --streak-glow-soft: rgba(234, 88, 12, 0.18);
-  --streak-aura: rgba(234, 88, 12, 0.13);
-}
-
-html[data-theme="light"] .streak-tier-20 {
-  --streak-c1: #dc2626;
-  --streak-c2: #ea580c;
-  --streak-c3: #e11d48;
-  --streak-glow-soft: rgba(220, 38, 38, 0.19);
-  --streak-aura: rgba(220, 38, 38, 0.14);
-}
-
-html[data-theme="light"] .streak-tier-30 {
-  --streak-c1: #991b1b;
-  --streak-c2: #dc2626;
-  --streak-c3: #ef4444;
-  --streak-glow-soft: rgba(185, 28, 28, 0.21);
-  --streak-aura: rgba(185, 28, 28, 0.15);
-}
-
 /* Semantic Insight Moment Highlights (Distinct Colors by Mood / Category — Zero Purple) */
 .insight-tone-curiosity { color: #38e8c6; }
 .insight-tone-energy { color: #ff8a5b; }
@@ -1157,13 +1056,6 @@ html[data-theme="light"] .app-shell-canvas {
 .ambient-cover-art-layer {
   transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.ambient-cover-img {
-  filter: blur(48px) saturate(1.9) contrast(1.06) brightness(0.92);
-  transition: opacity 480ms ease, transform 480ms ease;
-}
-.ambient-cover-img-deep {
-  filter: blur(84px) saturate(2.15) brightness(0.85);
-}
 .ambient-gradient-layer {
   transition: opacity 520ms ease;
 }
@@ -1186,14 +1078,6 @@ html[data-theme="light"] .player-cover-elevation {
     0 4px 10px -4px rgba(15, 23, 42, 0.12);
 }
 
-.ambient-glow-blob-top,
-.ambient-glow-blob-mid,
-.ambient-glow-blob-bottom {
-  transition: background 420ms ease, opacity 420ms ease;
-}
-.ambient-mode-player .ambient-glow-blob-mid { opacity: 0.26; }
-.ambient-mode-app .ambient-glow-blob-mid { opacity: 0.14; }
-
 .ambient-mode-player .ambient-cover-scrim {
   background: var(--player-scrim);
 }
@@ -1204,14 +1088,9 @@ html[data-theme="light"] .player-cover-elevation {
 html[data-theme="light"] .ambient-mode-player .ambient-cover-art-layer {
   opacity: 0.56;
 }
-html[data-theme="light"] .ambient-mode-player .ambient-cover-img {
-  filter: blur(50px) saturate(1.75) brightness(1.06);
-}
 html[data-theme="light"] .ambient-mode-app .ambient-cover-art-layer {
   opacity: 0.18;
 }
-html[data-theme="light"] .ambient-mode-player .ambient-glow-blob-mid { opacity: 0.16; }
-html[data-theme="light"] .ambient-mode-app .ambient-glow-blob-mid { opacity: 0.1; }
 
 html[data-theme="light"] .bg-white\/25 {
   background-color: rgba(9, 9, 11, 0.2);
@@ -1226,12 +1105,6 @@ html[data-theme="light"] .bg-white\/25 {
   background-color: var(--cover-accent-fill);
   color: var(--cover-accent-ink);
   transition: background-color 360ms ease, color 360ms ease;
-}
-.cover-accent-badge {
-  background-color: var(--cover-accent-soft);
-  border-color: var(--cover-accent-border);
-  color: var(--cover-accent);
-  transition: background-color 360ms ease, border-color 360ms ease, color 360ms ease;
 }
 
 /* Monochrome Light Mode Support for Neutral Surfaces, Switches & Modals */
@@ -1291,9 +1164,6 @@ html[data-theme="light"] [role="switch"].bg-\[\#1D1D22\] {
 }
 html[data-theme="light"] [role="switch"] > span.bg-black {
   background-color: #ffffff;
-}
-html[data-theme="light"] .unlimited-paywall-header {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.8) 0%, rgba(241, 241, 244, 0.5) 100%);
 }
 html[data-theme="light"] .unlimited-badge {
   background: linear-gradient(90deg, rgba(9, 9, 11, 0.08), rgba(82, 82, 91, 0.12));
@@ -1432,24 +1302,6 @@ html[data-theme="light"] .lossless-shimmer-sheen {
   );
 }
 
-/* Auto-scrolling marquee for overflowing titles & metadata */
-@keyframes sounderMarqueeFlow {
-  0%, 18% {
-    transform: translate3d(0, 0, 0);
-  }
-  52%, 68% {
-    transform: translate3d(var(--marquee-shift, -48px), 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.sounder-marquee-active {
-  will-change: transform;
-  animation: sounderMarqueeFlow var(--marquee-duration, 9s) ease-in-out infinite;
-}
-
 /* Suppress heavy shadows & filters while drag/swipe gestures are in progress for 60fps Android WebView stability */
 [data-dragging="true"] .drag-heavy-shadow,
 .bottom-chrome-card[data-dragging="true"],
@@ -1459,7 +1311,6 @@ html[data-theme="light"] .lossless-shimmer-sheen {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sounder-marquee-active,
   .lossless-shimmer-sheen {
     animation: none !important;
   }

@@ -123,111 +123,6 @@ html[data-theme="light"] .dynamic-editorial-card .editorial-play-btn {
 }
 
 /* ============================================================================
- * ZERO-REFLOW FLUID LYRICS ENGINE
- * Fixed typography size/line-height — animates ONLY transform & opacity
- * ============================================================================ */
-.lyric-line-btn {
-  transform-origin: left center;
-  transition:
-    transform 380ms var(--ease-ios),
-    opacity 360ms var(--ease-ios),
-    filter 320ms ease-out;
-  will-change: transform, opacity;
-}
-
-.lyric-line-btn[data-state="active"] {
-  transform: scale(1);
-  opacity: 1;
-  filter: none;
-}
-
-.lyric-line-btn[data-state="adjacent"] {
-  transform: scale(0.92);
-  opacity: 0.48;
-  filter: none;
-}
-
-.lyric-line-btn[data-state="distant"] {
-  transform: scale(0.92);
-  opacity: 0.26;
-}
-
-.lyric-line-btn[data-state="distant"][data-scrolling="false"] {
-  filter: blur(0.65px);
-}
-
-.lyric-line-btn:active {
-  transform: scale(0.97) !important;
-}
-
-/* Enhanced LRC Word-by-Word Continuous Sweep (driven by --word-progress in rAF) */
-.lyric-word {
-  display: inline-block;
-  margin-right: 0.28em;
-  --word-progress: 0%;
-  background-image: linear-gradient(
-    90deg,
-    var(--lyric-word-active, #ffffff) 0%,
-    var(--lyric-word-active, #ffffff) var(--word-progress),
-    var(--lyric-word-idle, rgba(255, 255, 255, 0.42)) var(--word-progress),
-    var(--lyric-word-idle, rgba(255, 255, 255, 0.42)) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  transition: transform 180ms var(--ease-ios);
-  will-change: transform;
-}
-
-.lyric-word[data-active-word="true"] {
-  transform: translateY(-1.5px);
-}
-
-html[data-theme="light"] .lyric-word {
-  --lyric-word-active: #151624;
-  --lyric-word-idle: rgba(21, 22, 36, 0.34);
-}
-
-/* ============================================================================
- * APPLE MUSIC / iOS-STYLE EXPANDING SCRUBBER (GPU scaleY, zero layout reflow)
- * ============================================================================ */
-.sounder-scrubber-container {
-  position: relative;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  touch-action: none;
-  cursor: pointer;
-}
-
-.sounder-scrubber-track {
-  position: relative;
-  width: 100%;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--scrubber-track);
-  overflow: hidden;
-  transform-origin: center;
-  transition: transform 180ms var(--ease-ios);
-  will-change: transform;
-}
-
-.sounder-scrubber-container[data-scrubbing="true"] .sounder-scrubber-track {
-  transform: scaleY(1.75);
-}
-
-.sounder-scrubber-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background-color: var(--scrubber-fill);
-  transform-origin: left center;
-  transform: scaleX(var(--progress, 0));
-  will-change: transform;
-}
-
-/* ============================================================================
  * NOW PLAYING MORPH LAYER (components/PlayerMorphLayer.tsx)
  * Everything below is driven per frame by a single progress value via transform/opacity.
  * ============================================================================ */
@@ -271,25 +166,15 @@ html[data-perf="lite"] .player-morph-sheet[data-morphing] {
 @media (prefers-reduced-motion: reduce) {
   .press-spring,
   .press-spring-icon,
-  .press-spring-card,
-  .lyric-line-btn,
-  .lyric-word,
-  .sounder-scrubber-track {
+  .press-spring-card {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
 
   .press-spring:active,
   .press-spring-icon:active,
-  .press-spring-card:active,
-  .lyric-line-btn:active {
+  .press-spring-card:active {
     transform: none !important;
-  }
-
-  .lyric-line-btn[data-state="adjacent"],
-  .lyric-line-btn[data-state="distant"] {
-    transform: scale(1) !important;
-    filter: none !important;
   }
 
   .carousel-scroll {

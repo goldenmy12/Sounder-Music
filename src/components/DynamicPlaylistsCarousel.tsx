@@ -11,7 +11,7 @@ import {
   Pause,
   Play,
   RotateCw,
-  Sparkles,
+  Compass,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations';
 import {
@@ -44,10 +44,7 @@ function HouseMixGlyph() {
       <rect x="2" y="3" width="8.5" height="1.7" rx="0.85" fill="currentColor" />
       <rect x="2" y="6.8" width="11.5" height="1.7" rx="0.85" fill="currentColor" />
       <rect x="2" y="10.6" width="6.5" height="1.7" rx="0.85" fill="currentColor" />
-      <path
-        d="M12.2 10.1L12.75 11.45L14.1 12L12.75 12.55L12.2 13.9L11.65 12.55L10.3 12L11.65 11.45L12.2 10.1Z"
-        fill="currentColor"
-      />
+      <circle cx="12.2" cy="11.45" r="1.6" fill="currentColor" />
     </svg>
   );
 }
@@ -59,8 +56,8 @@ function ReasonIcon({ kind }: { kind: DynamicPlaylist['iconKind'] }) {
       return <Clock className={cls} />;
     case 'heart':
       return <Heart className={cls} />;
-    case 'sparkles':
-      return <Sparkles className={cls} />;
+    case 'compass':
+      return <Compass className={cls} />;
     case 'disc':
       return <Disc3 className={cls} />;
     default:
@@ -317,7 +314,7 @@ function MoodCheckInCard({ again, onOpen }: { again: boolean; onOpen: () => void
         </span>
       </motion.button>
       <div className="editorial-reason-pill rounded-[14px] px-3.5 py-2.5 flex items-start gap-2 min-h-[48px]">
-        <Sparkles className="w-3.5 h-3.5 mt-[2px] shrink-0 text-[#9A9BB0]" />
+        <Compass className="w-3.5 h-3.5 mt-[2px] shrink-0 text-[#9A9BB0]" />
         <p className="text-[11.5px] leading-[1.35] line-clamp-2">
           {tr('Duas perguntas rápidas, e uma playlist feita com as suas músicas', 'Two quick questions, and a playlist made from your songs')}
         </p>

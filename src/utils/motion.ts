@@ -18,19 +18,7 @@ export const springSheet: Transition = {
   mass: 0.9,
 };
 
-export const springGentle: Transition = {
-  type: 'spring',
-  stiffness: 220,
-  damping: 28,
-  mass: 1,
-};
-
 export const EASE_IOS: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-export const tabContentTransition: Transition = {
-  duration: 0.2,
-  ease: EASE_IOS,
-};
 
 export const popoverSpring: Transition = {
   type: 'spring',
