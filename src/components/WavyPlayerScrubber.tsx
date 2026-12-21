@@ -20,10 +20,21 @@ interface WavyPlayerScrubberProps {
   onSeek: (sec: number) => void;
 }
 
+const CANVAS_H = 26;
+/** Transparent margin around the drawing, so soft edges are never cut */
+const BLEED = 4;
+
+/** Dot size at rest, per style */
+function restingThumb(): number {
+  const style = getPlayerAppearance().timeline;
+  return style === 'thin' ? 10 : style === 'thick' ? 15 : style === 'wave' ? 12.5 : 11.5;
+}
+
 /**
  * Clean 60fps Adaptive Music Scrubber:
  * - Zero React re-renders during playback (100% canvas + direct DOM elapsed readout).
- * - Caches computed theme colors outside the rAF loop & adapts DPR/idle cadence for weak Android GPUs.
+ * - Draws at the real density of the screen: the bar is small, so sharpness costs almost nothing.
+ * - Caches computed theme colors outside the rAF loop & adapts the idle cadence for weak Android GPUs.
  * - Halts rAF completely when paused or occluded (0% idle CPU).
  */
 export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
@@ -56,7 +67,9 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     const el = trackWrapRef.current;
     if (!el) return 0;
     const rect = el.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    // The dot travels inside the bar: its center goes from one radius to the other
+    const r = restingThumb() / 2;
+    return Math.min(1, Math.max(0, (clientX - rect.left - r) / Math.max(1, rect.width - r * 2)));
   };
 
   useEffect(() => {
@@ -65,7 +78,6 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
     let rafId = 0;
     const lowEnd = isLowEndDevice();
     const minIdleFrameMs = lowEnd ? 32 : 0; // ~30fps idle on weak phones, instant 60fps when dragging
-    const maxDpr = lowEnd ? 1.25 : 2;
     let lastDrawMs = 0;
 
     // Resolve theme colors ONCE per effect instead of calling getComputedStyle 60x/sec
@@ -97,14 +109,17 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMsRef.current) / 1000));
       lastFrameMsRef.current = nowMs;
 
-      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
+      const dpr = Math.min(4, window.devicePixelRatio || 1);
       const cssW = Math.max(1, wrap.clientWidth);
-      const cssH = 26;
-      const targetW = Math.round(cssW * dpr);
+      const cssH = CANVAS_H;
+      const targetW = Math.round((cssW + BLEED * 2) * dpr);
       const targetH = Math.round(cssH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
+        // One canvas pixel is exactly one screen pixel: no stretching, no blur
+        canvas.style.width = `${targetW / dpr}px`;
+        canvas.style.height = `${targetH / dpr}px`;
       }
 
       const ctx = canvas.getContext('2d');
@@ -131,16 +146,18 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
       const { fill, track } = cachedColors;
 
       ctx.save();
+      ctx.clearRect(0, 0, targetW, targetH);
       ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, cssW, cssH);
+      ctx.translate(BLEED, 0);
 
       const midY = cssH / 2;
-      const padX = 6;
-      const usableW = Math.max(1, cssW - padX * 2);
-      const thumbX = padX + usableW * ratio;
+      // The line and the dot stay inside the bar: at 0:00 the edge of the dot touches its start
+      const thumbBase = restingThumb();
+      const thumbX = thumbBase / 2 + Math.max(1, cssW - thumbBase) * ratio;
       const style = getPlayerAppearance().timeline;
       const baseLineW = style === 'thin' ? 3 : style === 'thick' ? 7.5 : style === 'wave' ? 4 : 4.6;
       const lineW = baseLineW + thumbMorphRef.current * 0.8;
+      const padX = lineW / 2;
 
       const waveTarget = style === 'wave' && isPlaying && !isDraggingRef.current ? 1 : 0;
       waveAmpRef.current += (waveTarget - waveAmpRef.current) * (1 - Math.exp(-dt * 6));
@@ -183,7 +200,6 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
 
       // 3. Crisp circular thumb (morphs gently while dragging)
       const m = thumbMorphRef.current;
-      const thumbBase = style === 'thin' ? 10 : style === 'thick' ? 15 : style === 'wave' ? 12.5 : 11.5;
       const thumbW = thumbBase - m * 4.5;
       const thumbH = thumbBase + m * 7.5;
       const radius = thumbW / 2;
@@ -304,7 +320,12 @@ export const WavyPlayerScrubber = memo(function WavyPlayerScrubber({
         }}
         className="relative h-[26px] w-full flex items-center cursor-pointer touch-none select-none"
       >
-        <canvas ref={canvasRef} className="w-full h-[26px] block" />
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="absolute top-0 block max-w-none"
+          style={{ left: -BLEED, height: CANVAS_H }}
+        />
       </div>
       <div
         className="flex items-center justify-between font-mono text-[11px] tabular-nums transition-colors duration-300"
