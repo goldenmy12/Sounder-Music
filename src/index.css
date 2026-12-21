@@ -1618,3 +1618,27 @@ html[data-player-bg="solid"] .ambient-mode-player .ambient-gradient-layer {
 html[data-player-bg="solid"] .ambient-mode-player .ambient-cover-scrim {
   opacity: 0.35;
 }
+
+/* Settings: the whole row is the switch, this is what it shows */
+.ui-switch {
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  transition: background-color 0.2s ease;
+}
+.ui-switch > span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.ui-switch[data-on] { background: #fff; }
+.ui-switch[data-on] > span { background: #000; transform: translateX(20px); }
+html[data-theme="light"] .ui-switch { background: #d4d4d8; }
+html[data-theme="light"] .ui-switch > span { background: #fff; }
+html[data-theme="light"] .ui-switch[data-on] { background: #09090b; }

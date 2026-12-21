@@ -1,3 +1,4 @@
+import { settingsResume } from './components/settings/settingsResume';
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { trackLibraryFormat } from './audio/trackFormat';
 import { applyPlayerAppearance, playerAppearanceFromSettings } from './utils/playerAppearance';
@@ -291,7 +292,7 @@ const ProfileScreen = lazyScreen(() =>
   import('./screens/ProfileCompatSettingsScreens').then((m) => ({ default: m.ProfileScreen }))
 );
 const SettingsScreen = lazyScreen(() =>
-  import('./screens/ProfileCompatSettingsScreens').then((m) => ({ default: m.SettingsScreen }))
+  import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
 );
 const MemoStatsOverviewScreen = memo(StatsOverviewScreen);
 
@@ -1649,6 +1650,8 @@ function AppShell() {
   const navigate = useCallback(
     (screen: AppScreen) => {
       setContextMenuTrackId(null);
+      // Opening Settings starts at its first page; only going back to it resumes a subpage
+      if (screen.type === 'settings') settingsResume.page = 'root';
 
       // Route all lyrics requests seamlessly into the unified Player Island
       if (screen.type === 'lyrics') {
@@ -4537,6 +4540,8 @@ function AppShell() {
                     onImportStatsBackup={handleImportStatsBackup}
                     onClearStats={handleClearStats}
                     onOpenOnboarding={() => navigate({ type: 'onboarding' })}
+                    onOpenEqualizer={() => navigate({ type: 'equalizer' })}
+                    onRefreshLibrary={handleRefreshLibrary}
                     onOpenAudioPipeline={() => {
                       if (!currentTrack && visibleTracks[0]) {
                         handlePlayTrack(visibleTracks[0], visibleTracks);
