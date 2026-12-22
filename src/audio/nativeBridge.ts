@@ -60,6 +60,7 @@ interface SounderNativePluginApi {
   }>;
   scanForNewFiles?: (opts: { knownUris: string[] }) => Promise<{ started?: boolean; folders?: number }>;
   writeAudioTags?: (opts: WriteAudioTagsOptions) => Promise<WriteAudioTagsResult>;
+  haptic?: (opts: { kind: string; ms?: number }) => Promise<void>;
   hasAllFilesAccess?: () => Promise<{ granted?: boolean; sdkInt?: number }>;
   requestAllFilesAccess?: () => Promise<{ granted?: boolean }>;
   scanDirectPath?: (opts: { path: string }) => Promise<{
@@ -195,6 +196,14 @@ function getSounderNativePlugin(): SounderNativePluginApi | null {
 
 export function isNativeAndroidApp(): boolean {
   return getSounderNativePlugin() !== null;
+}
+
+/** Touch feedback through the app's own Android code. False when not available. */
+export function hapticNative(kind: string, ms = 0): boolean {
+  const plugin = getSounderNativePlugin();
+  if (!plugin?.haptic) return false;
+  void plugin.haptic({ kind, ms }).catch(() => undefined);
+  return true;
 }
 
 export async function pickAndScanFolderNative(initialPath?: string): Promise<{

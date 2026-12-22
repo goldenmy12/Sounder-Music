@@ -53,7 +53,7 @@ import { VirtualGrid, VirtualList } from '../components/VirtualWindow';
 import { PlaylistCollage } from './PlaylistDetailScreen';
 import { motion } from 'motion/react';
 import { SegmentedPills, TAB_SWAP_TRANSITION } from '../components/ui/SounderUi';
-import { triggerHaptic } from '../utils/haptics';
+import { completeHoldHaptic, startHoldHaptic, stopHoldHaptic, triggerHaptic } from '../utils/haptics';
 import {
   entityMatchScore,
   foldSearchText,
@@ -98,6 +98,7 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
+      stopHoldHaptic();
     }
     longPressOriginRef.current = null;
   };
@@ -112,12 +113,11 @@ const LibraryTrackRow = memo(function LibraryTrackRow({
           longPressTriggeredRef.current = false;
           cancelLongPress();
           longPressOriginRef.current = { x: e.clientX, y: e.clientY };
+          startHoldHaptic(430);
           longPressTimerRef.current = window.setTimeout(() => {
             longPressTimerRef.current = null;
             longPressTriggeredRef.current = true;
-            if (typeof navigator !== 'undefined' && navigator.vibrate) {
-              navigator.vibrate(18);
-            }
+            completeHoldHaptic();
             onLongPress(track);
           }, 430);
         }}

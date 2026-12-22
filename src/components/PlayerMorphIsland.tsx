@@ -58,7 +58,7 @@ import { useBackHandler } from '../hooks/useBackHandler';
 import { useI18n } from '../i18n/translations';
 import { TrackQualityPill } from './AudioQualityBadge';
 import type { AppScreen, DiaryEntry, DiaryMood, LyricLine, Track } from '../types/music';
-import { triggerHaptic } from '../utils/haptics';
+import { completeHoldHaptic, startHoldHaptic, stopHoldHaptic, triggerHaptic } from '../utils/haptics';
 import { springSheet } from '../utils/motion';
 import { CoverArt } from './CoverArt';
 import { MarqueeText } from './MarqueeText';
@@ -1930,7 +1930,10 @@ function ReorderableQueueList({
   }, [drag !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearPress = () => {
-    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    if (pressRef.current) {
+      window.clearTimeout(pressRef.current.timer);
+      stopHoldHaptic();
+    }
     pressRef.current = null;
   };
 
@@ -1991,10 +1994,11 @@ function ReorderableQueueList({
                   ? next.getBoundingClientRect().top - el.getBoundingClientRect().top
                   : el.offsetHeight + 4;
                 try { el.setPointerCapture(p.pointerId); } catch { /* pointer already gone */ }
-                triggerHaptic('medium');
+                completeHoldHaptic();
                 setDrag({ from: p.idx, target: p.idx, dy: 0, rowH: rowH || el.offsetHeight });
                 pressRef.current = { ...p, y: startY };
               }, 380);
+              startHoldHaptic(380);
               pressRef.current = { timer, x: e.clientX, y: e.clientY, idx: i, el, pointerId: e.pointerId };
             }}
             onPointerMove={(e) => {
@@ -2505,7 +2509,10 @@ function PlayerMorphIslandContent({
         <motion.button
           type="button"
           whileTap={{ scale: 0.82 }}
-          onClick={() => onToggleLike(track.id)}
+          onClick={() => {
+            triggerHaptic(track.liked ? 'selection' : 'pulse');
+            onToggleLike(track.id);
+          }}
           className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
             track.liked
               ? 'bg-white text-black'

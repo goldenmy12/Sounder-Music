@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { completeHoldHaptic, startHoldHaptic, stopHoldHaptic } from '../utils/haptics';
 
 /**
  * Shared long-press controller for a list of items (zero extra hooks per row).
@@ -16,6 +17,7 @@ export function useListLongPress<T>(onLongPress?: (item: T) => void, delayMs = 4
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
+      stopHoldHaptic();
     }
     originRef.current = null;
   };
@@ -31,12 +33,11 @@ export function useListLongPress<T>(onLongPress?: (item: T) => void, delayMs = 4
           triggeredRef.current = false;
           cancel();
           originRef.current = { x: e.clientX, y: e.clientY };
+          startHoldHaptic(delayMs);
           timerRef.current = window.setTimeout(() => {
             timerRef.current = null;
             triggeredRef.current = true;
-            if (typeof navigator !== 'undefined' && navigator.vibrate) {
-              navigator.vibrate(18);
-            }
+            completeHoldHaptic();
             cbRef.current?.(item);
           }, delayMs);
         },

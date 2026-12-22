@@ -1190,7 +1190,7 @@ export function PlayerScreen({
                 animate={track.liked ? { scale: iconPopKeyframes } : { scale: 1 }}
                 transition={springSnappy}
                 onClick={() => {
-                  triggerHaptic('light');
+                  triggerHaptic(track.liked ? 'selection' : 'pulse');
                   if (onToggleLike) {
                     onToggleLike(track.id);
                   } else {

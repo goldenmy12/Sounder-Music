@@ -1,4 +1,5 @@
 import { type ReactNode, useRef } from 'react';
+import { triggerHaptic } from '../utils/haptics';
 
 interface MiniPlayerSwipeCardProps {
   onOpenPlayer: () => void;
@@ -168,9 +169,7 @@ export function MiniPlayerSwipeCard({
         const past = Math.abs(dx) >= commitPx;
         if (past !== crossedThresholdRef.current) {
           crossedThresholdRef.current = past;
-          if (past && typeof navigator !== 'undefined' && navigator.vibrate) {
-            navigator.vibrate(14);
-          }
+          if (past) triggerHaptic('medium');
         }
       }}
       onPointerUp={() => {

@@ -1,5 +1,6 @@
 import { type ReactNode, useRef } from 'react';
 import { ListEnd } from 'lucide-react';
+import { triggerHaptic } from '../utils/haptics';
 
 interface SwipeToQueueRowProps {
   onQueueNext?: () => void;
@@ -105,9 +106,7 @@ export function SwipeToQueueRow({ onQueueNext, children }: SwipeToQueueRowProps)
           const nowArmed = clamped >= THRESHOLD_PX;
           if (nowArmed && !armedRef.current) {
             armedRef.current = true;
-            if (typeof navigator !== 'undefined' && navigator.vibrate) {
-              navigator.vibrate(14);
-            }
+            triggerHaptic('medium');
           } else if (!nowArmed && armedRef.current) {
             armedRef.current = false;
           }

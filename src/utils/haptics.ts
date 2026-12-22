@@ -1,7 +1,13 @@
-import { Capacitor } from '@capacitor/core';
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { hapticNative } from '../audio/nativeBridge';
 
-export type HapticKind = 'selection' | 'light' | 'medium' | 'success' | 'error';
+/**
+ * selection: a light tick (lists, sliders, steps)
+ * light: a crisp click (buttons)
+ * medium: a firm click (an action was armed or confirmed)
+ * success / error: two beats
+ * pulse: a heartbeat (favoriting)
+ */
+export type HapticKind = 'selection' | 'light' | 'medium' | 'success' | 'error' | 'pulse';
 
 const HAPTICS_STORAGE_KEY = 'sounder_haptics_enabled';
 
@@ -26,6 +32,7 @@ export function isHapticsEnabled(): boolean {
 
 export function setHapticsEnabled(enabled: boolean): void {
   cachedEnabled = enabled;
+  if (!enabled) stopHoldHaptic();
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(HAPTICS_STORAGE_KEY, enabled ? 'true' : 'false');
@@ -34,83 +41,73 @@ export function setHapticsEnabled(enabled: boolean): void {
   }
 }
 
-function isTouchDevice(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    'ontouchstart' in window ||
-    (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0)
-  );
+const WEB_PATTERNS: Record<HapticKind, number | number[]> = {
+  selection: 5,
+  light: 9,
+  medium: 16,
+  success: [8, 70, 14],
+  error: [16, 90, 16],
+  pulse: [16, 100, 7],
+};
+
+function webVibrate(pattern: number | number[]) {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Browsers may block it outside a gesture
+  }
 }
 
-/**
- * Triggers short, tasteful tactile feedback optimized for Android motors.
- * Uses @capacitor/haptics on native platforms with safe Vibration API fallback
- * on mobile browsers, respecting the user's "Feedback tátil" setting.
- */
 export function triggerHaptic(type: HapticKind): void {
-  if (!readEnabledSetting()) return;
-  if (typeof window === 'undefined') return;
+  if (!readEnabledSetting() || typeof window === 'undefined') return;
 
-  // Throttle bursts slightly to avoid buzzy vibration on Android motors
+  // Ticks may come quickly; stronger hits need a little air or they blur into a buzz
   const now = performance.now();
-  const minGap = type === 'selection' ? 24 : 38;
+  const minGap = type === 'selection' ? 28 : 45;
   if (now - lastTriggerAt < minGap) return;
   lastTriggerAt = now;
+  holdArmed = false;
 
-  const isNative = Capacitor.isNativePlatform();
+  if (hapticNative(type)) return;
+  webVibrate(WEB_PATTERNS[type]);
+}
 
-  if (isNative) {
-    try {
-      switch (type) {
-        case 'selection':
-          void Haptics.selectionChanged().catch(() =>
-            Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined)
-          );
-          return;
-        case 'light':
-          void Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined);
-          return;
-        case 'medium':
-          void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => undefined);
-          return;
-        case 'success':
-          void Haptics.notification({ type: NotificationType.Success }).catch(() => undefined);
-          return;
-        case 'error':
-          void Haptics.notification({ type: NotificationType.Error }).catch(() => undefined);
-          return;
-      }
-    } catch {
-      // Fall through to safe fallback
-    }
+// ---- Hold: a tremor that grows while the finger stays down, then a firm click ----
+
+let holdTimer: number | null = null;
+let holdArmed = false;
+
+/** Call on press; the tremor starts after a short pause so quick taps and scrolls stay silent. */
+export function startHoldHaptic(totalMs: number): void {
+  stopHoldHaptic();
+  if (!readEnabledSetting() || typeof window === 'undefined') return;
+  const quiet = 140;
+  holdTimer = window.setTimeout(() => {
+    holdTimer = null;
+    holdArmed = true;
+    hapticNative('rise', Math.max(120, totalMs - quiet));
+  }, quiet);
+}
+
+/** Call when the press is released or moves away before it counts. */
+export function stopHoldHaptic(): void {
+  if (holdTimer !== null) {
+    window.clearTimeout(holdTimer);
+    holdTimer = null;
   }
-
-  // Gentle fallback for mobile Web/PWA where Vibration API is supported
-  if (
-    isTouchDevice() &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.vibrate === 'function'
-  ) {
-    try {
-      switch (type) {
-        case 'selection':
-          navigator.vibrate(6);
-          break;
-        case 'light':
-          navigator.vibrate(10);
-          break;
-        case 'medium':
-          navigator.vibrate(18);
-          break;
-        case 'success':
-          navigator.vibrate([10, 35, 16]);
-          break;
-        case 'error':
-          navigator.vibrate([18, 30, 18]);
-          break;
-      }
-    } catch {
-      // Ignore browser autoplay/gesture restrictions
-    }
+  if (holdArmed) {
+    holdArmed = false;
+    hapticNative('stop');
   }
+}
+
+/** Call when the hold counts: ends the tremor with a firm click. */
+export function completeHoldHaptic(): void {
+  if (holdTimer !== null) {
+    window.clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+  lastTriggerAt = 0;
+  triggerHaptic('medium');
 }

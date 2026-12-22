@@ -1291,6 +1291,174 @@ public class SounderNativePlugin extends Plugin {
      * survive reinstalls and show in other players. Result: {written, format, inPlace} or
      * {needsWriteAccess} (the folder was granted read-only: pick it again) or {unsupported}.
      */
+    // ---- Touch feedback ----
+    // Three levels, best first: real textures (composition primitives), the maker's tuned
+    // effects (predefined), and short pulses for motors that have neither.
+
+    private static final int HIT_TEXTURE = 0;
+    private static final int HIT_TICK = 1;
+    private static final int HIT_CLICK = 2;
+    private static final int HIT_HEAVY = 3;
+    /** The finer tick some makers tune; not in the public list, so its number is used */
+    private static final int EFFECT_TEXTURE_TICK = 21;
+
+    private final Handler hapticHandler = new Handler(Looper.getMainLooper());
+    private android.os.Vibrator hapticVibrator;
+    private int hapticLevel = -1;
+
+    private android.os.Vibrator vibrator() {
+        if (hapticVibrator == null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.os.VibratorManager vm = (android.os.VibratorManager)
+                    getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) hapticVibrator = vm.getDefaultVibrator();
+            } else {
+                hapticVibrator = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+        }
+        return hapticVibrator;
+    }
+
+    /** 2 = primitives, 1 = predefined effects, 0 = plain pulses */
+    private int hapticLevel(android.os.Vibrator v) {
+        if (hapticLevel >= 0) return hapticLevel;
+        hapticLevel = 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            && v.areAllPrimitivesSupported(
+                android.os.VibrationEffect.Composition.PRIMITIVE_CLICK,
+                android.os.VibrationEffect.Composition.PRIMITIVE_TICK)) {
+            hapticLevel = 2;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            hapticLevel = 1;
+        }
+        return hapticLevel;
+    }
+
+    /** Steps of {gap before in ms, hit, strength 0-100} */
+    private static int[][] hapticPattern(String kind, int ms) {
+        switch (kind) {
+            case "selection": return new int[][] { { 0, HIT_TICK, 45 } };
+            case "medium": return new int[][] { { 0, HIT_HEAVY, 100 } };
+            case "success": return new int[][] { { 0, HIT_TICK, 60 }, { 85, HIT_CLICK, 100 } };
+            case "error": return new int[][] { { 0, HIT_HEAVY, 100 }, { 110, HIT_HEAVY, 100 } };
+            // Heartbeat: a strong beat, then a softer echo
+            case "pulse": return new int[][] { { 0, HIT_HEAVY, 100 }, { 120, HIT_TICK, 55 } };
+            case "rise": {
+                // A tremor that speeds up and grows while the finger holds
+                int total = Math.max(120, Math.min(ms, 900));
+                java.util.ArrayList<int[]> steps = new java.util.ArrayList<>();
+                int t = 0;
+                while (true) {
+                    float p = t / (float) total;
+                    int gap = Math.round(70 - 46 * p);
+                    if (t + gap > total) break;
+                    t += gap;
+                    p = t / (float) total;
+                    steps.add(new int[] { gap, p < 0.55f ? HIT_TEXTURE : HIT_TICK, Math.round(20 + 50 * p) });
+                }
+                return steps.toArray(new int[0][]);
+            }
+            default: return new int[][] { { 0, HIT_CLICK, 60 } };
+        }
+    }
+
+    private void vibrateTouch(android.os.Vibrator v, android.os.VibrationEffect effect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            v.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH));
+        } else {
+            v.vibrate(effect, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
+        }
+    }
+
+    private android.os.VibrationEffect singleHit(int level, int hit, int strength) {
+        if (level >= 1) {
+            int id;
+            switch (hit) {
+                case HIT_TEXTURE: id = android.os.VibrationEffect.EFFECT_TICK; break;
+                case HIT_TICK: id = android.os.VibrationEffect.EFFECT_TICK; break;
+                case HIT_HEAVY: id = android.os.VibrationEffect.EFFECT_HEAVY_CLICK; break;
+                default: id = android.os.VibrationEffect.EFFECT_CLICK;
+            }
+            if (hit == HIT_TEXTURE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && vibrator().areAllEffectsSupported(EFFECT_TEXTURE_TICK)
+                    == android.os.Vibrator.VIBRATION_EFFECT_SUPPORT_YES) {
+                try {
+                    return android.os.VibrationEffect.createPredefined(EFFECT_TEXTURE_TICK);
+                } catch (IllegalArgumentException ignored) {
+                    // Not accepted here: the plain tick below
+                }
+            }
+            return android.os.VibrationEffect.createPredefined(id);
+        }
+        int len;
+        switch (hit) {
+            case HIT_TEXTURE: len = 5; break;
+            case HIT_TICK: len = 8; break;
+            case HIT_HEAVY: len = 22; break;
+            default: len = 13;
+        }
+        int amp = vibrator().hasAmplitudeControl()
+            ? Math.max(1, Math.min(255, Math.round(255 * strength / 100f)))
+            : android.os.VibrationEffect.DEFAULT_AMPLITUDE;
+        return android.os.VibrationEffect.createOneShot(len, amp);
+    }
+
+    @PluginMethod
+    public void haptic(PluginCall call) {
+        String kind = call.getString("kind", "light");
+        int ms = call.getInt("ms", 0);
+        call.resolve();
+        android.os.Vibrator v = vibrator();
+        hapticHandler.removeCallbacksAndMessages(null);
+        if (v == null || !v.hasVibrator()) return;
+        try {
+            if ("stop".equals(kind)) {
+                v.cancel();
+                return;
+            }
+            int level = hapticLevel(v);
+            int[][] steps = hapticPattern(kind == null ? "light" : kind, ms);
+            if (level == 2) {
+                android.os.VibrationEffect.Composition c = android.os.VibrationEffect.startComposition();
+                for (int[] s : steps) {
+                    int prim;
+                    switch (s[1]) {
+                        case HIT_TEXTURE:
+                            prim = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                                && v.areAllPrimitivesSupported(android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+                                ? android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                                : android.os.VibrationEffect.Composition.PRIMITIVE_TICK;
+                            break;
+                        case HIT_TICK: prim = android.os.VibrationEffect.Composition.PRIMITIVE_TICK; break;
+                        case HIT_HEAVY:
+                            prim = android.os.VibrationEffect.Composition.PRIMITIVE_CLICK;
+                            break;
+                        default: prim = android.os.VibrationEffect.Composition.PRIMITIVE_CLICK;
+                    }
+                    float scale = s[1] == HIT_HEAVY ? 1f : Math.max(0.05f, Math.min(1f, s[2] / 100f));
+                    c.addPrimitive(prim, scale, s[0]);
+                }
+                vibrateTouch(v, c.compose());
+                return;
+            }
+            // Effects that cannot be joined into one are played one after another on time
+            int at = 0;
+            for (int[] s : steps) {
+                at += s[0];
+                final android.os.VibrationEffect e = singleHit(level, s[1], s[2]);
+                if (at == 0) vibrateTouch(v, e);
+                else hapticHandler.postDelayed(() -> {
+                    try { vibrateTouch(v, e); } catch (Exception ignored) { /* motor busy */ }
+                }, at);
+            }
+        } catch (Exception e) {
+            android.util.Log.w("SounderHaptics", "haptic failed: " + kind, e);
+        }
+    }
+
     /** The same file inside a folder with edit permission, or null */
     private Uri writableDocumentFor(Uri uri) {
         String path = null;
